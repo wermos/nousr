@@ -243,25 +243,31 @@ describe('Basic ATK', () => {
     near(e5.took('enemy2', 'BASIC'), 1100)
   })
 
-  it('her own attack triggers her reactions: 3 fixed energy for the 1 enemy hit; 1 + 3 stacks on it (Message, she is Erudition)', () => {
+  it('her own attack triggers her reactions: 3 fixed energy for the 1 enemy hit; +1 stack (alone), 1 + 3 with a second Erudition', () => {
     const s = setup({ energyRegen: 0.5 })
     s.start()
     s.act('basic')
     // 20 x (1 + 0.5) scaled for the Basic ATK, then 3 x 1 target fixed (not scaled): 30 + 3.
     expect(s.gains).toEqual([30, 3])
-    // Primary: 26, +1 (Aloofly) + 1 + 2 (Message, attacker Erudition) = 30. Others untouched.
-    expect(stacksOf(s, 3)).toEqual([1, 30, 1])
-    // Answer 28 + 4 inflicted.
-    expect(s.q('answer')).toBe(32)
+    // Alone (1 Erudition): no Message (PointB2_Ally needs 2+ Erudition at battle start). Primary 26 + 1 (Aloofly). Others untouched.
+    expect(stacksOf(s, 3)).toEqual([1, 27, 1])
+    expect(s.q('answer')).toBe(29)
+    // With Anaxa: +1 (Aloofly) + 1 + 2 (Message, she is an Erudition attacker) = 30; energy floor 3 targets: 9.
+    const two = setup({ energyRegen: 0.5, helpers: [helperMember('anaxa', 'Erudition', { m: 'single' })] })
+    two.start()
+    two.act('basic')
+    expect(stacksOf(two, 3)).toEqual([1, 30, 1])
+    expect(two.gains).toEqual([30, 9])
+    expect(two.q('answer')).toBe(32)
   })
 
-  it('another ally attack gives her 3 energy per enemy hit and 1 + 1 stacks on the primary', () => {
+  it('another ally attack gives her 3 energy per enemy hit and 1 stack on the primary (1 Erudition: no Message)', () => {
     const mode = { m: 'single' as Mode }
     const s = setup({ helpers: [helperMember('h', 'Harmony', mode)] })
     s.start()
     s.act('basic', 'h')
-    // A Harmony ally: +1 Aloofly +1 Message (no Erudition bonus) on the primary.
-    expect(stacksOf(s, 3)).toEqual([1, 28, 1])
+    // A Harmony ally with her as the only Erudition: +1 Aloofly on the primary.
+    expect(stacksOf(s, 3)).toEqual([1, 27, 1])
     expect(s.gains).toEqual([3])
   })
 })
@@ -280,10 +286,10 @@ describe('Skill (Big Brain Energy)', () => {
     // Toughness (text 45/0/30): 3 x 15 on the designated, 2 x 15 on a neighbour.
     expect(s.toughnessOf('enemy2')).toBe(45)
     expect(s.toughnessOf('enemy1')).toBe(30)
-    // Stacks: primary 26 + 1 inflicted = 27; after: +1 each (hit); Message +1 + 2 on the highest (the primary).
-    expect(stacksOf(s, 3)).toEqual([2, 31, 2])
-    // Answer: 28 + 1 + (3 Aloofly + 3 Message) = 35.
-    expect(s.q('answer')).toBe(35)
+    // Stacks: primary 26 + 1 inflicted = 27; after: +1 each (hit); no Message (1 Erudition).
+    expect(stacksOf(s, 3)).toEqual([2, 28, 2])
+    // Answer: 28 + 1 + 3 Aloofly = 32.
+    expect(s.q('answer')).toBe(32)
   })
 
   it('5 enemies: the pattern widens each repeat: middle 3 hits, its neighbours 2, the outer two 1; 15 energy (5 enemies)', () => {
@@ -329,13 +335,13 @@ describe('Ultimate (Told Ya! / Magic Happens)', () => {
     expect(s.q('ult_buff')).toBe(true)
     // Energy: set to 0, +5, then 3 x 3 targets (Aloofly).
     expect(s.battle.party.get('herta').energy).toBe(5 + 9)
-    // Answer is not spent: 28 + 3 (Aloofly) + 3 (Message) = 34.
-    expect(s.q('answer')).toBe(34)
+    // Answer is not spent: 28 + 3 (Aloofly; alone, no Message) = 31.
+    expect(s.q('answer')).toBe(31)
     expect(s.requests.at(-1)!.attacker.characterConditionals!.ultAtkBuff).toBe(true)
     // The next Ultimate reads the new Answer.
     s.battle.party.setEnergy('herta', 220)
     s.act('ultimate')
-    near(s.took('enemy1', 'ULT'), 6840 + (2.0 + 0.34) * 3000)
+    near(s.took('enemy1', 'ULT'), 6840 + (2.0 + 0.31) * 3000)
   })
 
   it('cannot be used below 220 energy', () => {
@@ -388,7 +394,7 @@ describe('Ultimate (Told Ya! / Magic Happens)', () => {
 describe('Enhanced Skill (Hear Me Out)', () => {
   const full = { energy: 1, skillPoints: 5, techniques: false }
 
-  /** Ultimate first (E0 needs it for Inspiration); then the state is [2, 30, 2], Answer 34 (see the Ultimate test). */
+  /** Ultimate first (E0 needs it for Inspiration); then the state is [2, 27, 2], Answer 31 alone (see the Ultimate test), [2, 30, 2] with a second Erudition. */
   function afterUltimate(eidolon = 0, helpers: MemberSetup[] = [], enemyCount = 3) {
     const s = setup({ eidolon, helpers, enemyCount, start: full })
     s.start()
@@ -396,34 +402,33 @@ describe('Enhanced Skill (Hear Me Out)', () => {
     return s
   }
 
-  it('aims at the most-stacked enemy (the middle one), N = 30: 3 x 80% + 8% x 30 on it, 80% x 2 + 4% x 30 on a neighbour, +40% on all', () => {
+  it('aims at the most-stacked enemy (the middle one), N = 27: 3 x 80% on it, 2 x 80% on a neighbour, then 40% + 8% x 27 / 4% x 27', () => {
     const s = afterUltimate()
-    expect(stacksOf(s, 3)).toEqual([2, 30, 2])
-    expect(s.q('interpretation_target')).toBe(30)
+    expect(stacksOf(s, 3)).toEqual([2, 27, 2])
+    expect(s.q('interpretation_target')).toBe(27)
     const before = s.dealt.length
     s.act('skill')
     const skill = s.dealt.slice(before).filter((d) => d.ability === 'SKILL')
     expect(skill.length).toBeGreaterThan(0)
-    // Middle: 0.8 + 0.08 x 30 = 3.2 (first hit), 0.8, 0.8, then 0.4 = 5.2 -> x 2000.
-    near(s.took('enemy2', 'SKILL'), 5.2 * 2000)
-    // Neighbours: first hit 0.8 + 0.04 x 30 = 2.0, then 0.8, then 0.4 = 3.2.
-    near(s.took('enemy1', 'SKILL'), 3.2 * 2000)
-    near(s.took('enemy3', 'SKILL'), 3.2 * 2000)
+    // Middle: 0.8 x 3, then the final hit 0.4 + 0.08 x 27 = 2.56: 4.96 -> x 2000.
+    near(s.took('enemy2', 'SKILL'), 4.96 * 2000)
+    // Neighbours: 0.8 x 2, then 0.4 + 0.04 x 27 = 1.48: 3.08.
+    near(s.took('enemy1', 'SKILL'), 3.08 * 2000)
+    near(s.took('enemy3', 'SKILL'), 3.08 * 2000)
     expect(s.q('inspiration')).toBe(0)
     expect(s.requests.at(-1)!.attacker.characterConditionals!.enhancedSkill).toBe(true)
-    // Toughness (text 60/0/30): designated 30 + 15 + 15, neighbours 15 + 15, the 40% AoE none.
+    // Toughness (config: 15 per hit, the final hit too): designated 3 x 15 + 15, neighbours 2 x 15 + 15.
     expect(s.toughnessOf('enemy2')).toBe(60 + 60) // the Ultimate's 60 is included
-    expect(s.toughnessOf('enemy1')).toBe(30 + 60)
+    expect(s.toughnessOf('enemy1')).toBe(45 + 60)
   })
 
-  it('resets the aimed enemy to 1 after the hits, then her own after-attack stacks land: tie among the others goes to the left one', () => {
+  it('resets the aimed enemy to 1 before the hits, then the Skill\'s +1, then her own after-attack stack (alone: Aloofly only)', () => {
     const s = afterUltimate()
     s.act('skill')
-    // Skill inflicts 1 (30 -> 31), reset to 1. Then +1 each (Aloofly): [3, 2, 3]; Message 1 + 2 on the highest existing among
-    // those hit ([2, 1, 2]: enemy1 and enemy3 tie, both next to the middle, so the first in standing order): enemy1 + 3.
-    expect(stacksOf(s, 3)).toEqual([6, 2, 3])
-    // Answer: 34 + 1 (inflicted) + 3 (Aloofly) + 3 (Message).
-    expect(s.q('answer')).toBe(41)
+    // Reset 27 -> 1, the Skill's +1 -> 2; then +1 each (Aloofly): [3, 3, 3]; no Message with 1 Erudition.
+    expect(stacksOf(s, 3)).toEqual([3, 3, 3])
+    // Answer: 31 + 1 (the Skill's stack; the reset's re-add gives none) + 3 (Aloofly).
+    expect(s.q('answer')).toBe(35)
     // Energy: 30 + 3 x 3.
     expect(s.gains.slice(-2)).toEqual([30, 9])
   })
@@ -444,10 +449,11 @@ describe('Enhanced Skill (Hear Me Out)', () => {
     expect(targets(s.parts.at(-4)!)).toEqual(['enemy1'])
     expect(targets(s.parts.at(-3)!)).toEqual(['enemy1', 'enemy2'])
     expect(targets(s.parts.at(-2)!)).toEqual(['enemy1', 'enemy2', 'enemy3'])
-    expect(targets(s.parts.at(-1)!)).toEqual(['*'])
-    // 2 Erudition now, N = 34 (E0): enemy1 0.8 + 0.16 x 34 = 6.24, then 0.8, 0.8, 0.4 = 8.24.
+    // The final hit: one part per enemy.
+    expect(targets(s.parts.at(-1)!)).toEqual(['enemy1', 'enemy2', 'enemy3'])
+    // 2 Erudition, N = 34 (E0): enemy1 0.8 x 3, then 0.4 + 0.16 x 34 = 5.84: 8.24.
     near(s.took('enemy1', 'SKILL'), 8.24 * 2000)
-    // enemy2: first hit in instance 2: 0.8 + 0.08 x 34 = 3.52, then 0.8, then 0.4 = 4.72. enemy3: first hit in instance 3: 3.52 + 0.4 = 3.92.
+    // enemy2: 0.8 x 2, then 0.4 + 0.08 x 34 = 3.12: 4.72. enemy3: 0.8, then 3.12: 3.92.
     near(s.took('enemy2', 'SKILL'), 4.72 * 2000)
     near(s.took('enemy3', 'SKILL'), 3.92 * 2000)
   })
@@ -467,22 +473,27 @@ describe('Enhanced Skill (Hear Me Out)', () => {
     // 5 enemies: stacks [1,1,26,1,1], +1 each, Message 1 + 2 on the middle: [2,2,30,2,2].
     expect(stacksOf(s, 5)).toEqual([2, 2, 30, 2, 2])
     s.act('skill')
-    // Middle: 0.8 + 0.16 x 30 = 5.6 on the first hit, 0.8 x 2, 0.4: 7.6.
+    // Middle: 0.8 x 3, then 0.4 + 0.16 x 30 = 5.2: 7.6.
     near(s.took('enemy3', 'SKILL'), 7.6 * 2000)
-    // enemy2 / enemy4 (first hit in instance 2): 0.8 + 0.08 x 30 = 3.2, then 0.8, then 0.4 = 4.4.
+    // enemy2 / enemy4: 0.8 x 2, then 0.4 + 0.08 x 30 = 2.8: 4.4.
     near(s.took('enemy2', 'SKILL'), 4.4 * 2000)
-    // Outer (first hit in instance 3): 3.2 + 0.4 = 3.6.
+    // Outer: 0.8, then 2.8: 3.6.
     near(s.took('enemy1', 'SKILL'), 3.6 * 2000)
   })
 
-  it('E3: Lv12 numbers; E1 counts N = 45; 45 >= 42 turns the +50% on', () => {
-    const s = afterUltimate(3)
+  it('E3: Lv12 numbers; E1 counts N = 45; 45 >= 42 turns the +50% on (a second Erudition: x2)', () => {
+    const s = afterUltimate(3, [helperMember('anaxa', 'Erudition', { m: 'single' })])
     // After the Ultimate [2, 30, 2]; N = 30 + 0.5 x 30 = 45.
     s.act('skill')
-    // Middle: 0.88 + 0.088 x 45 = 4.84, + 0.88 + 0.88 + 0.44 = 7.04 -> x 3000 (boost on).
-    near(s.took('enemy2', 'SKILL'), 7.04 * 3000)
-    // Neighbours: 0.88 + 0.044 x 45 = 2.86, + 0.88 + 0.44 = 4.18.
-    near(s.took('enemy1', 'SKILL'), 4.18 * 3000)
+    // Middle: 0.88 x 3, then 0.44 + 0.176 x 45 = 8.36: 11.0 -> x 3000 (boost on).
+    near(s.took('enemy2', 'SKILL'), 11.0 * 3000)
+    // Neighbours: 0.88 x 2, then 0.44 + 0.088 x 45 = 4.4: 6.16.
+    near(s.took('enemy1', 'SKILL'), 6.16 * 3000)
+    // Alone, N = 27 + 13.5 = 40.5 < 42: no +50% (rate 2000), no x2: middle 2.64 + 0.44 + 0.088 x 40.5 = 6.644.
+    const alone = afterUltimate(3)
+    alone.act('skill')
+    expect(alone.requests.at(-1)!.attacker.characterConditionals!.interpretationStacks).toBe(1)
+    near(alone.took('enemy2', 'SKILL'), 6.644 * 2000)
   })
 
   it('an attack hitting 3 enemies gives her 9 fixed energy (the Ultimate included)', () => {
@@ -511,15 +522,15 @@ describe('Enhanced Skill (Hear Me Out)', () => {
   })
 
   it('E1: N counts 50% more from the most-stacked of the target and its neighbours; reset to 15 (E2 includes E1)', () => {
-    const s = afterUltimate(1)
-    // After the Ultimate [2, 30, 2]; N = 30 + 0.5 x 30 = 45 >= 42: +50% Skill DMG (rate 3000).
+    const s = afterUltimate(1, [helperMember('anaxa', 'Erudition', { m: 'single' })])
+    // After the Ultimate [2, 30, 2]; N = 30 + 0.5 x 30 = 45 >= 42: +50% Skill DMG (rate 3000); 2 Erudition: x2.
     s.act('skill')
-    // Middle first hit 0.8 + 0.08 x 45 = 4.4; total 4.4 + 0.8 + 0.8 + 0.4 = 6.4.
-    near(s.took('enemy2', 'SKILL'), 6.4 * 3000)
-    // Neighbours: 0.8 + 0.04 x 45 = 2.6, + 0.8 + 0.4 = 3.8.
-    near(s.took('enemy1', 'SKILL'), 3.8 * 3000)
-    // Reset to 15, then Aloofly +1, then Message +3 (existing [2, 15, 2]: the middle is highest): 19.
-    expect(s.q('interpretation_2')).toBe(15 + 1 + 3)
+    // Middle: 0.8 x 3, then 0.4 + 0.16 x 45 = 7.6: 10.0.
+    near(s.took('enemy2', 'SKILL'), 10.0 * 3000)
+    // Neighbours: 0.8 x 2, then 0.4 + 0.08 x 45 = 4.0: 5.6.
+    near(s.took('enemy1', 'SKILL'), 5.6 * 3000)
+    // Reset to 15 before the hits, the Skill's +1, Aloofly +1, then Message +3 (after Aloofly [3, 17, 3]: the middle is highest): 20.
+    expect(s.q('interpretation_2')).toBe(15 + 1 + 1 + 3)
   })
 
   it('+50% Skill DMG when N reaches 42 (E0: its own stacks); not at 38', () => {
@@ -575,13 +586,26 @@ describe('reactions to random hits (K17/K22): 3 bounces on 5 enemies', () => {
     s.act('basic', 'h')
     const chance = 1 - 0.8 ** 3
     const stacks = stacksOf(s, 5)
-    // Middle (26): hit with chance 0.488, and it is the best hit enemy whenever it is hit: + 2 x 0.488.
-    near(stacks[2]!, 26 + 2 * chance)
-    // Enemy 1 (edge, 1 stack): Aloofly 0.488 + Message when it is the best hit: the middle (rank 1), enemies 2 and 4 (ranks 2, 3)
-    // are all unhit and enemy 1 is hit: P = (2/5)^3 - (1/5)^3 = 0.056 (all 3 hits on {enemy1, enemy5}, at least one on enemy1).
-    near(stacks[0]!, 1 + chance + 0.056)
+    // 1 Erudition (no Message): each enemy gets Aloofly's +1 with the chance it was hit, 0.488.
+    near(stacks[2]!, 26 + chance)
+    near(stacks[0]!, 1 + chance)
     // Energy: 3 x E[distinct enemies hit] = 3 x 5 x 0.488 = 7.32 (1 Erudition: no minimum of 3).
     near(s.gains[0]!, 3 * 5 * chance)
+  })
+
+  it("Message's stacks follow the exact distribution too (2 Erudition: an Erudition attacker's 1 + 2, one at a time)", () => {
+    const mode = { m: 'bounce3' as Mode }
+    const s = setup({ enemyCount: 5, helpers: [helperMember('anaxa', 'Erudition', mode)] })
+    s.start()
+    s.act('basic', 'anaxa')
+    const chance = 1 - 0.8 ** 3
+    const stacks = stacksOf(s, 5)
+    // Middle (26): whenever hit (0.488) it is the best hit enemy and stays below 42: +1 Aloofly +3 Message.
+    near(stacks[2]!, 26 + 4 * chance)
+    // Enemy 1 (edge, 1 stack): Aloofly 0.488, + 3 when it is the best hit: the middle, enemies 2 and 4 (nearer the middle) unhit and
+    // enemy 1 hit: P = (2/5)^3 - (1/5)^3 = 0.056 (all 3 hits on {enemy1, enemy5}, at least one on enemy1). Its first Message stack
+    // makes it the highest, so the other two follow.
+    near(stacks[0]!, 1 + chance + 3 * 0.056)
   })
 
   it('with 2+ Erudition the energy has a floor of 3 targets: E[max(3, min(K, 5))] over the distribution', () => {
@@ -663,7 +687,8 @@ describe('mutation-testing additions', () => {
     const s = setup({ helpers: [helperMember('h', 'Harmony', mode('extra'))] })
     s.start()
     s.act('basic', 'h')
-    expect(stacksOf(s, 3)).toEqual([1, 28, 1])
+    // The real part on the primary: Aloofly +1 (1 Erudition: no Message); enemy1 (Additional DMG only) nothing.
+    expect(stacksOf(s, 3)).toEqual([1, 27, 1])
     expect(s.gains).toEqual([3])
   })
 
@@ -766,3 +791,136 @@ describe('stages: waves, transfers and Rearrangement (2026-12-04)', () => {
   })
 })
 
+
+describe('Hear Me Out as her ability config runs it (Avatar_TheHerta_00_Skill21_Phase02 + template SKL02, datamine 957e082; 2026-12-06)', () => {
+  /**
+   * The config, in order: N (`S03_Mark_Count`) read from the aimed enemy, E1's +50% of the most among it and its neighbours,
+   * the +50% Ice DMG check (N >= 42), x2 with 2+ Erudition; the aimed enemy's Interpretation removed and re-added at 1 (E1: 15);
+   * then template SKL02: +1 on it (`Skill21[1]`), three waves of flat `Skill21[0]` (80%) hits, 15 toughness each (wave 1 the
+   * target, wave 2 the target and its neighbours, wave 3 everything within 2 places); then one final hit on EVERY enemy, 15
+   * toughness each: `N x SkillP01[0] (8%) + Skill21[2] (40%)` on the target, `N x SkillP01[1] (4%) + 40%` on the others.
+   */
+  const anaxa = (mode: { m: Mode }) => helperMember('anaxa', 'Erudition', mode)
+  /** What each enemy took from her Skill, hit by hit, as multiples of the fake kernel's rate. */
+  const skillHits = (s: ReturnType<typeof setup>, enemy: string, rate: number) =>
+    s.dealt.filter((d) => d.attacker === 'herta' && d.enemy === enemy && d.ability === 'SKILL').map((d) => d.damage / rate)
+  const position = (enemy: string) => Number(enemy.replace('enemy', ''))
+
+  it('ledger 1 hit by hit (E2, 2 Erudition, 2 enemies, N = 30 + 15 = 45): bounces flat 80%, finals 760% / 400%; total 175,300', () => {
+    const s = setup({ eidolon: 2, enemyCount: 2, helpers: [anaxa({ m: 'single' })] })
+    s.start()
+    const primary = s.battle.primary
+    const other = primary === 'enemy1' ? 'enemy2' : 'enemy1'
+    // 1 + 25 on the primary, then Anaxa's Basic ATK: +1 (Aloofly) +1 +2 (Message, an Erudition attacker) = 30.
+    s.act('basic', 'anaxa')
+    expect(s.q(`interpretation_${position(primary)}`)).toBe(30)
+    s.act('skill')
+    // N = 30 + 0.5 x 30 = 45 >= 42: the +50% (rate 3000). Lv10 numbers (E2 < E3).
+    const onPrimary = skillHits(s, primary, 3000)
+    const onOther = skillHits(s, other, 3000)
+    expect(onPrimary.map((x) => +x.toFixed(9))).toEqual([0.8, 0.8, 0.8, 7.6]) // 40% + 45 x 16%
+    expect(onOther.map((x) => +x.toFixed(9))).toEqual([0.8, 0.8, 4.0]) // 40% + 45 x 8%
+    // The recording (ledger 1): primary bounces 9,215 = 80% of one unit, neighbour bounces 8,586 = 80% of its own unit (unbroken).
+    const unitPrimary = 9215 / 0.8
+    const unitOther = 8586 / 0.8
+    const seen = [...onPrimary.map((x) => x * unitPrimary), ...onOther.map((x) => x * unitOther)]
+    // Finals seen: 87,549 and 42,931 (each within 0.01%); the action's total on screen 175,300.
+    expect(Math.abs(seen[3]! / 87_549 - 1)).toBeLessThan(1e-4)
+    expect(Math.abs(seen[6]! / 42_931 - 1)).toBeLessThan(1e-4)
+    expect(Math.abs(seen.reduce((a, b) => a + b, 0) / 175_300 - 1)).toBeLessThan(1e-4)
+  })
+
+  it('ledger 22 hit by hit (N = 42 + 21 = 63 over the cap): primary 3 x 0.8U then 10.48U; neighbour 2 x 0.8U then 5.44U (x0.9 unbroken)', () => {
+    const s = setup({ eidolon: 2, enemyCount: 2, helpers: [anaxa({ m: 'single' })] })
+    s.start()
+    const primary = s.battle.primary
+    const other = primary === 'enemy1' ? 'enemy2' : 'enemy1'
+    for (let i = 0; i < 4; i++) s.act('basic', 'anaxa') // 26 + 4 x 4 = 42
+    expect(s.q(`interpretation_${position(primary)}`)).toBe(42)
+    s.act('skill')
+    const u = 29_190 // ledger 22: 23,352 / 0.8
+    const p = skillHits(s, primary, 3000).map((x) => x * u)
+    const o = skillHits(s, other, 3000).map((x) => x * u * 0.9)
+    const close = (a: number, b: number) => expect(Math.abs(a / b - 1)).toBeLessThan(1e-4)
+    expect(p).toHaveLength(4)
+    expect(o).toHaveLength(3)
+    ;[23_352, 23_352, 23_352, 305_916].forEach((v, i) => close(p[i]!, v))
+    ;[21_017, 21_017, 142_916].forEach((v, i) => close(o[i]!, v))
+  })
+
+  /** 5 enemies, aim at the left edge: Anaxa's Basic ATK on enemy1 seven times (1 + 7 x 4 = 29 > the middle's 26). E2 (E1 included). */
+  function edgeAim() {
+    const s = setup({ eidolon: 2, enemyCount: 5, helpers: [anaxa({ m: 'edge1' })] })
+    s.start()
+    for (let i = 0; i < 7; i++) s.act('basic', 'anaxa')
+    expect(stacksOf(s, 5)).toEqual([29, 1, 26, 1, 1])
+    return s
+  }
+
+  it('enemies 3 and 4 places from the target take the final hit with N x 4% (x2): N = 29 + 14.5 = 43.5', () => {
+    const s = edgeAim()
+    s.act('skill')
+    const tail = 0.4 + 43.5 * 0.04 * 2 // 3.88
+    const total = (enemy: string) => skillHits(s, enemy, 3000).reduce((a, b) => a + b, 0)
+    near(total('enemy1'), 3 * 0.8 + 0.4 + 43.5 * 0.08 * 2) // 9.76
+    near(total('enemy2'), 2 * 0.8 + tail) // 5.48
+    near(total('enemy3'), 0.8 + tail) // 4.68
+    near(total('enemy4'), tail)
+    near(total('enemy5'), tail)
+  })
+
+  it('toughness: 15 per bounce hit and 15 to every enemy on the final hit (60 / 45 / 30 / 15 / 15)', () => {
+    const s = edgeAim()
+    s.act('skill')
+    expect(['enemy1', 'enemy2', 'enemy3', 'enemy4', 'enemy5'].map(s.toughnessOf)).toEqual([60, 45, 30, 15, 15])
+  })
+
+  it('the reset comes before the hits and the +1 after it: the target holds 16 (E1) during the hits, 17 after her own Aloofly stack', () => {
+    const s = edgeAim()
+    const during: number[] = []
+    s.battle.timeline.bus.on('attackResolved', (a) => {
+      if (a.attacker === 'herta') during.push(s.q('interpretation_1') as number)
+    })
+    s.act('skill')
+    expect(during).toEqual([16, 16, 16, 16])
+    // After: +1 Aloofly (17); Message's 1 + 2 go to the hit enemy with the most stacks: the middle (26 + 1 -> 30).
+    expect(stacksOf(s, 5)).toEqual([17, 2, 30, 2, 2])
+  })
+})
+
+describe('Message From Beyond the Veil as her ability config runs it (PointB2_Listen / PointB2_Ally; 2026-12-06)', () => {
+  it('needs 2+ Erudition at battle start: alone, her own Basic ATK gives the enemy +1 (Aloofly) only', () => {
+    const s = setup()
+    s.start()
+    s.act('basic')
+    expect(stacksOf(s, 3)).toEqual([1, 27, 1])
+    expect(s.q('answer')).toBe(29)
+  })
+
+  it('skips enemies at the cap and adds one stack at a time: 41 after Aloofly takes 1, the next hit enemy the other 2', () => {
+    const mode = { m: 'single' as Mode }
+    const s = setup({ helpers: [helperMember('anaxa', 'Erudition', mode), helperMember('h', 'Harmony', { m: 'single' })] })
+    s.start()
+    for (let i = 0; i < 3; i++) s.act('basic', 'anaxa') // middle 26 + 3 x 4 = 38
+    s.act('basic', 'h') // + 1 (Aloofly) + 1 (Message, not Erudition) = 40
+    expect(stacksOf(s, 3)).toEqual([1, 40, 1])
+    const answer = s.q('answer') as number
+    mode.m = 'aoe'
+    s.act('basic', 'anaxa')
+    // Aloofly: [2, 41, 2]. Message 3 stacks one by one: middle -> 42 (cap); then enemy1 (tie with enemy3, first in order) -> 3 -> 4.
+    expect(stacksOf(s, 3)).toEqual([4, 42, 2])
+    // Answer: 3 (Aloofly) + 3 (Message), every stack inflicted counts.
+    expect(s.q('answer')).toBe(answer + 6)
+  })
+
+  it('an enemy already at 42 is skipped: the stacks go to the hit enemy with the most below the cap', () => {
+    const mode = { m: 'single' as Mode }
+    const s = setup({ helpers: [helperMember('anaxa', 'Erudition', mode)] })
+    s.start()
+    for (let i = 0; i < 4; i++) s.act('basic', 'anaxa') // 26 + 16 = 42
+    mode.m = 'aoe'
+    s.act('basic', 'anaxa')
+    // Aloofly [2, 42, 2]; Message 3: the middle is at the cap, so enemy1 (tie, first in order) 3, 4, 5.
+    expect(stacksOf(s, 3)).toEqual([5, 42, 2])
+  })
+})

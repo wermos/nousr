@@ -26,53 +26,57 @@ import type { Kit, KitInstance } from './kit'
  *   Message From Beyond the Veil's +80% CRIT DMG (2+ Erudition) and E4's SPD reach teammates through Fribbels' own team count;
  *   the kit still sends the switches explicitly (a teammate's defaults count buffs as always on).
  *
+ * Her ability configs were decoded on 2026-12-06 (`node tools/gamedata/fetch.mjs --extra Config/ConfigAbility/Avatar/Avatar_TheHerta_00_Ability.json
+ * Config/ConfigCharacter/Avatar/Avatar_TheHerta_00_Config.json`, datamine 957e082; framework/validation/review-finitehsr-2026-12.md,
+ * ledger 60). They settle the hit pattern, the Enhanced Skill's order and Message's rules below (confidence: decoded).
+ *
  * Hit pattern of the Skill ("deals X to one designated enemy ... then to the targets hit by this instance and their adjacent targets,
- * repeating 2 times"): three instances. Instance 1 hits the designated enemy only, instance 2 that enemy and its neighbours, instance 3
- * those and THEIR neighbours (enemies within 2 places). So the designated enemy takes 3 hits (Fribbels: 3 x 80%), an adjacent one 2, a
- * second-neighbour (5 enemies) 1. The Enhanced Skill ends with 40% on all enemies. Each instance is its own `Battle.attack` call, so a
- * break in instance 1 prices the later instances as broken, like consecutive hits in game.
- * IN-GAME CHECK: this pattern (do the repeats widen each time, or hit the same set again?). Look at a 5-enemy fight: use the Skill and
- * see whether the outer enemies take damage once, and how many damage numbers the middle enemy shows.
+ * repeating 2 times"): three waves (template `Avatar_TheHerta_00_SKL02`). Wave 1 hits the designated enemy only, wave 2 that enemy and
+ * its neighbours, wave 3 those and THEIR neighbours (enemies within 2 places; `SKL02_Mark_Pre` spreads to the neighbours of the marked
+ * enemies). So the designated enemy takes 3 hits, an adjacent one 2, a second neighbour (5 enemies) 1, all flat X. The Enhanced Skill
+ * then ends with a final hit on EVERY enemy (below). Each wave and the final hit is its own `Battle.attack` call, so a break in wave 1
+ * prices the later hits as broken, like consecutive hits in game. Ledger 22 confirms the widening (the neighbour took 2 bounces).
  *
- * Toughness (K7), internal units, kit text "toughness a/b/c": Skill 45/0/30, Enhanced 60/0/30. Read as 15 per hit received, with the
- * designated enemy's first hit of the Enhanced Skill at 30 (45 + 15 = 60; adjacent 2 hits = 30; the 40% AoE removes none, b = 0).
- * IN-GAME CHECK: only the totals are in the text; the split among hits is assumed. Matters only for where a break lands inside the
- * action. Basic 30/0/0, Ultimate 0/60/0.
+ * Toughness (K7), internal units: 15 per hit received (every `StanceValue` in the config is 15), the Enhanced Skill's final hit
+ * included: designated 3 x 15 + 15 = 60, adjacent 45, second neighbour 30, the others 15. The kit text's "toughness 60/0/30" gives
+ * the designated total only; its 0 / 30 leave out the final hit's 15 (the config is the more specific source). Skill 45/0/30 (15 per
+ * hit, no final hit), Basic 30/0/0, Ultimate 0/60/0.
  *
- * Enhanced Skill, in order (K30: aimed at the enemy with the most Interpretation, ties to the one nearest the middle enemy, then
- * first in standing order; every other action and her teammates use the middle enemy)
- *   1. Consumes 1 Inspiration. N = the aimed enemy's stacks, plus (E1) 50% of the most among it and its neighbours. N is read BEFORE the
- *      stack the Skill inflicts. Erudition count >= 2 doubles the per-stack bonus (8.8% -> 17.6% primary, 4.4% -> 8.8% others).
- *   2. Inflicts 1 stack on it (Answer +1). The aimed enemy then takes 3 x X plus N x 8.8% (x2), added ONCE to its first hit
- *      (Fribbels adds it once to the whole Skill, not per repeat); every other enemy hit takes N x 4.4% (x2), once, on its first hit.
- *      Then 44% on all.
- *   3. +50% Ice DMG for this attack if N >= 42 (Aloofly Honest), for every part of the action.
- *   4. The aimed enemy's stacks are reset to 1 (E1: 15, even if it had fewer), AFTER the hits. Her own after-attack stacks then land.
- *   5. E2: advance 35%.
- * IN-GAME CHECK: (a) the stack bonus once per target or once per hit (Fribbels: once; per hit would triple it); (b) whether the stack the
- * Skill inflicts is counted in N and whether the reset happens before or after the after-attack stacks (kit: N before, reset before);
- * (c) the +50% threshold with E1: N (counted, Fribbels' 28 x 1.5 = 42, the kit's reading) or the enemy's own stacks (the text's
- * literal "the primary target's stack reaches 42"); (d) E1's reset to 15 on an enemy with fewer than 15. Look at the stack count on the
- * target before and after Hear Me Out and at the damage with 41 / 42 stacks.
+ * Enhanced Skill, in order (`Avatar_TheHerta_00_Skill21_Phase02`; K30: aimed at the enemy with the most Interpretation, ties to the one
+ * nearest the middle enemy, then first in standing order; every other action and her teammates use the middle enemy)
+ *   1. Consumes 1 Inspiration. N = the aimed enemy's stacks, plus (E1) 50% of the most among it and its neighbours (not rounded). N is
+ *      read before the Skill changes any stack.
+ *   2. +50% Ice DMG for the whole action if N >= 42 (Aloofly Honest; checked on E1's N, before the doubling below).
+ *   3. 2+ Erudition (counted at battle start): N x 2.
+ *   4. The aimed enemy's stacks are removed and re-added at 1 (E1: 15, even if it had fewer) BEFORE the hits; the re-add gives no Answer.
+ *   5. +1 stack on it (Answer +1): it holds 2 (E1: 16) during the hits.
+ *   6. The three waves of X (80% / 88% at E3), flat.
+ *   7. The final hit on every enemy: 40% (44%) + N x 8% (8.8%) on the aimed enemy, + N x 4% (4.4%) on EVERY other enemy, including
+ *      those 3+ places away that no wave reached; the others' bonus uses the aimed enemy's N, not their own stacks (ledger 22: 63 > 42).
+ *      Fribbels lumps the whole Skill into one multiple; on the aimed enemy the sum is the same.
+ *   8. Her own after-attack stacks land (below). E2: advance 35%.
+ * Ledger 1 and 22 match this hit by hit (bounces 80% only; finals 40% + N x 16% / 8%). IN-GAME CHECK TH-A (the bonus on far enemies,
+ * 3+ places away) and TH-C (the target's count right after the Skill: 2 / 16 + after-attack stacks); (d) whether E1's re-add at 15
+ * applies to an enemy with fewer than 15 (config: `LayerAddWhenStack` 15 on a fresh add, read as "starts at 15", inferred).
  *
- * Aloofly Honest and Message From Beyond the Veil react after any ALLY attack (`actionUsed` of a character or memosprite; a summon's action
+ * Aloofly Honest and Message From Beyond the Veil react to any ALLY attack (`actionUsed` of a character or memosprite; a summon's action
  * is its owner's, as in the rest of the repo; Additional DMG parts are not attacks, nor are actions with no damage part):
- *   - 1 stack on each enemy hit (scaled by the chance it was hit);
+ *   - 1 stack on each enemy hit (scaled by the chance it was hit); in the config it lands before each enemy's first hit
+ *     (`SkillTree01_Regen` OnBeforeHit), here after the action, but before Message's stacks (the only thing that reads it);
  *   - 3 fixed energy (no Energy Regeneration Rate) per enemy hit, at most 5 targets, at least 3 with 2+ Erudition. Expected value over
  *     the exact distribution of the number of distinct enemies hit (`reachedSetDistribution`);
- *   - Message: 1 stack on the hit enemy with the most stacks (ties: nearest the middle), +2 if the attacker is an Erudition CHARACTER
- *     (a memosprite is not; a summon's action is logged as its owner's, so Jing Yuan's Lightning-Lord gives the +2). Exact over the
- *     random hit sets.
- *   "Ally" includes The Herta herself (the text says "ally targets", not "other"). All stacks, including those at the cap, count as
- *   inflicted for Answer. Stacks are all inflicted after the action (the Skill's own are before its hits).
+ *   - Message, only with 2+ Erudition at battle start (`PointB2_Ally` is added by `PointB2_Listen` only when `_Mage_Count >= 2`;
+ *     `STACKS_NEED_TWO_ERUDITION`, IN-GAME CHECK TH-B): after the attack a loop of 1 stack (+2 more if the attacker is an Erudition
+ *     CHARACTER: a memosprite is not; a summon's action is logged as its owner's, so Jing Yuan's Lightning-Lord gives the +2), each
+ *     stack on the hit enemy with the most stacks BELOW 42 (ties: nearest the middle, then standing order); a stack with every hit enemy
+ *     capped is lost. Exact over the random hit sets.
+ *   "Ally" includes The Herta herself (the text says "ally targets", not "other"). All stacks inflicted count for Answer, those at the
+ *   cap too (the config's capped branch still adds the Answer). The Skill's own stack is before its hits.
  * IN-GAME CHECK: (a) does her own attack trigger these (stacks and energy on her own Basic/Skill)? Use Basic ATK and compare the target's
- * stacks and her energy (20 + 3 per target). (b) Does the Message stack need 2+ Erudition in the team? The text puts the CRIT DMG and the
- * "at least 3 targets" under "if the team has 2 or more", and the stack in its own sentence; built as unconditional
- * (`STACKS_NEED_TWO_ERUDITION`). Test with a team of one Erudition (her): attack and read the stacks. (c) Does a stack inflicted at
- * the cap of 42 still give an Answer? Built: yes. (d) Do memosprite and summon attacks count (built: yes, memosprites as allies, a
- * summon as its owner)? (e) Does a summon's hit count as an Erudition attacker for Message's +2 (Lightning-Lord with Jing Yuan)? Built:
- * yes, about 6 extra stacks per Jing Yuan turn. Look: the most-stacked enemy's count before and after one Lightning-Lord action (+3
- * per hit, or +1). docs/in-game-checks.md, check 32.
+ * stacks and her energy (20 + 3 per target). (d) Do memosprite and summon attacks count (built: yes, memosprites as allies, a summon as
+ * its owner)? (e) Does a summon's hit count as an Erudition attacker for Message's +2 (Lightning-Lord with Jing Yuan)? Built: yes,
+ * about 6 extra stacks per Jing Yuan turn; the config's +2 tests the attacking entity's path, which leans to +1 for a battle event.
+ * Look: the most-stacked enemy's count before and after one Lightning-Lord action (+3 per hit, or +1). docs/in-game-checks.md, check 32.
  *
  * Talent: 1 stack on each enemy at battle start, then 25 on the primary (K2: "a random enemy, prioritizing Elite" is the middle enemy). Both
  * count for Answer. Stages (2026-12-04): each later wave's enemies get 1 stack as they enter, then 25 on an Elite-or-above one (the
@@ -129,12 +133,15 @@ const ULT_ATK_TURNS = 3
 const TECHNIQUE_TURNS = 2
 const INSTANCES = 3
 
-/** Whether Message From Beyond the Veil's after-attack stack needs 2+ Erudition in the team (IN-GAME CHECK). */
-const STACKS_NEED_TWO_ERUDITION = false
+/**
+ * Whether Message From Beyond the Veil's after-attack stacks need 2+ Erudition in the team. Yes in her ability config: the listener
+ * on every ally (`MAvatar_TheHerta_00_PointB2_Ally`) is added only by `PointB2_Listen`, which `SkillTree02` adds at OnEnterBattle
+ * when `_Mage_Count >= 2` (decoded 2026-12-06; IN-GAME CHECK TH-B).
+ */
+const STACKS_NEED_TWO_ERUDITION = true
 
 const TOUGHNESS_BASIC = 30
 const TOUGHNESS_HIT = 15
-const TOUGHNESS_ENHANCED_FIRST = 30
 const TOUGHNESS_ULT = 60
 
 const EPS = 1e-9
@@ -174,9 +181,12 @@ export interface SkillPartPlan {
 }
 
 /**
- * One Skill's attack parts, in the order of the text. `instances` are the three attacks of "repeating 2 times", `tail` the Enhanced
- * Skill's final 40% on all (a multiple per enemy). `counted` is N, the stack count the Enhanced Skill's bonus is read from, and
- * `eruditionBonus` whether 2+ Erudition double it. The bonus is added once per enemy, on its first hit.
+ * One Skill's attack parts, in the order of her ability config. `instances` are the three waves of "repeating 2 times" (flat
+ * hits, 15 toughness each); `tail` is the Enhanced Skill's final hit, one part per enemy (none for the plain Skill): the 40% plus
+ * the stack bonus, `counted x 8%` on the target and `counted x 4%` on every other enemy (x2 when `eruditionBonus`), 15 toughness
+ * each. `counted` is N, read before the Skill changes any stack. Source: `Avatar_TheHerta_00_Skill21_Phase02` (final hit
+ * `S03_Mark_Count x SkillP01[0] + Skill21[2]` on the target, `x SkillP01[1]` on the others, `StanceValue` 15) and template
+ * `Avatar_TheHerta_00_SKL02` (`DV_DamageRatio1` = `Skill21[0]` per wave hit, `StanceValue` 15), datamine 957e082 (decoded).
  */
 export function theHertaSkillPlan(args: {
   eidolon: number
@@ -185,26 +195,27 @@ export function theHertaSkillPlan(args: {
   enhanced: boolean
   counted?: number
   eruditionBonus?: boolean
-}): { instances: SkillPartPlan[][], tail: number } {
+}): { instances: SkillPartPlan[][], tail: SkillPartPlan[] } {
   const s = theHertaScalings(args.eidolon)
   const x = args.enhanced ? s.enhanced : s.skill
   const doubled = args.eruditionBonus === true ? 2 : 1
   const counted = args.enhanced ? (args.counted ?? 0) : 0
-  const seen = new Set<number>()
   const instances: SkillPartPlan[][] = []
   for (let k = 0; k < INSTANCES; k++) {
     const hits: SkillPartPlan[] = []
     for (let i = 0; i < args.enemyCount; i++) {
-      if (Math.abs(i - args.target) > k) continue
-      const first = !seen.has(i)
-      seen.add(i)
-      const bonus = first ? counted * (i === args.target ? s.stackPrimary : s.stackOther) * doubled : 0
-      const designatedFirst = args.enhanced && k === 0 && i === args.target
-      hits.push({ enemy: i, scaling: x + bonus, toughness: designatedFirst ? TOUGHNESS_ENHANCED_FIRST : TOUGHNESS_HIT })
+      if (Math.abs(i - args.target) <= k) hits.push({ enemy: i, scaling: x, toughness: TOUGHNESS_HIT })
     }
     instances.push(hits)
   }
-  return { instances, tail: args.enhanced ? s.enhancedAoe : 0 }
+  const tail: SkillPartPlan[] = !args.enhanced
+    ? []
+    : Array.from({ length: args.enemyCount }, (_, i) => ({
+        enemy: i,
+        scaling: s.enhancedAoe + counted * (i === args.target ? s.stackPrimary : s.stackOther) * doubled,
+        toughness: TOUGHNESS_HIT,
+      }))
+  return { instances, tail }
 }
 
 export const TheHerta: Kit = {
@@ -247,13 +258,13 @@ export const TheHerta: Kit = {
       answer = Math.min(ANSWER_CAP, answer + amount)
     }
 
-    /** Enemy indexes, the one with the most stacks first; ties go nearest the middle enemy, then standing order. */
-    const ranking = (): number[] => {
+    /** Enemy indexes, the one with the most stacks first (`count`: the stacks now by default); ties go nearest the middle enemy, then standing order. */
+    const ranking = (count: (i: number) => number = (i) => stackOf(ids[i]!)): number[] => {
       const primary = ids.indexOf(battle.primary)
       return ids
         .map((_, i) => i)
         .sort((a, b) => {
-          const d = stackOf(ids[b]!) - stackOf(ids[a]!)
+          const d = count(b) - count(a)
           if (Math.abs(d) > EPS) return d
           return Math.abs(a - primary) - Math.abs(b - primary) || a - b
         })
@@ -307,30 +318,20 @@ export const TheHerta: Kit = {
         eruditionBonus: eruditionCount() >= 2,
       })
       if (enhanced) inspiration -= 1
+      // Enhanced: the aimed enemy's stacks are removed and re-added at 1 (E1: 15) BEFORE the hits, with no Answer for the re-add;
+      // then the Skill's +1 (both kinds), which counts for Answer.
+      if (enhanced && stackOf(target) > 0) stacks.set(target, e >= 1 ? E1_RESET : NORMAL_RESET)
       inFlight = { enhanced, boost }
       try {
         inflict(target, 1)
-        for (const hits of plan.instances) {
-          battle.attack({
-            attacker: me,
-            ability: 'SKILL',
-            parts: hits.map((h) => ({
-              shape: 'single' as const,
-              target: ids[h.enemy]!,
-              scaling: h.scaling,
-              hit: 0,
-              toughness: h.toughness,
-            })),
-          })
-        }
-        if (plan.tail > 0) battle.attack({ attacker: me, ability: 'SKILL', parts: [{ shape: 'aoe', scaling: plan.tail, hit: 0 }] })
+        const parts = (hits: SkillPartPlan[]): HitPart[] =>
+          hits.map((h) => ({ shape: 'single', target: ids[h.enemy]!, scaling: h.scaling, hit: 0, toughness: h.toughness }))
+        for (const hits of plan.instances) battle.attack({ attacker: me, ability: 'SKILL', parts: parts(hits) })
+        if (plan.tail.length > 0) battle.attack({ attacker: me, ability: 'SKILL', parts: parts(plan.tail) })
       } finally {
         inFlight = undefined
       }
-      if (enhanced) {
-        stacks.set(target, e >= 1 ? E1_RESET : NORMAL_RESET)
-        if (e >= 2) timeline.advance(me, E2_ADVANCE)
-      }
+      if (enhanced && e >= 2) timeline.advance(me, E2_ADVANCE)
     }
 
     timeline.bus.on('attackResolved', (attack) => {
@@ -350,30 +351,43 @@ export const TheHerta: Kit = {
       if (attacks === undefined || !battle.isAlly(action.actor) || downed()) return
       const erudition = eruditionCount()
       const distribution = reachedSetDistribution({ attacks, enemies: ids, primary: battle.primary, gone: (id) => battle.enemies.known(id) && !battle.enemies.has(id) })
-      const order = ranking()
       const attackerIsErudition = battle.isCharacter(action.actor) && battle.member(action.actor).kit.path === 'Erudition'
       const messageOn = !STACKS_NEED_TWO_ERUDITION || erudition >= 2
       const messageStacks = messageOn ? MESSAGE_STACKS + (attackerIsErudition ? MESSAGE_ERUDITION_STACKS : 0) : 0
+      const now = ids.map(stackOf)
+      /** Expected stack change per enemy, and the expected stacks inflicted (all count for Answer, at the cap too). */
       const gain = ids.map(() => 0)
+      let inflicted = 0
       /** P(K >= n) for the number K of distinct enemies hit. */
       const atLeast = Array<number>(ids.length + 2).fill(0)
       for (const [mask, p] of distribution) {
         if (mask === 0) continue
+        // Per set of enemies hit: Aloofly's +1 on each first (it lands on each enemy's first hit: `SkillTree01_Regen` OnBeforeHit),
+        // then Message's stacks one at a time (`PointB2_Ally` OnAfterAttack, a loop of 1, or 1 + 2 for an Erudition attacker): each on
+        // the hit enemy with the most stacks below the cap; none when every hit enemy is capped (lost, its Answer still counts).
+        const after = [...now]
         let k = 0
         ids.forEach((_, i) => {
           if (mask & (1 << i)) {
-            gain[i]! += p
+            after[i] = Math.min(STACK_CAP, after[i]! + 1)
             k++
           }
         })
         for (let n = 1; n <= k; n++) atLeast[n]! += p
-        const best = order.find((i) => mask & (1 << i))!
-        gain[best]! += p * messageStacks
+        for (let j = 0; j < messageStacks; j++) {
+          const best = ranking((i) => after[i]!).find((i) => (mask & (1 << i)) !== 0 && after[i]! < STACK_CAP - EPS)
+          if (best !== undefined) after[best] = Math.min(STACK_CAP, after[best]! + 1)
+        }
+        ids.forEach((_, i) => {
+          gain[i]! += p * (after[i]! - now[i]!)
+        })
+        inflicted += p * (k + messageStacks)
       }
       const floor = erudition >= 2 ? ALOOFLY_MIN_TARGETS_ERUDITION : 0
       let targets = floor
       for (let n = floor + 1; n <= ALOOFLY_MAX_TARGETS; n++) targets += atLeast[n] ?? 0
-      ids.forEach((id, i) => inflict(id, gain[i]!))
+      ids.forEach((id, i) => stacks.set(id, Math.min(STACK_CAP, now[i]! + gain[i]!)))
+      answer = Math.min(ANSWER_CAP, answer + inflicted)
       party.gainEnergy(me, ALOOFLY_ENERGY_PER_TARGET * targets, { fixed: true })
     })
 

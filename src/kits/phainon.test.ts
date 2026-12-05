@@ -314,7 +314,7 @@ describe('the Ultimate and the transformation (E1)', () => {
     expect(t.ph.actions.ultimate!.canUse()).toBe(false)
   })
 
-  it('teammates depart (suspended, untargetable, departed) and Phainon is off the order; the countdown runs at 8 x 66% x 94', () => {
+  it('teammates depart (suspended, untargetable, departed) and Phainon is off the order; the countdown runs at 7 x 66% x 94', () => {
     const t = setup(1)
     charge(t, 12)
     use(t, 'ph', 'ultimate')
@@ -325,32 +325,38 @@ describe('the Ultimate and the transformation (E1)', () => {
       expect(isDeparted(t.battle, id)).toBe(true)
     }
     expect(t.battle.party.get('ph').targetable).toBe(true)
-    expect(tl.spd(CLOCK)).toBeCloseTo(8 * 0.66 * PHAINON_BASE_SPD, 9)
+    // Eight battle events at once, event k (0..7) delayed by k / max(1, 8 - 1) of one gauge at 66% x 94: a unit 7 times as fast that
+    // acts at once (gauge 0) gives the same times (Avatar_Phainon_00_Skill03_BattleEvent, decoded 2026-12-06).
+    expect(tl.spd(CLOCK)).toBeCloseTo(7 * 0.66 * PHAINON_BASE_SPD, 9)
+    expect(tl.av(CLOCK)).toBe(0)
     expect(transformRatio(0)).toBe(0.6)
     // Max HP raised by what the kernel reports for the transformed state.
     expect(t.battle.party.get('ph').maxHp).toBeCloseTo(HP + (HP_TRANSFORMED - HP), 9)
     expect(tl.modifiers.get('ph', E1_MODIFIER)!.turnsLeft).toBe(3)
   })
 
-  it('7 acting extra turns at 1/8 steps, then the final hit at 8/8 (161.2 AV at E1), then everyone is back', () => {
+  it('7 acting extra turns at 0/7, 1/7, ... 6/7 of the countdown (the first at once), then the final hit at 7/7 (161.2 AV at E1)', () => {
     const t = transformed()
-    const step = 10_000 / (8 * 0.66 * 94)
+    // SetActionDelay NormalizedValue = BE_Index / max(1, BE_Count - 1) (the hash 696029444 in that expression is "max", the
+    // function the 0x10 opcode calls), BE_Count 8 (Skill03[3]), base SPD 0.66 x 94 (Skill03_Phase02).
+    const step = 10_000 / (7 * 0.66 * 94)
     const mine = t.actions.filter((a) => a.actor === 'ph')
     const names = mine.map((a) => a.action)
     expect(names.slice(0, 9)).toEqual([
       'ultimate', 'stardeath_verdict', 'bloodthorn_ferry', 'bloodthorn_ferry', 'stardeath_verdict', 'bloodthorn_ferry', 'bloodthorn_ferry',
       'stardeath_verdict', 'final_hit',
     ])
-    for (let k = 1; k <= 7; k++) expect(mine[k]!.at).toBeCloseTo(k * step, 6)
-    expect(mine[8]!.at).toBeCloseTo(8 * step, 6)
-    expect(8 * step).toBeCloseTo(161.19, 2)
+    expect(mine[0]!.at).toBe(0)
+    for (let k = 1; k <= 7; k++) expect(mine[k]!.at).toBeCloseTo((k - 1) * step, 6)
+    expect(mine[8]!.at).toBeCloseTo(7 * step, 6)
+    expect(7 * step).toBeCloseTo(161.19, 2)
     // No teammate acted inside the transformation.
-    expect(t.actions.filter((a) => a.actor !== 'ph' && a.at > 0 && a.at < 8 * step - 1e-6)).toEqual([])
+    expect(t.actions.filter((a) => a.actor !== 'ph' && a.at > 0 && a.at < 7 * step - 1e-6)).toEqual([])
     expect(t.q('transformed')).toBe(false)
     expect(t.battle.timeline.has(CLOCK)).toBe(false)
   })
 
-  it('E0: the countdown is 8 x 60% x 94 (177.3 AV)', () => {
+  it('E0: the countdown is one gauge at 60% x 94 (177.3 AV)', () => {
     const t = transformed(0)
     const final = t.actions.find((a) => a.action === 'final_hit')!
     expect(final.at).toBeCloseTo(10_000 / (0.6 * 94), 6)

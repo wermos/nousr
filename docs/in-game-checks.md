@@ -90,7 +90,8 @@ Code: `src/kits/theHerta.ts` header.
 - The first hit clearly bigger than the next two: the bonus is added once. The sim is right.
 - All three about equal and large: the bonus is on every hit. The sim undercounts her.
 
-**Result:**
+**Result:** (local fork, 2026-12-06) neither: the three hits are equal and plain (80%); the bonus is on the last all-enemy hit
+(framework ledger 1 and 22, and her ability config). See "The Herta and Phainon from their ability configs" at the end.
 
 ---
 
@@ -188,12 +189,14 @@ Short procedures. Same idea: write down what you see.
     **Result:**
 36. **The Herta: Interpretation right after Hear Me Out.** Note the aimed enemy's stacks just after the Skill (the sim: reset
     to 1, plus her own after-attack stacks: 5 if it is the most-stacked enemy hit, else 2). At E1, does the +50% Ice DMG come
-    at 28 stacks (28 x 1.5 = 42, the sim and Fribbels) or only at 42? **Result:**
+    at 28 stacks (28 x 1.5 = 42, the sim and Fribbels) or only at 42? **Result:** (local fork, 2026-12-06) the config resets
+    before the hits and adds the Skill's stack after it, and checks the +50% on E1's count: see TH-C at the end.
 37. **The Herta: "Answer" after her Ultimate.** Is it kept (the sim) or spent? Does a stack put on a 42-stack enemy still give
     an Answer (the sim: yes)? **Result:**
 38. **The Herta's trace stacks when she is the only Erudition character.** Does "after attacking, 1 stack on the
     most-stacked enemy hit" still happen? The sim: yes (only the CRIT DMG and "at least 3 targets" need 2 Erudition).
-    **Result:**
+    **Result:** (local fork, 2026-12-06) the config says no (the listener exists only with 2+ Erudition); the sim now follows
+    it: see TH-B at the end.
 39. **The Herta with Jing Yuan: does Lightning-Lord count as an Erudition attacker?** Note the most-stacked enemy's Interpretation
     before and after one Lightning-Lord action. The sim gives +1 from Aloofly Honest and +3 from Message per hit (Jing Yuan is
     Erudition), about 6 extra stacks per Jing Yuan turn; if Lightning-Lord is not "an Erudition character", it is +1 +1. **Result:**
@@ -439,3 +442,20 @@ up; these are what the config leaves to the game:
 8. **Pure Fiction reinforcements (HE9, high for PF).** Kill one enemy from above 50% HP with a teammate's single-target attack while a
    reinforcement spawns in its place. Does Herta's Follow-Up still happen after that attack? Read: yes (only a new wave clears her
    pending triggers). If not, a reinforcement clears them (the data's `OnWaveMonster`), and most of her PF Follow-Ups are lost.
+
+## The Herta and Phainon from their ability configs (local fork, 2026-12-06; framework ledger 60-61, assumptions TH-A to TH-C, PH-A, PH-B)
+
+Kits `src/kits/theHerta.ts` and `src/kits/phainon.ts`. Their ability configs (`Avatar_TheHerta_00_Ability.json`,
+`Avatar_Phainon_00_Ability.json`, datamine 957e082) settled how the actions run; these are what the game should still show:
+
+1. **The Herta's bonus on far enemies (TH-A).** Hear Me Out on 4-5 enemies, aimed at an edge enemy. Read: the enemies 3-4 places
+   away take one hit, about (40% + N x 4% x 2) of the per-% unit with 2 Erudition (N the target's count with E1's extra), not 40%.
+2. **Message with one Erudition (TH-B).** The Herta with no other Erudition character: Basic ATK one enemy, read its stacks. Read:
+   +1 (Aloofly Honest only). +4 would mean the stacks do not need 2 Erudition.
+3. **The target after Hear Me Out (TH-C).** Its Interpretation right after the Skill, before any other ally acts. Read: 3 (E1: 17)
+   with her as the only Erudition; with 2 Erudition, 3 more if it is still the most-stacked enemy hit. The old model gave 2 / 16.
+4. **Khaslana's first extra turn (PH-A).** From the Ultimate to the final hit, count the enemy turns between the Ultimate and the
+   first extra turn (read: none), between consecutive extra turns, and between the 7th and the final hit (read: equal gaps, ~23
+   AV at E1). If the last gap is one enemy slot shorter, the spacing is 1/8, not 1/7.
+5. **Teammates while Khaslana fights (PH-B).** A teammate's action-bar position before the Ultimate and right after the final hit.
+   Read: the same (the gauges are frozen while they depart).

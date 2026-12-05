@@ -32,12 +32,19 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *
  * The transformation (Khaslana), as the recording settled it (design notes):
  * - One countdown at `ratio x 94` SPD, ratio 60% (66% from E1), Phainon's own base SPD from the game data (`PHAINON_BASE_SPD`; not
- *   the light cone's +12 and no SPD buff: the recording's ~161 AV at E1 is 10,000 / (0.66 x 94)). It is a summon of this kit
- *   (`Battle.addSummon`, `khaslanaClockId`) with 8 times that SPD and a full gauge, so its turns fall at 1/8, 2/8, ... of the
- *   duration. Its turns 1 to 7 each give Phainon an extra turn (`Battle.grantExtraTurn`), where the policy picks one of
- *   Khaslana's abilities; at its 8th the final hit is launched (960% ATK, 1056% at E3, Ultimate DMG split evenly over all enemies,
- *   Fribbels ULT hit 0, toughness 60 each) and the transformation ends. Phainon is suspended (`Timeline.suspend`) for its length:
- *   "Khaslana does not enter his own turn".
+ *   the light cone's +12 and no SPD buff: the recording's ~161 AV at E1 is 10,000 / (0.66 x 94)). Its timing is decoded from the
+ *   ability config (2026-12-06, `Avatar_Phainon_00_Skill03_Phase02` / `Avatar_Phainon_00_Skill03_BattleEvent`, datamine 957e082):
+ *   the Ultimate creates `BE_Count` = `Skill03[3]` = 8 battle events at once, each with base SPD `BE_Speed` = ratio x Phainon's
+ *   `BaseSpeed` and its own `SetActionDelay NormalizedValue = BE_Index / max(1, BE_Count - 1)` (the hash 696029444 in that
+ *   expression is the string hash of "max", the function the 0x10 opcode calls, not a variable). So event k (0..7) acts at k / 7 of
+ *   the countdown: the first AT ONCE, the last (the final hit) at the full countdown. Events 0 to 6 insert an action for Phainon
+ *   (`TurnInsertAction`), event 7 the final hit. Here: one summon of this kit (`Battle.addSummon`, `khaslanaClockId`) with 7 times
+ *   that SPD, advanced 100% when it appears, so its turns fall at 0/7, 1/7, ..., 7/7. Its turns 1 to 7 each give Phainon an extra
+ *   turn (`Battle.grantExtraTurn`), where the policy picks one of Khaslana's abilities; at its 8th the final hit is launched (960%
+ *   ATK, 1056% at E3, Ultimate DMG split evenly over all enemies, Fribbels ULT hit 0, toughness 60 each) and the transformation ends.
+ *   Before 2026-12-06 the turns were at 1/8, ..., 8/8 (first turn ~20 AV after the Ultimate at E1; ledger 61). IN-GAME CHECK PH-A
+ *   (framework assumptions): the first extra turn comes before any enemy acts, and the gaps are 1/7 of the countdown (~23 AV at E1).
+ *   Phainon is suspended (`Timeline.suspend`) for its length: "Khaslana does not enter his own turn".
  * - "Other teammates depart and cannot take action": every other member and their memosprites and summons are suspended (gauges
  *   kept), made untargetable for enemies and marked departed (`setDeparted`, for Arcadia of Woven Dreams). Enemies keep acting and
  *   can only target Khaslana. A teammate action during the transformation stops the run with an error naming the rule to guard
@@ -89,7 +96,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *
  * IN-GAME CHECK notes (not yet copied to docs/in-game-checks.md; the local fork keeps them in framework/validation/assumptions.md):
  * - Khaslana's extra turns do not count down buffs held by Phainon (recording: E1's 3 turns unchanged; design notes).
- * - The 8th extra turn is the final hit only (Khaslana acts on 7).
+ * - The 8th extra turn is the final hit only (Khaslana acts on 7). Decoded 2026-12-06: battle event 7 inserts only the final hit.
+ * - PH-A (above): the first extra turn at once, then every 1/7. PH-B: teammates' gauges frozen while they depart (not in the data
+ *   read; FiniteHSR lets time pass for them).
  * - Blast/AoE ally abilities (Sparkle's Ultimate, Dan Heng PT's Shields) count as "targeting" him; a summon's action (the
  *   Souldragon's) does not — VERIFIED IN GAME 2026-12-04 (recording 07.16.23.11: Sparkle Ult +1 at 0:44, Souldragon Shield +0 at 2:50).
  * - Enemy attacks give min(1, expected hits) Coreflame per attack.
@@ -450,7 +459,9 @@ export const Phainon: Kit = {
       hpAdded = Math.max(0, battle.combatStats(me).HP - before)
       party.setStats(me, { maxHp: party.get(me).maxHp + hpAdded })
 
-      battle.addSummon({ id: clock, owner: me, baseSpd: KHASLANA_TURNS * transformRatio(e, defeated) * PHAINON_BASE_SPD, takeTurn: clockTurn })
+      // The 8 battle events, event k (0..7) at k / 7 of one gauge at ratio x 94 (see the header): one unit 7 times as fast, acting at once.
+      battle.addSummon({ id: clock, owner: me, baseSpd: (KHASLANA_TURNS - 1) * transformRatio(e, defeated) * PHAINON_BASE_SPD, takeTurn: clockTurn })
+      timeline.advance(clock, 1)
       if (e >= 1) modifiers.apply({ id: E1_MODIFIER, target: me, source: me, duration: { turns: E1_TURNS, tick: 'turnEnd' } })
     }
 

@@ -64,7 +64,8 @@ describe('The Herta through the real kernel', () => {
       // Fribbels counts E1's extra 50% on the same enemy (primary has the most); the kit's N is own + 0.5 x the most of itself and neighbours.
       const counted = eidolon >= 1 ? stacks * 1.5 : stacks
       const plan = theHertaSkillPlan({ eidolon, enemyCount: 3, target: 1, enhanced: true, counted, eruditionBonus: true })
-      const onPrimary = plan.instances.flat().filter((h) => h.enemy === 1).reduce((a, h) => a + h.scaling, 0) + plan.tail
+      // The bonus sits on the final hit (her ability config); Fribbels lumps the whole Skill, so only the sum is compared.
+      const onPrimary = [...plan.instances.flat(), ...plan.tail].filter((h) => h.enemy === 1).reduce((a, h) => a + h.scaling, 0)
       near(onPrimary, lumped)
       // The Ultimate: 200% (220% at E5) + 1% per Answer (+ E6, with Fribbels' 3 enemies = 140%).
       near(hits.ULT![0]!.scaling!, theHertaUltMultiple(eidolon, 60, 3))
