@@ -140,15 +140,18 @@ describe('Jing Yuan per action, priced as Fribbels prices it (one enemy)', () =>
     }
   })
 
-  it('the price per hit changes with the hit count: 6 hits or more add 25% CRIT DMG, and the Ashblazing stacks follow', () => {
+  it('the price per hit changes with the hit count only at 6 hits (+25% CRIT DMG); the Ashblazing stacks come from the set module', () => {
+    // Since 2026-12-06 the adapter hides 4-piece Ashblazing from Fribbels' Jing Yuan finalizer (`withoutAshblazingFinalizer`), so the
+    // stacks are the count the request sends (NouSR's set module builds them hit by hit), not Fribbels' model of the hit count.
     const m = jy(0, false)
-    const perHit = (hits: number) => {
-      const r = kernel.actionDamage(request(m, { talentHitsPerAction: hits, talentAttacks: hits }))
+    const perHit = (hits: number, stacks = 0) => {
+      const r = kernel.actionDamage({ ...request(m, { talentHitsPerAction: hits, talentAttacks: hits }), setConditionals: { [Sets.TheAshblazingGrandDuke]: stacks } })
       return r.hits.FUA![0]!.damage / r.hits.FUA![0]!.scaling!
     }
     expect(perHit(6) / perHit(5)).toBeGreaterThan(1.05)
-    expect(perHit(10)).toBeGreaterThan(perHit(6))
-    expect(perHit(30)).toBeGreaterThanOrEqual(perHit(10))
+    expect(perHit(10)).toBeCloseTo(perHit(6), 6)
+    expect(perHit(30)).toBeCloseTo(perHit(10), 6)
+    expect(perHit(10, 8)).toBeGreaterThan(perHit(10, 0))
   })
 
   it("E6's Vulnerable stacks follow the order the hits land (3 hits on one enemy: 0, 1, 2 stacks)", () => {

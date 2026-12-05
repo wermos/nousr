@@ -449,10 +449,17 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
 - **Herta's kit** (`src/kits/herta.ts`) counts falls to 50% and follows the next ally attack with one Follow-Up of one AoE hit per trigger
   (her ability config, decoded in the kit header). Light cone modules The Birth of the Self, Geniuses' Repose, The Seriousness of Breakfast;
   ornament set Sigonia, the Unclaimed Desolation.
-- **KNOWN APPROXIMATION (adapter):** Fribbels' Ashblazing Grand Duke finalizers of 10 characters (Herta among them) index a table by enemy
-  count 1 / 3 / 5 and give NaN for 2 or 4 when the attacker wears 4 pieces. `FribbelsKernel.actionDamage` re-prices only those NaN hits
-  with one enemy more. For those characters Fribbels' own Ashblazing hit model also replaces the stack count the set module sends, on FUA
-  hits (pre-existing; framework assumptions HE7).
+- **The Ashblazing Grand Duke (4 pieces) has one source of stacks** (2026-12-06, after the independent review, framework
+  review-herta-1013.md item 1): about 55 characters' Fribbels finalizers (`boostAshblazingAtkContainer` / `boostUltAshblazingAtk`)
+  replaced the stack count the set module sends with Fribbels' own fresh-Follow-Up model on Follow-Up DMG (and gave NaN for 2 or 4
+  enemies). The adapter now hides the 4-piece match from the attacker's finalizer (`withoutAshblazingFinalizer` in
+  `src/kernel/fribbels/fribbelsKernel.ts`), and the set module builds the stacks hit by hit: a new Follow-Up removes the old stacks as it
+  starts, and each of its FUA attacks is priced at the mean of its own instances' stacks (`meanStacks`; read through the new
+  `Battle.attackInProgress`). For one-attack Follow-Ups this is Fribbels' own table; for split ones (Herta's Talent loop, Jing Yuan's
+  Lightning-Lord at E6) later attacks now see the stacks the earlier ones built. Characters whose kits are in the roster and have such
+  finalizers: Herta, Jing Yuan, Acheron, Dan Heng PT, Rin Tohsaka (Follow-Up DMG), Archer, Silver Wolf (buffed), Anaxa, The Herta,
+  Sparxie (Follow-Up DMG of the Ultimate action). On the current account only Herta wears 4 pieces; no stored scenario other than
+  herta-herta changed.
 
 ## Enemy profiles
 

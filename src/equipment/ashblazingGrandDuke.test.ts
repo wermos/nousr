@@ -5,7 +5,7 @@ import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest, KernelBuild } from '../kernel/types'
 import type { Kit, KitAction } from '../kits/kit'
 import type { Rule } from '../scenario/types'
-import { TheAshblazingGrandDuke, hitsOfParts } from './ashblazingGrandDuke'
+import { TheAshblazingGrandDuke, hitsOfParts, meanStacks } from './ashblazingGrandDuke'
 import type { MemberEquipment } from './equipment'
 import { lightConeWithoutBehaviour } from './equipment'
 
@@ -165,8 +165,9 @@ describe('The Ashblazing Grand Duke: counting hits from an attack\'s parts', () 
 
 describe('The Ashblazing Grand Duke: 4 pieces, stacks as the battle unfolds', () => {
   // Turns: 1 basic, 2 Follow-Up (3 hits), 3 basic, 4 Follow-Up (2 hits), 5 basic, then basics.
-  // Stacks: the Follow-Up on turn 2 builds 3; turn 3 reads 3. Turn 4 reads 3 (the Follow-Up that removes them is
-  // priced with them) and builds 2, refreshing the 3 turns. Turns 5, 6, 7 read 2; the duration ends at turn 7's end.
+  // Stacks: the Follow-Up on turn 2 is one attack of 3 hits, priced at the mean of 1, 2, 3 = 2, and builds 3; turn 3 reads 3.
+  // Turn 4's Follow-Up removes them as it starts: 2 hits priced at the mean of 1, 2 = 1.5, building 2 and refreshing the 3 turns.
+  // Turns 5, 6, 7 read 2; the duration ends at turn 7's end.
   const script: Step[] = [{ use: 'basic' }, { use: 'followUp', parts: singles(3) }, { use: 'basic' }, { use: 'followUp', parts: singles(2) }, { use: 'basic' }]
 
   it('reads 0, then the stacks the last Follow-Up built, then expires 3 of the wearer\'s turns after the last Follow-Up', () => {
@@ -174,8 +175,8 @@ describe('The Ashblazing Grand Duke: 4 pieces, stacks as the battle unfolds', ()
     const battle = battleOf([member('wearer', scripted('wearer', script), 4)], policyOf('wearer', script), kernel, { cycles: 2 })
     const seen = watch(battle, 'wearer')
     battle.run()
-    // One damage event per attack: basic 0, FUA 0 (builds 3), basic 3, FUA 3 (builds 2), basics 2, 2, 2, then 0.
-    expect(seen.slice(0, 9).map((s) => s.stacks)).toEqual([0, 0, 3, 3, 2, 2, 2, 0, 0])
+    // One damage event per attack: basic 0, FUA 2 (builds 3), basic 3, FUA 1.5 (builds 2), basics 2, 2, 2, then 0.
+    expect(seen.slice(0, 9).map((s) => s.stacks)).toEqual([0, 2, 3, 1.5, 2, 2, 2, 0, 0])
     expect(seen.slice(0, 9).map((s) => s.ability)).toEqual(['BASIC', 'FUA', 'BASIC', 'FUA', 'BASIC', 'BASIC', 'BASIC', 'BASIC', 'BASIC'])
   })
 
@@ -190,11 +191,11 @@ describe('The Ashblazing Grand Duke: 4 pieces, stacks as the battle unfolds', ()
     )
     const seen = watch(battle, 'wearer')
     battle.run()
-    // 3 hits x 3 enemies = 9, capped at 8. The Follow-Up's own damage reads 0; the next basics read 8.
+    // 3 hits x 3 enemies = 9 in one attack: priced at the mean of 1..8, 8 = 44 / 9; then 9, capped at 8, for the next basics.
     const followUp = seen.filter((s) => s.ability === 'FUA')
     const basics = seen.filter((s) => s.ability === 'BASIC')
     expect(followUp).toHaveLength(3)
-    expect(followUp.every((s) => s.stacks === 0)).toBe(true)
+    expect(followUp.every((s) => Math.abs(s.stacks - 44 / 9) < 1e-9)).toBe(true)
     expect(basics.slice(0, 3).every((s) => s.stacks === 8)).toBe(true)
   })
 
@@ -232,8 +233,9 @@ describe('The Ashblazing Grand Duke: 4 pieces, stacks as the battle unfolds', ()
     const battle = battleOf([member('wearer', twoAttacks('wearer'), 4)], [{ unit: 'wearer', use: 'followUp', when: [] }], kernel, { cycles: 1 })
     const seen = watch(battle, 'wearer')
     battle.run()
-    // Every turn is the same two-attack Follow-Up: 2 + 3 = 5 stacks after the first, read by the next one's two attacks.
-    expect(seen.slice(0, 4).map((s) => s.stacks)).toEqual([0, 0, 5, 5])
+    // Every turn is the same two-attack Follow-Up, starting from 0: the 2 hits at the mean of 1, 2 = 1.5, the 3 hits at the mean of
+    // 3, 4, 5 = 4 (the stacks the same Follow-Up built before them count).
+    expect(seen.slice(0, 4).map((s) => s.stacks)).toEqual([1.5, 4, 1.5, 4])
   })
 
   it('counts only the wearer\'s own Follow-Up ATKs: a teammate\'s Follow-Up and the wearer\'s other abilities add nothing', () => {
@@ -258,5 +260,21 @@ describe('The Ashblazing Grand Duke: 4 pieces, stacks as the battle unfolds', ()
     battleOf([member('wearer', scripted('wearer', basicOnly), 4)], policyOf('wearer', basicOnly), kernel, { cycles: 1 }).run()
     expect(requests.length).toBeGreaterThan(0)
     expect(requests.every((r) => r.setConditionals?.[SET] === 0)).toBe(true)
+  })
+})
+
+describe('The Ashblazing Grand Duke: meanStacks', () => {
+  it("is Fribbels' per-hit table for AoE hits: 1 enemy 1, 2, 3; 3 enemies 2, 5, then capped; 5 enemies 3, then capped", () => {
+    expect([0, 1, 2].map((b) => meanStacks(b, 1))).toEqual([1, 2, 3])
+    expect([0, 3].map((b) => meanStacks(b, 3))).toEqual([2, 5])
+    expect(meanStacks(6, 3)).toBeCloseTo((7 + 8 + 8) / 3, 12)
+    expect(meanStacks(0, 5)).toBe(3)
+    expect(meanStacks(5, 5)).toBeCloseTo((6 + 7 + 8 + 8 + 8) / 5, 12)
+  })
+
+  it('a fractional (expected) hit count weights the last hit by its fraction; 0 hits is the stacks so far', () => {
+    expect(meanStacks(0, 2.5)).toBeCloseTo((1 + 2 + 0.5 * 3) / 2.5, 12)
+    expect(meanStacks(4, 0)).toBe(4)
+    expect(meanStacks(12, 0)).toBe(8)
   })
 })

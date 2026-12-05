@@ -174,15 +174,16 @@ describe('The Ashblazing Grand Duke (115) against Fribbels', () => {
     expect(perUnit(eight.hits.BASIC) / perUnit(none.hits.BASIC)).toBeCloseTo(eight.stats.ATK / none.stats.ATK, 6)
   })
 
-  it('a battle sends the stacks it built to Fribbels: the first Basic reads 0, the Follow-Up reads the stacks before it, the next Basic reads what the Follow-Up built', () => {
+  it('a battle sends the stacks it built to Fribbels: the first Basic reads 0, a Follow-Up reads the stacks its own hits build, the next Basic reads what the Follow-Up built', () => {
     // One enemy and one part per action: each action is one damage event, and each Follow-Up instance builds one stack.
     const script: Step[] = [{ use: 'basic' }, { use: 'followUp' }, { use: 'followUp' }, { use: 'basic' }]
     const seen = run(build, equipmentOf({ module: TheAshblazingGrandDuke, pieces: 4 }), scripted('wearer', script), script)
     const at = (stacks: number) => direct(build, { [name]: stacks })
     expect(seen[0]!.damage).toBeCloseTo(perUnit(at(0).hits.BASIC), 6)
-    // Follow-Up 1 is priced with 0 stacks and builds 1; Follow-Up 2 is priced with those 1 and builds 1 again.
-    expect(seen[1]!.damage).toBeCloseTo(perUnit(at(0).hits.FUA), 6)
+    // Each Follow-Up removes the old stacks as it starts, and its one hit is priced with the stack it adds: 1 (2026-12-06 reading).
+    expect(seen[1]!.damage).toBeCloseTo(perUnit(at(1).hits.FUA), 6)
     expect(seen[2]!.damage).toBeCloseTo(perUnit(at(1).hits.FUA), 6)
+    expect(perUnit(at(1).hits.FUA)).toBeGreaterThan(perUnit(at(0).hits.FUA)!)
     expect(seen[3]!.damage).toBeCloseTo(perUnit(at(1).hits.BASIC), 6)
   })
 })

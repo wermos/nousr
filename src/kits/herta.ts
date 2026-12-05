@@ -43,7 +43,11 @@ import type { Kit, KitInstance } from './kit'
  *   ends (data: `MAvatar_Herta_Passive_Flag`); triggers left by reactions to it wait for the next ally attack. The listener runs after
  *   other reactions to the same action (low priority), so a teammate's after-attack Additional DMG that crosses the line is caught.
  *   Fribbels lumps the hits into one (`fuaStacks` x 43%); NouSR prices each hit as its own attack (fuaStacks 1), so a hit that breaks
- *   or crosses the line changes the next one.
+ *   or crosses the line changes the next one. With 4 pieces of The Ashblazing Grand Duke (her equipped set) the stacks build across
+ *   the loop's hits, all one Follow-Up: the set module prices hit k at the mean of its own instances' stacks (3 enemies: 2, 5, 7.67),
+ *   which is Fribbels' lumped price at fuaStacks = k minus that at k - 1 (review-herta-1013.md item 1) except at the cap of 8, which
+ *   Fribbels applies to the hit's mean (8) and the module to each instance (7 + 8 + 8). The kernel adapter hides the
+ *   set from Fribbels' Herta finalizer, whose own model priced every hit as the first of a fresh Follow-Up (2026-12-06 fix).
  * - E2: each trigger (each loop hit, before it lands) adds CRIT Rate +3%, up to 5 stacks, for the rest of the battle (data: the stack
  *   is added inside the loop and never removed). Fribbels' `e2TalentCritStacks`.
  * - E4: Talent DMG +10% (Fribbels applies it to every FUA hit at E4).
@@ -244,7 +248,8 @@ export const Herta: Kit = {
         const share = hpShare(enemy)
         return {
           characterConditionals: {
-            // Each Talent hit is its own attack (see the header); Fribbels multiplies its lumped hit by this.
+            // Each Talent hit is its own attack (see the header); Fribbels multiplies its lumped hit's multiple by this, which NouSR
+            // normalises away (K11). Ashblazing comes from the set module's stack count, not from this.
             fuaStacks: 1,
             techniqueBuff: modifiers.has(me, TECHNIQUE_MODIFIER),
             targetFrozen: certain(battle.presence(enemy, FROZEN)),

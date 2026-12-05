@@ -417,7 +417,7 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
    statue with the most action delay left is marked Soulfreed. Check on a recording of node 3: the order of its first turns, and the team's
    DMG after a Soulfreed statue dies.
 
-## Herta (1013, the 4-star Erudition) and her light cones (local fork, 2026-12-06; framework ledger 57, assumptions HE1-HE8)
+## Herta (1013, the 4-star Erudition) and her light cones (local fork, 2026-12-06; framework ledger 57-58, assumptions HE1-HE9)
 
 Kit `src/kits/herta.ts`. Her ability config settled the Skill's 30% / 70% split, when the HP checks happen and how Talent triggers add
 up; these are what the config leaves to the game:
@@ -426,11 +426,16 @@ up; these are what the config leaves to the game:
    with 3 AoE hits of 43%. Count the damage numbers on one enemy during that Follow-Up.
 2. **Talent energy (HE2).** Note Herta's energy before and after that 3-hit Follow-Up. Read: +15 x her Energy Regeneration Rate (+5 per
    hit); +5 x ERR would mean per Follow-Up.
-3. **E6 duration (HE3).** Use her Ultimate right after her own Basic ATK / Skill (in her turn), then check her buff list at her next turn:
-   read as gone. Cast it during a teammate's turn instead: read as still up during her next turn.
+3. **E6 duration (HE3).** Herta uses her Skill and her energy reaches full; cast her Ultimate at once (before the next unit's turn). On
+   her NEXT turn, is the ATK buff icon still there, or is her Skill hit 25% ATK higher than without it? Read: gone (the engine's
+   Ultimate window after her action is inside her turn, so `LifeStepImmediately` ends it with that turn). Cast it during a teammate's
+   turn instead: read as still up during her next turn.
 4. **The Birth of the Self (HE4).** Her Follow-Up on two enemies, one above and one below 50% HP: the one below takes 48% more FUA DMG
    (non-crit vs non-crit).
 5. **Geniuses' Repose (HE5).** After a kill in her own turn, count her turns until the CRIT DMG buff is gone. Read: 3 more turns.
 6. **Sigonia (HE6).** Count its stacks after a Pure Fiction wave change: enemies removed without being killed read as no stack.
 7. **Pure Fiction HP loss (HE8).** When the wave Boss falls below 50% from the -3% per kill (not an attack), does Herta follow up after
    the next ally attack? Read: no.
+8. **Pure Fiction reinforcements (HE9, high for PF).** Kill one enemy from above 50% HP with a teammate's single-target attack while a
+   reinforcement spawns in its place. Does Herta's Follow-Up still happen after that attack? Read: yes (only a new wave clears her
+   pending triggers). If not, a reinforcement clears them (the data's `OnWaveMonster`), and most of her PF Follow-Ups are lost.

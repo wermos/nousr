@@ -1179,6 +1179,27 @@ export class Battle {
    * (ledger row 45). With an enemy profile (enemies never die) a bounce is split evenly as before.
    */
   attack(spec: AttackSpec): number {
+    const outer = this.attackSpecInProgress
+    this.attackSpecInProgress = spec
+    try {
+      return this.resolveAttack(spec)
+    } finally {
+      this.attackSpecInProgress = outer
+    }
+  }
+
+  private attackSpecInProgress: AttackSpec | undefined
+
+  /**
+   * The `Battle.attack` call being resolved (its attacker, ability and parts, read-only), undefined outside one. For an equipment module
+   * or kit that prices a hit by the attack it belongs to while the kernel request is built (The Ashblazing Grand Duke counts the
+   * attack's own hits: `hitsOfParts`).
+   */
+  get attackInProgress(): Readonly<AttackSpec> | undefined {
+    return this.attackSpecInProgress
+  }
+
+  private resolveAttack(spec: AttackSpec): number {
     const attacker = this.member(spec.attacker)
     const ids = [...this.enemies.ids]
     if (ids.length === 0 && !this.enemies.inLimbo(this.primary)) {

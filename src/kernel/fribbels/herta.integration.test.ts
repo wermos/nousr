@@ -27,6 +27,7 @@ function price(o: {
   injectedBuffs?: DamageRequest['injectedBuffs']
   sigonia?: number
   count?: number
+  ashblazing?: number
 } = {}) {
   return kernel.actionDamage({
     attacker: {
@@ -39,7 +40,7 @@ function price(o: {
     },
     teammates: [],
     build,
-    setConditionals: { 'The Ashblazing Grand Duke': 0, [Sets.SigoniaTheUnclaimedDesolation]: o.sigonia ?? 0 },
+    setConditionals: { 'The Ashblazing Grand Duke': o.ashblazing ?? 0, [Sets.SigoniaTheUnclaimedDesolation]: o.sigonia ?? 0 },
     ...(o.injectedBuffs && { injectedBuffs: o.injectedBuffs }),
     enemy: { count: o.count ?? 3, level: 95, maxToughness: 480, resistance: 0.2, elementalWeak: true, weaknessBroken: false },
   })
@@ -118,14 +119,20 @@ describe("Herta's light cone candidates and Sigonia through the real kernel", ()
   })
 })
 
-describe("Fribbels' Ashblazing table for 2 or 4 enemies (adapter guard)", () => {
-  it('with 4 pieces of Ashblazing, a FUA hit against 2 / 4 enemies is priced as against 3 / 5 (Fribbels gives NaN); other hits keep the count', () => {
-    for (const [count, as] of [[2, 3], [4, 5]] as const) {
-      const r = price({ count })
-      expect(Number.isNaN(hit(r, 'FUA').damage)).toBe(false)
-      expect(hit(r, 'FUA').damage).toBeCloseTo(hit(price({ count: as }), 'FUA').damage, 6)
-      expect(r.damage.FUA).toBeCloseTo(hit(r, 'FUA').damage, 6)
-      expect(hit(r, 'SKILL').damage).toBeCloseTo(hit(price({ count }), 'SKILL').damage, 6)
+describe("4-piece Ashblazing: priced from the set module's stack count only (the adapter hides it from her Fribbels finalizer)", () => {
+  it("the count the request sends sets her FUA ATK: 5 stacks = +30% ATK% (Fribbels' Herta finalizer would replace it with its own model)", () => {
+    const five = price({ ashblazing: 5 })
+    const injected = price({ ashblazing: 0, injectedBuffs: [{ stat: 'ATK_PERCENT', value: 0.3, target: 'self' }] })
+    expect(perUnit(hit(five, 'FUA'))).toBeCloseTo(perUnit(hit(injected, 'FUA')), 6)
+    expect(perUnit(hit(five, 'FUA'))).toBeGreaterThan(perUnit(hit(price({ ashblazing: 0 }), 'FUA')) * 1.01)
+  })
+
+  it('no NaN, and the same FUA price, against 1 to 5 enemies (her Fribbels table only had 1, 3 and 5 rows)', () => {
+    const at3 = perUnit(hit(price({ count: 3, ashblazing: 4 }), 'FUA'))
+    for (const count of [1, 2, 4, 5]) {
+      const r = price({ count, ashblazing: 4 })
+      expect(Number.isNaN(r.damage.FUA)).toBe(false)
+      expect(perUnit(hit(r, 'FUA'))).toBeCloseTo(at3, 6)
     }
   })
 })

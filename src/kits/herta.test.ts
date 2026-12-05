@@ -6,7 +6,7 @@ import { loadEnemyProfile } from '../enemy/profile'
 import type { EnemyProfile } from '../enemy/profile'
 import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest } from '../kernel/types'
-import { E6_MODIFIER, Herta, TECHNIQUE_MODIFIER, hertaScalings } from './herta'
+import { E6_MODIFIER, Herta, TALENT_ACTION, TECHNIQUE_MODIFIER, hertaScalings } from './herta'
 import type { Kit } from './kit'
 
 const base = loadEnemyProfile('generic-moc')
@@ -72,6 +72,8 @@ interface Options {
   hp?: number | undefined
   fua?: number
   techniques?: boolean
+  /** Default: weak to Fire only (no toughness removed by Ice or Quantum, so no break). */
+  iceWeak?: boolean
 }
 
 function setup(o: Options = {}) {
@@ -102,7 +104,7 @@ function setup(o: Options = {}) {
     profile,
     enemyCount: o.enemies ?? 3,
     // No weakness to Ice or Quantum: no toughness is removed, so no break (and no Freeze) gets in the way.
-    weaknesses: ['Fire'],
+    weaknesses: o.iceWeak === true ? ['Ice'] : ['Fire'],
     cycles: 1,
     start: { energy: 0, skillPoints: 3, techniques: o.techniques ?? false },
     kernel: makeKernel(requests, o.fua),
@@ -326,5 +328,49 @@ describe('Technique and a profile without HP', () => {
     expect(amounts(of(t, 'SKILL'))).toEqual([478.5, 1116.5])
     t.use('herta', 'basic')
     expect(amounts(of(t, 'BASIC'))).toEqual([1100])
+  })
+})
+
+describe('review fixes (framework/validation/review-herta-1013.md)', () => {
+  it('Skill bonus at exactly 50% HP (the data: GreaterEqual)', () => {
+    // HP lost without an ally's damage (no Talent trigger) takes the one enemy to 5,000 of 10,000: the 30% hit still has the bonus
+    // (478.5), the 70% hit does not (770).
+    const t = setup({ enemies: 1 })
+    t.battle.enemies.takeDamage('enemy1', 5000)
+    expect(t.hp('enemy1')).toBe(5000)
+    t.use('herta', 'skill')
+    expect(amounts(of(t, 'SKILL'))).toEqual([478.5, 770])
+  })
+
+  it('toughness: Basic 30, Skill 9 + 21 on every enemy, Ultimate 60, Talent 15 per hit (enemies weak to Ice, bar 480)', () => {
+    const t = setup({ iceWeak: true })
+    const bar = () => t.battle.enemies.ids.map((id) => t.battle.enemies.toughness(id))
+    t.use('herta', 'basic')
+    expect(bar()).toEqual([480, 450, 480])
+    t.use('herta', 'skill')
+    expect(bar()).toEqual([450, 420, 450])
+    t.battle.party.setEnergy('herta', 110)
+    t.use('herta', 'ultimate')
+    expect(bar()).toEqual([390, 360, 390])
+    // The ally's 600% takes all three under 50%: 3 Talent hits of 15 on each enemy.
+    t.use('ally', 'aoe', 6)
+    expect(bar()).toEqual([345, 315, 345])
+  })
+
+  it('her own Follow-Up does not set off another: a fall caused by a reaction to it waits for the next ally attack', () => {
+    const t = setup()
+    // A teammate's reaction to Herta's Follow-Up (a bare AoE Additional DMG of 600%) takes enemy1 and enemy3 under 50%.
+    let reacted = false
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.actor !== 'herta' || a.action !== TALENT_ACTION || reacted) return
+      reacted = true
+      t.battle.attack({ attacker: 'ally', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 6, hit: 0, additional: true }] })
+    })
+    t.use('ally', 'basic', 6) // enemy2 falls: one Follow-Up of 1 hit on 3 enemies
+    expect(t.actions.filter((a) => a.actor === 'herta' && a.kind === 'followUp')).toHaveLength(1)
+    expect(t.fua()).toHaveLength(3)
+    expect(t.q('talent_pending')).toBe(2)
+    t.use('ally', 'basic', 0.01) // the next ally attack: a 2-hit Follow-Up
+    expect(t.fua()).toHaveLength(9)
   })
 })

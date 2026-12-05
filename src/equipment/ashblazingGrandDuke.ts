@@ -22,9 +22,13 @@ import type { SetModule } from './equipment'
  *   an AoE part and a 6-hit bounce in one attack; Jing Yuan's Lightning-Lord is several attacks in one action).
  *   Approximation: the count is an expected value (K17) and is capped at 8 after summing, so the cap is applied to
  *   the mean and not to each outcome.
- * - The Follow-Up that removes the stacks is priced with them. When it ends (`actionUsed`, kind followUp) they are
- *   replaced by the stacks its own hits built, so every hit of one Follow-Up sees the same count, whichever enemy it
- *   hits.
+ * - A new Follow-Up of the wearer removes the old stacks as it starts (`actionStarted`, kind followUp), and its stacks build
+ *   hit by hit (local fork, 2026-12-06: framework review-herta-1013.md item 1). Each of its FUA attacks (`Battle.attack`, read
+ *   while it is priced through `Battle.attackInProgress`) is priced at the mean of min(8, built + i) over its own hits i = 1..n, a
+ *   hit's own stack counting for its damage (Fribbels' model, `getHitMultiByTargetsAndHits`: 3 enemies' AoE hits at 2, 5, 8), then
+ *   `built` grows by n. Anything else priced inside it reads min(8, built). When it ends (`actionUsed`, kind followUp) the stacks it
+ *   built stay for the next 3 turns. The kernel adapter hides the set from the characters' own Fribbels Ashblazing finalizers, so this
+ *   count is the only one (`withoutAshblazingFinalizer`, src/kernel/fribbels/fribbelsKernel.ts).
  * - Stacks last 3 of the wearer's turns from the last time they were set, counted as the engine counts a buff the
  *   wearer's own turn ends (`turnEnd`). Setting them again refreshes the 3 turns.
  *
@@ -33,7 +37,8 @@ import type { SetModule } from './equipment'
  * counts a 3-enemy AoE hit once. With 3 enemies that is a factor of 3 on every AoE Follow-Up, so this choice moves
  * results a lot for those teams.
  * IN-GAME CHECK: "This effect is removed the next time the wearer uses a Follow-Up ATK." Read as the
- * Follow-Up that removes the stacks is still priced with them (the stacks are gone once it has resolved).
+ * stacks being removed when it starts, before its hits (Fribbels' reading; until 2026-12-06 this module priced it with the old
+ * stacks, which Fribbels' own finalizers overrode on Follow-Up DMG for most characters anyway).
  * IN-GAME CHECK: whether each new stack refreshes the 3-turn duration, or each stack lasts 3 turns on its own.
  * Read as the whole effect refreshing (one duration for all stacks).
  */
@@ -71,6 +76,21 @@ export function hitsOfParts(battle: Battle, parts: readonly HitPart[]): number {
   return total
 }
 
+/**
+ * The stack count one Follow-Up attack is priced with: the mean of min(8, built + i) over its hits i = 1..n (n may be fractional, an
+ * expected count: the last, partial hit is weighted by its fraction). `built` is the hits the same Follow-Up dealt before it. 0 hits: the
+ * stacks so far. Exported for the tests.
+ */
+export function meanStacks(built: number, n: number): number {
+  if (!(n > 0)) return Math.min(MAX_STACKS, built)
+  const whole = Math.floor(n)
+  let sum = 0
+  for (let i = 1; i <= whole; i++) sum += Math.min(MAX_STACKS, built + i)
+  const part = n - whole
+  if (part > 0) sum += part * Math.min(MAX_STACKS, built + whole + 1)
+  return sum / n
+}
+
 export const TheAshblazingGrandDuke: SetModule = {
   kind: 'set',
   type: 'relic',
@@ -83,8 +103,17 @@ export const TheAshblazingGrandDuke: SetModule = {
 
     const me = wearer.key
     const { timeline } = battle
-    /** Follow-Up hits of the wearer since its last Follow-Up ended. */
+    /** Follow-Up hits of the wearer's Follow-Up in progress (from its start). */
     let instances = 0
+    /** Wearer's Follow-Ups in progress (one, unless one runs inside another). */
+    let open = 0
+
+    timeline.bus.on('actionStarted', (action) => {
+      if (action.actor !== me || action.kind !== 'followUp') return
+      // The old stacks are removed as the new Follow-Up starts; its own hits build new ones.
+      if (open === 0) instances = 0
+      open += 1
+    })
 
     timeline.bus.on('attackResolved', (attack) => {
       if (attack.attacker !== me || attack.ability !== 'FUA') return
@@ -93,6 +122,8 @@ export const TheAshblazingGrandDuke: SetModule = {
 
     timeline.bus.on('actionUsed', (action) => {
       if (action.actor !== me || action.kind !== 'followUp') return
+      open = Math.max(0, open - 1)
+      if (open > 0) return
       const stacks = Math.min(MAX_STACKS, instances)
       instances = 0
       if (stacks === 0) {
@@ -108,10 +139,15 @@ export const TheAshblazingGrandDuke: SetModule = {
       })
     })
 
+    const value = (): number => {
+      if (open === 0) return timeline.modifiers.get(me, STACKS)?.stacks ?? 0
+      const attack = battle.attackInProgress
+      if (attack === undefined || attack.attacker !== me || attack.ability !== 'FUA') return Math.min(MAX_STACKS, instances)
+      return meanStacks(instances, hitsOfParts(battle, attack.parts))
+    }
+
     return {
-      attackerState: () => ({
-        setConditionals: { 'The Ashblazing Grand Duke': timeline.modifiers.get(me, STACKS)?.stacks ?? 0 },
-      }),
+      attackerState: () => ({ setConditionals: { 'The Ashblazing Grand Duke': value() } }),
     }
   },
 }

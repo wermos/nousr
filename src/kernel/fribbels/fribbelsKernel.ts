@@ -13,6 +13,8 @@ import { generateContext } from '../../../vendor/hsr-optimizer/src/lib/optimizat
 import type { ActionModifier } from '../../../vendor/hsr-optimizer/src/lib/optimization/context/calculateActions'
 import { HitDefinitionBuilder } from '../../../vendor/hsr-optimizer/src/lib/conditionals/hitDefinitionBuilder'
 import { characterOptionMapping } from '../../../vendor/hsr-optimizer/src/lib/conditionals/resolver/characterConditionalsResolver'
+import { RelicSetKeyToIndex } from '../../../vendor/hsr-optimizer/src/lib/sets/setConfigRegistry'
+import { SetKeys } from '../../../vendor/hsr-optimizer/src/lib/optimization/setMatching'
 import { AToHKey, StatKey } from '../../../vendor/hsr-optimizer/src/lib/optimization/engine/config/keys'
 import { Source } from '../../../vendor/hsr-optimizer/src/lib/optimization/buffSource'
 import { DamageTag, ElementTag, TargetTag } from '../../../vendor/hsr-optimizer/src/lib/optimization/engine/config/tag'
@@ -121,24 +123,6 @@ export class FribbelsKernel implements ScenarioKernel {
   }
 
   actionDamage(request: DamageRequest): DamageResult {
-    const result = this.price(request)
-    // Fribbels' Ashblazing Grand Duke finalizers of some characters (Herta, Himeko, Lingsha, Qingque, Yunli, Jade, The Dahlia,
-    // Evernight, Dan Heng PT, Harmony Trailblazer: `hitMultiByTargets[context.enemyCount]`) only have rows for 1, 3 and 5 enemies, and
-    // give NaN for a stage's 2 or 4 standing enemies when the attacker wears 4 pieces (local fork, 2026-12-06). Those hits only are
-    // priced as against one enemy more (3 or 5); everything else keeps the real count. KNOWN APPROXIMATION.
-    const count = request.enemy?.count
-    if ((count === 2 || count === 4) && Object.values(result.hits).some((list) => list.some((h) => Number.isNaN(h.damage)))) {
-      const retry = this.price({ ...request, enemy: { ...request.enemy, count: count + 1 } })
-      for (const [ability, list] of Object.entries(result.hits)) {
-        if (!list.some((h) => Number.isNaN(h.damage))) continue
-        result.hits[ability] = list.map((h, i) => (Number.isNaN(h.damage) ? retry.hits[ability]![i]! : h))
-        result.damage[ability] = result.hits[ability].reduce((sum, h) => sum + h.damage, 0)
-      }
-    }
-    return result
-  }
-
-  private price(request: DamageRequest): DamageResult {
     if (request.teammates.length > TEAMMATE_SLOTS.length) {
       throw new Error(`A team has at most 3 teammates, got ${request.teammates.length}`)
     }
@@ -328,9 +312,9 @@ function simulate(
   units: readonly KernelUnit[] = [],
 ) {
   const extra: ExtraHitSlot = { hits: [] }
-  const context = withTraceOverrides(units, () => extraHits !== undefined && extraHits.length > 0
+  const context = withTraceOverrides(units, () => withoutAshblazingFinalizer(characterId, () => extraHits !== undefined && extraHits.length > 0
     ? withExtraHits(characterId!, extraHits, extra, () => generateContext(form))
-    : generateContext(form))
+    : generateContext(form)))
   injectBuffs(context, injectedBuffs ?? [])
   if (isScannedBuild(build)) {
     for (const action of context.allActions) resetConditionalState(action)
@@ -360,6 +344,53 @@ function withTraceOverrides<T>(units: readonly KernelUnit[], run: () => T): T {
     return run()
   } finally {
     useScoringStore.getState().setScoringMetadataOverrides(previous)
+  }
+}
+
+/**
+ * The Ashblazing Grand Duke (4 pieces) is priced from the stack count the request sends (`setConditionals`, NouSR's set module
+ * `src/equipment/ashblazingGrandDuke.ts`) and nothing else (local fork, 2026-12-06; framework review-herta-1013.md item 1).
+ *
+ * Fribbels' set effect adds ATK% = 6% x that count to every hit, and then about 55 characters' own `finalizeCalculations`
+ * (`boostAshblazingAtkContainer`, `boostUltAshblazingAtk`) add `(hitMulti - 0.06 x count) x base ATK` to their Follow-Up DMG: they
+ * REPLACE the count with Fribbels' own model of one fresh Follow-Up (its stacks building over the character's standard hits, from
+ * enemy-count tables, some of which only have 1, 3 and 5 enemies and give NaN for 2 or 4). With that in place a kit that splits one
+ * Follow-Up into several attacks (Herta's Talent loop, Jing Yuan's Lightning-Lord) priced every attack as the first hits of a new
+ * Follow-Up, and the module's count did nothing on Follow-Up DMG. Of the roster kits, these finalizers belong to Herta, Jing Yuan,
+ * Acheron, Dan Heng PT, Rin Tohsaka (Follow-Up DMG) and Archer, Silver Wolf (buffed), Anaxa, The Herta, Sparxie (Follow-Up DMG of their
+ * Ultimate action). The finalizer still runs, but with the 4-piece match hidden from it for the call, so its Ashblazing branch is
+ * skipped (`relic4p` reads `x.c.setMatches.relic4pSet`; no finalizer reads another 4-piece set, and none can match while Ashblazing is
+ * the 4-piece set). Attackers without 4 pieces of the set are untouched.
+ */
+const ASHBLAZING_4P = RelicSetKeyToIndex[SetKeys.TheAshblazingGrandDuke]
+
+function withoutAshblazingFinalizer<T>(characterId: string | undefined, run: () => T): T {
+  if (characterId === undefined) return run()
+  const original = characterOptionMapping[characterId as CharacterId]
+  if (original === undefined) return run()
+  characterOptionMapping[characterId as CharacterId] = (eidolon, withContent, ex) => {
+    const controller = original(eidolon, withContent, ex)
+    const finalize = controller.finalizeCalculations
+    if (finalize === undefined) return controller
+    return {
+      ...controller,
+      finalizeCalculations: (x, action, context) => {
+        // Typed read-only in Fribbels; a plain object that this call restores in `finally`.
+        const matches = x.c.setMatches as { relic4pSet: number }
+        if (matches.relic4pSet !== ASHBLAZING_4P) return finalize(x, action, context)
+        matches.relic4pSet = -1
+        try {
+          return finalize(x, action, context)
+        } finally {
+          matches.relic4pSet = ASHBLAZING_4P
+        }
+      },
+    }
+  }
+  try {
+    return run()
+  } finally {
+    characterOptionMapping[characterId as CharacterId] = original
   }
 }
 
