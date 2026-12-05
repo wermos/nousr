@@ -121,6 +121,24 @@ export class FribbelsKernel implements ScenarioKernel {
   }
 
   actionDamage(request: DamageRequest): DamageResult {
+    const result = this.price(request)
+    // Fribbels' Ashblazing Grand Duke finalizers of some characters (Herta, Himeko, Lingsha, Qingque, Yunli, Jade, The Dahlia,
+    // Evernight, Dan Heng PT, Harmony Trailblazer: `hitMultiByTargets[context.enemyCount]`) only have rows for 1, 3 and 5 enemies, and
+    // give NaN for a stage's 2 or 4 standing enemies when the attacker wears 4 pieces (local fork, 2026-12-06). Those hits only are
+    // priced as against one enemy more (3 or 5); everything else keeps the real count. KNOWN APPROXIMATION.
+    const count = request.enemy?.count
+    if ((count === 2 || count === 4) && Object.values(result.hits).some((list) => list.some((h) => Number.isNaN(h.damage)))) {
+      const retry = this.price({ ...request, enemy: { ...request.enemy, count: count + 1 } })
+      for (const [ability, list] of Object.entries(result.hits)) {
+        if (!list.some((h) => Number.isNaN(h.damage))) continue
+        result.hits[ability] = list.map((h, i) => (Number.isNaN(h.damage) ? retry.hits[ability]![i]! : h))
+        result.damage[ability] = result.hits[ability].reduce((sum, h) => sum + h.damage, 0)
+      }
+    }
+    return result
+  }
+
+  private price(request: DamageRequest): DamageResult {
     if (request.teammates.length > TEAMMATE_SLOTS.length) {
       throw new Error(`A team has at most 3 teammates, got ${request.teammates.length}`)
     }

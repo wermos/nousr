@@ -275,6 +275,66 @@
           "modelled": false,
           "text": "not run: Skill06 being fatal to allies in it, the heal of allies while the FoD counter drops (share x SkillP03[1]) and on an Arm break in FoD (SkillP01 of the Arm), Skill04 (restore a broken Arm) as its extra action in FoD, Skill02 of the Arms (blast + 8% Max HP Atrophy) in FoD, the Skill06 step of its second life in FoD (AIFlag 3), +SPD in FoD (Skill05[0] per turn)",
           "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: _SkillP01_NegativeBlood_*, _Strengthen_Shield HealHP, Monster_W4_Pollux_00_Strengthen_SpeedAdded, Monster_W4_Pollux_00_IF_AI Phase2_Strengthen"
+        },
+        {
+          "kind": "timed-vulnerability",
+          "first": 400,
+          "interval": 200,
+          "max_layers": 4,
+          "per_layer": 0.1,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: AddModifier MMonster_W2_Cocolia_00_IF_SoftFrenzyController (MDF_FrenzyStartDelay / _FrenzyIntervalDelay / _MaxFrenzyLayer / _TokenDMGAddRatioPerLayer = SkillEX05[0..3]); Config/ConfigAbility/BattleEvent/StrongChallengeEX_Environment_Ability.json: the controller OnListenGlobalActionDelayChanged: at _StartActionDelay + MDF_FrenzyStartDelay, then every MDF_FrenzyIntervalDelay, _Layer +1 (max MDF_MaxFrenzyLayer) and MMonster_W2_Cocolia_00_IF_Frenzy (StackProperty AllDamageTypeTakenRatio = MDF_TokenDMGAddRatioPerLayer x _Layer) on AllDarkTeam + AllDarkTeamUnselectable, and on every TeamDark unit created (OnListenCharacterCreate); OnHPChange at 0 HP (phase change): _StartActionDelay = now, _Layer 0, Frenzy removed; GlobalActionDelay x 10 = AV",
+          "text": "Game text (MonsterStatusConfig \"Nightmare of Battlegrounds\"): \"Each stack increases DMG received by #1%.\""
+        },
+        {
+          "kind": "weakness-count-dmg",
+          "base": 0.2,
+          "per_weakness": 0.05,
+          "summons": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: Monster_W4_Pollux_00_IF_SkillP01 (EX04 marker) AddModifier MMonster_W2_Cocolia_00_IF_WeaknessCount; Config/ConfigAbility/Monster/Monster_W1_CocoliaP1_00_IF_02_Ability.json: _WeaknessCount, _Sub01 (AllDamageReduce), _Sub02 (AllDamageTypeTakenRatio)",
+          "text": "Trait \"Tenacious Resolve\": \"Reduces DMG received by all enemies, but every Weakness Type they have increases DMG received.\""
+        }
+      ],
+      "traits": [
+        {
+          "marker": "MMonster_W4_Pollux_00_IF_SkillEX01",
+          "name": "Steadfast Safeguard",
+          "gate": "HardLevel GreaterEqual 1 (this monster: 4)",
+          "active": true,
+          "applies": [
+            "mode: as.steadfast_safeguard (src/modes/apocalypticShadow.ts)",
+            "interactions: timed-vulnerability (SoftFrenzy)"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: Monster_W4_Pollux_00_IF_SkillEX01; Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: Monster_W4_Pollux_00_IF_SkillP01 OnStart: with this marker adds MMonster_W2_Cocolia_00_IF_SuperArmorController (SkillEX01[0..2]) and MMonster_W2_Cocolia_00_IF_SoftFrenzyController (SkillEX05[0..3])"
+        },
+        {
+          "marker": "MMonster_W4_Pollux_00_IF_SkillEX02",
+          "name": "Withered Verdure",
+          "gate": "HardLevel GreaterEqual 1 (this monster: 4)",
+          "active": true,
+          "applies": [
+            "interactions: negative-hp (interactions.mjs, template 4014036)"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: Monster_W4_Pollux_00_IF_SkillEX02; Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: an empty marker no file tests; the trait (\"HP will not drop below 1 ... HP Overload\") is SkillP01's NegativeBlood (MMonster_W4_Pollux_00_IF_SkillP01_NegativeBlood_Controller), present at every difficulty"
+        },
+        {
+          "marker": "MMonster_W4_Pollux_00_IF_SkillEX03",
+          "name": "Tender the Rigid",
+          "gate": "HardLevel GreaterEqual 3 (this monster: 4)",
+          "active": true,
+          "applies": [
+            "data: MonsterConfig StanceModifyValue (enemyStats)"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: Monster_W4_Pollux_00_IF_SkillEX03; Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: an empty marker no file tests; the trait (\"The Long Arms of Sorrow's Max Toughness increases\") is in MonsterConfig: the difficulty 1-2 Arms (401207601/02, 401207701/02) carry StanceModifyValue -60, the difficulty 3-4 ones none (datamine audit A2, data.mjs enemyStats)"
+        },
+        {
+          "marker": "MMonster_W4_Pollux_00_IF_SkillEX04",
+          "name": "Tenacious Resolve",
+          "gate": "HardLevel GreaterEqual 4 (this monster: 4)",
+          "active": true,
+          "applies": [
+            "interactions: weakness-count-dmg"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: Monster_W4_Pollux_00_IF_SkillEX04; Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: Monster_W4_Pollux_00_IF_SkillP01 OnStart: with this marker AddModifier MMonster_W2_Cocolia_00_IF_WeaknessCount on \"Caster + CasterSummonedMinions\" (MDF_TokenDamageReduceRatio = SkillEX04[0], MDF_TokenDamageAddRatioPerlayer = SkillEX04[1]); Config/ConfigAbility/Monster/Monster_W1_CocoliaP1_00_IF_02_Ability.json: _WeaknessCount (OnStack / OnModifierAdd / OnModifierRemove) counts ByHasStanceWeak over the 7 Types, _TotalRatioCount = MDF_TokenDamageReduceRatio - MDF_TokenDamageAddRatioPerlayer x count; > 0: _Sub01 StackProperty AllDamageReduce; < 0: _Sub02 AllDamageTypeTakenRatio = -_TotalRatioCount"
         }
       ],
       "pattern": [

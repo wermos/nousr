@@ -112,7 +112,9 @@
             3,
             3
           ],
-          "text": "Deals Quantum DMG to all targets and grants the target team Punchline."
+          "text": "Deals Quantum DMG to all targets and grants the target team Punchline.",
+          "punchline": 3,
+          "punchline_source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_Skill02_Phase02_IF Punchline-gain task (JDOLDFECMPL EGFCFCBHJJP) value Skill02[1]"
         },
         {
           "id": "skill04",
@@ -131,7 +133,9 @@
             2,
             1
           ],
-          "text": "Deals Quantum DMG to all targets and applies the \"Work Is Bliss!\" effect, while causing the target team to gain Punchline."
+          "text": "Deals Quantum DMG to all targets and applies the \"Work Is Bliss!\" effect, while causing the target team to gain Punchline.",
+          "punchline": 2,
+          "punchline_source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_Skill04_Phase02_IF Punchline-gain task (JDOLDFECMPL EGFCFCBHJJP) value Skill04[4]"
         },
         {
           "id": "skill05",
@@ -159,7 +163,9 @@
             5,
             8
           ],
-          "text": "Deals massive Quantum DMG to all targets and grants the target team Punchline."
+          "text": "Deals massive Quantum DMG to all targets and grants the target team Punchline.",
+          "punchline": 8,
+          "punchline_source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_Skill06_Phase02_IF Punchline-gain task (JDOLDFECMPL EGFCFCBHJJP) value Skill06[1]"
         }
       ],
       "max_phase": 2,
@@ -255,16 +261,58 @@
           "text": "Trait \"Peak Friendship\" / talent \"Innovative Bleach\": \"While Daybreak Squadron is in the Daybreak Forcefield state, the Boss Mirage gains a Damage Immunity effect of the same Type as that Daybreak Squadron member, and gains the Weakness Protected effect.\""
         },
         {
-          "kind": "note",
-          "modelled": false,
-          "text": "Alloy Pommy (an ally battle event, 20058, created with each squadron summon): 1 Charge per Punchline an ally gains, at PassiveSkill01[0] (80) it uses an Enhanced Basic ATK that removes 1 Lasting Antibac stack and reduces the Conductor's Toughness through Weakness Protected; it gets an extra turn when an ally defeats a Daybreak Squadron member",
-          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: BattleEventAbility_W5_Pam_SummonMonster_IF CreateBattleEvent 20058 (ModifyActionDelay PassiveSkill03_P5); Config/ConfigAbility/Monster/Monster_W5_PamPart_00_Ability.json; Config/ConfigAbility/Monster/Monster_W5_Ranger_00_Ability_IF.json MMonster_W5_Ranger_00_DeathRattle_IF (killer TeamLight -> MAvatar_W5_PamPart_ExtraAction_Mark)"
+          "kind": "layered-reduction",
+          "entered_by": "skill03",
+          "on_phase_change": true,
+          "phases": [
+            {
+              "phase": 1,
+              "layers": 2,
+              "per_layer": 0.44
+            },
+            {
+              "phase": 2,
+              "layers": 4,
+              "per_layer": 0.22
+            }
+          ],
+          "dmg_dealt": 0.3,
+          "empty_true_dmg": 0.1,
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_Skill03_Phase02_IF (High-Temp Sterilization Mode): Modifier_Monster_W5_Pam_00_Rage (AllDamageTypeAddedRatio MDF_PropertyValue = Skill03[0]); ByCompareMonsterPhase 1: Modifier_Monster_W5_Pam_00_DefenceUp MaxLayer = LayerAddWhenStack = Skill03[1], MDF_PropertyValue Skill03[2]; else Skill03[4] / Skill03[5]; Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability.json: Modifier_Monster_W5_Pam_00_DefenceUp OnStack StackProperty AllDamageReduce = MDF_Layer x MDF_PropertyValue, LayerAddWhenStack -1 (each re-add removes a layer); Monster_W5_Pam_00_summon_zangshui_monitor (Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json) re-adds it on Modifier_Monster_W5_Pam_00_DefenceUp_Remove_02, which only the Alloy Pommy's Enhanced Basic ATK gives (Avatar_W5_PamPart_Skill02_Phase02_IF); _DefenceUp_Boom at 0 layers: DamageByAttackProperty TrueDamage ByMaxHP Skill03[3] on itself, Rage removed; Monster_W5_Pam_PassiveSkill_PhaseChange_Insert_IF: TriggerAbility Monster_W5_Pam_00_Skill03_Phase01_IF for every template but 5014021 (this one is 5014024)",
+          "text": "Game text Skill03 \"High-Temp Sterilization Mode\": \"Enters the Steam Wash state, increasing DMG dealt by this unit, and gains a set number of Lasting Antibac stacks, reducing the DMG this unit receives. When all stacks of Lasting Antibac are removed, exits the Steam Wash state and receives massive DMG.\"; status \"Lasting Antibac\": \"Each stack decreases DMG taken by #1%\"."
         },
         {
-          "kind": "note",
-          "modelled": false,
-          "text": "Steam Wash (Skill03, used again when its second HP bar starts): DMG dealt +Skill03[0] (30%), \"Lasting Antibac\" Modifier_Monster_W5_Pam_00_DefenceUp of Skill03[1] (2) layers x Skill03[2] (44%) on its first HP bar, Skill03[4] (4) x Skill03[5] (22%) on its second; only the Alloy Pommy removes layers; at 0 it ends and the Conductor takes massive DMG",
-          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_Skill03_Phase02_IF (Modifier_Monster_W5_Pam_00_Rage MDF_PropertyValue Skill03[0], _DefenceUp MaxLayer / MDF_PropertyValue per HP bar); Monster_W5_Pam_00_Ability.json Modifier_Monster_W5_Pam_00_DefenceUp"
+          "kind": "ally-helper",
+          "name": "Alloy Pommy",
+          "spd": 145.20000000000002,
+          "max_hp": 21288.1239,
+          "initial_gauge": 0.6,
+          "element": "quantum",
+          "threshold": 80,
+          "per_punchline": 1,
+          "on_summon_defeated": 80,
+          "basic": {
+            "hp_multiplier": 4,
+            "toughness": 30,
+            "punchline": 5
+          },
+          "enhanced": {
+            "hp_multiplier": 3,
+            "true_dmg_max_hp": 0.015,
+            "toughness": 300,
+            "forced": true
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: BattleEventAbility_W5_Pam_SummonMonster_IF (and _Phase02_IF) CreateBattleEvent 20058 Team TeamLight when none exists (else it only moves), OnBattleEventCreate ModifyActionDelay InitModify PassiveSkill03_P5_DelayRatio (= PassiveSkill03[4]); ExcelOutput/BattleEventConfig 20058 (TeamNeutral DummyCharacter, BaseHP 90 / BaseSpeed 110, HardLevel scaled, ParamList [80]); BattleEventData 20058 -> Config/ConfigCharacter/Activity/Avatar/Avatar_AvatarChange_W5_PamPart_00_Config_IF.json (DynamicValues: Skill01[0..2], Skill11[0..3]); BattleEventSkillConfig 2005801 Housecleaning [4, 5, 30], 2005802 Dirt Water Slinging [0.015, 80, 3, 300], 2005803 Extremeflash Charge [80]; Config/ConfigAbility/Activity/Avatar/Avatar_AvatarChange_W5_PamPart_00_Ability.json: MAvatar_W5_PamPart_PassiveSkill OnElationPointChange (delta > 0) _CurrentEnergyBarLayer += delta; OnDynamicValueChange at >= Skill11[1] with MDF_InsertMark 1: TurnInsertAction (extra turn) with Skill11 mapped onto its Basic ATK; OnListenModifierOnStack MAvatar_W5_PamPart_ExtraAction_Mark: += Skill11[1] (Config/ConfigAbility/Monster/Monster_W5_Ranger_00_Ability_IF.json MMonster_W5_Ranger_00_DeathRattle_IF: killer TeamLight -> the mark on battle event 20058); Avatar_W5_PamPart_Skill01_Phase02: 5 hits ByMaxHP Skill01[0] (splits 0.2), Toughness Skill01[2], Punchline gain Skill01[1] (task JDOLDFECMPL EGFCFCBHJJP); Avatar_W5_PamPart_Skill02_Phase02_IF: splits 0.2 + 0.1 + 0.1 + 0.1 + 0.5 of True DMG Skill11[0] x the target's Max HP, Quantum ByMaxHP Skill11[2], DamageStance Skill11[3] (ForceStanceDamage + IgnoreMuteBreak on the Conductor: custom bool 1898157109), Modifier_Monster_W5_Pam_00_DefenceUp_Remove on the target, _CurrentEnergyBarLayer -= Skill11[1], MDF_InsertMark 1",
+          "text": "Battle event text 20058: \"Each time allies gain 1 Punchline, accumulates 1 point of Charge. When the Charge reaches 80 points, immediately gains 1 extra turn and Enhanced Basic ATK. ... Enhanced Basic ATK consumes 80 points of Charge, dealing Quantum DMG to one designated enemy target and True DMG equal to a certain percentage of the target's Max HP, and removes 1 stack of the Lasting Antibac effect from the target.\""
+        },
+        {
+          "kind": "timed-vulnerability",
+          "first": 400,
+          "interval": 200,
+          "max_layers": 4,
+          "per_layer": 0.1,
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: AddModifier MMonster_W2_Cocolia_00_IF_SoftFrenzyController (MDF_FrenzyStartDelay / _FrenzyIntervalDelay / _MaxFrenzyLayer / _TokenDMGAddRatioPerLayer = SkillEX05[0..3]); Config/ConfigAbility/BattleEvent/StrongChallengeEX_Environment_Ability.json: the controller OnListenGlobalActionDelayChanged: at _StartActionDelay + MDF_FrenzyStartDelay, then every MDF_FrenzyIntervalDelay, _Layer +1 (max MDF_MaxFrenzyLayer) and MMonster_W2_Cocolia_00_IF_Frenzy (StackProperty AllDamageTypeTakenRatio = MDF_TokenDMGAddRatioPerLayer x _Layer) on AllDarkTeam + AllDarkTeamUnselectable, and on every TeamDark unit created (OnListenCharacterCreate); OnHPChange at 0 HP (phase change): _StartActionDelay = now, _Layer 0, Frenzy removed; GlobalActionDelay x 10 = AV",
+          "text": "Game text (MonsterStatusConfig \"Nightmare of Battlegrounds\"): \"Each stack increases DMG received by #1%.\""
         }
       ],
       "traits": [
@@ -275,9 +323,9 @@
           "active": true,
           "applies": [
             "mode: as.steadfast_safeguard (src/modes/apocalypticShadow.ts)",
-            "not modelled: SoftFrenzyController (the boss's DMG grows over time)"
+            "interactions: timed-vulnerability (SoftFrenzy: every enemy takes more DMG over a phase)"
           ],
-          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_IF_SkillEX01; Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_PassiveSkill01_Phase01_IF OnStart: with this marker adds MMonster_W2_Cocolia_00_IF_SuperArmorController (SkillEX01[0..2]) and MMonster_W2_Cocolia_00_IF_SoftFrenzyController (SkillEX05[0..3]: start delay, interval, max layers, DMG per layer)"
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_IF_SkillEX01; Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_PassiveSkill01_Phase01_IF OnStart: with this marker adds MMonster_W2_Cocolia_00_IF_SuperArmorController (SkillEX01[0..2]) and MMonster_W2_Cocolia_00_IF_SoftFrenzyController (SkillEX05[0..3]: start delay, interval, max layers, DMG taken per layer)"
         },
         {
           "marker": "MMonster_W5_Pam_00_IF_SkillEX03",

@@ -1,4 +1,4 @@
-export { EventBus } from './events'
+export { EventBus, hpFellTo } from './events'
 export type { EngineEvents, Handler, TurnInfo, UnitId, Unsubscribe } from './events'
 export { ModifierStore } from './modifiers'
 export type { Modifier, ModifierSpec, TickPhase, TurnDuration } from './modifiers'

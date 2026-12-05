@@ -395,6 +395,25 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   InitialDelayRatio, absent = 0: first turn after that many gauges at a spawn and after a MoC wave reset; `EnemyAttack.delayRatio` from
   MonsterSkillConfig DelayRatio: the turn's natural action sets the next turn that many gauges later; `Enemies.reinforce(spec, gauge)`:
   PF respawns after `pf.battle_event.respawn_delay_ratio`, 0.3). IN-GAME CHECKs: framework assumptions SG1, KE1, ID1, ID2, PR1, SS1.
+- **Apocalyptic Shadow boss traits and helpers (2026-12-06, framework ledger 56; datamine audit A1 / B2 / B3 / B6).** All as data on
+  generic primitives (src/stage/interactions.ts, run by src/battle/enemyMechanics.ts): `timed-vulnerability` (SoftFrenzy, "Nightmare of
+  Battlegrounds": every enemy +x% DMG taken per layer, layers by action value since the holder's phase start, reset at its phase change),
+  `weakness-count-dmg` (Tenacious Resolve: DMG reduction base - per x the Weakness Types it has now, from `Battle.weaknessesOf`),
+  `enemy-count-aura` (Stellar Aegis: per other enemy, every enemy's DMG taken down and DMG dealt up), `layered-reduction` (Steam Wash:
+  layers of DMG reduction only an ally helper removes), `ally-helper` (the Alloy Pommy: an ALLY battle event the holder brings; Charge from
+  Punchline gains and from allies' kills of the holder's summons; an Enhanced attack at the threshold as an extra turn: True DMG by the
+  target's Max HP, Toughness through Weakness Protected, a layer off), `skill-state` (stances by attack: DMG taken / dealt, SPD),
+  `count-protection` (Toughness Protection while N enemies stand), `marked-summons` (Soulfreed: an ally kill of a marked summon gives the
+  team DMG%), `death-blast` (a summon's death hits its own side), `leaves-on-turn`, `clear-summons`. Enemy DMG dealt is a probe
+  (`Enemies.setOutgoingProbe`). DMG reductions of these primitives are separate multipliers (`FINAL_DMG_MULTIPLY`), as the game's
+  AllDamageReduce stacks multiply. Hits no kit prices (the helper's, a death blast) are priced in `EnemyMechanics.plainHit`
+  (DEF x0.5 at equal levels, RES, x0.9 unbroken, the mode's and these mechanics' enemy-side rules; no CRIT). Enemy attacks: `punchline`
+  (the team gains Punchline: decoded for any monster by tools/gamedata/stages/punchline.mjs from the skill's own ability; guarded tasks
+  and variant abilities are left out) and `chain` (stage pattern id "a+b+c": one turn of several actions, the game's OneMore chains;
+  the turn's delay is the last action's DelayRatio). Boss traits: tools/gamedata/stages/traits.mjs `TRAITS[marker].interactions` are
+  added to the monster holding the active marker, values resolved from the AddModifier's DynamicValues through the character config's
+  DynamicValues (`addModifierParam`, `stackPropertyParam`, `modifierField`; interactions.mjs). IN-GAME CHECKs: docs/in-game-checks.md
+  "Apocalyptic Shadow boss traits", framework assumptions AS8-AS11.
 - **Not modelled (each a run warning, `stage-not-modelled`):** enemy mechanics other than the above (counters, crowd control on allies, damage reduction while
   unbroken outside the primitives above, HP-conversion "Corrosion", marks, heals by enemies, the Guide's Fragrance-of-Death variants;
   Max-HP DMG, ally DoTs, negative HP and retaliation are modelled since ledger 48), the next MoC's period (no module). Every kit not listed above that reads
@@ -420,6 +439,20 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   `ELATION`, `MERRYMAKING`, `BREAK_EFFICIENCY` (`InjectedStat`), and the bus event `actionStarted` (before an action's body, for
   "before the skill is used" effects). Scores are paced at Starward's targets (3 nodes; `STARWARD` in src/modes/mode.ts, with the
   Prismatic Star target as `score.prismatic`), the same per-node share as the regular 2-node targets.
+
+## Herta (1013) and the HP-threshold hook (local fork, 2026-12-06)
+
+- **`enemyHpChanged`** (`src/engine/events.ts`, emitted by `Battle.recordDamage`): one event per enemy per `Battle.attack` call (and for
+  Break DMG and `dealFlatDamage`) with the enemy's HP before and after and its Max HP, only for an enemy whose profile has HP. `hpFellTo(change,
+  ratio)` says whether the damage took it from above `ratio` to `ratio` or lower. Generic: any "an ally's attack takes an enemy to X% HP or
+  lower" effect uses it. Not emitted for HP a mode or a mechanic removes without an ally's damage.
+- **Herta's kit** (`src/kits/herta.ts`) counts falls to 50% and follows the next ally attack with one Follow-Up of one AoE hit per trigger
+  (her ability config, decoded in the kit header). Light cone modules The Birth of the Self, Geniuses' Repose, The Seriousness of Breakfast;
+  ornament set Sigonia, the Unclaimed Desolation.
+- **KNOWN APPROXIMATION (adapter):** Fribbels' Ashblazing Grand Duke finalizers of 10 characters (Herta among them) index a table by enemy
+  count 1 / 3 / 5 and give NaN for 2 or 4 when the attacker wears 4 pieces. `FribbelsKernel.actionDamage` re-prices only those NaN hits
+  with one enemy more. For those characters Fribbels' own Ashblazing hit model also replaces the stack count the set module sends, on FUA
+  hits (pre-existing; framework assumptions HE7).
 
 ## Enemy profiles
 

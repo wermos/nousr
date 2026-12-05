@@ -23,6 +23,7 @@ import { Phainon } from './phainon'
 import { SilverWolfLv999 } from './silverWolfLv999'
 import { YaoGuang } from './yaoGuang'
 import { makePearl, Pearl } from './pearl'
+import { Herta } from './herta'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -99,6 +100,8 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
       kit: Pearl,
       configure: (o: KitOptions) => makePearl({ ...(o.technique_target !== undefined && { techniqueTarget: o.technique_target as string }) }),
     },
+    // Herta (1013, 4-star Erudition): local fork 2026-12-06; Talent on the generic enemyHpChanged hook. Independent review pending.
+    { name: 'Herta', kit: Herta },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
 

@@ -57,6 +57,11 @@ import { WhenSheDecidedToSee } from './whenSheDecidedToSee'
 import { DivinerOfDistantReach } from './divinerOfDistantReach'
 import { ColorsForTomorrow } from './colorsForTomorrow'
 import { DreamlitActor } from './dreamlitActor'
+// Herta (1013) light cone candidates and her ornament set (local fork, 2026-12-06).
+import { TheBirthOfTheSelf } from './theBirthOfTheSelf'
+import { GeniusesRepose } from './geniusesRepose'
+import { TheSeriousnessOfBreakfast } from './theSeriousnessOfBreakfast'
+import { SigoniaTheUnclaimedDesolation } from './sigoniaTheUnclaimedDesolation'
 
 export * from './equipment'
 export { AlongThePassingShore, DanceDanceDance, EternalCalculus, PioneerDiverOfDeadWaters, TodayIsAnotherPeacefulDay }
@@ -108,7 +113,9 @@ export const InertSalsotto = setWithoutBehaviour({
  */
 export { TheFinaleOfALie, TengokuLivestream, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, MushyShroomysAdventures, EverGloriousMagicalGirl }
 
-export const EQUIPMENT = createRegistry([WhenSheDecidedToSee, DivinerOfDistantReach, ColorsForTomorrow, DreamlitActor, WelcomeToTheCosmicCity, PunklordeStageZero, ThusBurnsTheDawn, AGroundedAscent, WavestriderCaptain, ArcadiaOfWovenDreams, MushyShroomysAdventures, EverGloriousMagicalGirl, TheFinaleOfALie, TengokuLivestream, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
+export { TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation }
+
+export const EQUIPMENT = createRegistry([TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation, WhenSheDecidedToSee, DivinerOfDistantReach, ColorsForTomorrow, DreamlitActor, WelcomeToTheCosmicCity, PunklordeStageZero, ThusBurnsTheDawn, AGroundedAscent, WavestriderCaptain, ArcadiaOfWovenDreams, MushyShroomysAdventures, EverGloriousMagicalGirl, TheFinaleOfALie, TengokuLivestream, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
   GoodNightAndSleepWell, InTheNameOfTheWorld, TextureOfMemories,
   MemorysCurtainNeverFalls, PastAndFuture, TrendOfTheUniversalMarket,
   MakeFarewellsMoreBeautiful, TheStorysNextPage, ThisLoveForever, TheGreatCosmicEnterprise,

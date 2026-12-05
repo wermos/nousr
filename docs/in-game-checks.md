@@ -396,3 +396,41 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
 6. **Skill summons**: the Gryphon's Heralding the Dawn summons its 4 Eagles (first turns at 0.5 / 0.8 / 1.1 / 1.5 gauge) and sends
    the earlier ones away; in Pure Fiction with a full field (5) none appear.
 
+## Apocalyptic Shadow boss traits (local fork, 2026-12-06; framework ledger 56, assumptions AS8-AS11)
+
+1. **Nightmare of Battlegrounds (SoftFrenzy).** Read: GlobalActionDelay x 10 = action value, so the first stack (+10% DMG taken on every
+   enemy) comes 400 AV into each boss phase, then one more every 200 AV (max 4), back to 0 at the phase change. Check: the debuff icon on
+   the boss (node 2 in a long phase) at ~400 AV used; if it shows at ~40 AV instead, the factor is 1 (or never: 100).
+2. **Tenacious Resolve (node 2).** The Guide (no Weakness of its own) takes 20% less DMG; an Arm (2 Types) 10% less; a unit with 4
+   Weakness Types (both Arms broken) 0%. Check: one hit on the Guide with no Arm broken vs one with both broken (same buffs).
+3. **Alloy Pommy (node 1).** Read: first turn after 0.6 gauge (PassiveSkill03_P5_DelayRatio, as a DelayRatio); SPD 145.2 (110 x 1.32); its
+   Basic gains 5 Punchline; its Enhanced Basic ATK (80 Charge) takes 100 Toughness (300 internal) off the Conductor through Weakness
+   Protected and removes one Lasting Antibac. Check on a recording: the Pommy's place on the bar, and the Conductor's bar after one
+   Enhanced Basic ATK. Its Quantum DMG is priced without CRIT (small: ~0.3% of a bar).
+4. **Steam Wash.** 2 x 44% (phase 1) / 4 x 22% (phase 2) DMG reduction as a separate multiplier (88% at full stacks); removing the last
+   stack costs the Conductor 10% of its Max HP (True DMG).
+5. **Enemy attacks that grant Punchline**: the Conductor's Skill02 / 04 / 06 give the team 3 / 2 / 8 Punchline (also for a team without
+   Elation characters: Aha appears and its "Let There Be Laughter" turn is not modelled).
+6. **Silver Knight (node 3).** First turn at 0.2 gauge; OneMore chains as one turn (Skill16 + Skill12 + Skill15 etc.); after Skill13 it
+   still holds OneMore (Skill01 follows in the same turn, not Skill09); Sweeping Lance = 4 x 62.5% per ally; the Speartip's death blast is
+   20% (40% Soulfreed) of ITS Max HP; Soul Enhancement (+5% DMG per Soulfreed statue the team defeats) lasts until the boss dies; the
+   statue with the most action delay left is marked Soulfreed. Check on a recording of node 3: the order of its first turns, and the team's
+   DMG after a Soulfreed statue dies.
+
+## Herta (1013, the 4-star Erudition) and her light cones (local fork, 2026-12-06; framework ledger 57, assumptions HE1-HE8)
+
+Kit `src/kits/herta.ts`. Her ability config settled the Skill's 30% / 70% split, when the HP checks happen and how Talent triggers add
+up; these are what the config leaves to the game:
+
+1. **Talent hits (HE1).** Bring 3 enemies from above to below 50% HP with one AoE from a teammate (or her Skill). Read: one Follow-Up
+   with 3 AoE hits of 43%. Count the damage numbers on one enemy during that Follow-Up.
+2. **Talent energy (HE2).** Note Herta's energy before and after that 3-hit Follow-Up. Read: +15 x her Energy Regeneration Rate (+5 per
+   hit); +5 x ERR would mean per Follow-Up.
+3. **E6 duration (HE3).** Use her Ultimate right after her own Basic ATK / Skill (in her turn), then check her buff list at her next turn:
+   read as gone. Cast it during a teammate's turn instead: read as still up during her next turn.
+4. **The Birth of the Self (HE4).** Her Follow-Up on two enemies, one above and one below 50% HP: the one below takes 48% more FUA DMG
+   (non-crit vs non-crit).
+5. **Geniuses' Repose (HE5).** After a kill in her own turn, count her turns until the CRIT DMG buff is gone. Read: 3 more turns.
+6. **Sigonia (HE6).** Count its stacks after a Pure Fiction wave change: enemies removed without being killed read as no stack.
+7. **Pure Fiction HP loss (HE8).** When the wave Boss falls below 50% from the -3% per kill (not an attack), does Herta follow up after
+   the next ally attack? Read: no.

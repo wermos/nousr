@@ -43,6 +43,16 @@ export interface EnemyAttack {
   maxHpRatioInState?: number
   dot?: { key: string, multiplier: number, hpScale: number }
   delayRatio?: number
+  /**
+   * Stages only (2026-12-06): the team gains this much Punchline when the enemy uses it ("grants the target team Punchline", the
+   * game's Punchline-gain task in the skill's ability, decoded by tools/gamedata/stages/punchline.mjs).
+   */
+  punchline?: number
+  /**
+   * Stages only (2026-12-06): a turn of several actions (the game's OneMore chain, stage pattern id "a+b+c"): each is its own action,
+   * in order; the turn's next one comes after the LAST action's `delayRatio` (IN-GAME CHECK).
+   */
+  chain?: EnemyAttack[]
 }
 
 export interface EnemyProfile {

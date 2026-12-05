@@ -236,7 +236,8 @@ export function decodePhases({ jsonConfig, skills, rot, maxPhaseFromSkills }) {
     const pat = byPhase.get(n) ?? (n === 1 ? { opening: rot.opening, pattern: rot.pattern } : undefined)
     const phase = { phase: n, hp_ratio: hp.ratio ?? null, hp_ratio_source: hp.from }
     if (pat) {
-      const keep = (list) => (list ?? []).filter((k) => skillKeys.has(k))
+      // An id "a+b+c" is one turn of several actions (a OneMore chain): kept when every part is a skill.
+      const keep = (list) => (list ?? []).filter((k) => k.split('+').every((x) => skillKeys.has(x)))
       phase.opening = keep(pat.opening)
       phase.pattern = keep(pat.pattern)
       if (phase.pattern.length === 0 && phase.opening.length === 0) phase.acts = false

@@ -2,7 +2,11 @@ import type { UnitId } from '../engine/events'
 import { ACTION_GAUGE } from '../engine/timeline'
 import type { InjectedBuff } from '../kernel/types'
 import type { Element } from '../scenario/types'
-import type { ChargeState, ImmunityFromSummons, LinkedSummons, NegativeHp, PartBroken, PhaseSummons, Retaliation, SkillSummons, SummonDefeated, SummonTimer, SuperArmor, TallyState, WeaknessFromSummons } from '../stage/interactions'
+import type {
+  AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, EnemyCountAura, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
+  PartBroken, PhaseSummons, Retaliation, SkillState, SkillSummons, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WeaknessCountDmg,
+  WeaknessFromSummons,
+} from '../stage/interactions'
 import type { Battle } from './battle'
 import { BREAK_BASE_DELAY } from './enemies'
 import type { EnemyAttack } from '../enemy/profile'
@@ -19,6 +23,17 @@ interface TallyRun {
   inState: boolean
   tally: number
   debuffTurns: number
+}
+
+/** An `AllyHelper`'s run: its Charge, whether its next full Charge takes an extra turn, counts for reports. */
+interface HelperRun {
+  def: AllyHelper
+  id: UnitId
+  holder: UnitId
+  charge: number
+  insertReady: boolean
+  turns: number
+  enhanced: number
 }
 
 /** A `ChargeState` enemy's run: charging (gauge), in the state (counter), or spent (broken, waiting for the break to end). */
@@ -87,7 +102,8 @@ export class EnemyMechanics {
     const bus = timeline.bus
     for (const id of [...enemies.ids]) this.appeared(id)
     bus.on('waveStarted', ({ enemies: added }) => { for (const id of added) this.appeared(id) })
-    bus.on('enemyDefeated', ({ enemy, forced }) => {
+    bus.on('enemyDefeated', ({ enemy, forced, killer }) => {
+      this.traitDefeated(enemy, forced === true, killer !== undefined && battle.party.has(killer.unit))
       if (timeline.has(this.timerId(enemy))) timeline.suspend(this.timerId(enemy))
       const barrierTimer = this.barrierTimers.get(enemy)
       if (barrierTimer !== undefined && timeline.has(barrierTimer)) timeline.suspend(barrierTimer)
@@ -112,6 +128,7 @@ export class EnemyMechanics {
       }
     })
     bus.on('enemyPhaseChanged', ({ enemy }) => {
+      this.traitPhase(enemy)
       const t = this.of<SummonTimer>(enemy, 'summon-timer')[0]
       if (t?.actsOnPhaseChange === true && timeline.has(this.timerId(enemy))) this.actsNext(this.timerId(enemy))
       // The phase change resets its linked summons' bars (Monster_ChangePhase_ParamEntity) and starts its charge state over.
@@ -123,7 +140,10 @@ export class EnemyMechanics {
       if (run !== undefined) this.startCharging(enemy, run, true)
       this.phaseSummons(enemy, enemies.phaseOf(enemy))
     })
-    bus.on('weaknessBroken', ({ enemy }) => this.broken(enemy))
+    bus.on('weaknessBroken', ({ enemy }) => {
+      this.broken(enemy)
+      this.traitBroken(enemy)
+    })
     bus.on('turnStart', ({ unit }) => {
       this.negativeTurn(unit)
       const tally = this.tallies.get(unit)
@@ -131,8 +151,16 @@ export class EnemyMechanics {
     })
     bus.on('enemyAction', ({ enemy, attack }) => {
       this.tallyEntered(enemy, attack)
+      this.traitAction(enemy, attack)
       this.skillSummons(enemy, attack)
+      this.markAfter(enemy, attack)
     })
+    bus.on('punchlineChanged', ({ delta, reason }) => {
+      if (reason !== 'gain' || !(delta > 0)) return
+      for (const run of this.helpers.values()) this.chargeHelper(run, delta * run.def.perPunchline)
+    })
+    enemies.setOutgoingProbe((enemy) => this.outgoingOf(enemy))
+    enemies.setLeaveProbe((enemy) => this.of(enemy, 'leaves-on-turn').length > 0)
     bus.on('toughnessRecovered', ({ enemy }) => this.recovered(enemy))
     bus.on('hpLost', ({ unit, amount }) => this.allyLostHp(unit, amount))
     bus.on('damageDealt', ({ enemy, damage, attacker, chance, kind, elation }) => {
@@ -204,8 +232,11 @@ export class EnemyMechanics {
   /** Kernel buffs for an attacker's hits from enemy mechanics: `negative-hp`'s DMG and Break Efficiency down while its HP is below 0. */
   attackerInjectedBuffs(attacker: UnitId): InjectedBuff[] {
     const { party, enemies } = this.battle
-    if (this.negative === undefined || !enemies.has(this.negative.enemy) || !party.has(attacker) || !(party.get(attacker).hp < 0)) return []
-    const out: InjectedBuff[] = [{ stat: 'FINAL_DMG_MULTIPLY', value: -this.negative.def.dmgDown, target: 'self', label: 'Negative HP (Death Rattle): DMG dealt' }]
+    const soul: InjectedBuff[] = this.soulKills > 0 && this.soulDmg > 0
+      ? [{ stat: 'DMG_PERCENT', value: this.soulKills * this.soulDmg, target: 'self', label: 'Marked summons defeated (Soul Enhancement)' }]
+      : []
+    if (this.negative === undefined || !enemies.has(this.negative.enemy) || !party.has(attacker) || !(party.get(attacker).hp < 0)) return soul
+    const out: InjectedBuff[] = [...soul, { stat: 'FINAL_DMG_MULTIPLY', value: -this.negative.def.dmgDown, target: 'self', label: 'Negative HP (Death Rattle): DMG dealt' }]
     if (this.negative.def.breakDown > 0) out.push({ stat: 'BREAK_EFFICIENCY', value: -this.negative.def.breakDown, target: 'self', label: 'Negative HP (Death Rattle): Weakness Break Efficiency' })
     return out
   }
@@ -273,6 +304,7 @@ export class EnemyMechanics {
     if (run?.protections === true && run.def.dmgReduction > 0) {
       out.push({ stat: 'FINAL_DMG', value: -run.def.dmgReduction, target: 'team', label: 'Enemy charge state (DMG reduction)' })
     }
+    out.push(...this.traitBuffs(enemy))
     return out
   }
 
@@ -469,6 +501,7 @@ export class EnemyMechanics {
    */
   private appeared(enemy: UnitId): void {
     const { enemies } = this.battle
+    this.traitAppeared(enemy)
     const negative = this.of<NegativeHp>(enemy, 'negative-hp')[0]
     if (negative !== undefined && this.negative === undefined) {
       this.negative = { def: negative, enemy }
@@ -570,6 +603,8 @@ export class EnemyMechanics {
   private afterAction(): void {
     const { enemies } = this.battle
     this.breakPending()
+    for (const owner of this.pendingClear) this.clearSummons(owner)
+    this.pendingClear.clear()
     const parts = this.partBreaks
     this.partBreaks = []
     for (const { owner, def } of parts) {
@@ -676,5 +711,309 @@ export class EnemyMechanics {
     }
     const run = this.charges.get(enemy)
     if (run?.mode === 'spent') this.startCharging(enemy, run, false)
+  }
+
+  // ---------------------------------------------------------------- Apocalyptic Shadow boss traits and helpers (2026-12-06)
+
+  /** Per `timed-vulnerability` holder: when its current phase started (action value). */
+  private readonly phaseStart = new Map<UnitId, number>()
+  /** Per `skill-state` holder: the state it is in (index into `states`), if any. */
+  private readonly stances = new Map<UnitId, number>()
+  /** `count-protection` holders whose protection holds now. */
+  private readonly counted = new Set<UnitId>()
+  /** Per `layered-reduction` holder: layers left and their size. */
+  private readonly layers = new Map<UnitId, { left: number, perLayer: number, def: LayeredReduction }>()
+  /** Per `marked-summons` summoner: its marked summons. */
+  private readonly marked = new Map<UnitId, Set<UnitId>>()
+  /** Marked summons the allies defeated, and the team's DMG per one (`MarkedSummons.teamDmgPerKill`). */
+  private soulKills = 0
+  private soulDmg = 0
+  /** Summoners whose summons leave after the action (`ClearSummons.onBreak`). */
+  private readonly pendingClear = new Set<UnitId>()
+  /** Per `ally-helper` holder: the helper's run. */
+  private readonly helpers = new Map<UnitId, HelperRun>()
+
+  /** The `timed-vulnerability` layers `holder` gives now (0 when it is not on the field). */
+  frenzyLayers(holder: UnitId): number {
+    const def = this.of<TimedVulnerability>(holder, 'timed-vulnerability')[0]
+    const start = this.phaseStart.get(holder)
+    if (def === undefined || start === undefined || !this.battle.enemies.has(holder)) return 0
+    const elapsed = this.battle.timeline.now - start
+    if (elapsed < def.first - 1e-9) return 0
+    return Math.min(def.maxLayers, 1 + Math.floor((elapsed - def.first) / def.interval + 1e-9))
+  }
+
+  /** The other enemies standing, for an `enemy-count-aura` holder (capped). */
+  private auraCount(holder: UnitId, def: EnemyCountAura): number {
+    const { enemies } = this.battle
+    if (!enemies.has(holder)) return 0
+    return Math.min(def.maxLayers, enemies.ids.filter((id) => id !== holder).length)
+  }
+
+  /** The Weakness Types `enemy` has now (all seven for 'all'). */
+  private weaknessCount(enemy: UnitId): number {
+    const w = this.battle.weaknessesOf(enemy)
+    return w === 'all' ? 7 : w.length
+  }
+
+  /** The trait buffs on hits on `enemy`: time stacks, Weakness count, the count aura, Steam Wash layers, a stance's DMG reduction. */
+  private traitBuffs(enemy: UnitId): InjectedBuff[] {
+    const { enemies } = this.battle
+    const out: InjectedBuff[] = []
+    for (const holder of enemies.ids) {
+      for (const def of this.of<TimedVulnerability>(holder, 'timed-vulnerability')) {
+        const n = this.frenzyLayers(holder)
+        if (n > 0 && def.perLayer > 0) out.push({ stat: 'VULNERABILITY', value: n * def.perLayer, target: 'team', label: 'Nightmare of Battlegrounds (enemy DMG taken per layer)' })
+      }
+      for (const def of this.of<EnemyCountAura>(holder, 'enemy-count-aura')) {
+        const n = this.auraCount(holder, def)
+        if (n > 0 && def.dmgReduction > 0) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -Math.min(0.99, n * def.dmgReduction), target: 'team', label: 'Stellar Aegis (enemy DMG reduction per other enemy)' })
+      }
+    }
+    const summoner = enemies.summonerOf(enemy)
+    const counted = [
+      ...this.of<WeaknessCountDmg>(enemy, 'weakness-count-dmg'),
+      ...(summoner !== undefined ? this.of<WeaknessCountDmg>(summoner, 'weakness-count-dmg').filter((d) => d.summons) : []),
+    ]
+    for (const def of counted.slice(0, 1)) {
+      const r = def.base - def.perWeakness * this.weaknessCount(enemy)
+      if (r > 1e-12) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -Math.min(0.99, r), target: 'team', label: 'Tenacious Resolve (DMG reduction by Weakness count)' })
+      else if (r < -1e-12) out.push({ stat: 'VULNERABILITY', value: -r, target: 'team', label: 'Tenacious Resolve (DMG taken by Weakness count)' })
+    }
+    const l = this.layers.get(enemy)
+    if (l !== undefined && l.left > 0) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -Math.min(0.99, l.left * l.perLayer), target: 'team', label: 'Lasting Antibac (DMG reduction per layer)' })
+    const st = this.stanceOf(enemy)
+    if (st !== undefined && st.dmgReduction > 0) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -st.dmgReduction, target: 'team', label: `${st.name} (stance DMG reduction)` })
+    return out
+  }
+
+  private stanceOf(enemy: UnitId): SkillState['states'][number] | undefined {
+    const i = this.stances.get(enemy)
+    const def = this.of<SkillState>(enemy, 'skill-state')[0]
+    return i === undefined || def === undefined ? undefined : def.states[i]
+  }
+
+  /** 1 + an enemy's DMG dealt boosts now: Steam Wash, Stellar Aegis, its stance, a mark. */
+  private outgoingOf(enemy: UnitId): number {
+    const { enemies } = this.battle
+    let up = 0
+    const l = this.layers.get(enemy)
+    if (l !== undefined && l.left > 0) up += l.def.dmgDealt
+    for (const holder of enemies.ids) for (const def of this.of<EnemyCountAura>(holder, 'enemy-count-aura')) up += this.auraCount(holder, def) * def.dmgDealt
+    up += this.stanceOf(enemy)?.dmgDealt ?? 0
+    const summoner = enemies.summonerOf(enemy)
+    if (summoner !== undefined && this.marked.get(summoner)?.has(enemy) === true) up += this.of<MarkedSummons>(summoner, 'marked-summons')[0]?.markedDmgDealt ?? 0
+    return 1 + up
+  }
+
+  /**
+   * A hit no kit prices (an ally helper's, a summon's death blast) on `enemy`: `amount` x DEF 0.5 (equal levels) x its RES to `element`
+   * x the toughness factor (0.9 unbroken) x the DMG taken / reduction rules on it that hold for any attacker (the mode's and these
+   * mechanics'). An approximation (no CRIT, no attacker-side buffs): IN-GAME CHECK.
+   */
+  private plainHit(enemy: UnitId, element: Element, amount: number): number {
+    const { enemies } = this.battle
+    if (!enemies.has(enemy) || !(amount > 0)) return 0
+    if (this.immuneTo(enemy).includes(element)) return 0
+    const spec = enemies.specOf(enemy)
+    const weak = this.battle.isWeakTo(enemy, element)
+    const res = spec.res?.[element] ?? (weak ? 0 : spec.profile.res)
+    let resPen = 0
+    let vuln = 0
+    let final = 0
+    let mult = 1
+    for (const b of [...this.battle.modeBuffsOn(enemy), ...this.injectedBuffs(enemy, element)]) {
+      if (b.damageType !== undefined || b.abilityKind !== undefined) continue
+      if (b.stat === 'RES_PEN') resPen += b.value
+      else if (b.stat === 'VULNERABILITY') vuln += b.value
+      else if (b.stat === 'FINAL_DMG') final += b.value
+      else if (b.stat === 'FINAL_DMG_MULTIPLY') mult *= 1 + b.value
+    }
+    const toughness = enemies.isBroken(enemy) ? 1 : 0.9
+    return amount * 0.5 * Math.max(0, 1 - (res - resPen)) * (1 + vuln) * Math.max(0, 1 + final) * mult * toughness
+  }
+
+  /** An enemy appeared: its phase clock, its ally helper (one per battle: "Allies can only have 1"). */
+  private traitAppeared(enemy: UnitId): void {
+    const { timeline } = this.battle
+    if (this.of(enemy, 'timed-vulnerability').length > 0) this.phaseStart.set(enemy, timeline.now)
+    const def = this.of<AllyHelper>(enemy, 'ally-helper')[0]
+    if (def === undefined || this.helpers.size > 0) return
+    const id = `${enemy}:ally-helper`
+    const run: HelperRun = { def, id, holder: enemy, charge: 0, insertReady: true, turns: 0, enhanced: 0 }
+    this.helpers.set(enemy, run)
+    this.battle.addBattleEvent({ id, baseSpd: def.spd, takeTurn: () => this.helperTurn(run) })
+    // First turn after `initialGauge` of a full gauge.
+    if (def.initialGauge < 1) timeline.advance(id, 1 - def.initialGauge)
+    else if (def.initialGauge > 1) timeline.delay(id, def.initialGauge - 1)
+  }
+
+  /** Charge for an ally helper; at the threshold an extra turn at once (one at a time). */
+  private chargeHelper(run: HelperRun, n: number): void {
+    if (n > 0) run.charge += n
+    if (run.charge >= run.def.threshold - 1e-9 && run.insertReady && this.battle.timeline.has(run.id)) {
+      run.insertReady = false
+      this.battle.grantExtraTurn(run.id)
+    }
+  }
+
+  /** The ally helper's turn: the Enhanced attack with a full Charge, else the basic one; both on its holder. */
+  private helperTurn(run: HelperRun): void {
+    const { enemies } = this.battle
+    const { def, holder } = run
+    if (!enemies.has(holder)) return
+    run.turns += 1
+    if (run.charge >= def.threshold - 1e-9) {
+      run.enhanced += 1
+      run.charge -= def.threshold
+      run.insertReady = true
+      enemies.takeDamage(holder, def.enhanced.trueDmgMaxHp * enemies.maxHp(holder))
+      enemies.takeDamage(holder, this.plainHit(holder, def.element, def.enhanced.hpMultiplier * def.maxHp))
+      if (def.enhanced.toughness > 0 && enemies.has(holder) && !enemies.isBroken(holder)) {
+        if (enemies.reduceToughness(holder, def.enhanced.toughness, { throughProtection: def.enhanced.forced })) this.mechanicBreak(holder)
+      }
+      const l = this.layers.get(holder)
+      if (l !== undefined && l.left > 0) {
+        l.left -= 1
+        if (l.left === 0 && l.def.emptyTrueDmg > 0) enemies.takeDamage(holder, l.def.emptyTrueDmg * enemies.maxHp(holder))
+      }
+      this.chargeHelper(run, 0)
+      return
+    }
+    enemies.takeDamage(holder, this.plainHit(holder, def.element, def.basic.hpMultiplier * def.maxHp))
+    if (def.basic.toughness > 0 && enemies.has(holder) && !enemies.isBroken(holder) && this.battle.isWeakTo(holder, def.element) && !this.immuneTo(holder).includes(def.element)) {
+      if (enemies.reduceToughness(holder, def.basic.toughness)) this.mechanicBreak(holder)
+    }
+    if (def.basic.punchline > 0) this.battle.elation.gainPunchline(def.basic.punchline, run.id)
+  }
+
+  /** The ally helper of `holder` (`AllyHelper`), for reports and tests. */
+  helperOf(holder: UnitId): { id: UnitId, charge: number, turns: number, enhanced: number } | undefined {
+    const r = this.helpers.get(holder)
+    return r === undefined ? undefined : { id: r.id, charge: r.charge, turns: r.turns, enhanced: r.enhanced }
+  }
+
+  /** `layered-reduction` layers left on `enemy` (0: none), for reports and tests. */
+  layersOf(enemy: UnitId): number {
+    return this.layers.get(enemy)?.left ?? 0
+  }
+
+  /** The stance `enemy` is in (`SkillState`), for reports and tests. */
+  stanceNameOf(enemy: UnitId): string | undefined {
+    return this.stanceOf(enemy)?.name
+  }
+
+  /** The marked summons of `summoner` and the marked summons the allies defeated, for reports and tests. */
+  marksOf(summoner: UnitId): { marked: UnitId[], defeated: number } {
+    return { marked: [...(this.marked.get(summoner) ?? [])], defeated: this.soulKills }
+  }
+
+  /** An enemy used an attack: stances, count protection, Steam Wash layers, marks taken back, summons sent away. */
+  private traitAction(enemy: UnitId, attack: string): void {
+    const { enemies } = this.battle
+    for (const def of this.of<SkillState>(enemy, 'skill-state')) {
+      const i = def.states.findIndex((s) => s.by === attack)
+      if (i >= 0) this.setStance(enemy, def, i)
+      else if (def.endsOn.includes(attack)) this.setStance(enemy, def, undefined)
+    }
+    for (const def of this.of<CountProtection>(enemy, 'count-protection')) {
+      if (def.enteredBy !== attack) continue
+      this.counted.add(enemy)
+      enemies.setToughnessProtection(enemy, true)
+    }
+    for (const def of this.of<LayeredReduction>(enemy, 'layered-reduction')) if (def.enteredBy === attack) this.setLayers(enemy, def)
+    for (const def of this.of<MarkedSummons>(enemy, 'marked-summons')) if (def.collectedBy.includes(attack)) this.marked.get(enemy)?.clear()
+    for (const def of this.of<ClearSummons>(enemy, 'clear-summons')) if (def.onSkills.includes(attack)) this.clearSummons(enemy)
+  }
+
+  /** Marks after an attack's summons came (`marked-summons`): the unmarked summons furthest from their turn first. */
+  private markAfter(enemy: UnitId, attack: string): void {
+    const { enemies, timeline } = this.battle
+    for (const def of this.of<MarkedSummons>(enemy, 'marked-summons')) {
+      const base = def.marks[attack]
+      if (base === undefined) continue
+      const phase = enemies.phaseOf(enemy)
+      const override = [...def.phaseMarks].filter((p) => p.phase <= phase).sort((a, b) => b.phase - a.phase)[0]
+      const n = base < 0 ? -1 : override !== undefined ? override.count : base
+      const set = this.marked.get(enemy) ?? new Set<UnitId>()
+      this.marked.set(enemy, set)
+      const free = enemies.ids.filter((id) => enemies.summonerOf(id) === enemy && !set.has(id))
+        .sort((a, b) => (timeline.has(b) ? timeline.gauge(b) : 0) - (timeline.has(a) ? timeline.gauge(a) : 0))
+      for (const id of n < 0 ? free : free.slice(0, n)) set.add(id)
+      this.soulDmg = def.teamDmgPerKill
+    }
+  }
+
+  private setStance(enemy: UnitId, def: SkillState, i: number | undefined): void {
+    const { timeline } = this.battle
+    const id = 'enemy.stance-spd'
+    if (timeline.has(enemy) && timeline.modifiers.has(enemy, id)) timeline.modifiers.remove(enemy, id)
+    if (i === undefined) {
+      this.stances.delete(enemy)
+      return
+    }
+    this.stances.set(enemy, i)
+    const spd = def.states[i]!.spdPct
+    if (spd !== 0 && timeline.has(enemy)) timeline.modifiers.apply({ id, target: enemy, source: enemy, spdPct: spd })
+  }
+
+  private setLayers(enemy: UnitId, def: LayeredReduction): void {
+    const phase = this.battle.enemies.phaseOf(enemy)
+    const p = [...def.phases].filter((x) => x.phase <= phase).sort((a, b) => b.phase - a.phase)[0]
+    if (p !== undefined) this.layers.set(enemy, { left: p.layers, perLayer: p.perLayer, def })
+  }
+
+  /** Its summons leave (forced: no "defeated" effects). */
+  private clearSummons(owner: UnitId): void {
+    const { enemies } = this.battle
+    for (const id of [...enemies.ids]) if (enemies.summonerOf(id) === owner) enemies.forceDefeat(id)
+  }
+
+  /** A phase change: the phase clock and the time stacks start over, Steam Wash again, summons sent away, stance and marks gone. */
+  private traitPhase(enemy: UnitId): void {
+    if (this.of(enemy, 'timed-vulnerability').length > 0) this.phaseStart.set(enemy, this.battle.timeline.now)
+    for (const def of this.of<LayeredReduction>(enemy, 'layered-reduction')) if (def.onPhaseChange) this.setLayers(enemy, def)
+    for (const def of this.of<ClearSummons>(enemy, 'clear-summons')) if (def.onPhaseChange) this.clearSummons(enemy)
+    for (const def of this.of<SkillState>(enemy, 'skill-state')) this.setStance(enemy, def, undefined)
+    this.marked.get(enemy)?.clear()
+  }
+
+  /** A Weakness Break: a stance that ends on it, summons that leave after the attack. */
+  private traitBroken(enemy: UnitId): void {
+    for (const def of this.of<SkillState>(enemy, 'skill-state')) if (def.endsOnBreak) this.setStance(enemy, def, undefined)
+    for (const def of this.of<ClearSummons>(enemy, 'clear-summons')) if (def.onBreak) this.pendingClear.add(enemy)
+  }
+
+  /** An enemy left the field: count protection, an ally helper's Charge, a mark's reward, a death blast. */
+  private traitDefeated(enemy: UnitId, forced: boolean, byAlly: boolean): void {
+    const { enemies } = this.battle
+    const summoner = enemies.summonerOf(enemy)
+    const wasMarked = summoner !== undefined && this.marked.get(summoner)?.delete(enemy) === true
+    if (!forced && byAlly && summoner !== undefined) {
+      const run = this.helpers.get(summoner)
+      if (run !== undefined) this.chargeHelper(run, run.def.onSummonDefeated)
+      if (wasMarked) this.soulKills += 1
+      for (const def of this.of<DeathBlast>(enemy, 'death-blast')) {
+        const amount = (wasMarked ? def.markedHpRatio : def.hpRatio) * enemies.maxHp(enemy)
+        const toughness = wasMarked ? def.markedToughness : def.toughness
+        for (const other of [...enemies.ids]) {
+          if (other === enemy) continue
+          enemies.takeDamage(other, this.plainHit(other, def.element, amount))
+          if (toughness > 0 && enemies.has(other) && !enemies.isBroken(other) && enemies.reduceToughness(other, toughness)) this.mechanicBreak(other)
+        }
+      }
+    }
+    // Count protection ends the first time fewer stand than it needs.
+    for (const holder of [...this.counted]) {
+      const def = this.of<CountProtection>(holder, 'count-protection')[0]
+      if (def === undefined || !enemies.has(holder)) {
+        this.counted.delete(holder)
+        continue
+      }
+      if (enemies.ids.filter((id) => id !== enemy).length < def.fieldAtLeast) {
+        this.counted.delete(holder)
+        enemies.setToughnessProtection(holder, false)
+      }
+    }
   }
 }

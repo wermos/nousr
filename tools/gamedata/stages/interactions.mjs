@@ -44,11 +44,34 @@ function weakListOf(file, modifier, event) {
   return Array.isArray(stack?.WeakList) ? stack.WeakList.map((w) => w.toLowerCase()) : undefined
 }
 
+/** A modifier of an ability file by name: a global one, or one defined inside an ability's `Modifiers`. */
+function findModifier(file, name) {
+  const j = readConfig(file)
+  if (j === undefined) throw new Error(`${file} is not fetched (.gamedata-stages)`)
+  if (j.GlobalModifiers?.[name]) return j.GlobalModifiers[name]
+  for (const a of j.AbilityList ?? []) if (a.Modifiers?.[name]) return a.Modifiers[name]
+  return undefined
+}
+
+/** The first AddModifier task of `modifier` anywhere in an ability file. */
+function addModifierTask(file, modifier) {
+  const j = readConfig(file)
+  if (j === undefined) throw new Error(`${file} is not fetched (.gamedata-stages)`)
+  return [...tasks(j)].find((t) => t.$type.endsWith('.AddModifier') && (t.ModifierName?.Value ?? t.ModifierName) === modifier)
+}
+
 /** BattleEventConfig rows by id (ExcelOutput, .gamedata-stages). */
 let events
 function battleEvent(id) {
   events ??= new Map(JSON.parse(readFileSync(`${EXTRA_DIR}/ExcelOutput/BattleEventConfig.json`, 'utf8').replace(/^﻿/, '')).map((e) => [e.BattleEventID, e]))
   return events.get(id)
+}
+
+/** BattleEventSkillConfig rows by id (ExcelOutput, .gamedata-stages). */
+let eventSkills
+function battleEventSkill(id) {
+  eventSkills ??= new Map(JSON.parse(readFileSync(`${EXTRA_DIR}/ExcelOutput/BattleEventSkillConfig.json`, 'utf8').replace(/^﻿/, '')).map((e) => [e.SkillID, e]))
+  return eventSkills.get(id)
 }
 
 /** The first task of type `kind` in an ability (by Name) of an ability file, depth first. */
@@ -66,6 +89,11 @@ const WITCH = 'Config/ConfigAbility/Monster/Monster_W5_Witch_00_Ability.json'
 const SERPENT01 = 'Config/ConfigAbility/Monster/Monster_W4_Serpent_01_Ability.json'
 const POLLUX_IF = 'Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json'
 const POLLUXPART = 'Config/ConfigAbility/Monster/Monster_W4_PolluxPart_00_Ability.json'
+const PAM = 'Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability.json'
+const PAMPART_AV = 'Config/ConfigAbility/Activity/Avatar/Avatar_AvatarChange_W5_PamPart_00_Ability.json'
+const ARGENTI_IF = 'Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json'
+const ARGENTI_IFEX = 'Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json'
+const TOTEM_IF = 'Config/ConfigAbility/Monster/Monster_W2_ArgentiTotem_00_Ability_IF.json'
 
 /** Per MonsterTemplateID: the interactions, each with its source and reading. */
 export const INTERACTIONS = {
@@ -232,8 +260,33 @@ export const INTERACTIONS = {
       source: `${RANGER_IF}: Skill03_Phase02_IF / Skill03_Insert_Phase03_IF add MMonster_W5_Ranger_00_Resistance_<Type>_IF_ForPam to the Pam_MainBoss (by CurrentRanger: 0 Quantum, 1 Fire, 2 Imaginary, 3 Physical): OnBeforeBeingHitAll of that Type ModifyDamageData ConstFinalDamage 0; OnStack (not broken) MMonster_W5_Ranger_00_Protect_Weakness_IF_ForPam (MuteBreak, StackWeakness Protected all Types; off while broken, back OnEndBreak); removed by the member's MMonster_W5_Ranger_00_Shield_IF OnDestroy, its DeathRattle, or its death (RemoveWhenCasterDead)`,
       why: 'Trait "Peak Friendship" / talent "Innovative Bleach": "While Daybreak Squadron is in the Daybreak Forcefield state, the Boss Mirage gains a Damage Immunity effect of the same Type as that Daybreak Squadron member, and gains the Weakness Protected effect."',
     },
-    { kind: 'note', modelled: false, covers: ['ally-summon:alloy-pommy'], text: 'Alloy Pommy (an ally battle event, 20058, created with each squadron summon): 1 Charge per Punchline an ally gains, at PassiveSkill01[0] (80) it uses an Enhanced Basic ATK that removes 1 Lasting Antibac stack and reduces the Conductor\'s Toughness through Weakness Protected; it gets an extra turn when an ally defeats a Daybreak Squadron member', source: `${PAM_IF}: BattleEventAbility_W5_Pam_SummonMonster_IF CreateBattleEvent 20058 (ModifyActionDelay PassiveSkill03_P5); Config/ConfigAbility/Monster/Monster_W5_PamPart_00_Ability.json; ${RANGER_IF} MMonster_W5_Ranger_00_DeathRattle_IF (killer TeamLight -> MAvatar_W5_PamPart_ExtraAction_Mark)` },
-    { kind: 'note', modelled: false, covers: ['state:steam-wash-lasting-antibac'], text: 'Steam Wash (Skill03, used again when its second HP bar starts): DMG dealt +Skill03[0] (30%), "Lasting Antibac" Modifier_Monster_W5_Pam_00_DefenceUp of Skill03[1] (2) layers x Skill03[2] (44%) on its first HP bar, Skill03[4] (4) x Skill03[5] (22%) on its second; only the Alloy Pommy removes layers; at 0 it ends and the Conductor takes massive DMG', source: `${PAM_IF}: Monster_W5_Pam_00_Skill03_Phase02_IF (Modifier_Monster_W5_Pam_00_Rage MDF_PropertyValue Skill03[0], _DefenceUp MaxLayer / MDF_PropertyValue per HP bar); Monster_W5_Pam_00_Ability.json Modifier_Monster_W5_Pam_00_DefenceUp` },
+    {
+      kind: 'layered-reduction',
+      entered_by: 'skill03',
+      on_phase_change: { hasTask: [PAM_IF, 'Monster_W5_Pam_PassiveSkill_PhaseChange_Insert_IF', 'TriggerAbility'] },
+      phases: [{ phase: 1, layers: P('Skill03', 1), per_layer: P('Skill03', 2) }, { phase: 2, layers: P('Skill03', 4), per_layer: P('Skill03', 5) }],
+      dmg_dealt: P('Skill03', 0),
+      empty_true_dmg: P('Skill03', 3),
+      covers: ['state:steam-wash-lasting-antibac'],
+      source: `${PAM_IF}: Monster_W5_Pam_00_Skill03_Phase02_IF (High-Temp Sterilization Mode): Modifier_Monster_W5_Pam_00_Rage (AllDamageTypeAddedRatio MDF_PropertyValue = Skill03[0]); ByCompareMonsterPhase 1: Modifier_Monster_W5_Pam_00_DefenceUp MaxLayer = LayerAddWhenStack = Skill03[1], MDF_PropertyValue Skill03[2]; else Skill03[4] / Skill03[5]; ${PAM}: Modifier_Monster_W5_Pam_00_DefenceUp OnStack StackProperty AllDamageReduce = MDF_Layer x MDF_PropertyValue, LayerAddWhenStack -1 (each re-add removes a layer); Monster_W5_Pam_00_summon_zangshui_monitor (${PAM_IF}) re-adds it on Modifier_Monster_W5_Pam_00_DefenceUp_Remove_02, which only the Alloy Pommy's Enhanced Basic ATK gives (Avatar_W5_PamPart_Skill02_Phase02_IF); _DefenceUp_Boom at 0 layers: DamageByAttackProperty TrueDamage ByMaxHP Skill03[3] on itself, Rage removed; Monster_W5_Pam_PassiveSkill_PhaseChange_Insert_IF: TriggerAbility Monster_W5_Pam_00_Skill03_Phase01_IF for every template but 5014021 (this one is 5014024)`,
+      why: 'Game text Skill03 "High-Temp Sterilization Mode": "Enters the Steam Wash state, increasing DMG dealt by this unit, and gains a set number of Lasting Antibac stacks, reducing the DMG this unit receives. When all stacks of Lasting Antibac are removed, exits the Steam Wash state and receives massive DMG."; status "Lasting Antibac": "Each stack decreases DMG taken by #1%".',
+    },
+    {
+      kind: 'ally-helper',
+      name: 'Alloy Pommy',
+      spd: { battleEventProperty: [20058, 'BaseSpeed', 'spd'] },
+      max_hp: { battleEventProperty: [20058, 'BaseHP', 'hp'] },
+      initial_gauge: P('PassiveSkill03', 4),
+      element: 'quantum',
+      threshold: { battleEventSkillParam: [2005803, 0] },
+      per_punchline: 1,
+      on_summon_defeated: { battleEventSkillParam: [2005802, 1] },
+      basic: { hp_multiplier: { battleEventSkillParam: [2005801, 0] }, toughness: { battleEventSkillParam: [2005801, 2] }, punchline: { battleEventSkillParam: [2005801, 1] } },
+      enhanced: { hp_multiplier: { battleEventSkillParam: [2005802, 2] }, true_dmg_max_hp: { battleEventSkillParam: [2005802, 0] }, toughness: { battleEventSkillParam: [2005802, 3] }, forced: true },
+      covers: ['ally-summon:alloy-pommy'],
+      source: `${PAM_IF}: BattleEventAbility_W5_Pam_SummonMonster_IF (and _Phase02_IF) CreateBattleEvent 20058 Team TeamLight when none exists (else it only moves), OnBattleEventCreate ModifyActionDelay InitModify PassiveSkill03_P5_DelayRatio (= PassiveSkill03[4]); ExcelOutput/BattleEventConfig 20058 (TeamNeutral DummyCharacter, BaseHP 90 / BaseSpeed 110, HardLevel scaled, ParamList [80]); BattleEventData 20058 -> Config/ConfigCharacter/Activity/Avatar/Avatar_AvatarChange_W5_PamPart_00_Config_IF.json (DynamicValues: Skill01[0..2], Skill11[0..3]); BattleEventSkillConfig 2005801 Housecleaning [4, 5, 30], 2005802 Dirt Water Slinging [0.015, 80, 3, 300], 2005803 Extremeflash Charge [80]; ${PAMPART_AV}: MAvatar_W5_PamPart_PassiveSkill OnElationPointChange (delta > 0) _CurrentEnergyBarLayer += delta; OnDynamicValueChange at >= Skill11[1] with MDF_InsertMark 1: TurnInsertAction (extra turn) with Skill11 mapped onto its Basic ATK; OnListenModifierOnStack MAvatar_W5_PamPart_ExtraAction_Mark: += Skill11[1] (${RANGER_IF} MMonster_W5_Ranger_00_DeathRattle_IF: killer TeamLight -> the mark on battle event 20058); Avatar_W5_PamPart_Skill01_Phase02: 5 hits ByMaxHP Skill01[0] (splits 0.2), Toughness Skill01[2], Punchline gain Skill01[1] (task JDOLDFECMPL EGFCFCBHJJP); Avatar_W5_PamPart_Skill02_Phase02_IF: splits 0.2 + 0.1 + 0.1 + 0.1 + 0.5 of True DMG Skill11[0] x the target's Max HP, Quantum ByMaxHP Skill11[2], DamageStance Skill11[3] (ForceStanceDamage + IgnoreMuteBreak on the Conductor: custom bool 1898157109), Modifier_Monster_W5_Pam_00_DefenceUp_Remove on the target, _CurrentEnergyBarLayer -= Skill11[1], MDF_InsertMark 1`,
+      why: 'Battle event text 20058: "Each time allies gain 1 Punchline, accumulates 1 point of Charge. When the Charge reaches 80 points, immediately gains 1 extra turn and Enhanced Basic ATK. ... Enhanced Basic ATK consumes 80 points of Charge, dealing Quantum DMG to one designated enemy target and True DMG equal to a certain percentage of the target\'s Max HP, and removes 1 stack of the Lasting Antibac effect from the target."',
+    },
   ],
   // Daybreak Squadron: Blazeweaver 5013052, Cinderborne 5013072, Azurewing 5013042, Dawnlance 5013062 (summoned by the Conductor).
   ...Object.fromEntries([5013052, 5013072, 5013042, 5013062].map((t) => [t, [
@@ -259,6 +312,84 @@ export const INTERACTIONS = {
       why: 'Skill03 "Daybreak Will": "immune to DMG of its own Type ... its Toughness cannot be reduced ... uses Daybreak Dispersal after being attacked a certain number of times. If an attack deals Elation DMG, that attack instead increases the tally by 2."; Skill05 "Daybreak Dispersal"; traits "Mountainous Poise" (more attacks needed) and "Indestructible" (DMG taken greatly reduced in the Forcefield).',
     },
   ]])),
+  // Silver Knight of Virtuous Gallantry (AS 3022/3023 node 3, template 3024013), framework ledger row 56. Its summons (MonsterConfig
+  // CustomValues SummonID01..03, = its SummonIDList in order): The Honored, Speartip, The Shield.
+  3024013: [
+    ...[['skill11', 1, 'Lance\'s Summon": "Summons 4 statues of Speartips'], ['skill12', 2, 'Shield\'s Summon": "Summons 4 statues of The Shield'], ['skill13', 0, 'Honored Multitudes": "Summon 4 statues of The Honored']].map(([skill, summon, text]) => ({
+      kind: 'skill-summons',
+      skill,
+      summons: [0, 1, 2, 3].map((i) => ({ key: { summon }, delay: P(skill.replace('skill', 'Skill'), i) })),
+      replace: false,
+      covers: [`summon:${['the-honored-3021022', 'speartip-3021032', 'the-shield-3021042'][summon]}`],
+      source: `${ARGENTI_IF}: Monster_W2_Argenti_00_${skill.replace('skill', 'Skill')}_IF_Phase02 -> GlobalTemplates Argenti_SummonAllMonsters: 4 x SummonMonster SummonMonsterID (SummonID0${summon + 1}) with DelayRatio01..04 = ${skill.replace('skill', 'Skill')}[0..3] (two orders of the same four, 50/50)`,
+      why: `Game text "${text}."`,
+    })),
+    {
+      kind: 'skill-state',
+      states: [
+        { by: 'skill11', name: 'Chivalric Wrath', dmg_reduction: { stackPropertyParam: [ARGENTI_IFEX, 'MMonster_W2_Argenti_IF_EX02_DefendState', 'AllDamageReduce'] } },
+        { by: 'skill12', name: 'Golden Harvest', dmg_dealt: { stackPropertyParam: [ARGENTI_IFEX, 'MMonster_W2_Argenti_IF_EX02_AttackState', 'AllDamageTypeAddedRatio'] }, spd_pct: { stackPropertyParam: [ARGENTI_IFEX, 'MMonster_W2_Argenti_IF_EX02_AttackState', 'SpeedAddedRatio'] } },
+        { by: 'skill13', name: 'Medal of Elegance' },
+      ],
+      ends_on: ['skill16'],
+      ends_on_break: true,
+      when_trait: 'MMonster_W2_Argenti_IF_EX02_StateController',
+      covers: ['stances:lance-shield'],
+      source: `${ARGENTI_IFEX}: Monster_W2_Argenti_IF_EX02_PassiveSkill (HardLevel >= 1) MMonster_W2_Argenti_IF_EX02_StateController OnBeforeSkillUse: Skill11 -> _DefendState (StackProperty AllDamageReduce SkillEX02[2]), Skill12 -> _AttackState (AllDamageTypeAddedRatio SkillEX02[1], SpeedAddedRatio SkillEX02[0]), Skill13 -> _UltraState; each removes the others, Skill16 removes all; each state OnBeingBreak RemoveSelfModifier (the 3-turn counter is display only)`,
+      why: 'Trait "Reversal of Fortune" / Combat Stance: "Chivalric Wrath: ... decreases all DMG taken by this unit"; "Golden Harvest: ... increases all DMG dealt by this unit"; statuses Chivalric Wrath "DMG taken decreases by #1%", Golden Harvest "Increases DMG dealt by #1% and increases SPD by #2%".',
+    },
+    {
+      kind: 'count-protection',
+      entered_by: 'skill11',
+      field_at_least: 5,
+      covers: ['protection:four-speartips'],
+      source: `${ARGENTI_IF}: Monster_W2_Argenti_00_Skill11_IF_Phase02 adds MMonster_W2_Argenti_00_IF_Protect: while AllDarkTeam alive = 5 (the boss and 4 statues) MMonster__W2_Argenti_00_IF_NoWeakness (MuteBreak, StackWeakness Protected all Types); the first time the count drops below 5 both are removed until the next Skill11`,
+      why: 'Combat Stance text: "Chivalric Wrath: Summons Speartip statues ... When 4 statues are on the field, this unit enters the Toughness Protection state."',
+    },
+    {
+      kind: 'marked-summons',
+      marks: { skill11: 1, skill12: 1, skill13: -1 },
+      phase_marks: [{ phase: 2, count: { if: { trait: 'MMonster_W2_Argenti_IF_EX_ExtraEnhanceController' }, then: -1, else: 1 } }],
+      team_dmg_per_kill: { addModifierParam: [ARGENTI_IFEX, 'MMonster_W2_Argenti_00_IF_Power', 'MDF_LightPowerUp'] },
+      marked_dmg_dealt: { addModifierParam: [ARGENTI_IFEX, 'MMonster_W2_Argenti_00_IF_Power', 'MDF_DamageAddedRatio'] },
+      collected_by: ['skill16'],
+      when_trait: 'MMonster_W2_Argenti_IF_EX_PowerController',
+      covers: ['soulfreed'],
+      source: `${ARGENTI_IFEX}: MMonster_W2_Argenti_IF_EX_PowerController (EX02, HardLevel >= 1): MDF_IF_BOSS_AllPowerFlag = 1 at the start, +3 in phase 2 with MMonster_W2_Argenti_IF_EX_ExtraEnhanceController (EX03, "Turn Back the Tide": all 4); on MMonster_W2_Argenti_IF_EX_PowerAdd (Skill11, Skill12; also later Skill14s: not modelled) AllPowerFlag times the summon without it, highest ActionDelay first, gets MMonster_W2_Argenti_00_IF_Power (MDF_LightPowerUp / MDF_DamageAddedRatio = Skill17[0] / [1]); PowerAddMax (Skill13): every summon; _Power OnBeingLimbo / Power_Trigger at 0 HP: MMonster_W2_Argenti_IF_EX_PowerUpLight on AllLightTeam (+1 layer, AllDamageTypeAddedRatio MDF_LightPowerUp x layers, RemoveWhenCasterDead); ${ARGENTI_IF} Skill16 Collect_Power takes the marks back (PowerUpDark on the boss: +Skill16[0] DMG per mark for its turn: not modelled)`,
+      why: 'Trait "Reversal of Fortune": "When characters defeat statues in the Soulfreed state, DMG dealt by the team in this battle will be increased."; "Turn Back the Tide": "When Boss Mirage uses Soulfreed in Phase II, it will target all statues."; status Soul Enhancement "Each stack increases DMG dealt by #1%".',
+    },
+    {
+      kind: 'clear-summons',
+      on_skills: ['skill16'],
+      on_break: true,
+      on_phase_change: true,
+      covers: ['summon-statues'],
+      source: `${ARGENTI_IF}: Monster_W2_Argenti_00_Skill16_IF_Phase02 (Soul Regained) ends with Argenti_KillAllMonsters; MMonster_W2_Argenti_00_IF_Boss_Enhance: at the end of the attack that breaks it Argenti_KillAllMonsters; Monster_W2_Argenti_00_IF_Passive02 OnLimboWaitHeal (phase change) Argenti_KillAllMonsters first (statues dispelled, Soulfreed removed, ForceKill: no death rattles, no rewards)`,
+      why: 'Skill16 "Soul Regained": "Regains Soulfreed from all statues ..."; decoded: the statues leave with it, at its break and at its phase change.',
+    },
+    { kind: 'note', modelled: false, text: 'not run: Skill09 "Strength of Honor" (unselectable until its next turn or until no statue is left), The Shield\'s Taunt (Skill15: position k taunts ally k) and its Weakness change, the statues\' per-position Weakness (Physical + Imaginary / Fire + Ice, RES -20%), Wreath stacks for Undeniable Fate (+100% per stack), Regain Enhancement (+8% DMG per collected mark), PowerAdd on later Skill14s, the stance flip on a break (AIFlag 1, Lance <-> Shield), the Speartip assist hits inside Sweeping Lance', source: `${ARGENTI_IF}: Skill09_IF_BOSS_Modifier, ${TOTEM_IF} MCommon_CTRL_Taunt_ArgentiTotem_02_IF / _WeaknessChange0N, Argenti_AddWeaknessToAllSummons, Monster_W2_Argenti_00_IF_FlowerPower, MMonster_W2_Argenti_00_IF_AIController OnBeingBreak` },
+  ],
+  // Speartip (template 3021032), summoned by the Silver Knight.
+  3021032: [
+    {
+      kind: 'death-blast',
+      element: 'physical',
+      hp_ratio: P('SkillP01', 0),
+      toughness: P('SkillP01', 1),
+      marked_hp_ratio: P('SkillP01', 2),
+      marked_toughness: P('SkillP01', 3),
+      source: `${TOTEM_IF}: Monster_W2_ArgentiTotem_00_IF_PassiveSkillInitiate OnDeathrattle (killed by damage) -> Monster_W2_ArgentiTotem_00_IF_SkillP01_Insert: Physical DMG to AllTeammate (its own side) FormulaType ByMaxHP SkillP01[0] with StanceValue SkillP01[1]; with Soulfreed SkillP01[2] / SkillP01[3] (Monster_W2_ArgentiTotem_00_IF_Power_SkillP01_Insert)`,
+      why: 'Rotation notes: "Speartip (AoE, explodes on the enemy side when killed)". Read: the share is of the Speartip\'s own Max HP (IN-GAME CHECK).',
+    },
+  ],
+  // The Honored (template 3021022): on its own turn it gives the boss Wreath and leaves (ForceKill itself, no death rattle).
+  3021022: [
+    {
+      kind: 'leaves-on-turn',
+      source: `${TOTEM_IF}: Monster_W2_ArgentiTotem_01_IF_Skill01_Phase02: the summoner gains MMonster_W2_Argenti_IF_EX_PowerUpDark and Monster_W2_Argenti_00_IF_FlowerPower (Wreath +1, max 4), then RemoveModifier Power + ForceKill on itself`,
+      why: 'Status "Wreath": "Every stack additionally adds one instance of DMG dealt for Undeniable Fate." The Honored gives it on its turn and is gone.',
+    },
+  ],
 }
 
 /**
@@ -267,13 +398,38 @@ export const INTERACTIONS = {
  */
 export function resolveInteractions({
   templateId, skills, summons, summonIds, customValues, weaknessesOf, ratios, traits, summonerSkills, configCustomValues, aiWalk, damageTypes,
+  table = INTERACTIONS[templateId], configDynamic,
 }) {
-  const table = INTERACTIONS[templateId]
   if (!table) return undefined
   const problems = []
+  /** A dynamic value of the monster's ability file, as a hash, to its own skill parameter (config DynamicValues ReadInfo SkillParam). */
+  const hashParam = (hash, what) => {
+    const info = configDynamic?.[String(hash)]?.ReadInfo
+    if (info?.Type !== 'SkillParam') {
+      problems.push(`${what}: hash ${hash} is not a SkillParam of its character config`)
+      return undefined
+    }
+    const val = skills.find((k) => !k.missing && k.key === info.TriggerKey)?.params?.[info.Index]
+    if (typeof val !== 'number') problems.push(`${what}: ${info.TriggerKey}[${info.Index}] not found`)
+    return val
+  }
+  /** A single-hash expression ("AQAR") to its hash. */
+  const oneHash = (expr, what) => {
+    if (expr?.PostfixExpr?.OpCodes !== 'AQAR') {
+      const f = fixedNum(expr)
+      if (typeof f === 'number') return { fixed: f }
+      problems.push(`${what}: not a single dynamic value (${JSON.stringify(expr)?.slice(0, 80)})`)
+      return undefined
+    }
+    return { hash: expr.PostfixExpr.DynamicHashes[0] }
+  }
   /** A condition of an `{ if, then, else }` value: an active HardLevel trait marker (its own or its summoner's), or a custom value. */
   const holds = (c, what) => {
     if (c?.trait !== undefined) return traits?.has(c.trait) === true
+    if (Array.isArray(c?.addModifierTargetIs)) {
+      const [file, modifier, alias] = c.addModifierTargetIs
+      return addModifierTask(file, modifier)?.TargetType?.Alias === alias
+    }
     if (Array.isArray(c?.customValue)) {
       const [k, want] = c.customValue
       return (customValues?.[k] ?? configCustomValues?.[k] ?? 0) === want
@@ -294,6 +450,48 @@ export function resolveInteractions({
       const val = summonerSkills?.find((k) => !k.missing && k.key === key)?.params?.[i]
       if (typeof val !== 'number') problems.push(`${what}: summoner's ${key}[${i}] not found`)
       return val
+    }
+    if (x?.addModifierParam) {
+      // An AddModifier's DynamicValues entry (a dynamic value of this monster) -> its own skill parameter, times `scale`.
+      const [file, modifier, key] = x.addModifierParam
+      const t = addModifierTask(file, modifier)
+      const h = oneHash(t?.DynamicValues?.[key], `${what} (${modifier}.${key})`)
+      const val = h === undefined ? undefined : h.fixed ?? hashParam(h.hash, `${what} (${modifier}.${key})`)
+      return typeof val === 'number' ? val * (x.scale ?? 1) : val
+    }
+    if (x?.addModifierTarget) {
+      const [file, modifier] = x.addModifierTarget
+      const alias = addModifierTask(file, modifier)?.TargetType?.Alias
+      if (typeof alias !== 'string') problems.push(`${what}: no AddModifier of ${modifier} in ${file}`)
+      return alias
+    }
+    if (x?.stackPropertyParam) {
+      // A modifier's StackProperty of `property` (a dynamic value of this monster) -> its own skill parameter.
+      const [file, modifier, property] = x.stackPropertyParam
+      const t = [...tasks(findModifier(file, modifier) ?? {})].find((y) => y.$type.endsWith('.StackProperty') && y.Property === property)
+      const h = oneHash(t?.PropertyValue, `${what} (${modifier} ${property})`)
+      return h === undefined ? undefined : h.fixed ?? hashParam(h.hash, `${what} (${modifier} ${property})`)
+    }
+    if (x?.modifierField) {
+      const [file, modifier, field] = x.modifierField
+      const m = findModifier(file, modifier)
+      const val = fixedNum(m?.[field]) ?? m?.[field]
+      if (typeof val !== 'number') problems.push(`${what}: ${modifier}.${field} is not a fixed number`)
+      return val
+    }
+    if (x?.battleEventProperty) {
+      // A battle event's OverrideProperty (BaseSpeed, BaseHP), scaled by the stage's HardLevelGroup ratio when HardLevel is set.
+      const [id, prop, ratio] = x.battleEventProperty
+      const ev = battleEvent(id)
+      const base = ev?.OverrideProperty?.find((p) => p.PropertyType === prop)?.Value?.Value
+      if (typeof base !== 'number') problems.push(`${what}: BattleEventConfig ${id} ${prop} not found`)
+      return ev?.HardLevel === true ? base * (ratios?.hardLevel?.[ratio] ?? 1) : base
+    }
+    if (x?.battleEventSkillParam) {
+      const [id, i] = x.battleEventSkillParam
+      const p = battleEventSkill(id)?.ParamList?.[i]?.Value
+      if (typeof p !== 'number') problems.push(`${what}: BattleEventSkillConfig ${id} ParamList[${i}] not found`)
+      return p
     }
     if (x?.switchCaseDamageType) {
       // The Type a SwitchCaseByDynamicValue on a custom value picks for this monster (its MonsterConfig value, else its config's).
@@ -402,7 +600,9 @@ export function resolveInteractions({
   const out = []
   const covers = []
   for (const entry of table) {
-    const { why, covers: c, ...rest } = entry
+    // An entry gated by a HardLevel trait marker (traits.mjs) is left out when the marker is not active for this monster.
+    if (entry.when_trait !== undefined && traits?.has(entry.when_trait) !== true) continue
+    const { why, covers: c, when_trait: _gate, ...rest } = entry
     covers.push(...(c ?? []))
     const { lent, ...kept } = rest
     const resolved = value(kept, entry.kind)

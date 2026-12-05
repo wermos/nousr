@@ -230,7 +230,7 @@ const FALLBACK_PATTERN = ['strike', 'strike', 'sweep']
 /** Attack fields that only inform people (raw skill numbers, text, ids). */
 const INFORMATIONAL_ATTACK_FIELDS = ['id', 'name', 'target', 'multiplier', 'adjacent_multiplier', 'hits', 'energy', 'notes', 'note', 'tag',
   'damage_type', 'skill_id', 'params', 'text', 'kind', 'nousr_fallback', 'targets', 'summon_count', 'main_target_multiplier', 'random_targets',
-  'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio']
+  'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source']
 
 /** Enemy fields read here or only informative; anything else is reported once as not read. */
 const KNOWN_ENEMY_FIELDS = ['id', 'monster_id', 'name', 'rank', 'level', 'hp', 'atk', 'def', 'spd', 'toughness', 'weaknesses', 'res',
@@ -430,6 +430,7 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
   const adjacentMaxHpRatio = opt('adjacent_max_hp_ratio')
   const maxHpRatioInState = opt('max_hp_ratio_in_state')
   const delayRatio = opt('delay_ratio')
+  const punchline = opt('punchline')
   if ((mainMultiplier !== undefined || randomTargets !== undefined) && target !== 'aoe') problems.push(`${where}: main_target_multiplier and random_targets need an AoE`)
   let dot: EnemyAttack['dot']
   if (a.dot !== undefined) {
@@ -454,6 +455,7 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     ...(delayRatio !== undefined && delayRatio !== 1 && { delayRatio }),
     ...(maxHpRatioInState !== undefined && { maxHpRatioInState }),
     ...(dot !== undefined && { dot }),
+    ...(punchline !== undefined && punchline > 0 && { punchline }),
   }
 }
 
@@ -521,6 +523,19 @@ function parseStageEnemy(
   let pattern: EnemyAttack[] = FALLBACK_PATTERN.map((id) => attacks.find((a) => a.id === id)!)
   const byId = new Map<string, EnemyAttack>()
   const resolve = (pid: unknown, where: string): EnemyAttack | undefined => {
+    // "a+b+c": one turn of several actions (the game's OneMore chain), each its own action in order (`EnemyAttack.chain`).
+    if (typeof pid === 'string' && pid.includes('+') && !byId.has(pid)) {
+      const parts = pid.split('+').map((p, i) => resolve(p, `${where} (part ${i + 1})`))
+      if (parts.some((p) => p === undefined)) return undefined
+      const chain = parts as EnemyAttack[]
+      const last = chain[chain.length - 1]!
+      const made: EnemyAttack = {
+        id: pid, target: 'none', multiplier: 0, adjacentMultiplier: 0, hits: 1, energy: 0, kind: 'chain', chain,
+        ...(last.delayRatio !== undefined && { delayRatio: last.delayRatio }),
+      }
+      byId.set(pid, made)
+      return made
+    }
     const found = typeof pid === 'string' ? byId.get(pid) : undefined
     if (!found) problems.push(`${where}: ${JSON.stringify(pid)} is not one of its attacks`)
     return found
@@ -625,7 +640,7 @@ function parseStageEnemy(
     const linked = Array.isArray(raw.interactions) && raw.interactions.some((x) => isRecord(x) && x.kind === 'linked-summons' && x.modelled !== false)
     const byPhase = Array.isArray(raw.interactions) && raw.interactions.some((x) => isRecord(x) && x.kind === 'phase-summons' && x.modelled !== false)
     const bySkill = Array.isArray(raw.interactions) && raw.interactions.some((x) => isRecord(x) && x.kind === 'skill-summons' && x.modelled !== false)
-    if (summonAttack === undefined && bySkill) assumptions.push(`${key}: its summons ${summons.join(', ')} come with the skill that summons them (skill-summons, interactions); they leave when it is defeated and are not needed to clear the wave (IN-GAME CHECK)`)
+    if (bySkill) assumptions.push(`${key}: its summons ${summons.join(', ')} come with the skill that summons them (skill-summons, interactions); they leave when it is defeated and are not needed to clear the wave (IN-GAME CHECK)`)
     else if (summonAttack === undefined && byPhase) assumptions.push(`${key}: its summons ${summons.join(', ')} come at its phase starts (phase-summons, interactions); they leave when it is defeated and are not needed to clear the wave (IN-GAME CHECK)`)
     else if (summonAttack === undefined && !timer && !linked) unmodelled.push(`${key}: summons ${summons.join(', ')} but has no summon attack; they never appear`)
     else if (summonAttack === undefined && linked) assumptions.push(`${key}: its summons ${summons.join(', ')} stand on the field from its appearance (linked-summons); they leave when it is defeated and are not needed to clear the wave (IN-GAME CHECK)`)

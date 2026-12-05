@@ -202,6 +202,15 @@ export interface EngineEvents {
     at: number
     cycle: number
   }
+  /**
+   * One enemy's HP after an ally's damage (`Battle.recordDamage`: a kernel-priced attack, Break DMG, `dealFlatDamage`), emitted right
+   * after that damage's `damageDealt`: one event per enemy per `Battle.attack` call, with the parts summed. Only for an enemy whose
+   * profile has HP. `before` / `after` are its current HP around the damage (an enemy profile's HP goes below 0; a stage enemy's stops at
+   * what its rules leave, and a defeated one's does not change), `maxHp` its Max HP then. `attacker` is the member credited (a
+   * memosprite's hit is its owner's). Not emitted for HP an enemy loses without an ally's damage (a mode's or a mechanic's HP loss).
+   * For effects on an HP threshold ("an ally's attack causes an enemy's HP percentage to fall to 50% or lower"): `hpFellTo`.
+   */
+  enemyHpChanged: { enemy: UnitId, attacker: UnitId, ability: string, before: number, after: number, maxHp: number, at: number }
 
   // ---- enemy turns (src/battle/enemies.ts)
   enemyAttack: { enemy: UnitId, attack: string }
@@ -291,6 +300,16 @@ export interface EngineEvents {
   }
   /** A member gained a Certified Banger state (`Elation.grantCertifiedBanger`): `points` on the state `id`, for `turns` (undefined: indefinite). */
   certifiedBangerGained: { member: string, id: string, points: number, turns: number | undefined, source: UnitId, at: number }
+}
+
+/**
+ * Whether an `enemyHpChanged` took the enemy's HP from above `ratio` of its Max HP to `ratio` or lower ("causes an enemy's HP
+ * percentage to fall to 50% or lower"). A change that starts at or below the threshold is not a fall to it, so an enemy re-arms only by
+ * being above the threshold again (healed, a new phase at full HP). A defeating hit from above counts.
+ */
+export function hpFellTo(change: EngineEvents['enemyHpChanged'], ratio: number): boolean {
+  const line = ratio * change.maxHp
+  return change.before > line && change.after <= line
 }
 
 export type Handler<P> = (payload: P) => void

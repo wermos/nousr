@@ -580,6 +580,8 @@ export class Battle {
     this.timeline.bus.on('memospriteDefeated', (e) => this.removeMemosprite(e.unit, 'hp'), { priority: -100 })
 
     this.elation = new Elation(this)
+    // An enemy attack that "grants the target team Punchline" (stage attack field `punchline`): the team's pool.
+    this.enemies.setPunchlineSink((n, enemy) => this.elation.gainPunchline(n, enemy))
     // Kits are created last: they may look at the whole field and subscribe to events.
     this.members = setup.members.map((m, index) => ({
       ...m,
@@ -598,6 +600,14 @@ export class Battle {
     // Enemy-side mechanics from the stage data (summon timers, super armor, ...), after the mode.
     this.enemyMechanics = setup.stage !== undefined && EnemyMechanics.needed(this) ? new EnemyMechanics(this) : undefined
     this.checkPolicy()
+  }
+
+  /**
+   * The stage mode's rules on `enemy` that do not depend on the attacker (Steadfast Safeguard, ...): for a hit no kit prices (an ally
+   * battle event's, an enemy's own death blast; src/battle/enemyMechanics.ts). Buffs aimed at one damage type are left out.
+   */
+  modeBuffsOn(enemy: UnitId): InjectedBuff[] {
+    return (this.mode?.injectedBuffs?.('', enemy) ?? []).filter((b) => b.damageType === undefined && b.abilityKind === undefined)
   }
 
   // ---------------------------------------------------------------- what kits use
@@ -1420,6 +1430,8 @@ export class Battle {
     elationShare = 0,
     elationHit = false,
   ): void {
+    // `enemyHpChanged` (HP-threshold effects): only for an enemy whose profile has HP.
+    const hpBefore = this.enemies.specOf(this.enemies.hpHolder(enemy)).profile.hp === undefined ? undefined : this.enemies.hp(enemy)
     this.enemies.takeDamage(enemy, damage, elationShare, { unit: attacker.key, memosprite: ability.startsWith('MEMO_') })
     this.damageByMember[attacker.key]! += damage
     const byAbility = this.damageByAbility[attacker.key]!
@@ -1441,6 +1453,17 @@ export class Battle {
       at: this.timeline.now,
       cycle: this.timeline.cycle,
     })
+    if (hpBefore !== undefined) {
+      this.timeline.bus.emit('enemyHpChanged', {
+        enemy,
+        attacker: attacker.key,
+        ability,
+        before: hpBefore,
+        after: this.enemies.hp(enemy),
+        maxHp: this.enemies.maxHp(enemy),
+        at: this.timeline.now,
+      })
+    }
   }
 
   /**

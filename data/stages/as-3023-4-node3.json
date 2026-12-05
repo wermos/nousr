@@ -61,7 +61,7 @@
         "ctrl": 1
       },
       "effect_res": 0.4,
-      "initial_delay_ratio": 1,
+      "initial_delay_ratio": 0.2,
       "attacks": [
         {
           "id": "skill01",
@@ -235,7 +235,7 @@
           "id": "skill14",
           "name": "Sweeping Lance",
           "target": "aoe",
-          "multiplier": 10,
+          "multiplier": 2.5,
           "energy": 40,
           "tag": "AoE ATK",
           "damage_type": "physical",
@@ -313,30 +313,43 @@
           "phase": 1,
           "hp_ratio": 1,
           "hp_ratio_source": "default (no PhaseMaxHPRatio)",
-          "opening": [],
+          "opening": [
+            "skill11",
+            "skill14"
+          ],
           "pattern": [
             "skill11",
-            "skill14",
-            "skill14",
             "skill01",
-            "skill14",
+            "skill11",
             "skill01",
-            "skill01"
+            "skill16+skill12+skill15",
+            "skill02",
+            "skill05",
+            "skill02",
+            "skill05",
+            "skill16+skill11+skill14"
           ]
         },
         {
           "phase": 2,
           "hp_ratio": 1,
           "hp_ratio_source": "default (no PhaseMaxHPRatio)",
-          "opening": [],
+          "opening": [
+            "skill13+skill01"
+          ],
           "pattern": [
+            "skill09",
+            "skill10+skill16+skill12+skill15",
+            "skill02",
+            "skill05",
+            "skill02",
+            "skill05",
+            "skill16+skill11+skill14",
             "skill11",
-            "skill14",
-            "skill14",
             "skill01",
-            "skill14",
+            "skill11",
             "skill01",
-            "skill01"
+            "skill16+skill13+skill01"
           ],
           "enter": {
             "trigger": "hp-zero",
@@ -349,66 +362,310 @@
           }
         }
       ],
+      "interactions": [
+        {
+          "kind": "skill-summons",
+          "skill": "skill11",
+          "summons": [
+            {
+              "key": "speartip-3021032",
+              "delay": 0.25
+            },
+            {
+              "key": "speartip-3021032",
+              "delay": 0.5
+            },
+            {
+              "key": "speartip-3021032",
+              "delay": 0.7
+            },
+            {
+              "key": "speartip-3021032",
+              "delay": 0.75
+            }
+          ],
+          "replace": false,
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Monster_W2_Argenti_00_Skill11_IF_Phase02 -> GlobalTemplates Argenti_SummonAllMonsters: 4 x SummonMonster SummonMonsterID (SummonID02) with DelayRatio01..04 = Skill11[0..3] (two orders of the same four, 50/50)",
+          "text": "Game text \"Lance's Summon\": \"Summons 4 statues of Speartips.\""
+        },
+        {
+          "kind": "skill-summons",
+          "skill": "skill12",
+          "summons": [
+            {
+              "key": "the-shield-3021042",
+              "delay": 0.5
+            },
+            {
+              "key": "the-shield-3021042",
+              "delay": 0.7
+            },
+            {
+              "key": "the-shield-3021042",
+              "delay": 0.75
+            },
+            {
+              "key": "the-shield-3021042",
+              "delay": 1
+            }
+          ],
+          "replace": false,
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Monster_W2_Argenti_00_Skill12_IF_Phase02 -> GlobalTemplates Argenti_SummonAllMonsters: 4 x SummonMonster SummonMonsterID (SummonID03) with DelayRatio01..04 = Skill12[0..3] (two orders of the same four, 50/50)",
+          "text": "Game text \"Shield's Summon\": \"Summons 4 statues of The Shield.\""
+        },
+        {
+          "kind": "skill-summons",
+          "skill": "skill13",
+          "summons": [
+            {
+              "key": "the-honored-3021022",
+              "delay": 0.75
+            },
+            {
+              "key": "the-honored-3021022",
+              "delay": 1
+            },
+            {
+              "key": "the-honored-3021022",
+              "delay": 1.25
+            },
+            {
+              "key": "the-honored-3021022",
+              "delay": 1.25
+            }
+          ],
+          "replace": false,
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Monster_W2_Argenti_00_Skill13_IF_Phase02 -> GlobalTemplates Argenti_SummonAllMonsters: 4 x SummonMonster SummonMonsterID (SummonID01) with DelayRatio01..04 = Skill13[0..3] (two orders of the same four, 50/50)",
+          "text": "Game text \"Honored Multitudes\": \"Summon 4 statues of The Honored.\""
+        },
+        {
+          "kind": "skill-state",
+          "states": [
+            {
+              "by": "skill11",
+              "name": "Chivalric Wrath",
+              "dmg_reduction": 0.1
+            },
+            {
+              "by": "skill12",
+              "name": "Golden Harvest",
+              "dmg_dealt": 0.1,
+              "spd_pct": 0.05
+            },
+            {
+              "by": "skill13",
+              "name": "Medal of Elegance"
+            }
+          ],
+          "ends_on": [
+            "skill16"
+          ],
+          "ends_on_break": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: Monster_W2_Argenti_IF_EX02_PassiveSkill (HardLevel >= 1) MMonster_W2_Argenti_IF_EX02_StateController OnBeforeSkillUse: Skill11 -> _DefendState (StackProperty AllDamageReduce SkillEX02[2]), Skill12 -> _AttackState (AllDamageTypeAddedRatio SkillEX02[1], SpeedAddedRatio SkillEX02[0]), Skill13 -> _UltraState; each removes the others, Skill16 removes all; each state OnBeingBreak RemoveSelfModifier (the 3-turn counter is display only)",
+          "text": "Trait \"Reversal of Fortune\" / Combat Stance: \"Chivalric Wrath: ... decreases all DMG taken by this unit\"; \"Golden Harvest: ... increases all DMG dealt by this unit\"; statuses Chivalric Wrath \"DMG taken decreases by #1%\", Golden Harvest \"Increases DMG dealt by #1% and increases SPD by #2%\"."
+        },
+        {
+          "kind": "count-protection",
+          "entered_by": "skill11",
+          "field_at_least": 5,
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Monster_W2_Argenti_00_Skill11_IF_Phase02 adds MMonster_W2_Argenti_00_IF_Protect: while AllDarkTeam alive = 5 (the boss and 4 statues) MMonster__W2_Argenti_00_IF_NoWeakness (MuteBreak, StackWeakness Protected all Types); the first time the count drops below 5 both are removed until the next Skill11",
+          "text": "Combat Stance text: \"Chivalric Wrath: Summons Speartip statues ... When 4 statues are on the field, this unit enters the Toughness Protection state.\""
+        },
+        {
+          "kind": "marked-summons",
+          "marks": {
+            "skill11": 1,
+            "skill12": 1,
+            "skill13": -1
+          },
+          "phase_marks": [
+            {
+              "phase": 2,
+              "count": -1
+            }
+          ],
+          "team_dmg_per_kill": 0.05,
+          "marked_dmg_dealt": 0.1,
+          "collected_by": [
+            "skill16"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: MMonster_W2_Argenti_IF_EX_PowerController (EX02, HardLevel >= 1): MDF_IF_BOSS_AllPowerFlag = 1 at the start, +3 in phase 2 with MMonster_W2_Argenti_IF_EX_ExtraEnhanceController (EX03, \"Turn Back the Tide\": all 4); on MMonster_W2_Argenti_IF_EX_PowerAdd (Skill11, Skill12; also later Skill14s: not modelled) AllPowerFlag times the summon without it, highest ActionDelay first, gets MMonster_W2_Argenti_00_IF_Power (MDF_LightPowerUp / MDF_DamageAddedRatio = Skill17[0] / [1]); PowerAddMax (Skill13): every summon; _Power OnBeingLimbo / Power_Trigger at 0 HP: MMonster_W2_Argenti_IF_EX_PowerUpLight on AllLightTeam (+1 layer, AllDamageTypeAddedRatio MDF_LightPowerUp x layers, RemoveWhenCasterDead); Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json Skill16 Collect_Power takes the marks back (PowerUpDark on the boss: +Skill16[0] DMG per mark for its turn: not modelled)",
+          "text": "Trait \"Reversal of Fortune\": \"When characters defeat statues in the Soulfreed state, DMG dealt by the team in this battle will be increased.\"; \"Turn Back the Tide\": \"When Boss Mirage uses Soulfreed in Phase II, it will target all statues.\"; status Soul Enhancement \"Each stack increases DMG dealt by #1%\"."
+        },
+        {
+          "kind": "clear-summons",
+          "on_skills": [
+            "skill16"
+          ],
+          "on_break": true,
+          "on_phase_change": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Monster_W2_Argenti_00_Skill16_IF_Phase02 (Soul Regained) ends with Argenti_KillAllMonsters; MMonster_W2_Argenti_00_IF_Boss_Enhance: at the end of the attack that breaks it Argenti_KillAllMonsters; Monster_W2_Argenti_00_IF_Passive02 OnLimboWaitHeal (phase change) Argenti_KillAllMonsters first (statues dispelled, Soulfreed removed, ForceKill: no death rattles, no rewards)",
+          "text": "Skill16 \"Soul Regained\": \"Regains Soulfreed from all statues ...\"; decoded: the statues leave with it, at its break and at its phase change."
+        },
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "not run: Skill09 \"Strength of Honor\" (unselectable until its next turn or until no statue is left), The Shield's Taunt (Skill15: position k taunts ally k) and its Weakness change, the statues' per-position Weakness (Physical + Imaginary / Fire + Ice, RES -20%), Wreath stacks for Undeniable Fate (+100% per stack), Regain Enhancement (+8% DMG per collected mark), PowerAdd on later Skill14s, the stance flip on a break (AIFlag 1, Lance <-> Shield), the Speartip assist hits inside Sweeping Lance",
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Skill09_IF_BOSS_Modifier, Config/ConfigAbility/Monster/Monster_W2_ArgentiTotem_00_Ability_IF.json MCommon_CTRL_Taunt_ArgentiTotem_02_IF / _WeaknessChange0N, Argenti_AddWeaknessToAllSummons, Monster_W2_Argenti_00_IF_FlowerPower, MMonster_W2_Argenti_00_IF_AIController OnBeingBreak"
+        },
+        {
+          "kind": "timed-vulnerability",
+          "first": 400,
+          "interval": 200,
+          "max_layers": 4,
+          "per_layer": 0.1,
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: AddModifier MMonster_W2_Cocolia_00_IF_SoftFrenzyController (MDF_FrenzyStartDelay / _FrenzyIntervalDelay / _MaxFrenzyLayer / _TokenDMGAddRatioPerLayer = SkillEX05[0..3]); Config/ConfigAbility/BattleEvent/StrongChallengeEX_Environment_Ability.json: the controller OnListenGlobalActionDelayChanged: at _StartActionDelay + MDF_FrenzyStartDelay, then every MDF_FrenzyIntervalDelay, _Layer +1 (max MDF_MaxFrenzyLayer) and MMonster_W2_Cocolia_00_IF_Frenzy (StackProperty AllDamageTypeTakenRatio = MDF_TokenDMGAddRatioPerLayer x _Layer) on AllDarkTeam + AllDarkTeamUnselectable, and on every TeamDark unit created (OnListenCharacterCreate); OnHPChange at 0 HP (phase change): _StartActionDelay = now, _Layer 0, Frenzy removed; GlobalActionDelay x 10 = AV",
+          "text": "Game text (MonsterStatusConfig \"Nightmare of Battlegrounds\"): \"Each stack increases DMG received by #1%.\""
+        },
+        {
+          "kind": "enemy-count-aura",
+          "dmg_reduction": 0.05,
+          "dmg_dealt": 0.03,
+          "max_layers": 5,
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: MMonster_W2_Argenti_IF_EX_EnemyCount / _EnemyCount_Sub",
+          "text": "Trait \"Stellar Aegis\": \"For every unit on the enemy's side of the field aside from Boss Mirage, all enemies receive less DMG and deal more DMG.\""
+        }
+      ],
+      "traits": [
+        {
+          "marker": "MMonster_W2_Cocolia_00_IF_SuperArmorController",
+          "name": "Steadfast Safeguard",
+          "gate": "HardLevel GreaterEqual 1 (this monster: 4)",
+          "active": true,
+          "applies": [
+            "mode: as.steadfast_safeguard (src/modes/apocalypticShadow.ts)"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: Monster_W2_Argenti_IF_EX01_PassiveSkill; Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: Monster_W2_Argenti_IF_EX01_PassiveSkill OnStart (HardLevel >= 1) AddModifier MMonster_W2_Cocolia_00_IF_SuperArmorController (SkillEX01[0..2])"
+        },
+        {
+          "marker": "MMonster_W2_Cocolia_00_IF_SoftFrenzyController",
+          "name": "Nightmare of Battlegrounds (SoftFrenzy)",
+          "gate": "HardLevel GreaterEqual 1 (this monster: 4)",
+          "active": true,
+          "applies": [
+            "interactions: timed-vulnerability (SoftFrenzy)"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: Monster_W2_Argenti_IF_EX01_PassiveSkill; Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: Monster_W2_Argenti_IF_EX01_PassiveSkill OnStart (HardLevel >= 1) AddModifier MMonster_W2_Cocolia_00_IF_SoftFrenzyController (SkillEX05[0..3])"
+        },
+        {
+          "marker": "Monster_W2_Argenti_IF_EX01_PassiveSkill_Boss",
+          "name": "Steadfast Safeguard (summons of rank >= 4)",
+          "gate": "HardLevel GreaterEqual 1 (this monster: 4)",
+          "active": true,
+          "applies": [
+            "none: no summon of rank >= 4"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: Monster_W2_Argenti_IF_EX01_PassiveSkill; Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: OnListenCharacterCreate TeamDark with ByCompareMonsterRank >= 4: SuperArmorController; its statues are Minions, so it never applies"
+        },
+        {
+          "marker": "MMonster_W2_Argenti_IF_EX02_StateController",
+          "name": "Reversal of Fortune (Combat Stance)",
+          "gate": "HardLevel GreaterEqual 1 (this monster: 4)",
+          "active": true,
+          "applies": [
+            "interactions: skill-state (interactions.mjs, template 3024013)"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: Monster_W2_Argenti_IF_EX02_PassiveSkill; Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: OnBeforeSkillUse Skill11 / 12 / 13 / 16 -> _DefendState / _AttackState / _UltraState"
+        },
+        {
+          "marker": "MMonster_W2_Argenti_IF_EX_PowerController",
+          "name": "Reversal of Fortune (Soulfreed)",
+          "gate": "HardLevel GreaterEqual 1 (this monster: 4)",
+          "active": true,
+          "applies": [
+            "interactions: marked-summons (interactions.mjs, template 3024013)"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: Monster_W2_Argenti_IF_EX02_PassiveSkill; Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: MDF_IF_BOSS_AllPowerFlag; PowerAdd / PowerAddMax -> MMonster_W2_Argenti_00_IF_Power"
+        },
+        {
+          "marker": "MMonster_W2_Argenti_IF_EX_ExtraEnhanceController",
+          "name": "Turn Back the Tide",
+          "gate": "HardLevel GreaterEqual 3 (this monster: 4)",
+          "active": true,
+          "applies": [
+            "interactions: marked-summons.phase_marks"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: Monster_W2_Argenti_IF_EX03_PassiveSkill; Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: the PowerController's OnHPChange branches with this marker: in phase 2 AllPowerFlag + 3 (every statue)"
+        },
+        {
+          "marker": "MMonster_W2_Argenti_IF_EX_EnemyCount",
+          "name": "Stellar Aegis",
+          "gate": "HardLevel GreaterEqual 4 (this monster: 4)",
+          "active": true,
+          "applies": [
+            "interactions: enemy-count-aura"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: Monster_W2_Argenti_IF_EX04_PassiveSkill; Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json: Monster_W2_Argenti_IF_EX04_PassiveSkill (HardLevel >= 4) AddModifier MMonster_W2_Argenti_IF_EX_EnemyCount (MDF_ShowValue1 = SkillEX04[0], MDF_ShowValue2 = SkillEX04[1]); its EnemyCount_AddModifier (OnStack, OnListenCharacterDie / Create of TeamDark): _TeamNumber = alive AllTeammate (the boss left out), MMonster_W2_Argenti_IF_EX_EnemyCount_Sub with Layer _TeamNumber (MaxLayer 5) on AllDarkTeamWithAllDarkTeamUnselectable: AllDamageTypeAddedRatio MDF_DamageAddRatio (= MDF_ShowValue2) x Layer, AllDamageReduce MDF_TokenDMGRduceRatio (= MDF_ShowValue1) x Layer"
+        }
+      ],
+      "opening": [
+        "skill11",
+        "skill14"
+      ],
       "pattern": [
         "skill11",
-        "skill14",
-        "skill14",
         "skill01",
-        "skill14",
+        "skill11",
         "skill01",
-        "skill01"
+        "skill16+skill12+skill15",
+        "skill02",
+        "skill05",
+        "skill02",
+        "skill05",
+        "skill16+skill11+skill14"
       ],
       "conditional": {
-        "skill14": {
-          "else": "skill11",
-          "when": "4 Speartip statues are on the field (otherwise it summons them with skill11)"
+        "skill11": {
+          "else": "skill14",
+          "when": "fewer than 5 units (the AI: AllDarkTeam alive >= 5 -> Skill14 Sweeping Lance, else Skill11 Lance's Summon)"
         }
       },
       "rotation": {
-        "confidence": "partial",
+        "confidence": "decoded",
         "phases": [
           {
             "phase": 1,
+            "opening": [
+              "skill11",
+              "skill14"
+            ],
             "pattern": [
               "skill11",
-              "skill14",
-              "skill14",
               "skill01",
-              "skill14",
+              "skill11",
               "skill01",
-              "skill01"
-            ],
-            "note": "Lance stance (SAIFlag group A): Skill11 Lance's Summon (4 Speartips) -> Skill14 Sweeping Lance (AoE 1000%) -> Skill14 or Skill11 -> Skill01 -> Skill14 or Skill11 -> Skill01 -> Skill01 or Skill16 (Soul Regained)."
-          },
-          {
-            "phase": 1,
-            "stance": "shield",
-            "pattern": [
-              "skill12",
-              "skill15",
+              "skill16+skill12+skill15",
               "skill02",
               "skill05",
               "skill02",
               "skill05",
-              "skill01"
+              "skill16+skill11+skill14"
             ],
-            "note": "Shield stance (SAIFlag group B): Skill12 Shield's Summon -> Skill15 Shield's Retribution (Taunt) -> Skill02 -> Skill05 (AoE 450%) -> Skill02 -> Skill05 -> Skill01 or Skill16, then into the Lance stance. Which stance it starts in and when it switches (SAIFlag) is in its ability file (not decoded)."
+            "note": "SAIFlag 1 (Lance): AIFlag 1 Skill11 -> 2 Skill14 -> 11 (5 alive ? Skill14 : Skill11) -> 12 Skill01 -> 21 (5 alive ? Skill14 : Skill11) -> 22 Skill01 -> 31 [OneMore] Skill16, SAIFlag 2, AIFlag 1. SAIFlag 2 (Shield): 1 [OneMore] Skill12 -> 2 Skill15 -> 11 Skill02 -> 12 Skill05 -> 21 Skill02 -> 22 Skill05 -> 31 [OneMore] Skill16, SAIFlag 1, AIFlag 9 -> [OneMore] Skill11 -> 2 Skill14 -> back to Lance AIFlag 11."
           },
           {
             "phase": 2,
-            "pattern": [
-              "skill11",
-              "skill14",
-              "skill14",
-              "skill01",
-              "skill14",
-              "skill01",
-              "skill01"
+            "opening": [
+              "skill13+skill01"
             ],
-            "note": "Phase 2 repeats the stance groups and adds Skill13 (Honored Multitudes), Skill09 (Strength of Honor: unselectable) -> Skill10 (Undeniable Fate, AoE 320% + 100% per Wreath stack)."
+            "pattern": [
+              "skill09",
+              "skill10+skill16+skill12+skill15",
+              "skill02",
+              "skill05",
+              "skill02",
+              "skill05",
+              "skill16+skill11+skill14",
+              "skill11",
+              "skill01",
+              "skill11",
+              "skill01",
+              "skill16+skill13+skill01"
+            ],
+            "note": "Phase 2 (Monster_W2_Argenti_00_IF_Passive02 OnLimboWaitHeal: AIFlag 1, SAIFlag 3; acts at once): Honored (SAIFlag >= 3): 1 [OneMore] Skill13 -> 2 Skill01 while it still holds OneMore (else Skill09; read: it holds it, IN-GAME CHECK) -> Skill09 (Strength of Honor) -> 3 [OneMore] Skill10 (Undeniable Fate) -> 31 [OneMore] Skill16 -> Shield -> Lance -> Honored, repeating."
           }
         ],
-        "notes": "Monster_W2_Argenti_00_AI_IF: two stance groups (keyed by SAIFlag) per phase. Statues: Speartip (AoE, explodes on the enemy side when killed), The Shield (shields itself), The Honored (Wreath stacks for Undeniable Fate). Soulfreed statues buff the team when killed (trait). Stellar Aegis: every other enemy unit on the field reduces DMG all enemies take and raises their DMG.",
+        "notes": "Monster_W2_Argenti_00_AI_IF (read by hand, ledger row 56): stances keyed by SAIFlag, steps by AIFlag; OneMore chains are one turn. Statues come with Skill11 / 12 / 13 (interactions: skill-summons); Skill16 Soul Regained collects the Soulfreed marks and the statues leave. Not run: a Weakness Break resets AIFlag to 1 and flips the stance (Lance <-> Shield); the Lance turn-start Collect_Power insert when a statue is Soulfreed.",
         "source": "Config/ConfigAI/Monster_W2_Argenti_00_AI_IF.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "summons": [
@@ -418,12 +675,7 @@
       ],
       "mechanics": [
         "boss-phases:2",
-        "steadfast-safeguard",
-        "stances:lance-shield",
-        "summon-statues",
-        "summon:the-honored-3021022",
-        "summon:speartip-3021032",
-        "summon:the-shield-3021042"
+        "steadfast-safeguard"
       ],
       "passives": [
         {
@@ -601,6 +853,13 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "leaves-on-turn",
+          "source": "Config/ConfigAbility/Monster/Monster_W2_ArgentiTotem_00_Ability_IF.json: Monster_W2_ArgentiTotem_01_IF_Skill01_Phase02: the summoner gains MMonster_W2_Argenti_IF_EX_PowerUpDark and Monster_W2_Argenti_00_IF_FlowerPower (Wreath +1, max 4), then RemoveModifier Power + ForceKill on itself",
+          "text": "Status \"Wreath\": \"Every stack additionally adds one instance of DMG dealt for Undeniable Fate.\" The Honored gives it on its turn and is gone."
+        }
+      ],
       "pattern": [
         "skill01"
       ],
@@ -711,6 +970,18 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "death-blast",
+          "element": "physical",
+          "hp_ratio": 0.2,
+          "toughness": 30,
+          "marked_hp_ratio": 0.4,
+          "marked_toughness": 60,
+          "source": "Config/ConfigAbility/Monster/Monster_W2_ArgentiTotem_00_Ability_IF.json: Monster_W2_ArgentiTotem_00_IF_PassiveSkillInitiate OnDeathrattle (killed by damage) -> Monster_W2_ArgentiTotem_00_IF_SkillP01_Insert: Physical DMG to AllTeammate (its own side) FormulaType ByMaxHP SkillP01[0] with StanceValue SkillP01[1]; with Soulfreed SkillP01[2] / SkillP01[3] (Monster_W2_ArgentiTotem_00_IF_Power_SkillP01_Insert)",
+          "text": "Rotation notes: \"Speartip (AoE, explodes on the enemy side when killed)\". Read: the share is of the Speartip's own Max HP (IN-GAME CHECK)."
+        }
+      ],
       "pattern": [
         "skill01"
       ],

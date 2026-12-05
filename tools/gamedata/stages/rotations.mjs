@@ -204,17 +204,36 @@ export const ROTATIONS = {
     mechanics: ['boss-phases:2', 'steadfast-safeguard', 'state:fragrance-of-death', 'dot:unremovable-atrophy', 'weakness-from-summons'],
   },
   302401304: {
-    // Silver Knight of Virtuous Gallantry (Starward boss)
-    confidence: 'partial',
-    pattern: ['skill11', 'skill14', 'skill14', 'skill01', 'skill14', 'skill01', 'skill01'],
-    conditional: { skill14: { else: 'skill11', when: '4 Speartip statues are on the field (otherwise it summons them with skill11)' } },
+    // Silver Knight of Virtuous Gallantry (node 3 boss), framework ledger row 56. Read from Config/ConfigAI/Monster_W2_Argenti_00_AI_IF.json
+    // (two nested AIStepper groups per phase: SAIFlag = stance, AIFlag = step; CustomValues AIFlag 1, SAIFlag 1). A decision that adds the
+    // global modifier OneMore (LifeTime 1) makes that skill an extra action: the next decision runs in the same turn, written "a+b" (one
+    // turn, EnemyAttack.chain). "5 alive ? Skill14 : Skill11" (ByCompareTargetCount AllDarkTeam AliveOnly >= 5: the boss and 4 Speartips)
+    // is `skill11` with the conditional below (fewer than 5 units: Skill11, else Skill14).
+    confidence: 'decoded',
+    // Monster_W2_Argenti_00_IF_Passive01 OnStart SetActionDelay SkillP02[0]: its first turn after 0.2 of a gauge (not InitialDelayRatio).
+    initial_delay: P('SkillP02', 0),
+    // Monster_W2_Argenti_00_Skill14_IF_Phase02 (Sweeping Lance): 4 loops, each hitting every ally once (Retarget ByRandom without the
+    // mark, _TargetNum times) for DamagePercentage Skill14[0] / 16 (OpCodes AQAAAAUR: dyn / fixed 16): 4 x 62.5% = 250% per ally.
+    attack_overrides: { skill14: { multiplier: { param: ['Skill14', 0], times: 4 / 16 } } },
+    opening: ['skill11', 'skill14'],
+    pattern: ['skill11', 'skill01', 'skill11', 'skill01', 'skill16+skill12+skill15', 'skill02', 'skill05', 'skill02', 'skill05', 'skill16+skill11+skill14'],
+    conditional: { skill11: { else: 'skill14', when: 'fewer than 5 units (the AI: AllDarkTeam alive >= 5 -> Skill14 Sweeping Lance, else Skill11 Lance\'s Summon)' } },
     phases: [
-      { phase: 1, pattern: ['skill11', 'skill14', 'skill14', 'skill01', 'skill14', 'skill01', 'skill01'], note: 'Lance stance (SAIFlag group A): Skill11 Lance\'s Summon (4 Speartips) -> Skill14 Sweeping Lance (AoE 1000%) -> Skill14 or Skill11 -> Skill01 -> Skill14 or Skill11 -> Skill01 -> Skill01 or Skill16 (Soul Regained).' },
-      { phase: 1, stance: 'shield', pattern: ['skill12', 'skill15', 'skill02', 'skill05', 'skill02', 'skill05', 'skill01'], note: 'Shield stance (SAIFlag group B): Skill12 Shield\'s Summon -> Skill15 Shield\'s Retribution (Taunt) -> Skill02 -> Skill05 (AoE 450%) -> Skill02 -> Skill05 -> Skill01 or Skill16, then into the Lance stance. Which stance it starts in and when it switches (SAIFlag) is in its ability file (not decoded).' },
-      { phase: 2, pattern: ['skill11', 'skill14', 'skill14', 'skill01', 'skill14', 'skill01', 'skill01'], note: 'Phase 2 repeats the stance groups and adds Skill13 (Honored Multitudes), Skill09 (Strength of Honor: unselectable) -> Skill10 (Undeniable Fate, AoE 320% + 100% per Wreath stack).' },
+      {
+        phase: 1,
+        opening: ['skill11', 'skill14'],
+        pattern: ['skill11', 'skill01', 'skill11', 'skill01', 'skill16+skill12+skill15', 'skill02', 'skill05', 'skill02', 'skill05', 'skill16+skill11+skill14'],
+        note: 'SAIFlag 1 (Lance): AIFlag 1 Skill11 -> 2 Skill14 -> 11 (5 alive ? Skill14 : Skill11) -> 12 Skill01 -> 21 (5 alive ? Skill14 : Skill11) -> 22 Skill01 -> 31 [OneMore] Skill16, SAIFlag 2, AIFlag 1. SAIFlag 2 (Shield): 1 [OneMore] Skill12 -> 2 Skill15 -> 11 Skill02 -> 12 Skill05 -> 21 Skill02 -> 22 Skill05 -> 31 [OneMore] Skill16, SAIFlag 1, AIFlag 9 -> [OneMore] Skill11 -> 2 Skill14 -> back to Lance AIFlag 11.',
+      },
+      {
+        phase: 2,
+        opening: ['skill13+skill01'],
+        pattern: ['skill09', 'skill10+skill16+skill12+skill15', 'skill02', 'skill05', 'skill02', 'skill05', 'skill16+skill11+skill14', 'skill11', 'skill01', 'skill11', 'skill01', 'skill16+skill13+skill01'],
+        note: 'Phase 2 (Monster_W2_Argenti_00_IF_Passive02 OnLimboWaitHeal: AIFlag 1, SAIFlag 3; acts at once): Honored (SAIFlag >= 3): 1 [OneMore] Skill13 -> 2 Skill01 while it still holds OneMore (else Skill09; read: it holds it, IN-GAME CHECK) -> Skill09 (Strength of Honor) -> 3 [OneMore] Skill10 (Undeniable Fate) -> 31 [OneMore] Skill16 -> Shield -> Lance -> Honored, repeating.',
+      },
     ],
     notes:
-      'Monster_W2_Argenti_00_AI_IF: two stance groups (keyed by SAIFlag) per phase. Statues: Speartip (AoE, explodes on the enemy side when killed), The Shield (shields itself), The Honored (Wreath stacks for Undeniable Fate). Soulfreed statues buff the team when killed (trait). Stellar Aegis: every other enemy unit on the field reduces DMG all enemies take and raises their DMG.',
+      'Monster_W2_Argenti_00_AI_IF (read by hand, ledger row 56): stances keyed by SAIFlag, steps by AIFlag; OneMore chains are one turn. Statues come with Skill11 / 12 / 13 (interactions: skill-summons); Skill16 Soul Regained collects the Soulfreed marks and the statues leave. Not run: a Weakness Break resets AIFlag to 1 and flips the stance (Lance <-> Shield); the Lance turn-start Collect_Power insert when a statue is Soulfreed.',
     mechanics: ['boss-phases:2', 'steadfast-safeguard', 'stances:lance-shield', 'summon-statues'],
   },
   401207604: { extend: true, notes: 'The Long Arms of Sorrow: Skill01 (300%) every turn; enhanced to Skill02 (blast + Atrophy) while the Guide is in Fragrance of Death. Breaking it lowers the Guide\'s Toughness.' },

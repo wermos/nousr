@@ -69,6 +69,38 @@
  * - `skill-summons`: each time this enemy uses its attack `skill` (any attack, also one that deals damage) it summons the listed
  *   summons, in order, while the field has room; each one's first turn comes after `delay` x a full action gauge (SummonMonster
  *   DelayRatio). With `replace` the summons it brought with that skill before leave first (forced: no "defeated" effects).
+ *
+ * Apocalyptic Shadow boss traits and helpers (2026-12-06, datamine audit A1 / B2 / B3 / B6; framework ledger row 56):
+ * - `timed-vulnerability` (the game's SoftFrenzy, "Nightmare of Battlegrounds"): while this enemy stands, every enemy on the field
+ *   takes `perLayer` x layers more DMG; the first layer comes `first` action value after this enemy's phase started (its appearance,
+ *   then each phase change), one more every `interval`, at most `maxLayers`; a phase change resets it to 0.
+ * - `weakness-count-dmg` (the game's WeaknessCount, "Tenacious Resolve"): this enemy (and with `summons` its summons) has
+ *   r = `base` - `perWeakness` x (the number of Weakness Types it has now); r > 0: DMG taken x (1 - r) (a separate multiplier),
+ *   r < 0: DMG taken +(-r).
+ * - `enemy-count-aura` (Stellar Aegis): while this enemy stands, with n = the other enemies on the field (at most `maxLayers`), every
+ *   enemy takes DMG x (1 - `dmgReduction` x n) and deals `dmgDealt` x n more DMG.
+ * - `layered-reduction` (Steam Wash / Lasting Antibac): its attack `enteredBy` (and, with `onPhaseChange`, each phase change) gives it
+ *   the phase's `layers`, each cutting its DMG taken by `perLayer` (x (1 - perLayer x layers), a separate multiplier), and DMG dealt
+ *   +`dmgDealt`. Only an `ally-helper`'s Enhanced attack removes a layer; the last one removed: it loses `emptyTrueDmg` x its Max HP.
+ * - `ally-helper` (the Alloy Pommy, an ally battle event this enemy brings at its appearance): SPD `spd`, Max HP `maxHp`, first turn
+ *   after `initialGauge` of a gauge. Charge: +`perPunchline` per Punchline the team gains, +`onSummonDefeated` when an ally defeats one
+ *   of this enemy's summons. At `threshold` it takes an extra turn at once. Its turn: with `threshold` Charge the Enhanced attack on
+ *   this enemy (Charge -`threshold`; True DMG `enhanced.trueDmgMaxHp` x this enemy's Max HP; `enhanced.toughness`, through Toughness
+ *   Protection when `forced`; removes 1 `layered-reduction` layer), else the basic attack (`basic.toughness` if this enemy is weak to
+ *   `element` and not protected; the team gains `basic.punchline`). Both deal `hpMultiplier` x its Max HP of `element` DMG.
+ * - `skill-state` (stances): using a listed attack puts it in that state (the others end): DMG taken x (1 - `dmgReduction`), DMG dealt
+ *   +`dmgDealt`, SPD +`spdPct`; it ends with an attack in `endsOn`, a new state, or (with `endsOnBreak`) a Weakness Break.
+ * - `count-protection`: its attack `enteredBy` gives it Toughness Protection while at least `fieldAtLeast` enemies stand; the first
+ *   time fewer stand it ends until the next `enteredBy`.
+ * - `marked-summons` (Soulfreed): its attacks in `marks` mark that many of its unmarked summons (-1: all), the one furthest from its
+ *   turn first; at the start of each phase in `phaseMarks` the count per mark changes to that number. An ally defeating a marked summon
+ *   gives every ally DMG +`teamDmgPerKill` (stacking, for the rest of the battle). Its attacks in `collectedBy` take the marks back.
+ *   A marked summon deals `markedDmgDealt` more DMG.
+ * - `death-blast` (on a summon; Speartip): defeated by an ally, it deals `hpRatio` (`markedHpRatio` when marked) x its own Max HP as
+ *   DMG (mitigated: DEF x0.5 at equal level and the target's RES to `element`) and `toughness` (`markedToughness`) to every other enemy.
+ * - `leaves-on-turn` (on a summon; The Honored): at its first turn it leaves the field (forced: no "defeated" effects).
+ * - `clear-summons`: its summons leave (forced) after its attacks in `onSkills`, after the attack that Weakness Breaks it (`onBreak`),
+ *   and at its phase change (`onPhaseChange`).
  */
 
 import type { Element } from '../scenario/types'
@@ -216,8 +248,111 @@ export interface ImmunityFromSummons {
   source?: string
 }
 
+export interface TimedVulnerability {
+  kind: 'timed-vulnerability'
+  /** Action value after the phase start for the first layer, then for each next one. */
+  first: number
+  interval: number
+  maxLayers: number
+  perLayer: number
+  source?: string
+}
+
+export interface WeaknessCountDmg {
+  kind: 'weakness-count-dmg'
+  base: number
+  perWeakness: number
+  /** Its summons have it too (the game's "Caster + CasterSummonedMinions"). */
+  summons: boolean
+  source?: string
+}
+
+export interface EnemyCountAura {
+  kind: 'enemy-count-aura'
+  dmgReduction: number
+  dmgDealt: number
+  maxLayers: number
+  source?: string
+}
+
+export interface LayeredReduction {
+  kind: 'layered-reduction'
+  enteredBy: string
+  onPhaseChange: boolean
+  phases: { phase: number, layers: number, perLayer: number }[]
+  dmgDealt: number
+  emptyTrueDmg: number
+  source?: string
+}
+
+export interface AllyHelper {
+  kind: 'ally-helper'
+  name: string
+  spd: number
+  maxHp: number
+  initialGauge: number
+  element: Element
+  threshold: number
+  perPunchline: number
+  onSummonDefeated: number
+  basic: { hpMultiplier: number, toughness: number, punchline: number }
+  enhanced: { hpMultiplier: number, trueDmgMaxHp: number, toughness: number, forced: boolean }
+  source?: string
+}
+
+export interface SkillState {
+  kind: 'skill-state'
+  states: { by: string, name: string, dmgReduction: number, dmgDealt: number, spdPct: number }[]
+  endsOn: string[]
+  endsOnBreak: boolean
+  source?: string
+}
+
+export interface CountProtection {
+  kind: 'count-protection'
+  enteredBy: string
+  fieldAtLeast: number
+  source?: string
+}
+
+export interface MarkedSummons {
+  kind: 'marked-summons'
+  /** Attack id to the number of summons it marks (-1: all). */
+  marks: Record<string, number>
+  /** From this phase on, an attack that marks `n` marks this many instead (-1: all). */
+  phaseMarks: { phase: number, count: number }[]
+  teamDmgPerKill: number
+  markedDmgDealt: number
+  collectedBy: string[]
+  source?: string
+}
+
+export interface DeathBlast {
+  kind: 'death-blast'
+  element: Element
+  hpRatio: number
+  toughness: number
+  markedHpRatio: number
+  markedToughness: number
+  source?: string
+}
+
+export interface LeavesOnTurn {
+  kind: 'leaves-on-turn'
+  source?: string
+}
+
+export interface ClearSummons {
+  kind: 'clear-summons'
+  onSkills: string[]
+  onBreak: boolean
+  onPhaseChange: boolean
+  source?: string
+}
+
 export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
-  PhaseSummons | TallyState | ImmunityFromSummons | SkillSummons
+  PhaseSummons | TallyState | ImmunityFromSummons | SkillSummons | TimedVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
+  SkillState | CountProtection | MarkedSummons | DeathBlast | LeavesOnTurn | ClearSummons
 
 const ELEMENTS: readonly Element[] = ['Physical', 'Fire', 'Ice', 'Lightning', 'Wind', 'Quantum', 'Imaginary']
 const element = (x: unknown): Element | undefined =>
@@ -455,6 +590,134 @@ export function parseInteractions(
         readings.push(`${key}: while one of its summons is in its tally state it takes no DMG of that summon's immune Type${e.toughnessProtection ? ' and its Toughness cannot be reduced (Weakness Protected)' : ''}`)
         break
       }
+      case 'timed-vulnerability': {
+        const e: TimedVulnerability = { kind: 'timed-vulnerability', first: need('first'), interval: need('interval'), maxLayers: need('max_layers'), perLayer: need('per_layer'), ...src }
+        if (!(e.interval > 0)) problems.push(`${where}.interval must be above 0`)
+        out.push(e)
+        readings.push(`${key}: while it stands every enemy takes +${round(e.perLayer * 100)}% DMG per layer: the first ${round(e.first)} AV after each of its phases starts, ` +
+          `one more every ${round(e.interval)} AV, at most ${round(e.maxLayers)}; reset at its phase change`)
+        break
+      }
+      case 'weakness-count-dmg': {
+        const e: WeaknessCountDmg = { kind: 'weakness-count-dmg', base: need('base'), perWeakness: need('per_weakness'), summons: raw.summons === true, ...src }
+        out.push(e)
+        readings.push(`${key}${e.summons ? ' and its summons' : ''}: DMG taken -${round(e.base * 100)}%, ${round(e.perWeakness * 100)}% less per Weakness Type it has now (below 0: DMG taken up)`)
+        break
+      }
+      case 'enemy-count-aura': {
+        const e: EnemyCountAura = { kind: 'enemy-count-aura', dmgReduction: need('dmg_reduction'), dmgDealt: need('dmg_dealt'), maxLayers: need('max_layers'), ...src }
+        out.push(e)
+        readings.push(`${key}: per other enemy on the field (at most ${round(e.maxLayers)}) every enemy takes ${round(e.dmgReduction * 100)}% less DMG and deals ${round(e.dmgDealt * 100)}% more`)
+        break
+      }
+      case 'layered-reduction': {
+        const phases = (Array.isArray(raw.phases) ? raw.phases : []).flatMap((p, j) => {
+          const phase = isRecord(p) ? num(p.phase) : undefined
+          const layers = isRecord(p) ? num(p.layers) : undefined
+          const perLayer = isRecord(p) ? num(p.per_layer) : undefined
+          if (phase === undefined || layers === undefined || perLayer === undefined || layers * perLayer >= 1) {
+            problems.push(`${where}.phases[${j}] must be { phase, layers, per_layer } with layers x per_layer below 1`)
+            return []
+          }
+          return [{ phase, layers, perLayer }]
+        })
+        if (typeof raw.entered_by !== 'string') problems.push(`${where}.entered_by must be an attack id`)
+        const e: LayeredReduction = {
+          kind: 'layered-reduction', enteredBy: typeof raw.entered_by === 'string' ? raw.entered_by : '', onPhaseChange: raw.on_phase_change === true, phases,
+          dmgDealt: need('dmg_dealt'), emptyTrueDmg: need('empty_true_dmg'), ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: ${e.enteredBy}${e.onPhaseChange ? ' (and each phase change)' : ''} gives it ${phases.map((p) => `${p.layers} x -${round(p.perLayer * 100)}% DMG taken in phase ${p.phase}`).join(', ')} ` +
+          `and DMG dealt +${round(e.dmgDealt * 100)}%; only the ally helper removes layers; the last one gone: -${round(e.emptyTrueDmg * 100)}% of its Max HP`)
+        break
+      }
+      case 'ally-helper': {
+        const b = isRecord(raw.basic) ? raw.basic : {}
+        const h = isRecord(raw.enhanced) ? raw.enhanced : {}
+        const n = (o: Record<string, unknown>, f: string, w: string): number => {
+          const v = num(o[f])
+          if (v === undefined || v < 0) problems.push(`${where}.${w}.${f} must be a number, 0 or more`)
+          return v ?? 0
+        }
+        const el = element(raw.element)
+        if (el === undefined) problems.push(`${where}.element must be an element`)
+        const e: AllyHelper = {
+          kind: 'ally-helper', name: typeof raw.name === 'string' ? raw.name : 'ally helper', spd: need('spd'), maxHp: need('max_hp'), initialGauge: need('initial_gauge'),
+          element: el ?? 'Physical', threshold: need('threshold'), perPunchline: need('per_punchline'), onSummonDefeated: need('on_summon_defeated'),
+          basic: { hpMultiplier: n(b, 'hp_multiplier', 'basic'), toughness: n(b, 'toughness', 'basic'), punchline: n(b, 'punchline', 'basic') },
+          enhanced: { hpMultiplier: n(h, 'hp_multiplier', 'enhanced'), trueDmgMaxHp: n(h, 'true_dmg_max_hp', 'enhanced'), toughness: n(h, 'toughness', 'enhanced'), forced: h.forced === true },
+          ...src,
+        }
+        if (!(e.spd > 0) || !(e.threshold > 0)) problems.push(`${where}: spd and threshold must be above 0`)
+        out.push(e)
+        readings.push(`${key}: brings the ally "${e.name}" (SPD ${round(e.spd)}, Max HP ${round(e.maxHp)}): +${round(e.perPunchline)} Charge per Punchline, +${round(e.onSummonDefeated)} when an ally ` +
+          `defeats one of its summons; at ${round(e.threshold)} an extra turn and an Enhanced attack on it (${round(e.enhanced.toughness)} Toughness${e.enhanced.forced ? ' through Weakness Protected' : ''}, ` +
+          `True DMG ${round(e.enhanced.trueDmgMaxHp * 100, 3)}% of its Max HP, one Steam Wash layer); else a basic attack (${round(e.basic.toughness)} Toughness, +${round(e.basic.punchline)} Punchline)`)
+        break
+      }
+      case 'skill-state': {
+        const states = (Array.isArray(raw.states) ? raw.states : []).flatMap((s, j) => {
+          if (!isRecord(s) || typeof s.by !== 'string') {
+            problems.push(`${where}.states[${j}] must be { by, name, dmg_reduction?, dmg_dealt?, spd_pct? }`)
+            return []
+          }
+          const dmgReduction = num(s.dmg_reduction) ?? 0
+          if (dmgReduction >= 1) problems.push(`${where}.states[${j}].dmg_reduction must be below 1`)
+          return [{ by: s.by, name: typeof s.name === 'string' ? s.name : s.by, dmgReduction, dmgDealt: num(s.dmg_dealt) ?? 0, spdPct: num(s.spd_pct) ?? 0 }]
+        })
+        const endsOn = Array.isArray(raw.ends_on) ? raw.ends_on.filter((x): x is string => typeof x === 'string') : []
+        const e: SkillState = { kind: 'skill-state', states, endsOn, endsOnBreak: raw.ends_on_break === true, ...src }
+        out.push(e)
+        readings.push(`${key}: states by attack: ${states.map((s) => `${s.by} "${s.name}" (DMG taken -${round(s.dmgReduction * 100)}%, DMG dealt +${round(s.dmgDealt * 100)}%, SPD +${round(s.spdPct * 100)}%)`).join('; ')}` +
+          `; ends with ${[...endsOn, ...(e.endsOnBreak ? ['a Weakness Break'] : [])].join(' / ') || 'the next state'}`)
+        break
+      }
+      case 'count-protection': {
+        if (typeof raw.entered_by !== 'string') problems.push(`${where}.entered_by must be an attack id`)
+        const e: CountProtection = { kind: 'count-protection', enteredBy: typeof raw.entered_by === 'string' ? raw.entered_by : '', fieldAtLeast: need('field_at_least', 1), ...src }
+        out.push(e)
+        readings.push(`${key}: after ${e.enteredBy} it has Toughness Protection while ${round(e.fieldAtLeast)} or more enemies stand; it ends the first time fewer do`)
+        break
+      }
+      case 'marked-summons': {
+        const marks: Record<string, number> = {}
+        if (isRecord(raw.marks)) for (const [k, v] of Object.entries(raw.marks)) { const x = num(v); if (x === undefined) problems.push(`${where}.marks.${k} must be a number`); else marks[k] = x }
+        const phaseMarks = (Array.isArray(raw.phase_marks) ? raw.phase_marks : []).flatMap((p) => isRecord(p) && num(p.phase) !== undefined && num(p.count) !== undefined ? [{ phase: num(p.phase)!, count: num(p.count)! }] : [])
+        const e: MarkedSummons = {
+          kind: 'marked-summons', marks, phaseMarks, teamDmgPerKill: need('team_dmg_per_kill'), markedDmgDealt: num(raw.marked_dmg_dealt) ?? 0,
+          collectedBy: Array.isArray(raw.collected_by) ? raw.collected_by.filter((x): x is string => typeof x === 'string') : [], ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: ${Object.entries(marks).map(([k, v]) => `${k} marks ${v < 0 ? 'all' : v}`).join(', ')} of its summons${phaseMarks.map((p) => ` (from phase ${p.phase}: ${p.count < 0 ? 'all' : p.count})`).join('')}; ` +
+          `an ally defeating a marked one gives the team DMG +${round(e.teamDmgPerKill * 100)}% (stacking); ${e.collectedBy.join(' / ')} take the marks back`)
+        break
+      }
+      case 'death-blast': {
+        const el = element(raw.element)
+        if (el === undefined) problems.push(`${where}.element must be an element`)
+        const e: DeathBlast = {
+          kind: 'death-blast', element: el ?? 'Physical', hpRatio: need('hp_ratio'), toughness: need('toughness'),
+          markedHpRatio: num(raw.marked_hp_ratio) ?? need('hp_ratio'), markedToughness: num(raw.marked_toughness) ?? need('toughness'), ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: defeated by an ally it deals ${round(e.hpRatio * 100)}% of its Max HP as ${e.element} DMG and ${round(e.toughness)} Toughness to every other enemy ` +
+          `(${round(e.markedHpRatio * 100)}% / ${round(e.markedToughness)} when marked)`)
+        break
+      }
+      case 'leaves-on-turn': {
+        out.push({ kind: 'leaves-on-turn', ...src })
+        readings.push(`${key}: leaves the field at its first turn`)
+        break
+      }
+      case 'clear-summons': {
+        const e: ClearSummons = {
+          kind: 'clear-summons', onSkills: Array.isArray(raw.on_skills) ? raw.on_skills.filter((x): x is string => typeof x === 'string') : [],
+          onBreak: raw.on_break === true, onPhaseChange: raw.on_phase_change === true, ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: its summons leave (no rewards) after ${[...e.onSkills, ...(e.onBreak ? ['the attack that breaks it'] : []), ...(e.onPhaseChange ? ['its phase change'] : [])].join(', ')}`)
+        break
+      }
       default:
         unmodelled.push(`${key}: interaction "${raw.kind}" is not a known kind: ${text}`)
     }
@@ -462,4 +725,6 @@ export function parseInteractions(
   return out
 }
 
-const round = (x: number, digits = 2): number => Math.round(x * 10 ** digits) / 10 ** digits
+function round(x: number, digits = 2): number {
+  return Math.round(x * 10 ** digits) / 10 ** digits
+}

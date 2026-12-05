@@ -499,7 +499,9 @@
             3,
             3
           ],
-          "text": "Deals Quantum DMG to all targets and grants the target team Punchline."
+          "text": "Deals Quantum DMG to all targets and grants the target team Punchline.",
+          "punchline": 3,
+          "punchline_source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability.json: Monster_W5_Pam_00_Skill02_Phase02 Punchline-gain task (JDOLDFECMPL EGFCFCBHJJP) value Skill02[1]"
         },
         {
           "id": "skill04",
@@ -518,7 +520,9 @@
             2,
             1
           ],
-          "text": "Deals Quantum DMG to all targets and applies the \"Work Is Bliss!\" effect, while causing the target team to gain Punchline."
+          "text": "Deals Quantum DMG to all targets and applies the \"Work Is Bliss!\" effect, while causing the target team to gain Punchline.",
+          "punchline": 2,
+          "punchline_source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability.json: Monster_W5_Pam_00_Skill04_Phase02 Punchline-gain task (JDOLDFECMPL EGFCFCBHJJP) value Skill04[4]"
         },
         {
           "id": "skill05",
@@ -546,7 +550,9 @@
             5,
             8
           ],
-          "text": "Deals massive Quantum DMG to all targets and grants the target team Punchline."
+          "text": "Deals massive Quantum DMG to all targets and grants the target team Punchline.",
+          "punchline": 8,
+          "punchline_source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability.json: Monster_W5_Pam_00_Skill06_Phase02 Punchline-gain task (JDOLDFECMPL EGFCFCBHJJP) value Skill06[1]"
         }
       ],
       "max_phase": 2,

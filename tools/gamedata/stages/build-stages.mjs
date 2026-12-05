@@ -14,10 +14,11 @@ import { v } from '../lib.mjs'
 import { aiPhases, walkFlagAi } from './ai-rotation.mjs'
 import { COMMIT, buffText, enemySkills, enemyStats, loadData, readConfig, slug, stageWaves } from './data.mjs'
 import { resolveInteractions } from './interactions.mjs'
-import { activeMarkers, traitLines } from './traits.mjs'
+import { activeMarkers, traitInteractions, traitLines } from './traits.mjs'
 import { decodePhases } from './phases.mjs'
 import { decodeExtraTurns } from './extra-actions.mjs'
 import { decodeSkillSummons } from './summons.mjs'
+import { decodePunchline } from './punchline.mjs'
 import { battleEventAbilities, killEnergy } from './kill-energy.mjs'
 import { ROTATIONS } from './rotations.mjs'
 import { AS_STAGES, MOC_STAGES, PF_STAGES, STAGE_LIST } from './stage-list.mjs'
@@ -96,11 +97,12 @@ const PASSIVE = /^(Passive|SkillP|SkillEX)/
 function withParams(x, skills, what) {
   if (Array.isArray(x)) return x.map((y, i) => withParams(y, skills, `${what}[${i}]`))
   if (!x || typeof x !== 'object') return x
-  if (Array.isArray(x.param) && Object.keys(x).length === 1) {
+  if (Array.isArray(x.param) && (Object.keys(x).length === 1 || (Object.keys(x).length === 2 && typeof x.times === 'number'))) {
+    // A skill parameter, times a fixed factor the ability file applies (`times`, e.g. 4 loops of Skill14[0] / 16).
     const [key, i] = x.param
     const val = skills.find((k) => !k.missing && k.key === key)?.params?.[i]
     if (typeof val !== 'number') throw new Error(`${what}: ${key}[${i}] not found`)
-    return round(val, 6)
+    return round(val * (x.times ?? 1), 6)
   }
   return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, withParams(v, skills, `${what}.${k}`)]))
 }
@@ -201,9 +203,17 @@ function profile(monsterId, scale, ctx) {
   const skills = enemySkills(d, e.monster)
   const rot = rotationOf(e)
   const attacks = attacksOf(skills, rot)
+  // Skills that give the player's team Punchline (punchline.mjs, decoded for any monster).
+  const punchline = decodePunchline(e.template.JsonConfig, skills)
+  for (const a of attacks) {
+    const g = punchline[a.id]
+    if (g !== undefined) Object.assign(a, { punchline: g.punchline, punchline_source: g.source })
+  }
   const ids = new Set(attacks.map((a) => a.id))
-  const pattern = (rot.pattern ?? []).filter((k) => ids.has(k))
-  const missing = (rot.pattern ?? []).filter((k) => !ids.has(k))
+  // An id "a+b+c" is one turn of several actions (a OneMore chain, EnemyAttack.chain): kept when every part is an attack.
+  const known = (k) => k.split('+').every((x) => ids.has(x))
+  const pattern = (rot.pattern ?? []).filter(known)
+  const missing = (rot.pattern ?? []).filter((k) => !known(k))
   const id = `${slug(e.name)}-${monsterId}`
   const mechanics = new Set(rot.mechanics ?? [])
   for (const s of e.summons) mechanics.add(`summon:${slug(enemyStats(d, s, scale).name)}-${s}`)
@@ -234,10 +244,15 @@ function profile(monsterId, scale, ctx) {
     templateId: e.template.MonsterTemplateID, skills, summons: summonKeys, summonIds: e.summons, customValues: e.customValues,
     weaknessesOf: (id) => (id === undefined ? undefined : enemyStats(d, id, scale).weaknesses), ratios: e.ratios,
     traits, summonerSkills: summoner ? enemySkills(d, summoner.monster) : undefined,
-    configCustomValues: readConfig(e.template.JsonConfig)?.CustomValues, aiWalk,
+    configCustomValues: readConfig(e.template.JsonConfig)?.CustomValues, aiWalk, configDynamic: readConfig(e.template.JsonConfig)?.DynamicValues?.Floats,
     damageTypes: [...new Set(skills.filter((s) => !s.missing && s.damage_type).map((s) => s.damage_type))],
   })
   for (const c of inter?.covers ?? []) mechanics.delete(c)
+  // Interactions its active HardLevel trait markers add (traits.mjs TRAITS[marker].interactions), resolved for this monster.
+  const fromTraits = resolveInteractions({
+    templateId: e.template.MonsterTemplateID, table: traitInteractions(e), skills, summons: summonKeys, summonIds: e.summons, customValues: e.customValues,
+    ratios: e.ratios, traits, configCustomValues: readConfig(e.template.JsonConfig)?.CustomValues, configDynamic: readConfig(e.template.JsonConfig)?.DynamicValues?.Floats,
+  })
   // Summons made by its own damaging skills, decoded generically (summons.mjs).
   const skillSummons = decodeSkillSummons({
     e, skills, attacks,
@@ -245,7 +260,7 @@ function profile(monsterId, scale, ctx) {
     initialDelayOf: (id) => v(d.templates.get(d.monsters.get(id).MonsterTemplateID).InitialDelayRatio) ?? 0,
   })
   for (const x of skillSummons) for (const c of x.covers) mechanics.delete(c)
-  const interactions = [...(inter?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x)]
+  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x)]
   const idx = abilityIndex()
   const unresolved = e.template.JsonConfig ? configAbilityNames(readConfig(e.template.JsonConfig)).filter((n) => !idx.abilities.has(n) && !isCameraAbility(n)) : []
   const nonWeak = Object.entries(e.res).filter(([el]) => !e.weaknesses.includes(el)).map(([, r]) => r)
@@ -269,7 +284,7 @@ function profile(monsterId, scale, ctx) {
     effect_res: e.effectRes.total,
     // MonsterTemplateConfig InitialDelayRatio (audit B7): its first turn after this many full gauges. The export leaves out zeros
     // (as for SpeedBase / StanceBase / StatusResistanceBase), so absent = 0: it acts at once when it appears.
-    initial_delay_ratio: e.initialDelayRatio ?? 0,
+    initial_delay_ratio: rot.initial_delay !== undefined ? withParams(rot.initial_delay, skills, 'initial_delay') : e.initialDelayRatio ?? 0,
     attacks,
     max_phase: phased ? phased.phases.length : maxPhaseFromSkills,
     phases: phased?.phases,
@@ -611,6 +626,24 @@ function checks(files) {
   for (const [what, ok] of seen) {
     if (!ok) bad++
     console.log(`  ${ok ? 'ok  ' : 'MISS'} recording (ledger 48): ${what}`)
+  }
+  // Game text (framework/endgame/as-3022-boss-traits.md, MonsterStatusConfig, BattleEventConfig 20058; ledger 56).
+  const as = (n, id) => byMonster(files.find((x) => x.id === `as-3023-4-node${n}`), id)
+  const kind = (e, k) => e?.interactions?.find((x) => x.kind === k)
+  const rebel = byMonster(files.find((x) => x.id === 'moc-1036-12-node1'), 5013010)
+  const text = [
+    ['every AS boss: "Nightmare of Battlegrounds" +10% DMG taken per stack, first at 400 AV (40 GlobalActionDelay x 10), max 4',
+      [as(1, 501402404), as(2, 401403604), as(3, 302401304)].every((e) => { const t = kind(e, 'timed-vulnerability'); return t?.first === 400 && t?.interval === 200 && t?.max_layers === 4 && t?.per_layer === 0.1 })],
+    ['Guide: Tenacious Resolve (-20%, +5% per Weakness Type) on it and its summons', (() => { const t = kind(as(2, 401403604), 'weakness-count-dmg'); return t?.base === 0.2 && t?.per_weakness === 0.05 && t?.summons === true })()],
+    ['Conductor: the Alloy Pommy acts at 80 Charge ("When the Charge reaches 80 points")', kind(as(1, 501402404), 'ally-helper')?.threshold === 80],
+    ['Conductor: "grants the target team Punchline" on Skill02 / 04 / 06', ['skill02', 'skill04', 'skill06'].every((id) => as(1, 501402404)?.attacks.find((a) => a.id === id)?.punchline > 0)],
+    ['Rocking Rebel: no Punchline outside "Frenzied Rendition" (its Skill042 / 052 variants)', rebel?.attacks.every((a) => a.punchline === undefined)],
+    ['Silver Knight: Stellar Aegis -5% DMG taken / +3% DMG dealt per other unit, max 5', (() => { const t = kind(as(3, 302401304), 'enemy-count-aura'); return t?.dmg_reduction === 0.05 && t?.dmg_dealt === 0.03 && t?.max_layers === 5 })()],
+    ['Silver Knight: Chivalric Wrath -10% DMG taken, Golden Harvest +10% DMG and +5% SPD', (() => { const s = kind(as(3, 302401304), 'skill-state')?.states; return s?.[0]?.dmg_reduction === 0.1 && s?.[1]?.dmg_dealt === 0.1 && s?.[1]?.spd_pct === 0.05 })()],
+  ]
+  for (const [what, ok] of text) {
+    if (!ok) bad++
+    console.log(`  ${ok ? 'ok  ' : 'MISS'} game text (ledger 56): ${what}`)
   }
   return bad
 }

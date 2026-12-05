@@ -426,7 +426,9 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     const stage = loadStage('as-3023-4-node1')
     expect(stage.enemies[conductor]!.mechanics).not.toContain('immunity:daybreak-forcefield')
     expect(stage.unmodelled.some((l) => l.startsWith(`${conductor}:`) && l.includes('no summon attack'))).toBe(false)
-    expect(stage.unmodelled.some((l) => l.includes('Alloy Pommy'))).toBe(true)
+    // The Alloy Pommy and Steam Wash are modelled since ledger row 56 (ally-helper, layered-reduction): no warning any more.
+    expect(stage.unmodelled.some((l) => l.includes('Alloy Pommy'))).toBe(false)
+    expect(stage.assumptions.some((l) => l.includes('brings the ally "Alloy Pommy"'))).toBe(true)
     expect(stage.assumptions.some((l) => l.includes('boss trait "Indestructible"'))).toBe(true)
   })
 

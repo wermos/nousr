@@ -394,6 +394,24 @@ export class Enemies {
   }
 
   /** `EnemyMechanics` tells which enemies are in their charge state (for `EnemyAttack.maxHpRatioInState`). */
+  /** Multiplier of an enemy's own DMG dealt (1 + its "DMG dealt" boosts), from the stage's enemy mechanics. */
+  private outgoing: ((enemy: UnitId) => number) | undefined
+  setOutgoingProbe(probe: (enemy: UnitId) => number): void {
+    this.outgoing = probe
+  }
+
+  /** Where an enemy attack's Punchline for the team goes (`EnemyAttack.punchline`; the battle sets it to the Elation pool). */
+  private punchlineSink: ((n: number, enemy: UnitId) => void) | undefined
+  setPunchlineSink(sink: (n: number, enemy: UnitId) => void): void {
+    this.punchlineSink = sink
+  }
+
+  /** Asked at each enemy turn's start: true = it leaves the field now (forced) instead of acting (`LeavesOnTurn`). */
+  private leaveProbe: ((enemy: UnitId) => boolean) | undefined
+  setLeaveProbe(probe: (enemy: UnitId) => boolean): void {
+    this.leaveProbe = probe
+  }
+
   setStateProbe(probe: (enemy: UnitId) => boolean): void {
     this.inState = probe
   }
@@ -1269,7 +1287,12 @@ export class Enemies {
     const pattern = set?.pattern ?? phase?.pattern ?? spec.profile.pattern
     if (taken >= opening.length && pattern.length === 0) return IDLE
     const attack = taken < opening.length ? opening[taken]! : pattern[(taken - opening.length) % pattern.length]!
-    const swap = spec.conditional?.[attack.id]
+    return this.swapped(enemy, attack)
+  }
+
+  /** A failed `conditional` swaps the attack (fewer than `fieldBelow` enemies on the field: the attack itself). */
+  private swapped(enemy: UnitId, attack: EnemyAttack): EnemyAttack {
+    const swap = this.specOf(enemy).conditional?.[attack.id]
     return swap !== undefined && !(this.field.length < swap.fieldBelow) ? swap.else : attack
   }
 
@@ -1290,6 +1313,10 @@ export class Enemies {
       // Unable to act until this turn starts: the turn passes. Freeze takes precedence above (it also clears it).
       this.skipping.delete(enemy)
       this.timeline.bus.emit('enemyTurnSkipped', { enemy, reason: skipped })
+      return
+    }
+    if (this.leaveProbe?.(enemy) === true) {
+      this.defeat(enemy, true)
       return
     }
     const spec = this.specOf(enemy)
@@ -1338,10 +1365,18 @@ export class Enemies {
 
   /** One enemy action: an attack, or a turn without damage (`target: 'none'`; a summon brings its `summons`). */
   private act(enemy: UnitId, attack: EnemyAttack): void {
+    if (attack.chain !== undefined) {
+      // One turn of several actions (a OneMore chain): each in order, each with its own condition checked when it comes.
+      for (const part of attack.chain) if (this.has(enemy)) this.act(enemy, this.swapped(enemy, part))
+      return
+    }
     // Every action, with or without damage (a mechanic entered by one of its skills listens: `TallyState.enteredBy`).
     this.timeline.bus.emit('enemyAction', { enemy, attack: attack.id })
+    if (attack.punchline !== undefined && attack.punchline > 0) this.punchlineSink?.(attack.punchline, enemy)
     if (attack.target === 'none') {
-      if (attack.kind === 'summon') {
+      // A summon turn brings its summons, unless the stage's `skill-summons` says what this skill summons (src/battle/enemyMechanics.ts).
+      const bySkill = this.specOf(enemy).interactions?.some((x) => x.kind === 'skill-summons' && x.skill === attack.id) === true
+      if (attack.kind === 'summon' && !bySkill) {
         for (const { spec, count } of this.specOf(enemy).summons ?? []) {
           for (let i = 0; i < count && this.field.length < MAX_FIELD; i++) this.spawn(spec, enemy)
         }
@@ -1381,7 +1416,7 @@ export class Enemies {
           break
         }
       }
-      const mitigation = this.defMultiplier(ally, enemy) * this.party.damageTakenMultiplier(ally)
+      const mitigation = this.defMultiplier(ally, enemy) * this.party.damageTakenMultiplier(ally) * (this.outgoing?.(enemy) ?? 1)
       // An AoE with a main target (`mainMultiplier`): this ally is the main one with its aggro share.
       const main = attack.target === 'aoe' && attack.mainMultiplier !== undefined ? share * (attack.mainMultiplier - attack.multiplier) : 0
       const maxHp = this.party.get(ally).maxHp
