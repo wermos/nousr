@@ -54,12 +54,14 @@ export const TextureOfMemories: LightConeModule = {
     const reductionKey = `${KEY}.dmg_reduction:${me}`
 
     /** The chance the wearer is hit at least once by this enemy attack. */
-    const hitChance = (attackId: string): number => {
-      const attack = battle.enemies.profile.attacks.find((a) => a.id === attackId)
+    const hitChance = (enemy: string, attackId: string): number => {
+      const attack = battle.enemies.profileOf(enemy).attacks.find((a) => a.id === attackId)
       if (!attack) throw new Error(`Texture of Memories: no enemy attack "${attackId}" in the profile`)
       const shares = party.targetShares()
       const share = shares.get(me) ?? 0
       switch (attack.target) {
+        case 'none':
+          return 0
         case 'aoe':
           return party.standing().includes(me) ? 1 : 0
         case 'single':
@@ -76,9 +78,9 @@ export const TextureOfMemories: LightConeModule = {
       }
     }
 
-    timeline.bus.on('enemyAttack', ({ attack }) => {
+    timeline.bus.on('enemyAttack', ({ enemy, attack }) => {
       if (party.get(me).downed) return
-      const p = hitChance(attack)
+      const p = hitChance(enemy, attack)
       if (p > 0 && party.shield(me) <= EPSILON && !timeline.modifiers.has(me, cooldownId)) {
         party.setShield(me, shieldKey, p * shieldShare * party.get(me).maxHp)
         timeline.modifiers.apply({ id: shieldKey, target: me, source: me, duration: { turns: SHIELD_TURNS, tick: 'turnEnd' } })

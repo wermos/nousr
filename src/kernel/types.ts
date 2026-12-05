@@ -132,6 +132,13 @@ export type InjectedStat =
   | 'VULNERABILITY'
   | 'TRUE_DMG'
   | 'FINAL_DMG'
+  /**
+   * A separate DMG multiplier (local fork, 2026-12-05): x (1 + value), multiplied with the FINAL_DMG sum instead of added to it (an
+   * attacker's own "DMG dealt -90%" against an enemy's "DMG taken -90%"). The battle takes it out of the request and multiplies
+   * every damage hit of the kernel's answer (Battle.priceWorld), because the kernel's FINAL_DMG sum also takes the kits' own
+   * additions inside the kernel; a kernel is never sent it.
+   */
+  | 'FINAL_DMG_MULTIPLY'
   | 'BREAK_EFFECT'
   | 'EFFECT_HIT_RATE'
   | 'ATK_PERCENT'
@@ -150,6 +157,10 @@ export type InjectedStat =
   | 'UNCONVERTIBLE_CRIT_DMG'
   | 'UNCONVERTIBLE_BREAK_EFFECT'
   | 'UNCONVERTIBLE_EFFECT_HIT_RATE'
+  /** The Elation path's Elation stat (0.6 is +60%), Merrymake, and Weakness Break Efficiency (local fork, 2026-12-05: stage buffs). */
+  | 'ELATION'
+  | 'MERRYMAKING'
+  | 'BREAK_EFFICIENCY'
 
 /** The kind of damage a hit-level filter selects. Only stats that apply per hit accept one. */
 export type InjectedDamageType =
@@ -193,21 +204,46 @@ export const EXTRA_ABILITY = 'EXTRA'
 export type ExtraHitElement = 'Physical' | 'Fire' | 'Ice' | 'Lightning' | 'Wind' | 'Quantum' | 'Imaginary'
 
 /**
- * A hit of Additional DMG that another unit gives the attacker (DESIGN.md, K23): "the Bondmate deals Additional DMG equal
- * to 80% of its ATK". The kernel prices it as a standard Additional DMG hit of the ATTACKER (the attacker's own scaling
- * stat, CRIT, element and buffs, including hit-level buffs aimed at Additional DMG) and returns it in
- * `DamageResult.hits.EXTRA`, at the position it has in the request's list.
+ * A hit that another unit gives the attacker (DESIGN.md, K23), priced as a hit of the ATTACKER (the attacker's own stats, CRIT,
+ * element and buffs, including hit-level buffs aimed at the hit's damage type) and returned in `DamageResult.hits.EXTRA`, at the
+ * position it has in the request's list. Two kinds:
+ * - `ExtraAdditionalHit`: Additional DMG on the attacker's ATK, HP or DEF ("the Bondmate deals Additional DMG equal to 80% of its
+ *   ATK").
+ * - `ExtraElationHit`: Elation DMG on the attacker's Elation stats (Pearl: "enables them to additionally deal Elation DMG of their
+ *   corresponding Type"; "this Elation DMG is calculated based on the Aesthetic Archetype's stats").
  */
-export interface ExtraHit {
+export type ExtraHit = ExtraAdditionalHit | ExtraElationHit
+
+interface ExtraHitBase {
   /** Names the hit in messages and for `Battle.extraHitIndex`. Unique within one request. */
   id: string
+  /**
+   * Left out: the attacker's own element. The kernel prices the request against the enemy's weakness to the ATTACKER's element
+   * (`enemy.elementalWeak`); the battle asks it a second time for an extra hit whose element has the other weakness status (K23).
+   */
+  element?: ExtraHitElement
+}
+
+/** Additional DMG (Fribbels' `HitDefinitionBuilder.standardAdditional()`). */
+export interface ExtraAdditionalHit extends ExtraHitBase {
   damageType: 'ADDITIONAL'
   /** The attacker's stat the hit scales on. */
   scalingStat: 'ATK' | 'HP' | 'DEF'
   /** 1.0 is 100% of the stat. A kit that wants a price per 100% asks for 1 and scales the part itself. */
   multiple: number
-  /** Left out: the attacker's own element. */
-  element?: ExtraHitElement
+}
+
+/**
+ * Elation DMG (Fribbels' `HitDefinitionBuilder.elation()`, priced by its `ElationDamageFunction`: 7535.107 x multiple x (1 + the
+ * attacker's Elation) x (1 + Merrymake) x (1 + 5P / (P + 240)) x DEF x RES x Vulnerability x CRIT x broken; no DMG Boost,
+ * docs/elation.md). No toughness. Its `HitResult.scaling` is `multiple`, so a part states the text's Elation DMG multiple.
+ */
+export interface ExtraElationHit extends ExtraHitBase {
+  damageType: 'ELATION'
+  /** The Elation DMG multiple: 1.0 is 100%. A kit that wants a price per 100% asks for 1 and scales the part itself. */
+  multiple: number
+  /** P, the Punchline the hit takes into account (`Elation.punchlineTakenIntoAccount()`, or a Certified Banger count). 0 or more. */
+  punchline: number
 }
 
 export interface DamageRequest {
@@ -225,7 +261,7 @@ export interface DamageRequest {
    */
   injectedBuffs?: InjectedBuff[]
   /**
-   * Extra Additional DMG hits added to the attacker's actions (K23). Part of the request, so two requests that differ
+   * Extra Additional or Elation DMG hits added to the attacker's actions (K23). Part of the request, so two requests that differ
    * only here are different requests. Priced as the attacker's, returned as `hits.EXTRA` (and `damage.EXTRA`).
    */
   extraHits?: ExtraHit[]
@@ -249,6 +285,12 @@ export interface CombatStats {
    * `StatKey.BREAK_EFFICIENCY_BOOST`, and `FribbelsKernel` copies it into `stats`.
    */
   breakEfficiency?: number
+  /**
+   * The Elation path's stats as fractions (docs/elation.md): Elation (0.5 is +50%) and Merrymake. Optional: a kernel that does not
+   * report them counts as 0. Fribbels: `StatKey.ELATION`, `StatKey.MERRYMAKING`.
+   */
+  elation?: number
+  merrymaking?: number
 }
 
 /**
@@ -273,9 +315,15 @@ export interface HitResult {
    * hit that scales on more than one stat has the multiples added, and a part priced from it must use
    * the same mix. Undefined when the hit is not plain damage on one of those stats (healing, a shield,
    * Break, damage over time, or scaling on a stat such as Break Effect), so its damage cannot be
-   * turned into damage per 100%. The runner stops with an error if a part asks for such a hit.
+   * turned into damage per 100%. The runner stops with an error if a part asks for such a hit. For an Elation DMG hit it is the
+   * hit's Elation DMG multiple, and for an ATK hit with an Elation term the multiple with the Elation it was priced with (docs/elation.md).
    */
   scaling?: number
+  /**
+   * True for an Elation DMG hit (Fribbels' damage type has the ELATION tag). Read by stage mechanics that treat Elation DMG apart
+   * (Voracity Corrosion's 400%). Left out otherwise.
+   */
+  elation?: true
 }
 
 export interface DamageResult {

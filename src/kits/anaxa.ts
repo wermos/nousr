@@ -109,7 +109,7 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  * - Per-enemy weaknesses for the teammates and the engine (K28): RES, toughness and the kernel's element-weak flag for hits that
  *   are not his Ultimate use the scenario's list, so an implanted Wind weakness does not remove his Wind RES or let his Skill
  *   break toughness. Under the default 'all' this changes nothing.
- * - Waves (enemies entering later): E2's trigger happens once, at the start of the battle.
+ * - (Waves: since 2026-12-04 a stage's later waves get E2 and the Technique on entering, `entering`.)
  * - Dispelling or replacing implants. Defeated enemies (S6).
  */
 
@@ -202,8 +202,9 @@ export const Anaxa: Kit = {
     const disclosureDelta = lv.delta('talent', '140504', 0)
 
     /** The scenario's count of Weakness Types, the same for every enemy. */
-    const baseTypes = scenarioWeaknessTypes(battle)
-    const scenarioHasWind = battle.weaknesses === 'all' || battle.weaknesses.includes('Wind')
+    // The enemy's own Types before implants: the scenario's list for an enemy profile, each enemy's own in a stage.
+    const baseTypes = (enemy: UnitId) => scenarioWeaknessTypes(battle, enemy)
+    const scenarioHasWind = (enemy: UnitId) => battle.isWeakTo(enemy, 'Wind')
     const implants = new Map<UnitId, Implant[]>()
     /** The Skill Point of E1 not yet given (a share of 1, K21: the first Skill may be an extra Skill that happened at a chance). */
     let firstSkillPoint = 1
@@ -242,7 +243,7 @@ export const Anaxa: Kit = {
         live = next
       }
       live.forEach((q, k) => {
-        distribution[Math.min(MAX_WEAKNESS_TYPES, baseTypes + k)]! += q
+        distribution[Math.min(MAX_WEAKNESS_TYPES, baseTypes(enemy) + k)]! += q
       })
       return distribution
     }
@@ -251,6 +252,30 @@ export const Anaxa: Kit = {
       const mean = typeDistribution(enemy).reduce((sum, p, k) => sum + p * k, 0)
       return Math.abs(mean - Math.round(mean)) < EPSILON ? Math.round(mean) : mean
     }
+    /**
+     * An enemy entering the battlefield: E2's implant and All-Type RES -20%, and the Technique's Wind Weakness. At battle start for
+     * the first wave; in a stage also for each later wave's enemies (IN-GAME CHECK: the Technique's Weakness reading "after entering
+     * battle" as every wave, like E2's "when enemy targets enter the battlefield").
+     */
+    let usedTechnique = false
+    const entering = (enemy: UnitId, techniques: boolean) => {
+      // E2: enemies entering the battlefield get 1 implant and All-Type RES -20% (a debuff, for as long as the enemy is there).
+      if (e >= 2) {
+        implant(enemy, 1)
+        battle.applyDebuff({ id: E2_RES, target: enemy, source: me })
+      }
+      // Technique: 1 Weakness of the attacker's Type (Anaxa's, Wind) for 3 turns. It adds a Type only if Wind is not already
+      // one, and with E2's random implant first, only if that implant did not take Wind.
+      const base = baseTypes(enemy)
+      if (techniques && !scenarioHasWind(enemy) && base < MAX_WEAKNESS_TYPES) {
+        implant(enemy, e >= 2 ? 1 - 1 / (MAX_WEAKNESS_TYPES - base) : 1)
+      }
+    }
+    battle.timeline.bus.on('waveStarted', ({ enemies }) => {
+      if (battle.party.get(me).downed) return
+      for (const enemy of enemies) entering(enemy, usedTechnique)
+    })
+
     /** The chance the enemy is in Qualitative Disclosure: 5 or more Types, while Anaxa is on the field. */
     const disclosure = (enemy: UnitId): number => {
       if (battle.party.get(me).downed) return 0
@@ -451,11 +476,10 @@ export const Anaxa: Kit = {
           use: () =>
             battle.performAction(me, 'ultimate', 'ultimate', () => {
               battle.party.setEnergy(me, 0)
-              const controllable = battle.enemies.profile.controlRes <= 0
               // Sublimation first: every enemy has all seven Types before the hit. With no Control RES it cannot act until its turn starts.
               for (const enemy of battle.enemies.ids) {
                 battle.applyDebuff({ id: SUBLIMATION, target: enemy, source: me, duration: { turns: 1, tick: 'turnStart' } })
-                if (controllable) battle.enemies.skipNextTurn(enemy, 'sublimation')
+                if (battle.enemies.profileOf(enemy).controlRes <= 0) battle.enemies.skipNextTurn(enemy, 'sublimation')
               }
               // Every Type is a weakness in Sublimation, Wind included, so the toughness is removed whatever the scenario's list says.
               battle.attack({
@@ -483,7 +507,7 @@ export const Anaxa: Kit = {
         // A partial Disclosure is its DMG bonus times the chance (DMG% is additive in the kernel, so this is its expected value).
         if (chance > 0 && chance < 1) injected.push({ stat: 'DMG_PERCENT', value: chance * s.disclosure, target: 'self', label: 'Qualitative Disclosure' })
         // Sublimation gives the enemy every Type, Wind too, so a scenario list without Wind no longer costs his Wind hits the enemy's RES.
-        if (sublimated(enemy) && !scenarioHasWind) injected.push({ stat: 'RES_PEN', value: battle.enemies.profile.res, target: 'self', label: 'Sublimation' })
+        if (sublimated(enemy) && !scenarioHasWind(enemy)) injected.push({ stat: 'RES_PEN', value: battle.enemies.specOf(enemy).res?.Wind ?? battle.enemies.profileOf(enemy).res, target: 'self', label: 'Sublimation' })
         return {
           characterConditionals: {
             skillHits: kernelSkillHits,
@@ -513,18 +537,8 @@ export const Anaxa: Kit = {
       }),
 
       onBattleStart: ({ techniques }) => {
-        for (const enemy of battle.enemies.ids) {
-          // E2: enemies entering the battlefield get 1 implant and All-Type RES -20% (a debuff, for as long as the enemy is there).
-          if (e >= 2) {
-            implant(enemy, 1)
-            battle.applyDebuff({ id: E2_RES, target: enemy, source: me })
-          }
-          // Technique: 1 Weakness of the attacker's Type (Anaxa's, Wind) for 3 turns. It adds a Type only if Wind is not already
-          // one, and with E2's random implant first, only if that implant did not take Wind.
-          if (techniques && !scenarioHasWind && baseTypes < MAX_WEAKNESS_TYPES) {
-            implant(enemy, e >= 2 ? 1 - 1 / (MAX_WEAKNESS_TYPES - baseTypes) : 1)
-          }
-        }
+        usedTechnique = techniques
+        for (const enemy of battle.enemies.ids) entering(enemy, techniques)
       },
     }
   },

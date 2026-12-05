@@ -1,6 +1,10 @@
 import type { SkipReason, TurnInfo, UnitId } from '../engine/events'
 import type { Timeline } from '../engine/timeline'
 import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
+import type { Element } from '../scenario/types'
+import { ACTION_GAUGE } from '../engine/timeline'
+import type { Barrier, EnemyInteraction } from '../stage/interactions'
+import type { Corrosion, EnemyPhase, EnemyRank } from '../stage/stage'
 import type { Party } from './party'
 
 /**
@@ -20,8 +24,20 @@ import type { Party } from './party'
  * Source: https://www.prydwen.gg/star-rail/guides/damage-formula
  *
  * HP (DESIGN.md, K10 and S6): every enemy has max HP from the profile and a current HP that every hit
- * lowers. Enemies never die: current HP can go below 0 and nothing reacts to it. A profile without
+ * lowers. With an enemy PROFILE enemies never die: current HP can go below 0 and nothing reacts to it. A profile without
  * `hp` still runs; the error comes only when something asks for an enemy's HP.
+ *
+ * Stages (local fork, 2026-12-04; framework/endgame/stage-sim-spec.md): with `EnemyWaves` every enemy has its own profile,
+ * weaknesses and RES, dies at 0 HP (`settle`, called by the battle after every action and turn; overkill is wasted), and the
+ * next wave appears when the current one is cleared. Voracity Corrosion: `Corrosion` (src/stage/stage.ts) and `takeDamage` / `settle`.
+ * Fatal damage (local fork, 2026-12-05, ledger row 45): an enemy whose HP reaches 0 and that will be defeated or change phase leaves
+ * the field AT ONCE ("limbo": `has` is false, it is not in `ids`, later hits of the same action cannot pick it), and `settle` then
+ * defeats it or brings it back in its next phase at its old place in the line. A Voracity-Corroded enemy that will revive or re-lock,
+ * and an enemy held by a barrier's HP floor, stay on the field (the game's HP lock keeps them targetable). Evidence: Silver Wolf
+ * LV.999's text ("bounce onto random enemies ... When dealing fatal damage to all enemies on the field, this ability ends") and
+ * recording 21.56.14.24 4:14-4:23.5 (her Enhanced Basic ATK stopped at Yabuli's phase change and went on after it).
+ * Turn order in a stage: `opening`, then `pattern` repeating; `conditional` swaps an attack when the field is full; `extraActions`
+ * follow at once in the same turn; a `kind: 'summon'` turn brings the spec's `summons` onto the field (at most 5 enemies).
  *
  * Choices made here that sources do not settle:
  * - Copies of the same profile start their patterns together, so they all use the AoE on the same turn.
@@ -72,8 +88,230 @@ export const FREEZE_HOLDS_BREAK = true
 /** Remaining toughness this close to 0 counts as 0, so a chain of float sums that should hit 0 breaks. */
 export const TOUGHNESS_EPSILON = 1e-9
 
+/**
+ * How a stage picks the primary target (the enemy single-target and blast attacks aim at, `Battle.primary`; local fork,
+ * framework/endgame/stage-sim-spec.md). The choice is STICKY: it is made when needed (the wave starts, or the previous primary is
+ * defeated) and kept until that enemy is defeated, the way a player keeps a target selected.
+ * - 'middle': the middle enemy of a fixed line (enemy profiles, K3). Enemies never die there, so it never changes.
+ * - 'highest-hp' (stage default): the highest rank first (boss, elite, minion), then the highest current HP, then standing order.
+ * - 'lowest-hp-first': the lowest current HP, then standing order.
+ * - 'lowest-max-hp-first': the lowest Max HP, then the lowest current HP, then standing order (clear the adds first).
+ * A policy rule may override it for one action (`Rule.enemyTarget`: a strategy, evaluated fresh, or an enemy; `Enemies.choose`,
+ * `setPrimaryOverride`).
+ */
+export type Targeting = 'middle' | TargetStrategy
+/** The stage targeting strategies (scenario `enemies.targeting`, a policy rule's `enemy_target`). */
+export type TargetStrategy = 'highest-hp' | 'lowest-hp-first' | 'lowest-max-hp-first'
+export const TARGET_STRATEGIES: readonly TargetStrategy[] = ['highest-hp', 'lowest-hp-first', 'lowest-max-hp-first']
+
+/** One enemy as a stage places it: its own profile, weaknesses, RES and behaviours. */
+export interface EnemySpec {
+  profile: EnemyProfile
+  /** For people and the result: the stage file's enemy key, or the profile id. */
+  name: string
+  /** Elements it is weak to. Left out (enemy profiles), the battle's `weaknesses` setting decides. */
+  weaknesses?: readonly Element[]
+  /** DMG RES per element when not weak to it; elements left out use `profile.res`. */
+  res?: Partial<Record<Element, number>>
+  /** Effect RES as a fraction for the kernel; left out, the kernel's default. */
+  effectRes?: number
+  rank?: EnemyRank
+  /** Voracity Corrosion (src/stage/stage.ts `Corrosion`). For a summon with `voracityPattern`, only the summons the pattern picks. */
+  corrosion?: Corrosion
+  /** More than 1: a multi-phase enemy (Voracity's revive uses `reviveMultiPhase`). Its phase changes run when `phases` is set. */
+  maxPhase?: number
+  /**
+   * The phases of a multi-phase enemy, phase 1 first (src/stage/stage.ts `EnemyPhase`, decoded from game data). At 0 HP before its
+   * last phase it does not die: after the action, it enters the next phase (`Enemies.settle`): Max HP = profile HP x the phase's
+   * `hpRatio`, full HP, a full and unbroken bar, then what the phase's `enter` says (gauge, dispel, summons killed, actions); its
+   * turns follow the phase's `opening` and `pattern` from the start. Voracity Corrosion works in the last phase only.
+   */
+  phases?: readonly EnemyPhase[]
+  /** Actions used once before `profile.pattern` repeats. */
+  opening?: readonly EnemyAttack[]
+  /** After the attack with this id the enemy acts again at once, in the same turn. */
+  extraActions?: Readonly<Record<string, readonly EnemyAttack[]>>
+  /**
+   * After the attack with this id the enemy takes this many more actions at once, in the same turn, each the NEXT action of its own
+   * order (a lock-on's attack first, then its pattern), so the pattern advances (the game's OneMore / OneMoreCount; local fork
+   * 2026-12-05). An action taken this way may give more.
+   */
+  extraTurns?: Readonly<Record<string, number>>
+  /**
+   * Using the attack with this id locks on (`LockOn`): its next actions are `attacks`, in order, before its pattern goes on; while
+   * the lock-on lasts its SPD is up by `spdPct`. A Weakness Break or a phase change ends it (the attacks left are not used).
+   */
+  lockOn?: Readonly<Record<string, LockOn>>
+  /**
+   * The attack with this id, on an ally holding a Shield, costs this enemy this much Toughness (internal units) instead, never
+   * below 1 (Hemotort Teethgrind / Saw: "If the target has Shield, reduce this unit's Toughness instead"). In expected value: times
+   * the share of the attack's main hits that land on shielded allies. The DMG is still dealt.
+   */
+  shieldToughness?: Readonly<Record<string, number>>
+  /** An extra action every turn, after its own (the game's OneMorePerTurn with an "if OneMore" decision: the Guide's Skill01). */
+  perTurn?: EnemyAttack
+  /** Attack id to the attack used instead when fewer than `fieldBelow` enemies is not true. */
+  conditional?: Readonly<Record<string, { else: EnemyAttack, fieldBelow: number }>>
+  /** What a `kind: 'summon'` attack brings: each spec `count` times, while the field has room (5). */
+  summons?: readonly { spec: EnemySpec, count: number }[]
+  /** For a summoned kind: which summons carry `corrosion`, 1 / 0 per summon of this kind in order, repeating. */
+  voracityPattern?: readonly number[]
+  /**
+   * Its first turn after this many full action gauges when it appears (MonsterTemplateConfig InitialDelayRatio; datamine audit B7):
+   * at a wave's start, a respawn, a summon without its own delay. Left out: 1 (a full gauge, as every unit).
+   */
+  initialDelay?: number
+  /**
+   * For a multi-phase enemy WITHOUT `phases` (an older stage file): at 0 HP before its last phase it enters the next phase at its
+   * listed Max HP and a full, unbroken toughness bar, keeping its turn pattern (Apocalyptic Shadow bosses set it,
+   * src/modes/apocalypticShadow.ts). With `phases` the phases decide and this is not read. Left out with no `phases`, a multi-phase
+   * enemy fights its whole life on its listed HP, as before.
+   */
+  phaseRefill?: boolean
+  /**
+   * Enemy-side mechanics decoded from game data (src/stage/interactions.ts). `Enemies` runs the barrier and HP loss; the battle's
+   * `EnemyMechanics` (src/battle/enemyMechanics.ts) runs the rest. Left out: none (an enemy profile never has any).
+   */
+  interactions?: readonly EnemyInteraction[]
+}
+
+/**
+ * A lock-on (`EnemySpec.lockOn`): the attacks it brings, in order, and its SPD up while it lasts (a fraction). It decides ONE action
+ * per turn: the action right after the one that started it, then the first action of each later turn; other actions of a turn follow
+ * the pattern (the Judge's Charge01 sets AttackFlag at its OnCreate and OnListenTurnBegin only, and each lock-on attack clears it).
+ */
+export interface LockOn {
+  attacks: readonly EnemyAttack[]
+  spdPct: number
+}
+
+/** The timeline modifier id of a lock-on's SPD up. */
+export const LOCK_ON_SPD = 'enemy-lock-on-spd'
+
+/** An enemy DoT on an ally (`EnemyAttack.dot`): the chance the ally holds it (expected value) and what it deals. */
+interface AllyDot {
+  chance: number
+  multiplier: number
+  hpScale: number
+  atk: number
+  enemy: UnitId
+}
+
+/** A barrier standing on an enemy (`Barrier`): what is left of it, its size, and the share its timer took when it finished it. */
+interface BarrierRun {
+  def: Barrier
+  /** Crossed the threshold in the current action: the barrier comes after it. */
+  pending: boolean
+  /** Up: what is left and the size. */
+  left?: number
+  size?: number
+  /** Gone (this phase): the floor no longer holds. */
+  done: boolean
+}
+
+/**
+ * A game mode's hook into a stage's waves (Pure Fiction's respawning queues, src/modes/pureFiction.ts). `afterSettle` runs inside
+ * `Enemies.settle`, after the deaths of one pass are resolved and before the "wave cleared" check; it may spawn (`reinforce`),
+ * defeat (`forceDefeat`) or damage (`takeDamage`) enemies, and returns true when it did, so `settle` resolves again.
+ */
+export interface WaveController {
+  afterSettle(): boolean
+}
+
+/** A stage's enemies (`Enemies` in stage mode): waves of `EnemySpec`s, in battle order, and the targeting rule. */
+export interface EnemyWaves {
+  waves: readonly (readonly EnemySpec[])[]
+  targeting: TargetStrategy
+}
+
+/** What an enemy with nothing to use in its phase does on a turn it gets anyway: nothing. */
+const IDLE: EnemyAttack = { id: 'idle', target: 'none', multiplier: 0, adjacentMultiplier: 0, hits: 1, energy: 0 }
+
+/** The unit whose hit took an enemy to 0 HP: a character, or a character's memosprite (its MEMO_* hits). */
+export interface Killer {
+  unit: UnitId
+  memosprite: boolean
+}
+
+/** At most this many enemies stand on the field; a summon past it does not happen. */
+export const MAX_FIELD = 5
+/** At most this many actions in one enemy turn (`extraTurns`): a guard against stage data that would never end a turn. */
+const MAX_ACTIONS_PER_TURN = 8
+
+const RANK_ORDER: Record<EnemyRank, number> = { boss: 2, elite: 1, minion: 0 }
+
+/** What a stage run reports per enemy. */
+export interface EnemyReport {
+  id: UnitId
+  name: string
+  wave: number
+  /** Max HP at the end (a revived corroded enemy: its shrunken Max HP). */
+  maxHp: number
+  /** HP left, 0 when defeated. */
+  hp: number
+  defeatedAt?: number
+  /** Voracity Corrosion: the AV it first revived at. */
+  revivedAt?: number
+  /** Voracity Corrosion: how many times it was healed back up by a re-lock after its revive. */
+  relocks?: number
+  /** Set for a summoned enemy: who summoned it. */
+  summoner?: UnitId
+  /** Set for a multi-phase enemy that reached a later phase: the phase it ended in. */
+  phase?: number
+}
+
+interface EnemyState {
+  spec: EnemySpec
+  /** From 1. */
+  wave: number
+  /** Max HP; after a Voracity revive, the revived Max HP (suppression not taken off: see `suppressed`). */
+  maxHp: number | undefined
+  /** On the field and not defeated. */
+  alive: boolean
+  /** Its Voracity Corrosion, when this enemy carries it (a summon only when its `voracityPattern` picks it). */
+  corrosion?: Corrosion
+  revivedAt?: number
+  /** Voracity: Max HP suppressed ("dirty") since the revive. */
+  suppressed: number
+  relocks: number
+  defeatedAt?: number
+  summoner?: UnitId
+  /** From 1; advances for an enemy with `phases` (or `phaseRefill`). */
+  phase: number
+  /** Fatal damage taken, waiting for `settle` (defeat or next phase): off the field, not targetable. */
+  limbo?: boolean
+  /** Place in the line (spawn order, or between its summoner's neighbours for a summon placed before / after it). */
+  order: number
+  /** A linked summon in its summoner's HP shared group (`LinkedSummons.sharedHp`): hits on it take the summoner's HP. */
+  sharesHpWith?: UnitId
+  /** Who dealt the hit that last took its HP from above 0 to 0 or below (the kill credit, `enemyDefeated.killer`). */
+  killer?: Killer
+}
+
+/**
+ * Max HP per phase, phase 1 first: profile HP x each phase's `hpRatio` (`EnemySpec.phases`); for a `phaseRefill` enemy without
+ * phases, the listed HP `maxPhase` times; otherwise the listed HP once. A mode that scores HP over every phase reads it.
+ */
+export function phaseMaxHps(spec: EnemySpec): number[] {
+  const hp = spec.profile.hp ?? 0
+  if (spec.phases !== undefined && spec.phases.length > 0) return spec.phases.map((p) => hp * p.hpRatio)
+  if (spec.phaseRefill === true) return Array.from({ length: Math.max(1, spec.maxPhase ?? 1) }, () => hp)
+  return [hp]
+}
+
 export class Enemies {
+  /**
+   * The enemies on the field, in standing order: for an enemy profile the fixed N copies; for a stage the current wave's enemies
+   * that are not defeated. The SAME array is updated in place when an enemy is defeated or a wave starts, so a reference a kit
+   * keeps follows the field; read it again rather than copying it when you need it later.
+   */
   readonly ids: readonly UnitId[]
+  /** The first enemy's profile. For an enemy profile run every enemy has it; read `profileOf` for a given enemy. */
+  readonly profile: EnemyProfile
+  /** True for a stage: enemies die at 0 HP and waves follow (`EnemyWaves`). False for an enemy profile (S6: they never die). */
+  readonly mortal: boolean
+  private readonly field: UnitId[] = []
+  private readonly states = new Map<UnitId, EnemyState>()
   private readonly toughnessLeft = new Map<UnitId, number>()
   private readonly broken = new Set<UnitId>()
   private readonly frozen = new Set<UnitId>()
@@ -81,37 +319,334 @@ export class Enemies {
   private readonly skipping = new Map<UnitId, Exclude<SkipReason, 'frozen'>>()
   private readonly turnsTaken = new Map<UnitId, number>()
   private readonly forcedTargets = new Map<UnitId, UnitId>()
-  /** Current HP per enemy. Empty when the profile has no HP. May go below 0. */
+  /** Current HP per enemy. Empty when the profile has no HP. May go below 0 (never, once settled, for a stage). */
   private readonly currentHp = new Map<UnitId, number>()
+  private readonly targeting: Targeting
+  private readonly waves: readonly (readonly EnemySpec[])[]
+  private waveIndex = 0
+  private spawned = 0
+  private primaryId: UnitId | undefined
+  /** Summons made so far per spec name (`voracityPattern`). */
+  private readonly summonedOfKind = new Map<string, number>()
+  private override: UnitId | undefined
+  /** Damage that landed on an enemy already at 0 HP or below (overkill), per enemy. */
+  private readonly wastedDamage = new Map<UnitId, number>()
+  private readonly waveClears: { wave: number, at: number, cycle: number }[] = []
+  private clearedAt: { at: number, cycle: number } | undefined
+  private controller: WaveController | undefined
+  /** Per enemy with a `barrier` interaction in its current phase: the barrier's state. */
+  private readonly barriers = new Map<UnitId, BarrierRun>()
+  /** Enemies whose Toughness cannot be reduced now (Toughness Protection, `ChargeState`), unless forced. */
+  private readonly toughnessProtected = new Set<UnitId>()
+  /** Run at the start of every `settle` (after an action or turn): what enemy mechanics do "after the action". */
+  private readonly settleHooks: (() => void)[] = []
+  /** Per enemy with a lock-on in progress (`EnemySpec.lockOn`): the attacks it still has to use. */
+  private readonly lockQueue = new Map<UnitId, EnemyAttack[]>()
+  /** Enemies that used a lock-on attack in the turn in progress (one per turn: see `LockOn`). */
+  private readonly lockUsed = new Set<UnitId>()
+  /** Enemy DoTs on allies, per ally and DoT key (`EnemyAttack.dot`). */
+  private readonly allyDots = new Map<UnitId, Map<string, AllyDot>>()
+  /** Per enemy: a turn order set by a mechanic (`setRotation`, a `tally-state`), used instead of its phase's or spec's. */
+  private readonly rotations = new Map<UnitId, { opening: readonly EnemyAttack[], pattern: readonly EnemyAttack[] }>()
+  /** Whether an enemy is in its charge state (`maxHpRatioInState`); set by `EnemyMechanics`. Default: never. */
+  private inState: (enemy: UnitId) => boolean = () => false
 
-  /** Adds `count` enemies to the timeline. Create this after the allies so allies win AV ties. */
+  /**
+   * Adds `count` copies of `profile` to the timeline (an enemy profile run), or with `stage` the stage's first wave (then
+   * `profile` and `count` are not used for the field). Create this after the allies so allies win AV ties.
+   */
   constructor(
     private readonly timeline: Timeline,
     private readonly party: Party,
-    readonly profile: EnemyProfile,
+    profile: EnemyProfile,
     count: number,
+    stage?: EnemyWaves,
   ) {
-    if (!Number.isInteger(count) || count < 1) throw new Error(`Enemy count must be a positive whole number, got ${count}`)
-    const ids: UnitId[] = []
-    for (let i = 1; i <= count; i++) {
-      const id = `enemy${i}`
-      timeline.addUnit({ id, baseSpd: profile.spd })
-      this.turnsTaken.set(id, 0)
-      if (profile.hp !== undefined) this.currentHp.set(id, profile.hp)
-      this.toughnessLeft.set(id, profile.toughness)
-      ids.push(id)
+    this.ids = this.field
+    if (stage === undefined) {
+      if (!Number.isInteger(count) || count < 1) throw new Error(`Enemy count must be a positive whole number, got ${count}`)
+      this.mortal = false
+      this.targeting = 'middle'
+      this.profile = profile
+      this.waves = [Array.from({ length: count }, () => ({ profile, name: profile.id }))]
+    } else {
+      if (stage.waves.length === 0 || stage.waves.some((w) => w.length === 0)) throw new Error('A stage needs at least one wave, each with at least one enemy')
+      if (stage.waves.some((w) => w.some((e) => e.profile.hp === undefined))) throw new Error('Every stage enemy needs an HP')
+      this.mortal = true
+      this.targeting = stage.targeting
+      this.waves = stage.waves
+      this.profile = stage.waves[0]![0]!.profile
     }
-    this.ids = ids
+    this.spawnWave(0)
     // The bar refills when the enemy's turn starts, before it acts.
     timeline.bus.on('turnStart', (turn) => {
-      if (this.has(turn.unit)) this.recover(turn.unit)
+      if (this.has(turn.unit)) {
+        this.recover(turn.unit)
+        // A new turn: its lock-on (if any) decides its first action again.
+        this.lockUsed.delete(turn.unit)
+      }
+      else if (this.allyDots.has(turn.unit)) this.tickDots(turn.unit)
+    })
+    // A Weakness Break ends a lock-on (the Judge's MMonster_W4_Serpent_01_Charge01: OnBeingBreak RemoveSelfModifier).
+    timeline.bus.on('weaknessBroken', ({ enemy }) => {
+      if (this.lockQueue.has(enemy)) this.endLock(enemy)
     })
   }
 
+  /** `EnemyMechanics` tells which enemies are in their charge state (for `EnemyAttack.maxHpRatioInState`). */
+  setStateProbe(probe: (enemy: UnitId) => boolean): void {
+    this.inState = probe
+  }
+
+  /** The attacks a lock-on still has to use (empty: none in progress). */
+  lockedAttacks(enemy: UnitId): readonly EnemyAttack[] {
+    return this.lockQueue.get(enemy) ?? []
+  }
+
+  private endLock(enemy: UnitId): void {
+    this.lockQueue.delete(enemy)
+    this.timeline.modifiers.remove(enemy, LOCK_ON_SPD)
+  }
+
+  /** An ally's turn starts: each enemy DoT on it deals its expected DMG. */
+  private tickDots(ally: UnitId): void {
+    const dots = this.allyDots.get(ally)
+    if (dots === undefined || !this.party.has(ally) || this.party.get(ally).downed) return
+    for (const dot of dots.values()) {
+      const m = this.party.get(ally)
+      const hpShare = m.maxHp > 0 ? Math.max(0, m.hp) / m.maxHp : 0
+      const level = this.known(dot.enemy) ? this.profileOf(dot.enemy).level : this.profile.level
+      const def = m.def
+      const defMult = 1 - def / (def + 200 + 10 * level)
+      const damage = dot.chance * dot.atk * dot.multiplier * (1 + dot.hpScale * hpShare) * defMult * this.party.damageTakenMultiplier(ally)
+      // A DoT is not a hit: no `allyHit`, so nothing that reacts to being attacked sees it.
+      if (damage > 0) this.party.takeDamage(ally, damage, dot.enemy)
+      if (!this.party.has(ally) || this.party.get(ally).downed) return
+    }
+  }
+
+  private spawnWave(index: number): void {
+    this.waveIndex = index
+    const added = this.waves[index]!.map((spec) => this.spawn(spec))
+    if (index > 0) this.timeline.bus.emit('waveStarted', { wave: index + 1, enemies: added, at: this.timeline.now })
+  }
+
+  /**
+   * Puts one enemy on the field with a full gauge: at the end of the line, or with `place` just before or after its summoner (a
+   * linked summon, `LinkedSummons`).
+   */
+  private spawn(spec: EnemySpec, summoner?: UnitId, place?: 'before' | 'after', sharesHp = false, gauge = spec.initialDelay ?? 1): UnitId {
+    const id = `enemy${++this.spawned}`
+    let corrosion = spec.corrosion
+    if (corrosion !== undefined && summoner !== undefined && spec.voracityPattern !== undefined && spec.voracityPattern.length > 0) {
+      const n = this.summonedOfKind.get(spec.name) ?? 0
+      this.summonedOfKind.set(spec.name, n + 1)
+      if (spec.voracityPattern[n % spec.voracityPattern.length] !== 1) corrosion = undefined
+    }
+    const firstPhase = spec.phases?.[0]
+    const maxHp = spec.profile.hp === undefined ? undefined : spec.profile.hp * (firstPhase?.hpRatio ?? 1)
+    // Its place in the line: a summon placed before / after its summoner goes between the summoner and its neighbour.
+    let order = this.spawned
+    let at = this.field.length
+    if (summoner !== undefined && place !== undefined && this.field.includes(summoner)) {
+      const i = this.field.indexOf(summoner)
+      const own = this.state(summoner).order
+      const neighbour = this.field[place === 'before' ? i - 1 : i + 1]
+      const other = neighbour === undefined ? own + (place === 'before' ? -1 : 1) : this.state(neighbour).order
+      order = (own + other) / 2
+      at = place === 'before' ? i : i + 1
+    }
+    this.states.set(id, {
+      spec, wave: this.waveIndex + 1, maxHp, alive: true, suppressed: 0, relocks: 0, phase: 1, order,
+      ...(corrosion !== undefined && { corrosion }),
+      ...(summoner !== undefined && { summoner }),
+      ...(sharesHp && summoner !== undefined && { sharesHpWith: summoner }),
+    })
+    this.timeline.addUnit({ id, baseSpd: spec.profile.spd })
+    this.setGauge(id, gauge)
+    // A first phase without actions (no turns, e.g. SPD 0): off the action order until a later phase puts it back.
+    if (firstPhase?.acts === false) this.timeline.suspend(id)
+    this.turnsTaken.set(id, 0)
+    if (maxHp !== undefined) this.currentHp.set(id, maxHp)
+    this.toughnessLeft.set(id, spec.profile.toughness)
+    this.field.splice(at, 0, id)
+    this.armBarrier(id, 1)
+    return id
+  }
+
+  /** The barrier of `phase` (`Barrier` interaction), if the enemy has one: armed from the phase's start (its HP floor holds). */
+  private armBarrier(id: UnitId, phase: number): void {
+    this.barriers.delete(id)
+    const def = this.state(id).spec.interactions?.find((x): x is Barrier => x.kind === 'barrier' && x.phase === phase)
+    if (def !== undefined) this.barriers.set(id, { def, pending: false, done: false })
+  }
+
+  // ---------------------------------------------------------------- who is where
+
+  /** An enemy on the field: not defeated, in the current wave, and not waiting in limbo after fatal damage. */
+  has(id: UnitId): boolean {
+    const s = this.states.get(id)
+    return s !== undefined && s.alive && s.limbo !== true
+  }
+
+  /** A new action begins: a primary target (or override) in limbo is dropped, so the action aims at an enemy still standing. */
+  dropLimboTargets(): void {
+    if (this.primaryId !== undefined && this.inLimbo(this.primaryId)) this.primaryId = undefined
+  }
+
+  /** Fatal damage taken in the action in progress, not resolved yet (`settle`): off the field, but its own hits still land (wasted). */
+  inLimbo(id: UnitId): boolean {
+    return this.states.get(id)?.limbo === true
+  }
+
+  /** Any enemy the battle has had, defeated ones included. */
+  known(id: UnitId): boolean {
+    return this.states.has(id)
+  }
+
+  /** The enemy's own profile (stats, attacks). */
+  profileOf(enemy: UnitId): EnemyProfile {
+    return this.state(enemy).spec.profile
+  }
+
+  /** The enemy as the stage placed it. */
+  specOf(enemy: UnitId): EnemySpec {
+    return this.state(enemy).spec
+  }
+
+  /** The current wave, from 1. */
+  get wave(): number {
+    return this.waveIndex + 1
+  }
+
+  get waveCount(): number {
+    return this.waves.length
+  }
+
+  /** Every wave is cleared (a stage only). */
+  get cleared(): boolean {
+    return this.clearedAt !== undefined
+  }
+
+  /** When the last enemy of the last wave was defeated. */
+  get clearTime(): { at: number, cycle: number } | undefined {
+    return this.clearedAt
+  }
+
+  /** When each cleared wave was cleared, in order. */
+  get waveClearTimes(): readonly { wave: number, at: number, cycle: number }[] {
+    return this.waveClears
+  }
+
+  /** Total damage that landed on enemies already at 0 HP or below (overkill). */
+  get overkill(): number {
+    let total = 0
+    for (const v of this.wastedDamage.values()) total += v
+    return total
+  }
+
+  /** Every enemy the battle has had, in the order they appeared. */
+  report(): EnemyReport[] {
+    return [...this.states.entries()].map(([id, s]) => ({
+      id,
+      name: s.spec.name,
+      wave: s.wave,
+      maxHp: (s.maxHp ?? 0) - s.suppressed,
+      hp: Math.max(0, this.currentHp.get(id) ?? 0),
+      ...(s.defeatedAt !== undefined && { defeatedAt: s.defeatedAt }),
+      ...(s.revivedAt !== undefined && { revivedAt: s.revivedAt, relocks: s.relocks }),
+      ...(s.summoner !== undefined && { summoner: s.summoner }),
+      ...(s.phase > 1 && { phase: s.phase }),
+    }))
+  }
+
+  /** The phase an enemy is in, from 1 (only an enemy with `phases` or `phaseRefill` moves past 1). */
+  phaseOf(enemy: UnitId): number {
+    return this.state(enemy).phase
+  }
+
+  /** Installs a game mode's wave controller (`WaveController`); a stage only. */
+  setController(controller: WaveController): void {
+    if (!this.mortal) throw new Error('A wave controller needs a stage (enemies that die)')
+    this.controller = controller
+  }
+
+  /**
+   * Puts one more enemy of the current wave on the field (Pure Fiction's respawns), at the end of the line, its first turn after
+   * `gauge` x a full gauge (left out: its own `initialDelay`), when the field has room (`MAX_FIELD`). Returns its id, or undefined
+   * when the field is full. A stage only.
+   */
+  reinforce(spec: EnemySpec, gauge?: number): UnitId | undefined {
+    if (!this.mortal) throw new Error('Reinforcements need a stage (enemies that die)')
+    if (this.field.length >= MAX_FIELD || this.cleared) return undefined
+    return gauge === undefined ? this.spawn(spec) : this.spawn(spec, undefined, undefined, false, gauge)
+  }
+
+  /** Defeats an enemy on the field now, whatever its HP (a mode's rule: Pure Fiction clears the wave when its Boss falls). */
+  forceDefeat(enemy: UnitId): void {
+    if (!this.has(enemy)) return
+    this.defeat(enemy, true)
+  }
+
+  /**
+   * The enemy single-target and blast attacks aim at (see `Targeting`): a policy rule's override while its action runs
+   * (`setPrimaryOverride`), else the sticky choice. The last one chosen when the field is empty.
+   */
+  get primary(): UnitId {
+    if (this.targeting === 'middle') return this.field[Math.floor(this.field.length / 2)]!
+    if (this.override !== undefined && this.has(this.override)) return this.override
+    // Sticky, also while it waits in limbo inside the action that brought it to 0 HP: the action's later single-target hits on it are wasted.
+    if (this.primaryId !== undefined && (this.has(this.primaryId) || this.inLimbo(this.primaryId))) return this.primaryId
+    if (this.field.length === 0) return this.primaryId ?? [...this.states.keys()].at(-1)!
+    this.primaryId = this.choose(this.targeting)!
+    return this.primaryId
+  }
+
+  /** The enemy a strategy picks now among those on the field (not sticky). Undefined when the field is empty. */
+  choose(strategy: TargetStrategy): UnitId | undefined {
+    if (this.field.length === 0) return undefined
+    const hp = (id: UnitId) => this.currentHp.get(this.hpHolder(id)) ?? 0
+    const max = (id: UnitId) => this.state(this.hpHolder(id)).maxHp ?? 0
+    const rank = (id: UnitId) => RANK_ORDER[this.state(id).spec.rank ?? 'elite']
+    const order = this.field.map((id, i) => ({ id, i }))
+    order.sort((a, b) => {
+      switch (strategy) {
+        case 'highest-hp': return rank(b.id) - rank(a.id) || hp(b.id) - hp(a.id) || a.i - b.i
+        case 'lowest-hp-first': return hp(a.id) - hp(b.id) || a.i - b.i
+        case 'lowest-max-hp-first': return max(a.id) - max(b.id) || hp(a.id) - hp(b.id) || a.i - b.i
+      }
+    })
+    return order[0]!.id
+  }
+
+  /**
+   * The enemy a policy rule's `enemy_target` names now: a strategy, a unit id ('enemy3') or a stage enemy key (the first of that
+   * key on the field). Undefined when it names nothing on the field (the rule then uses the default primary).
+   */
+  resolveTarget(target: string): UnitId | undefined {
+    if ((TARGET_STRATEGIES as readonly string[]).includes(target)) return this.choose(target as TargetStrategy)
+    if (this.has(target)) return target
+    return this.field.find((id) => this.state(id).spec.name === target)
+  }
+
+  /** Whether `enemy_target` could ever name something in this battle (a strategy, a unit id of the stage, a stage enemy key, summons included). */
+  isTargetName(target: string): boolean {
+    if ((TARGET_STRATEGIES as readonly string[]).includes(target)) return true
+    if (/^enemy[1-9][0-9]*$/.test(target)) return Number(target.slice(5)) <= this.waves.reduce((n, w) => n + w.length, 0)
+    // A stage enemy key: one of the waves' enemies or something they summon.
+    return this.anySpec((e) => e.name === target)
+  }
+
+  /** Makes `enemy` the primary target until cleared (undefined), for one policy rule's action. Ignored for enemy profiles. */
+  setPrimaryOverride(enemy: UnitId | undefined): void {
+    this.override = this.targeting === 'middle' ? undefined : enemy
+  }
+
+  // ---------------------------------------------------------------- toughness
+
   /** The enemy's bar, in internal units. */
   maxToughness(enemy: UnitId): number {
-    this.requireEnemy(enemy)
-    return this.profile.toughness
+    return this.state(enemy).spec.profile.toughness
   }
 
   /** Toughness left, in internal units. 0 while broken. */
@@ -132,12 +667,16 @@ export class Enemies {
 
   /**
    * Removes `amount` (internal units, already scaled by the attacker's Weakness Break Efficiency) and returns
-   * true if this is the reduction that broke the enemy. A broken enemy has nothing left to remove.
+   * true if this is the reduction that broke the enemy. A broken enemy has nothing left to remove; nor has a defeated one.
    */
-  reduceToughness(enemy: UnitId, amount: number): boolean {
+  reduceToughness(enemy: UnitId, amount: number, options: { throughProtection?: boolean } = {}): boolean {
     this.requireEnemy(enemy)
     if (!(amount >= 0)) throw new Error(`Toughness reduction must not be negative, got ${amount}`)
-    if (this.broken.has(enemy) || amount === 0) return false
+    if (this.broken.has(enemy) || amount === 0 || !this.has(enemy)) return false
+    // A barrier standing on it: "Toughness cannot be reduced" (`Barrier`).
+    if (this.barrierUp(enemy)) return false
+    // Toughness Protection (`ChargeState`), unless the mechanic lifts it for this reduction (`PartBroken`).
+    if (this.toughnessProtected.has(enemy) && options.throughProtection !== true) return false
     const left = this.toughnessLeft.get(enemy)! - amount
     if (left > TOUGHNESS_EPSILON) {
       this.toughnessLeft.set(enemy, left)
@@ -146,6 +685,43 @@ export class Enemies {
     this.toughnessLeft.set(enemy, 0)
     this.broken.add(enemy)
     return true
+  }
+
+  /** Toughness Protection on or off (`ChargeState`): while on, attacks do not reduce its Toughness. */
+  setToughnessProtection(enemy: UnitId, on: boolean): void {
+    this.requireEnemy(enemy)
+    if (on) this.toughnessProtected.add(enemy)
+    else this.toughnessProtected.delete(enemy)
+  }
+
+  toughnessProtection(enemy: UnitId): boolean {
+    return this.toughnessProtected.has(enemy)
+  }
+
+  /**
+   * Breaks an enemy on the field now whatever Toughness it has left (the game's DamageStance of its current Toughness by a mechanic,
+   * `ChargeState`, `SuperArmor.followsSummoner`). Returns true when it was not broken before. The caller applies what a break does.
+   */
+  breakNow(enemy: UnitId): boolean {
+    this.requireEnemy(enemy)
+    if (this.broken.has(enemy) || !this.has(enemy)) return false
+    this.toughnessLeft.set(enemy, 0)
+    this.broken.add(enemy)
+    return true
+  }
+
+  /**
+   * Ends a Weakness Break now and refills the bar (the game's ExitBreakState + ResetStance: a summon's break ending with its
+   * summoner's, a summon reset by its summoner's phase change). `toughnessRecovered` when it was broken.
+   */
+  resetToughness(enemy: UnitId): void {
+    this.requireEnemy(enemy)
+    if (!this.broken.has(enemy)) {
+      this.toughnessLeft.set(enemy, this.maxToughness(enemy))
+      return
+    }
+    this.frozen.delete(enemy)
+    this.recover(enemy)
   }
 
   /** Freeze: this enemy skips its next turn (see `FREEZE_HOLDS_BREAK`, `THAW_ADVANCE`). */
@@ -175,37 +751,496 @@ export class Enemies {
     if (!this.broken.has(enemy)) return
     if (FREEZE_HOLDS_BREAK && this.frozen.has(enemy)) return
     this.broken.delete(enemy)
-    this.toughnessLeft.set(enemy, this.profile.toughness)
+    this.toughnessLeft.set(enemy, this.maxToughness(enemy))
     this.timeline.bus.emit('toughnessRecovered', { enemy, at: this.timeline.now })
   }
 
-  has(id: UnitId): boolean {
-    return this.turnsTaken.has(id)
-  }
+  // ---------------------------------------------------------------- HP, death and waves
 
-  /** An enemy's max HP. Stops with an error when the profile has none. */
+  /** An enemy's max HP (a revived Voracity-Corroded enemy: its revived Max HP less what is suppressed). Stops with an error when the profile has none. */
   maxHp(enemy: UnitId): number {
-    this.requireEnemy(enemy)
-    if (this.profile.hp === undefined) {
+    const state = this.state(this.hpHolder(enemy))
+    if (state.maxHp === undefined) {
       throw new Error(
-        `Enemy HP was asked for, but enemy profile "${this.profile.id}" has no "hp". Add one to the profile to use effects that read enemy HP.`,
+        `Enemy HP was asked for, but enemy profile "${state.spec.profile.id}" has no "hp". Add one to the profile to use effects that read enemy HP.`,
       )
     }
-    return this.profile.hp
+    return state.maxHp - state.suppressed
   }
 
-  /** An enemy's current HP. Below 0 once it has taken more than its max HP: enemies do not die (S6). */
+  /** The enemy's Voracity Corrosion, when it carries one. */
+  corrosionOf(enemy: UnitId): Corrosion | undefined {
+    return this.state(enemy).corrosion
+  }
+
+  /** An enemy's current HP. For an enemy profile it goes below 0 once it has taken more than its max HP (S6). */
   hp(enemy: UnitId): number {
     this.maxHp(enemy)
-    return this.currentHp.get(enemy)!
+    return this.currentHp.get(this.hpHolder(enemy))!
   }
 
-  /** Lowers an enemy's HP by one hit's damage. Does nothing when the profile has no HP. */
-  takeDamage(enemy: UnitId, amount: number): void {
-    this.requireEnemy(enemy)
-    const hp = this.currentHp.get(enemy)
-    if (hp !== undefined) this.currentHp.set(enemy, hp - amount)
+  /** Whose HP an enemy's hits take: its summoner's for a summon in its HP shared group (`LinkedSummons.sharedHp`), else its own. */
+  hpHolder(enemy: UnitId): UnitId {
+    return this.states.get(enemy)?.sharesHpWith ?? enemy
   }
+
+  /** Whether the enemy has Voracity Corrosion and has already revived. */
+  isRevived(enemy: UnitId): boolean {
+    return this.state(enemy).revivedAt !== undefined
+  }
+
+  /**
+   * Lowers an enemy's HP by one hit's damage. Does nothing when the profile has no HP. In a stage, a defeated enemy takes nothing,
+   * and damage past 0 HP is overkill (wasted, recorded): the enemy is resolved after the action (`settle`), so the rest of the
+   * action's damage on it is lost, as the game's HP lock does for Voracity. A revived Voracity-Corroded enemy loses
+   * d + min(d x p, HP_before x p / (1 + p)) per hit of d, p = `extra` (`extraElation` for the Elation DMG share, mixed linearly for
+   * a hit that is partly Elation), the extra part suppressing its Max HP (`Corrosion`; framework/endgame/data-report.md).
+   */
+  takeDamage(enemy: UnitId, amount: number, elationShare = 0, by?: Killer): void {
+    // A summon in its summoner's HP shared group: the hit (priced against the summon) takes the summoner's HP.
+    const holder = this.states.get(enemy)?.sharesHpWith
+    if (holder !== undefined && this.mortal) {
+      if (this.state(enemy).alive) this.takeDamage(holder, amount, elationShare, by)
+      else this.waste(enemy, amount)
+      return
+    }
+    const state = this.state(enemy)
+    const hp = this.currentHp.get(enemy)
+    if (hp === undefined) return
+    if (!this.mortal) {
+      this.currentHp.set(enemy, hp - amount)
+      return
+    }
+    if (!state.alive || hp <= 0) {
+      this.waste(enemy, amount)
+      return
+    }
+    const barrier = this.barriers.get(enemy)
+    if (barrier?.left !== undefined) {
+      // The barrier takes the hit first, reduced unless it is exempt (Elation DMG); what gets past it reaches HP, still reduced.
+      const e = Math.min(1, Math.max(0, elationShare))
+      const kept = 1 - barrier.def.reduction
+      const dealt = amount * (barrier.def.exempt === 'elation' ? (1 - e) * kept + e : kept)
+      const absorbed = Math.min(barrier.left, dealt)
+      barrier.left -= absorbed
+      if (barrier.left <= 1e-9) this.endBarrier(enemy, barrier, 0)
+      const rest = dealt - absorbed
+      if (!(rest > 0)) return
+      this.hpDamage(enemy, state, rest, elationShare, by)
+      return
+    }
+    this.hpDamage(enemy, state, amount, elationShare, by)
+  }
+
+  /** Damage that reaches HP: Voracity Corrosion's extra loss, overkill, and an armed barrier's HP floor. */
+  private hpDamage(enemy: UnitId, state: EnemyState, amount: number, elationShare: number, by?: Killer): void {
+    const before = this.currentHp.get(enemy)!
+    this.hpLoss(enemy, state, amount, elationShare)
+    // The kill credit: the hit that takes it from above 0 to 0 or below (a later revive / re-lock and the next crossing replace it).
+    if (before > 0 && this.currentHp.get(enemy)! <= 0) state.killer = by
+    this.holdFloor(enemy)
+    if (this.currentHp.get(enemy)! <= 0 && state.alive && state.limbo !== true && this.leavesAtZero(state)) {
+      // Fatal damage: off the field at once; `settle` defeats it or brings it back in its next phase.
+      state.limbo = true
+      const at = this.field.indexOf(enemy)
+      if (at >= 0) this.field.splice(at, 1)
+    }
+  }
+
+  /** At 0 HP, whether `settle` will take the enemy off the field or into its next phase (not a Voracity revive or re-lock). */
+  private leavesAtZero(state: EnemyState): boolean {
+    const phases = state.spec.phases
+    if (phases !== undefined) {
+      if (state.phase < phases.length) return true
+    } else if (state.spec.phaseRefill === true && state.phase < (state.spec.maxPhase ?? 1)) return true
+    const c = state.corrosion
+    if (c === undefined) return true
+    if (state.revivedAt === undefined) return false
+    return !(state.suppressed < c.dieAt * state.maxHp! - 1e-9)
+  }
+
+  /** Puts an enemy back from limbo (its next phase) at its old place in the line (spawn order). */
+  private backFromLimbo(id: UnitId, state: EnemyState): void {
+    if (state.limbo !== true) return
+    state.limbo = false
+    const after = this.field.findIndex((other) => this.state(other).order > state.order)
+    if (after < 0) this.field.push(id)
+    else this.field.splice(after, 0, id)
+  }
+
+  /**
+   * HP loss that is not an attack ("loses n% of its Max HP": a summon defeated, a barrier's end): a standing barrier takes it first
+   * when `consumeBarrier` (not reduced); never below `floor` HP. Stage only; nothing for a defeated enemy.
+   */
+  loseHp(enemy: UnitId, amount: number, options: { consumeBarrier?: boolean, floor?: number } = {}): void {
+    const holder = this.states.get(enemy)?.sharesHpWith
+    if (holder !== undefined) {
+      if (this.state(enemy).alive) this.loseHp(holder, amount, options)
+      return
+    }
+    const state = this.state(enemy)
+    const hp = this.currentHp.get(enemy)
+    if (!this.mortal || hp === undefined || !state.alive || hp <= 0 || !(amount > 0)) return
+    let rest = amount
+    const barrier = this.barriers.get(enemy)
+    if (options.consumeBarrier === true && barrier?.left !== undefined) {
+      const absorbed = Math.min(barrier.left, rest)
+      barrier.left -= absorbed
+      rest -= absorbed
+      if (barrier.left <= 1e-9) this.endBarrier(enemy, barrier, 0)
+      if (!(rest > 0)) return
+    }
+    const floor = options.floor ?? 0
+    const now = this.currentHp.get(enemy)!
+    if (floor > 0 && now - rest < floor) {
+      this.currentHp.set(enemy, Math.max(Math.min(now, floor), now - rest))
+      return
+    }
+    this.hpDamage(enemy, state, rest, 0)
+  }
+
+  /** Before its barrier: HP cannot go below the floor (the rest is wasted), and crossing the threshold brings the barrier after the action. */
+  private holdFloor(enemy: UnitId): void {
+    const barrier = this.barriers.get(enemy)
+    if (barrier === undefined || barrier.done || barrier.left !== undefined) return
+    const max = this.maxHp(enemy)
+    const hp = this.currentHp.get(enemy)!
+    const floor = barrier.def.hpFloor * max
+    if (hp < floor) {
+      // Overkill below 0 is already booked by `hpLoss`; book the part between 0 and the floor here.
+      this.waste(enemy, floor - Math.max(0, hp))
+      this.currentHp.set(enemy, floor)
+    }
+    if (this.currentHp.get(enemy)! <= barrier.def.threshold * max + 1e-9) barrier.pending = true
+  }
+
+  /**
+   * Stage only: how much more damage (as dealt, before a barrier's reduction) of the given Elation DMG share takes this enemy off the
+   * field (`has` false: defeated or into its next phase). Infinity when no amount does now: an enemy profile, an HP floor that holds
+   * (a barrier not raised yet), or a Voracity revive / re-lock (it stays on the field). 0 for an enemy not on the field. For a
+   * standing barrier: what breaks it, then the HP left after the barrier's end loss. Used to share out random hits (bounces) among the
+   * enemies still standing (`Battle.attack`).
+   */
+  damageToFatal(enemy: UnitId, elationShare = 0): number {
+    if (!this.mortal) return Infinity
+    if (!this.has(enemy)) return 0
+    // A summon sharing its summoner's HP never leaves by damage (the HP lock); only its summoner's defeat takes it.
+    if (this.states.get(enemy)?.sharesHpWith !== undefined) return Infinity
+    const state = this.state(enemy)
+    const hp = this.currentHp.get(enemy)
+    if (hp === undefined || state.maxHp === undefined) return Infinity
+    if (!this.leavesAtZero(state)) return Infinity
+    const b = this.barriers.get(enemy)
+    if (b !== undefined && !b.done && b.left === undefined) return Infinity
+    const e = Math.min(1, Math.max(0, elationShare))
+    let hpBudget = Math.max(0, hp)
+    const c = state.corrosion
+    if (c !== undefined && state.revivedAt !== undefined) hpBudget /= 1 + ((1 - e) * c.extra + e * c.extraElation)
+    if (b?.left === undefined) return hpBudget
+    const kept = 1 - b.def.reduction
+    const factor = b.def.exempt === 'elation' ? (1 - e) * kept + e : kept
+    // The end's HP loss never takes it below 1 HP (`endBarrier`).
+    const after = Math.max(Math.min(hp, 1), hp - b.def.breakHpLoss * this.maxHp(enemy))
+    return b.left / factor + after
+  }
+
+  /** Whether a barrier stands on the enemy (`Barrier`). */
+  barrierUp(enemy: UnitId): boolean {
+    return this.barriers.get(enemy)?.left !== undefined
+  }
+
+  /** The standing barrier: what is left and its size; undefined when none stands. */
+  barrierOf(enemy: UnitId): { left: number, size: number, def: Barrier } | undefined {
+    const b = this.barriers.get(enemy)
+    return b?.left === undefined ? undefined : { left: b.left, size: b.size!, def: b.def }
+  }
+
+  /**
+   * The barrier's timer acts (`Barrier.timer`): removes (base + perCharge x `charge`) of the barrier's size, or, when no more than that
+   * is left, removes the rest and ends it; the share it removed at the end makes the end's HP loss smaller.
+   */
+  barrierTimerTurn(enemy: UnitId, charge: number): void {
+    const b = this.barriers.get(enemy)
+    if (b?.left === undefined || b.def.timer === undefined || !this.has(enemy)) return
+    const share = b.def.timer.base + b.def.timer.perCharge * charge
+    const leftShare = b.left / b.size!
+    if (leftShare <= share + 1e-12) {
+      b.left = 0
+      this.endBarrier(enemy, b, leftShare)
+    } else b.left -= share * b.size!
+  }
+
+  /** The barrier is gone: HP loss (never below 1 HP), less the share the timer finished, and the delay. */
+  private endBarrier(enemy: UnitId, barrier: BarrierRun, timerShare: number): void {
+    barrier.left = undefined
+    barrier.size = undefined
+    barrier.done = true
+    const max = this.maxHp(enemy)
+    this.timeline.bus.emit('enemyBarrier', { enemy, up: false, at: this.timeline.now })
+    this.loseHp(enemy, barrier.def.breakHpLoss * (1 - timerShare) * max, { floor: 1 })
+    if (barrier.def.breakDelay > 0 && this.timeline.has(enemy)) this.timeline.delay(enemy, barrier.def.breakDelay)
+  }
+
+  private hpLoss(enemy: UnitId, state: EnemyState, amount: number, elationShare: number): void {
+    const hp = this.currentHp.get(enemy)!
+    const c = state.corrosion
+    if (state.revivedAt === undefined || c === undefined) {
+      if (amount > hp) this.waste(enemy, amount - hp)
+      this.currentHp.set(enemy, hp - amount)
+      return
+    }
+    const e = Math.min(1, Math.max(0, elationShare))
+    const p = (1 - e) * c.extra + e * c.extraElation
+    const extra = Math.min(amount * p, (hp * p) / (1 + p))
+    state.suppressed += extra
+    const left = Math.min(hp - amount - extra, state.maxHp! - state.suppressed)
+    if (left < 0) this.waste(enemy, Math.min(amount, -left))
+    this.currentHp.set(enemy, left)
+  }
+
+  private waste(enemy: UnitId, amount: number): void {
+    this.wastedDamage.set(enemy, (this.wastedDamage.get(enemy) ?? 0) + amount)
+  }
+
+  /**
+   * Stage only: resolves every enemy at 0 HP or below, in standing order. A Voracity-Corroded enemy that has not revived yet
+   * revives (`enemyRevived`); any other is defeated (`enemyDefeated`): it leaves the field and the action order (suspended on the
+   * timeline, so a late advance or delay on it does nothing harmful) and takes no more turns or damage. When the wave is empty the
+   * next one appears with full gauges (`waveStarted`; in a MoC stage Battle then resets every gauge and the cycle), or, after the last wave, the stage is cleared
+   * (`stageCleared`). The battle calls this after every action and every turn, so overkill inside one action is wasted.
+   */
+  settle(): void {
+    if (!this.mortal || this.cleared) return
+    for (const hook of this.settleHooks) hook()
+    // A barrier whose threshold was crossed comes after the action that crossed it (`Barrier`).
+    for (const [id, b] of this.barriers) {
+      if (!b.pending || b.left !== undefined || b.done || !this.has(id)) continue
+      b.pending = false
+      b.size = b.def.shield * this.maxHp(id)
+      b.left = b.size
+      this.timeline.bus.emit('enemyBarrier', { enemy: id, up: true, at: this.timeline.now })
+    }
+    // The line and the enemies in limbo, in standing (spawn) order.
+    const pending = [...this.states.entries()].filter(([id, s]) => s.alive && (s.limbo === true || this.field.includes(id)))
+    for (const [id] of pending) {
+      const hp = this.currentHp.get(id)
+      if (hp === undefined || hp > 0) continue
+      const state = this.state(id)
+      // Already off the field earlier in this pass (a summon that left with its summoner): nothing to resolve.
+      if (!state.alive) continue
+      const phases = state.spec.phases
+      if (phases !== undefined && state.phase < phases.length) {
+        this.backFromLimbo(id, state)
+        this.enterPhase(id, state, phases)
+        continue
+      }
+      if (phases === undefined && state.spec.phaseRefill === true && state.phase < (state.spec.maxPhase ?? 1)) {
+        // The next phase, at full HP and a full, unbroken bar (`EnemySpec.phaseRefill`; Apocalyptic Shadow bosses).
+        this.backFromLimbo(id, state)
+        state.phase += 1
+        this.currentHp.set(id, state.maxHp!)
+        this.broken.delete(id)
+        this.frozen.delete(id)
+        this.toughnessLeft.set(id, this.maxToughness(id))
+        this.timeline.bus.emit('enemyRevived', { enemy: id, maxHp: state.maxHp!, at: this.timeline.now })
+        continue
+      }
+      const c = state.corrosion
+      if (c !== undefined && state.revivedAt === undefined) {
+        // The first killing blow: revive with a new Max HP, healed to full.
+        const maxHp = state.maxHp! * ((state.spec.maxPhase ?? 1) > 1 ? c.reviveMultiPhase : c.revive)
+        this.backFromLimbo(id, state)
+        state.maxHp = maxHp
+        state.revivedAt = this.timeline.now
+        this.currentHp.set(id, maxHp)
+        this.timeline.bus.emit('enemyRevived', { enemy: id, maxHp, at: this.timeline.now })
+        continue
+      }
+      if (c !== undefined && state.suppressed < c.dieAt * state.maxHp! - 1e-9) {
+        // Not suppressed enough to die: re-locked and healed to its unsuppressed Max HP.
+        // IN-GAME CHECK (not decoded): the heal is capped at the suppressed Max HP.
+        const maxHp = state.maxHp! - state.suppressed
+        this.backFromLimbo(id, state)
+        state.relocks += 1
+        this.currentHp.set(id, maxHp)
+        this.timeline.bus.emit('enemyRevived', { enemy: id, maxHp, at: this.timeline.now })
+        continue
+      }
+      this.defeat(id)
+    }
+    // A defeat in this pass can take another enemy to 0 HP (a summon's defeat costs its summoner HP): resolve again.
+    if ([...this.states.values()].some((s) => s.alive && s.limbo === true)) {
+      this.settle()
+      return
+    }
+    // A mode's rules on what this pass resolved (respawns, a Boss losing HP per kill): resolve again when they changed anything.
+    if (this.controller?.afterSettle() === true) {
+      this.settle()
+      return
+    }
+    if (this.field.length > 0) return
+    const done = { wave: this.waveIndex + 1, at: this.timeline.now, cycle: this.timeline.cycle }
+    this.waveClears.push(done)
+    this.timeline.bus.emit('waveCleared', done)
+    if (this.waveIndex + 1 < this.waves.length) {
+      this.spawnWave(this.waveIndex + 1)
+      return
+    }
+    this.clearedAt = { at: done.at, cycle: done.cycle }
+    this.timeline.bus.emit('stageCleared', { at: done.at, cycle: done.cycle })
+  }
+
+  /**
+   * The next phase of a multi-phase enemy (`EnemySpec.phases`, decoded from game data: src/stage/stage.ts `EnemyPhase`), after
+   * the action that took its HP to 0 (the game's limbo, then the inserted phase-change ability): Max HP = profile HP x the phase's
+   * `hpRatio`, full HP, a full and unbroken bar (Monster_ChangePhase), no pending Freeze or skipped turn, the turn pattern from its
+   * start; then `enter`: debuffs on it dispelled, its summons killed, its gauge set (`actionDelay` 0 = it acts next), and its
+   * inserted skills used at once (not turns). A phase without actions takes it off the action order; one with actions puts it back.
+   */
+  private enterPhase(id: UnitId, state: EnemyState, phases: readonly EnemyPhase[]): void {
+    state.phase += 1
+    const phase = phases[state.phase - 1]!
+    const maxHp = (state.spec.profile.hp ?? 0) * phase.hpRatio
+    state.maxHp = maxHp
+    this.currentHp.set(id, maxHp)
+    this.broken.delete(id)
+    this.frozen.delete(id)
+    this.skipping.delete(id)
+    this.toughnessLeft.set(id, this.maxToughness(id))
+    this.turnsTaken.set(id, 0)
+    this.rotations.delete(id)
+    // A phase change ends a lock-on (the Judge's ChangePhaseController removes MMonster_W4_Serpent_01_Charge01).
+    if (this.lockQueue.has(id)) this.endLock(id)
+    this.armBarrier(id, state.phase)
+    const enter = phase.enter
+    if (enter?.dispel === true) {
+      for (const m of [...this.timeline.modifiers.on(id)]) if (m.debuff) this.timeline.modifiers.remove(id, m.id)
+    }
+    if (enter?.killSummons === true) {
+      for (const [other, s] of this.states) if (s.summoner === id && s.alive) this.defeat(other, true)
+    }
+    const suspended = this.timeline.isSuspended(id)
+    if (!phase.acts) {
+      if (!suspended) this.timeline.suspend(id)
+    } else if (suspended) {
+      this.timeline.resume(id, { gauge: (enter?.actionDelay ?? 1) * ACTION_GAUGE })
+    } else if (enter?.actionDelay !== undefined) {
+      const target = enter.actionDelay * ACTION_GAUGE
+      const now = this.timeline.gauge(id)
+      if (now > target) this.timeline.advance(id, (now - target) / ACTION_GAUGE)
+      else if (now < target) this.timeline.delay(id, (target - now) / ACTION_GAUGE)
+    }
+    this.timeline.bus.emit('enemyPhaseChanged', { enemy: id, phase: state.phase, maxHp, at: this.timeline.now })
+    for (const attack of enter?.actions ?? []) if (this.has(id)) this.act(id, attack)
+  }
+
+  /**
+   * Takes an enemy off the field: suspended on the timeline (a late advance or delay on it does nothing harmful), no more turns or
+   * damage. Its summons leave with it (IN-GAME CHECK: summons are read as leaving when their summoner is defeated).
+   */
+  private defeat(id: UnitId, forced = false): void {
+    const state = this.state(id)
+    if (!state.alive) return
+    state.alive = false
+    state.limbo = false
+    state.defeatedAt = this.timeline.now
+    this.currentHp.set(id, 0)
+    const at = this.field.indexOf(id)
+    if (at >= 0) this.field.splice(at, 1)
+    this.broken.delete(id)
+    this.frozen.delete(id)
+    this.skipping.delete(id)
+    this.forcedTargets.delete(id)
+    this.barriers.delete(id)
+    this.toughnessProtected.delete(id)
+    this.timeline.cancelExtraTurns(id)
+    if (this.lockQueue.has(id)) this.endLock(id)
+    if (this.timeline.has(id)) this.timeline.suspend(id)
+    this.timeline.bus.emit('enemyDefeated', {
+      enemy: id, wave: state.wave, at: this.timeline.now, cycle: this.timeline.cycle, ...(forced && { forced: true }),
+      ...(!forced && state.killer !== undefined && { killer: state.killer }),
+    })
+    for (const [other, s] of this.states) if (s.summoner === id && s.alive) this.defeat(other, true)
+  }
+
+  /** Runs `hook` at the start of every `settle` (after each action and turn): enemy mechanics that act "after the action". */
+  onSettle(hook: () => void): void {
+    this.settleHooks.push(hook)
+  }
+
+  /**
+   * Puts one of `owner`'s summons on the field next to it (`LinkedSummons`): `place` before or after it in the line, sharing its HP
+   * when `sharedHp`. Not limited by the field's room (the game summons them with the boss). Returns the new enemy.
+   */
+  summonLinked(owner: UnitId, spec: EnemySpec, place: 'before' | 'after', sharedHp: boolean): UnitId | undefined {
+    if (!this.has(owner)) return undefined
+    return this.spawn(spec, owner, place, sharedHp)
+  }
+
+  /** Whether any enemy this battle can field (every wave, and what they summon) matches. */
+  anySpec(test: (spec: EnemySpec) => boolean): boolean {
+    const seen = new Set<EnemySpec>()
+    const visit = (spec: EnemySpec): boolean => {
+      if (seen.has(spec)) return false
+      seen.add(spec)
+      return test(spec) || (spec.summons ?? []).some((s) => visit(s.spec))
+    }
+    return this.waves.some((w) => w.some(visit))
+  }
+
+  /** Who summoned this enemy (undefined for a stage's own enemy). */
+  summonerOf(enemy: UnitId): UnitId | undefined {
+    return this.state(enemy).summoner
+  }
+
+  /**
+   * A summon not made by an attack (a summon timer, `SummonTimer`): `count` of each of `owner`'s `summons`, while the field has room.
+   * Returns the new enemies.
+   */
+  summonFor(owner: UnitId, count: number): UnitId[] {
+    if (!this.has(owner)) return []
+    const out: UnitId[] = []
+    for (const { spec } of this.specOf(owner).summons ?? []) {
+      for (let i = 0; i < count && this.field.length < MAX_FIELD; i++) out.push(this.spawn(spec, owner))
+    }
+    return out
+  }
+
+  /**
+   * A summon not made by an attack (`PhaseSummons`): one `spec` for `owner`, at the end of the line, while the field has room; its first
+   * turn comes after `gauge` x a full action gauge (the game's SummonMonster DelayRatio). Returns the new enemy, or undefined.
+   */
+  summonOne(owner: UnitId, spec: EnemySpec, gauge: number): UnitId | undefined {
+    if (!this.has(owner) || this.field.length >= MAX_FIELD) return undefined
+    if (!(gauge >= 0)) throw new Error(`A summon's first-turn gauge must be 0 or more, got ${gauge}`)
+    return this.spawn(spec, owner, undefined, false, gauge)
+  }
+
+  /** From a full gauge, its next turn after `gauge` x a full action gauge (an appearance's InitialDelayRatio, a skill's DelayRatio). */
+  private setGauge(id: UnitId, gauge: number): void {
+    if (gauge > 1) this.timeline.delay(id, gauge - 1)
+    else if (gauge < 1) this.timeline.advance(id, 1 - gauge)
+  }
+
+  /**
+   * A new wave's enemies after the battle reset every gauge (a MoC wave change): each one's first turn after its `initialDelay` again.
+   */
+  applyInitialDelay(ids: readonly UnitId[]): void {
+    for (const id of ids) if (this.has(id)) this.setGauge(id, this.specOf(id).initialDelay ?? 1)
+  }
+
+  /**
+   * A mechanic sets the enemy's turn order (`TallyState`): `opening` once, then `pattern` repeating, from its next action (the game's
+   * AIFlag set by an ability). Undefined puts its own order back (from the start).
+   */
+  setRotation(enemy: UnitId, rotation: { opening: readonly EnemyAttack[], pattern: readonly EnemyAttack[] } | undefined): void {
+    this.requireEnemy(enemy)
+    if (rotation === undefined) this.rotations.delete(enemy)
+    else this.rotations.set(enemy, rotation)
+    this.turnsTaken.set(enemy, 0)
+  }
+
+  // ---------------------------------------------------------------- turns
 
   /** Taunt: this enemy's single-target choices all go to `ally` while it stands. Undefined clears it. */
   setForcedTarget(enemy: UnitId, ally: UnitId | undefined): void {
@@ -214,10 +1249,28 @@ export class Enemies {
     else this.forcedTargets.set(enemy, ally)
   }
 
-  /** The attack this enemy will use on its next turn. */
+  /**
+   * The attack this enemy will use on its next action: a lock-on's next attack (`lockOn`), else `opening` first, then the
+   * pattern; a failed `conditional` swaps it.
+   */
   nextAttack(enemy: UnitId): EnemyAttack {
+    const locked = this.lockQueue.get(enemy)
+    if (locked !== undefined && locked.length > 0 && !this.lockUsed.has(enemy)) return locked[0]!
+    return this.patternStep(enemy)
+  }
+
+  /** The next step of its own pattern (opening, then pattern, a failed `conditional` swapped). */
+  private patternStep(enemy: UnitId): EnemyAttack {
     const taken = this.requireEnemy(enemy)
-    return this.profile.pattern[taken % this.profile.pattern.length]!
+    const spec = this.specOf(enemy)
+    const phase = spec.phases?.[this.state(enemy).phase - 1]
+    const set = this.rotations.get(enemy)
+    const opening = set?.opening ?? phase?.opening ?? spec.opening ?? []
+    const pattern = set?.pattern ?? phase?.pattern ?? spec.profile.pattern
+    if (taken >= opening.length && pattern.length === 0) return IDLE
+    const attack = taken < opening.length ? opening[taken]! : pattern[(taken - opening.length) % pattern.length]!
+    const swap = spec.conditional?.[attack.id]
+    return swap !== undefined && !(this.field.length < swap.fieldBelow) ? swap.else : attack
   }
 
   /** Resolves one enemy turn. Call from the timeline's turn handler when the unit is an enemy. */
@@ -239,14 +1292,68 @@ export class Enemies {
       this.timeline.bus.emit('enemyTurnSkipped', { enemy, reason: skipped })
       return
     }
-    const attack = this.nextAttack(enemy)
-    this.turnsTaken.set(enemy, this.requireEnemy(enemy) + 1)
+    const spec = this.specOf(enemy)
+    // Actions owed in this turn beyond the first (`extraTurns`, `perTurn`); a cap guards against data that would loop.
+    let owed = 1
+    for (let n = 0; owed > 0 && n < MAX_ACTIONS_PER_TURN && this.has(enemy); n++) {
+      owed -= 1
+      const attack = this.takeAction(enemy, n === 0)
+      owed += spec.extraTurns?.[attack.id] ?? 0
+    }
+    if (spec.perTurn !== undefined && this.has(enemy)) this.act(enemy, spec.perTurn)
+  }
 
+  /**
+   * One action from the enemy's own order: a lock-on's next attack, else the next pattern step (the step counts). Then what the
+   * attack sets off: a lock-on it starts (`lockOn`) and the stage's `extra_actions` (acted at once).
+   */
+  private takeAction(enemy: UnitId, natural = false): EnemyAttack {
+    const spec = this.specOf(enemy)
+    const locked = this.lockQueue.get(enemy)
+    let attack: EnemyAttack
+    if (locked !== undefined && locked.length > 0 && !this.lockUsed.has(enemy)) {
+      attack = locked.shift()!
+      this.lockUsed.add(enemy)
+    } else {
+      attack = this.patternStep(enemy)
+      this.turnsTaken.set(enemy, this.requireEnemy(enemy) + 1)
+    }
+    // The natural action's DelayRatio sets when its next turn comes (the gauge is full here); anything the action does to the gauge
+    // afterwards (a phase change's delay, a mechanic) applies on top.
+    if (natural && attack.delayRatio !== undefined) this.setGauge(enemy, attack.delayRatio)
+    this.act(enemy, attack)
+    if (locked !== undefined && locked.length === 0 && this.lockQueue.get(enemy) === locked) this.endLock(enemy)
+    const lock = spec.lockOn?.[attack.id]
+    if (lock !== undefined && this.has(enemy) && lock.attacks.length > 0) {
+      this.lockQueue.set(enemy, [...lock.attacks])
+      this.lockUsed.delete(enemy)
+      if (lock.spdPct !== 0) this.timeline.modifiers.apply({ id: LOCK_ON_SPD, target: enemy, source: enemy, spdPct: lock.spdPct })
+    }
+    // "acts again at once" (a stage's `extra_actions`): in the same turn.
+    for (const extra of spec.extraActions?.[attack.id] ?? []) {
+      if (this.has(enemy)) this.act(enemy, extra)
+    }
+    return attack
+  }
+
+  /** One enemy action: an attack, or a turn without damage (`target: 'none'`; a summon brings its `summons`). */
+  private act(enemy: UnitId, attack: EnemyAttack): void {
+    // Every action, with or without damage (a mechanic entered by one of its skills listens: `TallyState.enteredBy`).
+    this.timeline.bus.emit('enemyAction', { enemy, attack: attack.id })
+    if (attack.target === 'none') {
+      if (attack.kind === 'summon') {
+        for (const { spec, count } of this.specOf(enemy).summons ?? []) {
+          for (let i = 0; i < count && this.field.length < MAX_FIELD; i++) this.spawn(spec, enemy)
+        }
+      }
+      return
+    }
     const allies = this.party.standing()
     if (allies.length === 0) return
     this.timeline.bus.emit('enemyAttack', { enemy, attack: attack.id })
 
     const shares = this.shares(enemy)
+    const atk = this.profileOf(enemy).atk
     // Work out every ally's share before applying any of it, so an ally downed by this attack
     // does not change what the others take from the same attack.
     const plan = allies.map((ally, i) => {
@@ -261,7 +1368,10 @@ export class Enemies {
           mainHits = share * attack.hits
           break
         case 'aoe':
-          mainHits = 1
+          // "N random targets": each standing ally is one of them with chance min(1, N / allies).
+          mainHits = attack.randomTargets !== undefined ? Math.min(1, attack.randomTargets / allies.length) : 1
+          break
+        case 'none':
           break
         case 'blast': {
           mainHits = share
@@ -271,12 +1381,26 @@ export class Enemies {
           break
         }
       }
-      const perMultiplier = this.profile.atk * this.defMultiplier(ally) * this.party.damageTakenMultiplier(ally)
-      const damage = perMultiplier * (mainHits * attack.multiplier + adjacentHits * attack.adjacentMultiplier)
-      return { ally, hits: mainHits + adjacentHits, damage }
+      const mitigation = this.defMultiplier(ally, enemy) * this.party.damageTakenMultiplier(ally)
+      // An AoE with a main target (`mainMultiplier`): this ally is the main one with its aggro share.
+      const main = attack.target === 'aoe' && attack.mainMultiplier !== undefined ? share * (attack.mainMultiplier - attack.multiplier) : 0
+      const maxHp = this.party.get(ally).maxHp
+      const byMaxHp = (attack.maxHpRatio ?? 0) + (attack.maxHpRatioInState !== undefined && this.inState(enemy) ? attack.maxHpRatioInState : 0)
+      const damage = atk * mitigation * (mainHits * attack.multiplier + adjacentHits * attack.adjacentMultiplier + main) +
+        maxHp * mitigation * (mainHits * byMaxHp + adjacentHits * (attack.adjacentMaxHpRatio ?? 0))
+      const shielded = this.party.shield(ally) > 0
+      return { ally, hits: mainHits + adjacentHits, mainHits, damage, shielded, chance: Math.min(1, mainHits + adjacentHits) }
     })
 
-    for (const { ally, hits, damage } of plan) {
+    // "If the target has Shield, reduce this unit's Toughness instead" (`shieldToughness`), in expected value over the main hits.
+    const selfToughness = this.specOf(enemy).shieldToughness?.[attack.id]
+    if (selfToughness !== undefined && selfToughness > 0) {
+      const totalMain = plan.reduce((t, p) => t + p.mainHits, 0)
+      const onShields = plan.reduce((t, p) => t + (p.shielded ? p.mainHits : 0), 0)
+      if (totalMain > 0 && onShields > 0) this.loseToughnessToFloor(enemy, selfToughness * (onShields / totalMain))
+    }
+
+    for (const { ally, hits, damage, chance } of plan) {
       if (hits <= 0) continue
       // A memosprite that left earlier in this same attack (its owner downed by an earlier hit) is skipped.
       if (!this.party.has(ally)) continue
@@ -284,13 +1408,46 @@ export class Enemies {
       // A memosprite defeated by this very attack has left the party: it gains no energy.
       if (this.party.has(ally)) this.party.gainEnergy(ally, hits * attack.energy)
       this.timeline.bus.emit('allyHit', { unit: ally, enemy, attack: attack.id, hits, damage })
+      if (attack.dot !== undefined && this.party.has(ally) && !this.party.get(ally).downed) this.addDot(ally, enemy, attack.dot, chance)
     }
   }
 
-  /** The share of the enemy's damage that gets past an ally's DEF. */
-  defMultiplier(ally: UnitId): number {
+  /**
+   * The enemy uses one of its attacks now, outside its turn order (a mechanic's inserted skill: a charge state's entry,
+   * `ChargeState.enterAttack`). Nothing happens if it is not on the field or has no such attack.
+   */
+  useAttack(enemy: UnitId, attackId: string): void {
+    if (!this.has(enemy)) return
+    const attack = this.profileOf(enemy).attacks.find((a) => a.id === attackId)
+    if (attack !== undefined) this.act(enemy, attack)
+  }
+
+  /** An enemy DoT lands on an ally with chance `chance`: the chance it holds that DoT becomes 1 - (1 - before)(1 - chance). */
+  private addDot(ally: UnitId, enemy: UnitId, dot: NonNullable<EnemyAttack['dot']>, chance: number): void {
+    if (!(chance > 0)) return
+    let dots = this.allyDots.get(ally)
+    if (dots === undefined) this.allyDots.set(ally, (dots = new Map()))
+    const before = dots.get(dot.key)?.chance ?? 0
+    dots.set(dot.key, { chance: 1 - (1 - before) * (1 - chance), multiplier: dot.multiplier, hpScale: dot.hpScale, atk: this.profileOf(enemy).atk, enemy })
+  }
+
+  /** The chance an ally holds the enemy DoT `key` (0: none). */
+  dotChance(ally: UnitId, key: string): number {
+    return this.allyDots.get(ally)?.get(key)?.chance ?? 0
+  }
+
+  /** Toughness lost to the enemy's own rule, never below 1 (internal units) and never a break. */
+  private loseToughnessToFloor(enemy: UnitId, amount: number): void {
+    if (!this.has(enemy) || this.broken.has(enemy)) return
+    const left = this.toughnessLeft.get(enemy)!
+    this.toughnessLeft.set(enemy, Math.max(Math.min(left, 1), left - amount))
+  }
+
+  /** The share of an enemy's damage that gets past an ally's DEF (the enemy's level; default: the first enemy's). */
+  defMultiplier(ally: UnitId, enemy?: UnitId): number {
     const def = this.party.get(ally).def
-    return 1 - def / (def + 200 + 10 * this.profile.level)
+    const level = enemy === undefined ? this.profile.level : this.profileOf(enemy).level
+    return 1 - def / (def + 200 + 10 * level)
   }
 
   private shares(enemy: UnitId): Map<UnitId, number> {
@@ -299,6 +1456,12 @@ export class Enemies {
       return new Map(this.party.standing().map((id) => [id, id === forced ? 1 : 0]))
     }
     return this.party.targetShares()
+  }
+
+  private state(id: UnitId): EnemyState {
+    const state = this.states.get(id)
+    if (state === undefined) throw new Error(`${id} is not an enemy`)
+    return state
   }
 
   private requireEnemy(id: UnitId): number {

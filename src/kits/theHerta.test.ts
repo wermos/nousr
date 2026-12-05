@@ -718,3 +718,51 @@ describe('mutation-testing additions', () => {
     expect(theHertaScalings(4).ultAtk).toBe(0.8)
   })
 })
+
+describe('stages: waves, transfers and Rearrangement (2026-12-04)', () => {
+  const enemy = (name: string, hp: number, rank: 'minion' | 'elite' | 'boss') => ({
+    profile: { ...profile, id: name, hp }, name, weaknesses: ['Ice' as const], rank,
+  })
+  const staged = () => setup({
+    enemyCount: 4,
+    stage: {
+      id: 'test',
+      targeting: 'highest-hp',
+      waves: [[enemy('elite', 1000, 'elite'), enemy('minion', 5e9, 'minion')], [enemy('minion2', 5e9, 'minion'), enemy('boss', 1e9, 'boss')]],
+    },
+  })
+
+  it("a defeated enemy's stacks go to the highest-rank enemy left; a new wave gets 1 each and 25 on its boss", () => {
+    const s = staged()
+    s.start()
+    // Battle start: 1 each, 25 on the primary (the elite: rank first).
+    expect(stacksOf(s, 2)).toEqual([26, 1])
+    s.battle.enemies.takeDamage('enemy1', 1000)
+    s.battle.enemies.settle()
+    expect(stacksOf(s, 2)).toEqual([27, 0])
+    s.battle.enemies.takeDamage('enemy2', 5e9)
+    s.battle.enemies.settle()
+    // Wave 2: the minion's 27 are lost with the wave (nobody left to take them); new enemies 1 each, 25 on the boss.
+    expect(s.battle.enemies.ids).toEqual(['enemy3', 'enemy4'])
+    expect(stacksOf(s, 2)).toEqual([1, 26])
+    expect(s.q('answer')).toBe(2 + 25 + 2 + 25)
+  })
+
+  it('the Ultimate gives the highest counts to the highest ranks', () => {
+    const s = setup({
+      enemyCount: 2,
+      helpers: [helperMember('h', 'Erudition', { m: 'edge1' })],
+      stage: { id: 'test', targeting: 'highest-hp', waves: [[enemy('minion', 5e9, 'minion'), enemy('elite', 5e9, 'elite')]] },
+    })
+    s.start()
+    for (let i = 0; i < 12; i++) s.act('basic', 'h')
+    const before = stacksOf(s, 2)
+    expect(before[0]).toBeGreaterThan(before[1]!)
+    s.battle.party.setEnergy('herta', 1000)
+    s.act('ultimate')
+    const after = stacksOf(s, 2)
+    // Rearranged before the hit: the elite now holds the larger count (the hit's own stacks come on top).
+    expect(after[1]!).toBeGreaterThan(after[0]!)
+  })
+})
+

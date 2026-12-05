@@ -176,6 +176,12 @@ export class Party {
   private readonly redirects = new Map<string, RedirectRule>()
   private readonly backups = new Map<string, BackupRule>()
   private readonly guards = new Map<string, KnockdownGuard>()
+  /**
+   * Negative HP ("Overloadable", local fork 2026-12-05; the `negative-hp` interaction in src/stage/interactions.ts): while set, DMG can
+   * take a unit's HP below 0, down to -`negativeHpFloor` x its Max HP, without downing it; `knockDown` downs it (the mechanic's
+   * countdown). Healing raises negative HP as usual. Undefined: HP stops at 0 and the unit is downed, as always.
+   */
+  private negativeHpFloor: number | undefined
 
   constructor(
     private readonly bus: EventBus<EngineEvents>,
@@ -413,8 +419,26 @@ export class Party {
       setOrDelete(m.shields, key, left)
       if (left === undefined) m.shieldSources.delete(key)
     }
-    const lost = this.loseHp(m, amount - absorbed, 'damage', source, 0)
+    const floor = this.negativeHpFloor !== undefined ? -this.negativeHpFloor * m.maxHp : 0
+    const lost = this.loseHp(m, amount - absorbed, 'damage', source, floor)
     return { absorbed, lost }
+  }
+
+  /** Allows negative HP from DMG down to -`floor` x Max HP (`negativeHpFloor`); undefined turns it off. */
+  allowNegativeHp(floor: number | undefined): void {
+    this.negativeHpFloor = floor
+  }
+
+  /** Downs a unit now whatever its HP (a negative-HP countdown running out: "fatal damage"). */
+  knockDown(id: UnitId): void {
+    const m = this.state(id)
+    if (m.downed) return
+    m.hp = 0
+    m.downed = true
+    m.shields.clear()
+    m.shieldSources.clear()
+    if (m.kind === 'memosprite') this.bus.emit('memospriteDefeated', { unit: m.id, at: this.now() })
+    else this.bus.emit('unitDowned', { unit: m.id, at: this.now() })
   }
 
   /** HP a unit spends on its own ability. Skips shields and stops at 1 HP. Returns the HP lost. */
@@ -491,6 +515,8 @@ export class Party {
     const excess = amount - lost
     m.hp = after
     if (lost > 0) this.bus.emit('hpLost', { unit: m.id, amount: lost, cause, source })
+    // Negative HP allowed (`negativeHpFloor`): a unit at 0 or below stays up; only `knockDown` downs it.
+    if (floor < 0) return lost
     if (m.hp <= EPSILON && !m.downed) {
       const held = this.vetoKnockdown(m, cause, source)
       if (held !== undefined) {

@@ -1,0 +1,947 @@
+{
+  "format": "nousr-stage",
+  "version": 1,
+  "id": "moc-1036-12-node1",
+  "mode": "moc",
+  "name": "Survival of the Fittest - floor 12 node 1: Borisin Warhead: Hoolay",
+  "source": "DimbreathBot/TurnBasedGameData @ 957e082: StageConfig 30126121, ChallengeMazeConfig 5512",
+  "generated_by": "tools/gamedata/stages/build-stages.mjs",
+  "level": 95,
+  "period": "moc-2026-11-survival-of-the-fittest",
+  "period_dates": "2026-11-02 to 2026-12-14 (UTC+8, README)",
+  "cycles": {
+    "first": 150,
+    "later": 100,
+    "limit": 30,
+    "limit_scope": "floor 12 regular: 30 cycles shared by nodes 1 and 2 (ChallengeMazeConfig 5512 ChallengeCountDown). In Starward the same stage counts against the 45-cycle pool (see node 3).",
+    "targets": [
+      {
+        "id": 251,
+        "type": "ROUNDS_LEFT",
+        "name": "Win with at least <unbreak>#1[i]</unbreak> Cycle(s) left",
+        "value": 10
+      },
+      {
+        "id": 252,
+        "type": "ROUNDS_LEFT",
+        "name": "Win with at least <unbreak>#1[i]</unbreak> Cycle(s) left",
+        "value": 20
+      },
+      {
+        "id": 253,
+        "type": "DEAD_AVATAR",
+        "name": "No more than <unbreak>#1[i]</unbreak> downed character(s)",
+        "value": null
+      }
+    ]
+  },
+  "weakness_hint": [
+    "fire",
+    "wind"
+  ],
+  "waves": [
+    {
+      "enemies": [
+        "rocking-rebel-5013010",
+        "decaying-shadow-800304016"
+      ]
+    },
+    {
+      "enemies": [
+        "borisin-warhead-hoolay-2034010"
+      ]
+    }
+  ],
+  "enemies": {
+    "rocking-rebel-5013010": {
+      "id": "rocking-rebel-5013010",
+      "monster_id": 5013010,
+      "name": "Rocking Rebel",
+      "rank": "Elite",
+      "level": 95,
+      "hp": 4085146,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 174.24,
+      "toughness": 360,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "wind"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0,
+        "quantum": 0.2,
+        "imaginary": 0.2
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 0.25,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Sweep the Left!",
+          "target": "sweep",
+          "multiplier": 2.8,
+          "energy": 10,
+          "tag": "Sweep",
+          "damage_type": "imaginary",
+          "skill_id": 501301001,
+          "params": [
+            2.8
+          ],
+          "text": "Starting from the leftmost target, uses a sweeping attack on 3 consecutive targets, dealing minor Imaginary DMG.",
+          "targets": 3,
+          "nousr_fallback": {
+            "target": "blast",
+            "multiplier": 2.8,
+            "adjacent_multiplier": 2.8,
+            "note": "sweep hits 3 consecutive allies at the same multiplier"
+          }
+        },
+        {
+          "id": "skill02",
+          "name": "Sweep the Right!",
+          "target": "sweep",
+          "multiplier": 2.8,
+          "energy": 10,
+          "tag": "Sweep",
+          "damage_type": "imaginary",
+          "skill_id": 501301002,
+          "params": [
+            2.8
+          ],
+          "text": "Starting from the rightmost target, uses a sweeping attack on 3 consecutive targets, dealing minor Imaginary DMG.",
+          "targets": 3,
+          "nousr_fallback": {
+            "target": "blast",
+            "multiplier": 2.8,
+            "adjacent_multiplier": 2.8,
+            "note": "sweep hits 3 consecutive allies at the same multiplier"
+          }
+        },
+        {
+          "id": "skill03",
+          "name": "Performance Rehearsal",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "skill_id": 501301003,
+          "params": [
+            6,
+            10,
+            0.4,
+            2
+          ],
+          "text": "Enters Charging state. On its next action, uses \"Time to Rock!\" When Aha Instant triggers, immediately dispels the Charging state, grants the target team Punchline, and increases DMG taken by this unit.",
+          "kind": "charging"
+        },
+        {
+          "id": "skill04",
+          "name": "Time to Rock!",
+          "target": "aoe",
+          "multiplier": 5,
+          "energy": 20,
+          "tag": "AoE ATK",
+          "damage_type": "imaginary",
+          "skill_id": 501301004,
+          "params": [
+            5
+          ],
+          "text": "Deals massive Imaginary DMG to all targets."
+        },
+        {
+          "id": "skill05",
+          "name": "Get Hyped!",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 501301005,
+          "params": [
+            0.5,
+            0.5,
+            2,
+            1,
+            1,
+            0.1,
+            120,
+            10
+          ],
+          "text": "If this unit is not in \"Frenzied Rendition\" state, increases SPD of friendly units other than this unit. If this unit is in the \"Frenzied Rendition\" state, deals Imaginary DMG to friendly units other than this unit, with a chance to inflict the \"Revelry\" state to them, and grants the target team Punchline.",
+          "kind": "enhance"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01",
+        "skill03",
+        "skill04",
+        "skill02",
+        "skill05"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "Monster_W4_Claymore_02_AI: AIFlag 1 Sweep the Left (Skill01; Skill02 if the left slots are empty) -> 3 Performance Rehearsal (Skill03, Charging; if it holds OneMore it sweeps instead) -> 4 Time to Rock! (Skill04, AoE 500%) -> 2 Sweep the Right -> 5 Get Hyped! (Skill05: SPD up to other enemies; in Frenzied Rendition it instead damages them and gives the player Punchline) -> 1. Charging is cancelled when an Aha Instant triggers (gives Punchline, it takes more DMG): with the current period's cycle-start Aha turn, Time to Rock! is often cancelled.",
+        "source": "Config/ConfigAI/Monster_W4_Claymore_02_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "mechanics": [
+        "charge-cancel:aha-instant",
+        "buff-allies:spd"
+      ],
+      "passives": [
+        {
+          "skill_id": 501301006,
+          "key": "PassiveSkill01",
+          "name": "Music Madness",
+          "params": [],
+          "text": "When Aha Instant is activated, this unit gains the \"Frenzied Rendition\" state, making the effects of \"Get Hyped!\" more Elated."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 5013010 base x MonsterConfig 5013010 ratio x EliteGroup 164 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5013010, MonsterTemplateConfig 5013010, EliteGroup 164, HardLevelGroup 3:95, MonsterSkillConfig 501301001/501301002/501301003/501301004/501301005/501301006",
+        "ratios": {
+          "template": {
+            "hp": 1674,
+            "atk": 18,
+            "def": 210,
+            "spd": 132,
+            "toughness": 360
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 164,
+            "hp": 6.5,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W4_Claymore_02_AI.json"
+      }
+    },
+    "decaying-shadow-800304016": {
+      "id": "decaying-shadow-800304016",
+      "monster_id": 800304016,
+      "name": "Decaying Shadow",
+      "rank": "Elite",
+      "level": 95,
+      "hp": 3404289,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 227.04,
+      "toughness": 300,
+      "weaknesses": [
+        "fire",
+        "lightning",
+        "wind"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0,
+        "wind": 0,
+        "quantum": 0.2,
+        "imaginary": 0.2
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 800304001,
+          "params": [],
+          "text": "(text not found)",
+          "kind": "enhance"
+        },
+        {
+          "id": "skill02",
+          "name": "Fleeting Gilded Spikes",
+          "target": "single",
+          "multiplier": 3,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "imaginary",
+          "skill_id": 800304002,
+          "params": [
+            3
+          ],
+          "text": "Deals Imaginary DMG to a single target."
+        },
+        {
+          "id": "skill03",
+          "name": "Fleeting Punishment",
+          "target": "single",
+          "multiplier": 5,
+          "energy": 15,
+          "tag": "Single Target",
+          "damage_type": "imaginary",
+          "skill_id": 800304003,
+          "params": [
+            5
+          ],
+          "text": "Deals massive Imaginary DMG to a single target."
+        },
+        {
+          "id": "skill05",
+          "name": "Binding of the Golden Age",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "skill_id": 800304004,
+          "params": [],
+          "text": "Enters the Charging state and gains 9 Gauge Recollection stacks. Casts Liberation of the Golden Age in the next action. Every time this unit is attacked, lose 1 stack of Gauge Recollection.",
+          "delay_ratio": 2,
+          "kind": "charging"
+        },
+        {
+          "id": "skill04",
+          "name": "Liberation of the Golden Age",
+          "target": "bounce",
+          "multiplier": 2.25,
+          "energy": 5,
+          "tag": "Bounce",
+          "damage_type": "imaginary",
+          "skill_id": 800304005,
+          "params": [
+            2.25
+          ],
+          "text": "Deals successive minor Imaginary DMG to a random target. The number of attacks is equal to the \"Gauge Recollection\" stacks remaining. If there is no \"Gauge Recollection,\" this ability will fail.",
+          "hits": 9,
+          "note": "hits = Gauge Recollection stacks left: 9 minus the times it was attacked while Charging (9 is the upper bound)"
+        },
+        {
+          "id": "skill06",
+          "name": "Liberation of the Golden Age",
+          "target": "bounce",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Bounce",
+          "skill_id": 800304007,
+          "params": [],
+          "text": "(text not found)",
+          "hits": 1
+        }
+      ],
+      "max_phase": 1,
+      "opening": [
+        "skill01"
+      ],
+      "pattern": [
+        "skill02",
+        "skill03",
+        "skill05",
+        "skill04",
+        "skill03"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "Monster_XP_Elite02_01_AI: flag 0 Skill01 (Enhance, opening only) -> 1 Skill02 (300%) -> 3 Skill03 (500%) -> 4 Skill05 (Binding: Charging, 9 Gauge Recollection) -> 5 Skill04 (Liberation, bounce 225% per stack left; Skill06 = fails if 0 stacks) -> 6 Skill03 -> 1. Talent Fleeting Veil: takes slightly less Basic/Skill/Ult/FuA DMG (params [0.1, 0.2, 0.5]) and may Imprison.",
+        "source": "Config/ConfigAI/Monster_XP_Elite02_01_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "mechanics": [
+        "charge:gauge-recollection-9",
+        "dmg-reduction:basic-skill-ult-fua"
+      ],
+      "passives": [
+        {
+          "skill_id": 800304006,
+          "key": "PassiveSkill01",
+          "name": "Fleeting Veil",
+          "params": [
+            0.1,
+            0.2,
+            0.5
+          ],
+          "text": "Slightly reduces the Basic ATK, Skill, Ultimate, and Follow-Up ATK DMG received by this unit, with a small chance to inflict Imprisonment on the target attacked by Decaying Shadow."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 8003040 base x MonsterConfig 800304016 ratio x EliteGroup 164 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 800304016, MonsterTemplateConfig 8003040, EliteGroup 164, HardLevelGroup 3:95, MonsterSkillConfig 800304001/800304002/800304003/800304004/800304005/800304006/800304007",
+        "ratios": {
+          "template": {
+            "hp": 930,
+            "atk": 18,
+            "def": 210,
+            "spd": 172,
+            "toughness": 300
+          },
+          "monster": {
+            "hp": 1.5,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 164,
+            "hp": 6.5,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_XP_Elite02_01_AI.json"
+      }
+    },
+    "borisin-warhead-hoolay-2034010": {
+      "id": "borisin-warhead-hoolay-2034010",
+      "monster_id": 2034010,
+      "name": "Borisin Warhead: Hoolay",
+      "rank": "LittleBoss",
+      "level": 95,
+      "hp": 6241196,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 264,
+      "toughness": 720,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "wind"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0,
+        "quantum": 0.2,
+        "imaginary": 0.2
+      },
+      "control_res": 0,
+      "debuff_res": {
+        "ctrl_frozen": 0.75,
+        "confine": 0.75,
+        "entangle": 0.75
+      },
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Broken Blades as Fang",
+          "target": "single",
+          "multiplier": 2,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "lightning",
+          "skill_id": 203401001,
+          "params": [
+            2
+          ],
+          "text": "Deals Lightning DMG to a single target."
+        },
+        {
+          "id": "skill02",
+          "name": "Severed Iron as Claws",
+          "target": "blast",
+          "multiplier": 1.8,
+          "energy": 15,
+          "tag": "Blast",
+          "damage_type": "lightning",
+          "skill_id": 203401002,
+          "params": [
+            1.8,
+            1.5
+          ],
+          "text": "Deals Lightning DMG to a single target and adjacent units.",
+          "adjacent_multiplier": 1.5
+        },
+        {
+          "id": "skill04",
+          "name": "Barrenness of Earth Gouged",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Impair",
+          "skill_id": 203401003,
+          "params": [
+            0.2,
+            0.3,
+            0.5,
+            1000
+          ],
+          "text": "Causes all targets (except this unit) to have their action delayed and deals minor Lightning DMG.",
+          "kind": "impair"
+        },
+        {
+          "id": "skill03",
+          "name": "Decimation of Roaring Storms",
+          "target": "aoe",
+          "multiplier": 2,
+          "energy": 15,
+          "tag": "AoE ATK",
+          "damage_type": "lightning",
+          "skill_id": 203401004,
+          "params": [
+            2
+          ],
+          "text": "Deals Lightning DMG to all targets."
+        },
+        {
+          "id": "skill05",
+          "name": "Lupine Chase Calls Bloody Gleam",
+          "target": "single",
+          "multiplier": 5,
+          "energy": 15,
+          "tag": "Single Target",
+          "damage_type": "lightning",
+          "skill_id": 203401005,
+          "params": [
+            5,
+            1,
+            60
+          ],
+          "text": "Deals massive Lightning DMG to a designated single target, with a high chance of inflicting Terror Grip."
+        }
+      ],
+      "max_phase": 2,
+      "phases": [
+        {
+          "phase": 1,
+          "hp_ratio": 1,
+          "hp_ratio_source": "default (no PhaseMaxHPRatio)",
+          "opening": [],
+          "pattern": [
+            "skill01",
+            "skill02",
+            "skill01",
+            "skill03"
+          ]
+        },
+        {
+          "phase": 2,
+          "hp_ratio": 1,
+          "hp_ratio_source": "default (no PhaseMaxHPRatio)",
+          "opening": [],
+          "pattern": [
+            "skill01",
+            "skill02",
+            "skill01",
+            "skill03"
+          ],
+          "enter": {
+            "trigger": "hp-zero",
+            "refill": true,
+            "dispel": true,
+            "kill_summons": false,
+            "action_delay": 0,
+            "ai_flag": 1,
+            "source": "Config/ConfigAbility/Monster/Monster_W2_LycanKing_00_Ability.json: Monster_W2_LycanKing_00_Revive OnLimboWaitHeal -> Monster_W2_LycanKing_00_PassiveSkill_Insert -> GlobalTaskListTemplate Monster_ChangePhase"
+          }
+        }
+      ],
+      "pattern": [
+        "skill01",
+        "skill02",
+        "skill01",
+        "skill03"
+      ],
+      "rotation": {
+        "confidence": "inferred",
+        "phases": [
+          {
+            "phase": 1,
+            "pattern": [
+              "skill01",
+              "skill02",
+              "skill01",
+              "skill03"
+            ],
+            "note": "AIFlag 1-4."
+          },
+          {
+            "phase": 2,
+            "pattern": [
+              "skill01",
+              "skill02",
+              "skill01",
+              "skill03"
+            ],
+            "note": "Phase 2 restarts the same AIFlag 1-4 loop: Monster_W2_LycanKing_00_PassiveSkill_Insert (the phase change) sets AIFlag 1 (decoded 2026-12-05). The AIFlag 5-10 loop (skill04 Barrenness of Earth Gouged, skill02, skill01, skill02, skill01, skill03) is the Moon Rage loop, not phase 2: MMonster_W2_LycanKing_00_RageStatus / RageStatusPhase2 OnStack set AIFlag 5, OnDestroy sets 1 (moon-rage, not modelled)."
+          }
+        ],
+        "notes": "Monster_W2_LycanKing_00_AI. Lupine Chase Calls Bloody Gleam (skill05, 500% + Terror Grip) fires when Irate stacks reach the threshold in Moon Rage (talent Moonhowl Lupus, params [8, 3, 180, 4, 0.25]); Irate drops by 1 per attack from the player. \"Summon the Pack\" is a separate Action Order unit that summons Sableclaw / Eclipse Wolftroopers on its turns (talent To My Howls the Pack Obeys).",
+        "source": "Config/ConfigAI/Monster_W2_LycanKing_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "summons": [
+        "sableclaw-wolftrooper-203201003",
+        "eclipse-wolftrooper-203202004"
+      ],
+      "mechanics": [
+        "summon:sableclaw-wolftrooper-203201003",
+        "summon:eclipse-wolftrooper-203202004",
+        "summon-timer:summon-the-pack",
+        "moon-rage",
+        "boss-phases:2"
+      ],
+      "passives": [
+        {
+          "skill_id": 203401006,
+          "key": "SkillP01",
+          "name": "Warhead Moon Rage",
+          "params": [
+            0.4,
+            4,
+            6,
+            0.8
+          ],
+          "text": "After a friendly unit launches an attack, apply 1 stack of \"Bloodlust\" to friendly units who can enter the \"Moon Rage\" state. When \"Bloodlust\" reaches a certain number of stacks, the friendly unit enters the \"Moon Rage\" state. / A \"Moon Rage\" countdown icon appears in the Action Order. When the countdown's turn begins, \"Moon Rage\" is dispelled across all friendly units."
+        },
+        {
+          "skill_id": 203401007,
+          "key": "SkillP02",
+          "name": "Moonhowl Lupus",
+          "params": [
+            8,
+            3,
+            180,
+            4,
+            0.25
+          ],
+          "text": "While Hoolay is in the Moon Rage state, applies 1 stack of Irate to Hoolay after every attack launched by friendly units. If Hoolay uses an attack, additionally applies 1 stack of Irate. After every attack used by target units, reduce 1 stack of Irate. Irate will have an initial set of stacks. When a certain number of Irate stacks is reached, Hoolay will release Lupine Chase Calls Bloody Gleam and remove all Irate stacks. Whenever Irate stacks are reduced to 0 due to attacks from player characters, Hoolay's Toughness will be reduced and reset Irate to a set number of stacks."
+        },
+        {
+          "skill_id": 203401008,
+          "key": "SkillP03",
+          "name": "To My Howls the Pack Obeys",
+          "params": [
+            0,
+            0.15,
+            0.33
+          ],
+          "text": "Adds Summon the Pack to the Action Order. Whenever Summon the Pack takes action, summons Sableclaw Wolftrooper or Eclipse Wolftrooper. When any enemy enters the Moon Rage state, Summon the Pack's action is delayed."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 2034010 base x MonsterConfig 2034010 ratio x EliteGroup 164 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 2034010, MonsterTemplateConfig 2034010, EliteGroup 164, HardLevelGroup 3:95, MonsterSkillConfig 203401001/203401002/203401003/203401004/203401005/203401006/203401007/203401008",
+        "ratios": {
+          "template": {
+            "hp": 2557.5,
+            "atk": 18,
+            "def": 210,
+            "spd": 200,
+            "toughness": 720
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 164,
+            "hp": 6.5,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W2_LycanKing_00_AI.json",
+        "phases": "Config/ConfigCharacter/Monster/Monster_W2_LycanKing_00_Config.json, Config/ConfigAbility/Monster/Monster_W2_LycanKing_00_Ability.json"
+      }
+    },
+    "sableclaw-wolftrooper-203201003": {
+      "id": "sableclaw-wolftrooper-203201003",
+      "monster_id": 203201003,
+      "name": "Sableclaw Wolftrooper",
+      "rank": "MinionLv2",
+      "level": 95,
+      "hp": 453905,
+      "atk": 417.01,
+      "def": 1150,
+      "spd": 158.4,
+      "toughness": 90,
+      "weaknesses": [
+        "fire",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.2,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Massacre",
+          "target": "blast",
+          "multiplier": 1.8,
+          "energy": 10,
+          "tag": "Blast",
+          "damage_type": "physical",
+          "skill_id": 203201001,
+          "params": [
+            1.8
+          ],
+          "text": "Deals minor Physical DMG to a single target and its adjacent units. If this unit is under the Moon Rage state, there is a high chance to inflict Bleed on the target.",
+          "adjacent_multiplier": 1.8
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "AISkillSequence [203201001]: Massacre (blast) every turn.",
+        "source": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 203201002,
+          "key": "Skill02",
+          "name": "Lupine Maw",
+          "params": [
+            0.3,
+            1,
+            2,
+            6,
+            0.3,
+            3
+          ],
+          "text": "After a friendly unit launches an attack, applies 1 stack of \"Bloodlust\" to friendly units who can enter the \"Moon Rage\" effect. When \"Bloodlust\" reaches a certain stack, the friendly unit enters the \"Moon Rage\" state. / A \"Moon Rage\" countdown icon appears in the Action Order. When the countdown's turn begins, \"Moon Rage\" is dispelled across all friendly units."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 2032010 base x MonsterConfig 203201003 ratio x EliteGroup 164 x HardLevelGroup 3 Lv95. Summoned (by borisin-warhead-hoolay-2034010); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 203201003, MonsterTemplateConfig 2032010, EliteGroup 164, HardLevelGroup 3:95, MonsterSkillConfig 203201001/203201002",
+        "ratios": {
+          "template": {
+            "hp": 186,
+            "atk": 18,
+            "def": 210,
+            "spd": 120,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 0.666667,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 164,
+            "hp": 6.5,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json"
+      }
+    },
+    "eclipse-wolftrooper-203202004": {
+      "id": "eclipse-wolftrooper-203202004",
+      "monster_id": 203202004,
+      "name": "Eclipse Wolftrooper",
+      "rank": "MinionLv2",
+      "level": 95,
+      "hp": 453905,
+      "atk": 417.01,
+      "def": 1150,
+      "spd": 158.4,
+      "toughness": 90,
+      "weaknesses": [
+        "physical",
+        "wind"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0.2,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0,
+        "quantum": 0.2,
+        "imaginary": 0.2
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.2,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Gnaw",
+          "target": "single",
+          "multiplier": 2.8,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "physical",
+          "skill_id": 203202001,
+          "params": [
+            2.8
+          ],
+          "text": "Deals Physical DMG to a single target. If this unit is under the Moon Rage state, attacks the target and restores this unit's HP."
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "AISkillSequence [203202001]: Gnaw every turn.",
+        "source": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 203202002,
+          "key": "Skill02",
+          "name": "Lupine Maw",
+          "params": [
+            0.3,
+            0.4,
+            6,
+            3
+          ],
+          "text": "After a friendly unit launches an attack, applies 1 stack of \"Bloodlust\" to friendly units who can enter the \"Moon Rage\" effect. When \"Bloodlust\" reaches a certain stack, the friendly unit enters the \"Moon Rage\" state. / A \"Moon Rage\" countdown icon appears in the Action Order. When the countdown's turn begins, \"Moon Rage\" is dispelled across all friendly units."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 2032020 base x MonsterConfig 203202004 ratio x EliteGroup 164 x HardLevelGroup 3 Lv95. Summoned (by borisin-warhead-hoolay-2034010); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 203202004, MonsterTemplateConfig 2032020, EliteGroup 164, HardLevelGroup 3:95, MonsterSkillConfig 203202001/203202002",
+        "ratios": {
+          "template": {
+            "hp": 186,
+            "atk": 18,
+            "def": 210,
+            "spd": 120,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 0.666667,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 164,
+            "hp": 6.5,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json"
+      }
+    }
+  },
+  "period_buff": {
+    "id": 3030149,
+    "name": "Memory Turbulence",
+    "params": [
+      5,
+      20
+    ],
+    "text": "When an ally target uses their Ultimate, they gain 5 Punchlines. / At the start of each Cycle, Aha immediately gains 1 extra turn with a fixed 20 Punchlines taken into account. This turn does not consume Punchlines.",
+    "source": "MazeBuff 3030149",
+    "battle_event": {
+      "id": 30149,
+      "abilities": [
+        "BattleEventAbility_Challenge_Month_49"
+      ],
+      "params": [
+        5,
+        20
+      ]
+    }
+  },
+  "kill_energy": {
+    "value": 10,
+    "scaled_by_err": true,
+    "source": "Config/ConfigAbility/Avatar/Avatar_Common_Ability.json: Avatar_Common_PassiveSkill AddModifier Local_SPAdd MDF_AddValue 10; Local_SPAdd OnTriggerDeath ModifySPNew AddValue (Energy Regeneration Rate applies) on the character that landed the killing blow (memosprites: none)"
+  }
+}

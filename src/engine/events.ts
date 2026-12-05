@@ -53,6 +53,26 @@ export interface EngineEvents {
   healed: { unit: UnitId, amount: number, overheal: number, source: UnitId }
   /** `amount` is energy actually added, after Energy Regeneration Rate and the cap. */
   energyGained: { unit: UnitId, amount: number }
+  /**
+   * Skill points went up or down (`Battle.gainSkillPoints` / `spendSkillPoints`). `delta` is the change that actually
+   * happened (a gain at the cap is 0), `requested` what was asked for. `by` is who recovered or consumed them: the caller's
+   * `by`, else the actor of the action in progress, else undefined.
+   */
+  skillPointsChanged: {
+    by: UnitId | undefined
+    requested: number
+    delta: number
+    before: number
+    after: number
+    at: number
+    /**
+     * Set when the consumption was paid from a unit's own offset resource instead of the team's pool (`Battle.consumeSkillPointOffset`;
+     * Sparxie's "Thrill", "considered as consuming Skill Points"): the resource's name. `delta` is then the amount consumed (negative) and
+     * `before` / `after` are the team pool, unchanged. Listeners that count consumption see it as consumed Skill Points; listeners that
+     * track the pool read `after`.
+     */
+    offset?: string
+  }
   unitDowned: { unit: UnitId, at: number }
   /**
    * A knockdown guard (`Party.addKnockdownGuard`) held `unit` at `hp` instead of letting it be downed. `hpLost` for the
@@ -111,7 +131,8 @@ export interface EngineEvents {
      */
     owner?: UnitId
     action: string
-    kind: 'basic' | 'skill' | 'ultimate' | 'followUp'
+    /** 'elationSkill': an Elation Skill used in an Aha Instant (src/battle/elation.ts). */
+    kind: 'basic' | 'skill' | 'ultimate' | 'followUp' | 'elationSkill'
     serial: number
     /** Action value when the action started (`timeline.now`). */
     at: number
@@ -140,12 +161,22 @@ export interface EngineEvents {
      * ability inflicting a debuff (the IN-GAME CHECK in `Battle.weaknessBreak`).
      */
     debuffChance: Record<UnitId, number>
+    /**
+     * Stages only: the primary target when the action started (`Battle.primary`, a policy rule's `enemy_target` included), so the
+     * log says which enemy each action aimed at. Left out for an enemy profile (always the middle enemy, K3).
+     */
+    target?: UnitId
   }
   /**
    * One `Battle.attack` call has resolved (after its `damageDealt` events), with the parts it was given, read-only.
    * `damageDealt` is one event per enemy with the parts summed, so it cannot say how many hits an attack had; a
    * listener that counts hits (The Ashblazing Grand Duke) reads the parts here. Do not mutate them.
    */
+  /**
+   * An ally action is starting (`Battle.performAction`, before its body): for effects the game applies "before the skill is used"
+   * (local fork, 2026-12-05: Apocalyptic Shadow's Finality's Axiom). `owner` as in `actionUsed`. Nothing has resolved yet.
+   */
+  actionStarted: { actor: UnitId, owner?: UnitId, action: string, kind: EngineEvents['actionUsed']['kind'], serial: number, at: number }
   attackResolved: { attacker: UnitId, ability: string, parts: readonly HitPart[] }
   /** One enemy's damage from one part of an attack. `scaling` is the ATK multiple that produced it. */
   damageDealt: {
@@ -166,12 +197,16 @@ export interface EngineEvents {
      * enemy" apply at this chance (Along the Passing Shore's Mirage Fizzle).
      */
     chance: number
+    /** Set when some of the hits priced here are Elation DMG (an attack that "deals Elation DMG" to this enemy; `TallyState`). */
+    elation?: true
     at: number
     cycle: number
   }
 
   // ---- enemy turns (src/battle/enemies.ts)
   enemyAttack: { enemy: UnitId, attack: string }
+  /** Any enemy action, with or without damage (`enemyAttack` is only for one that targets allies); before it resolves. */
+  enemyAction: { enemy: UnitId, attack: string }
   /** The enemy's turn came and it did not act: Freeze, or a kit's `Enemies.skipNextTurn` (Anaxa's Sublimation). */
   enemyTurnSkipped: { enemy: UnitId, reason: SkipReason }
 
@@ -188,6 +223,74 @@ export interface EngineEvents {
    * for a single-target attack that is its chance of being the target.
    */
   allyHit: { unit: UnitId, enemy: UnitId, attack: string, hits: number, damage: number }
+
+  // ---- stages (src/battle/enemies.ts `settle`; never emitted for an enemy profile, whose enemies never die)
+  /** A stage enemy reached 0 HP and left the field (after the action that defeated it). */
+  /** `forced`: not by damage (it left with its summoner, its summoner changed phase, a mode's rule). */
+  /**
+   * `killer`: the character whose hit took it to 0 HP (`memosprite` when it was that character's memosprite's hit); absent for a
+   * forced defeat or HP lost without an attacker (a mode's or a mechanic's HP loss).
+   */
+  enemyDefeated: { enemy: UnitId, wave: number, at: number, cycle: number, forced?: true, killer?: { unit: UnitId, memosprite: boolean } }
+  /** A barrier (src/stage/interactions.ts `Barrier`) came up on an enemy after an action, or is gone. */
+  enemyBarrier: { enemy: UnitId, up: boolean, at: number }
+  /**
+   * A charge state (src/stage/interactions.ts `ChargeState`) changed: charging (its gauge starts at 0), active (the gauge was full:
+   * protections gone, the counter runs) or spent (the state ended in a Weakness Break).
+   */
+  enemyChargeState: { enemy: UnitId, state: 'charging' | 'active' | 'spent', at: number }
+  /** A Voracity-Corroded enemy took its first fatal hit and revived with `maxHp` (`CORROSION_RULES`). */
+  enemyRevived: { enemy: UnitId, maxHp: number, at: number }
+  /**
+   * A multi-phase enemy whose HP reached 0 before its last phase entered phase `phase` (from 2) with `maxHp`, at full HP
+   * (`EnemySpec.phases`). Not a defeat: no `enemyDefeated`.
+   */
+  enemyPhaseChanged: { enemy: UnitId, phase: number, maxHp: number, at: number }
+  /** Every enemy of the wave is defeated. */
+  waveCleared: { wave: number, at: number, cycle: number }
+  /** The next wave appeared, with full action gauges. `wave` counts from 1. */
+  waveStarted: { wave: number, enemies: UnitId[], at: number }
+  /** The last wave is cleared: the battle ends after the turn in progress. */
+  stageCleared: { at: number, cycle: number }
+
+  // ---- the Elation path (src/battle/elation.ts, docs/elation.md). Never emitted for a team that gains no Punchline.
+  /**
+   * The team's shared Punchline pool changed. `delta` is the change (an expected value, may be fractional); `reason` is 'gain'
+   * (`Elation.gainPunchline`), 'consume' (a natural Aha turn spending the whole pool) or 'lose' (`Elation.losePunchline`, an effect
+   * that takes Punchline away). `source` is who gained or removed them, when known.
+   */
+  punchlineChanged: { delta: number, before: number, after: number, reason: 'gain' | 'consume' | 'lose', source: UnitId | undefined, at: number }
+  /**
+   * Aha's turn began an Aha Instant. `kind` 'natural' is Aha's own turn on the action bar (the pool is taken into account and consumed
+   * after); 'extra' an extra turn granted with a fixed Punchline amount (`fixedPunchline`), which consumes nothing. `participants` are
+   * the members that will use their Elation Skill, in order. `punchline` is the amount taken into account at the start.
+   */
+  ahaInstantStarted: {
+    serial: number
+    kind: 'natural' | 'extra'
+    fixedPunchline: number | undefined
+    source: string | undefined
+    participants: string[]
+    punchline: number
+    at: number
+  }
+  /** A member is using its Elation Skill inside the Aha Instant `instant`: emitted inside its action, before any of its damage. */
+  elationSkillStarted: { member: string, instant: number, at: number }
+  /**
+   * The Aha Instant ended. `punchline` is the amount the participants' Certified Banger was granted for (the pool at the end for a
+   * natural turn, else the fixed amount). For a natural turn the pool has already been consumed and refilled by then.
+   */
+  ahaInstantEnded: {
+    serial: number
+    kind: 'natural' | 'extra'
+    fixedPunchline: number | undefined
+    source: string | undefined
+    participants: string[]
+    punchline: number
+    at: number
+  }
+  /** A member gained a Certified Banger state (`Elation.grantCertifiedBanger`): `points` on the state `id`, for `turns` (undefined: indefinite). */
+  certifiedBangerGained: { member: string, id: string, points: number, turns: number | undefined, source: UnitId, at: number }
 }
 
 export type Handler<P> = (payload: P) => void

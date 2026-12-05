@@ -1,4 +1,8 @@
-import type { BattleResult, BattleSetup, MemberSetup } from '../battle/battle'
+import type { BattleResult, BattleSetup, MemberSetup, StageBattleSetup } from '../battle/battle'
+import type { EnemySpec } from '../battle/enemies'
+import type { ScenarioStage } from '../scenario/types'
+import { AHA_BIG_HELP_LV3 } from '../stage/mechanics'
+import { MODES } from '../modes/index'
 import { Battle } from '../battle/battle'
 import { EQUIPMENT, type EquipmentRegistry, resolveEquipment } from '../equipment/index'
 import { ENEMY_PROFILE_DIR, type EnemyProfile, loadEnemyProfile } from '../enemy/profile'
@@ -252,7 +256,103 @@ function findTeam(scenario: Scenario, team: Team | string): Team {
 }
 
 function loadProfile(scenario: Scenario, options: RunOptions): EnemyProfile {
+  // A stage has no profile file: its first enemy stands in where a single profile is echoed.
+  const stage = scenario.enemies.stage?.stage
+  if (stage) return stage.enemies[stage.waves[0]!.enemies[0]!]!.profile
   return loadEnemyProfile(scenario.enemies.profile, options.profileDir ?? ENEMY_PROFILE_DIR)
+}
+
+/** The battle's view of a scenario's stage: each wave's enemies as `EnemySpec`s. */
+export function stageBattleSetup(scenarioStage: ScenarioStage): StageBattleSetup {
+  const { stage, targeting, bigHelp, stageBuff } = scenarioStage
+  const specs = new Map<string, EnemySpec>()
+  const specOf = (key: string): EnemySpec => {
+    const known = specs.get(key)
+    if (known) return known
+    const e = stage.enemies[key]!
+    const spec: EnemySpec = {
+      profile: e.profile,
+      name: key,
+      weaknesses: e.weaknesses,
+      res: e.res,
+      ...(e.effectRes !== undefined && { effectRes: e.effectRes }),
+      rank: e.rank,
+      ...(e.corrosion !== undefined && { corrosion: e.corrosion }),
+      maxPhase: e.maxPhase,
+      ...(e.phases !== undefined && { phases: e.phases }),
+      opening: e.opening,
+      extraActions: e.extraActions,
+      conditional: e.conditional,
+      ...(Object.keys(e.extraTurns).length > 0 && { extraTurns: e.extraTurns }),
+      ...(Object.keys(e.lockOn).length > 0 && { lockOn: e.lockOn }),
+      ...(Object.keys(e.shieldToughness).length > 0 && { shieldToughness: e.shieldToughness }),
+      ...(e.perTurn !== undefined && { perTurn: e.perTurn }),
+      ...(e.voracityPattern !== undefined && { voracityPattern: e.voracityPattern }),
+      ...(e.initialDelay !== undefined && { initialDelay: e.initialDelay }),
+      ...(e.interactions.length > 0 && { interactions: e.interactions }),
+    }
+    specs.set(key, spec)
+    // Summons after the spec is known, so a summon that summons its summoner (none today) does not loop.
+    if (e.summons.length > 0) spec.summons = e.summons.map((s) => ({ spec: specOf(s), count: e.summonCount }))
+    return spec
+  }
+  // Pure Fiction / Apocalyptic Shadow: the mode module builds the waves (respawn queues, phases) and attaches its rules and score.
+  const module = MODES.get(stage.mode)
+  const prepared = module?.prepare(stage, specOf, stageBuff !== undefined ? { buff: stageBuff } : {})
+  const cycleLimit = prepared?.cycleLimit ?? stage.cycles.limit
+  return {
+    id: stage.id,
+    waves: prepared?.waves ?? stage.waves.map((w) => w.enemies.map(specOf)),
+    targeting,
+    ...(cycleLimit !== undefined && { cycleLimit }),
+    ...(bigHelp && { bigHelp: stage.bigHelp ?? AHA_BIG_HELP_LV3 }),
+    ...(prepared !== undefined && { mode: prepared.setup }),
+    ...(stage.killEnergy !== undefined && { killEnergy: stage.killEnergy }),
+  }
+}
+
+/** What a stage run warns about: everything in the stage the engine does not model, and the modelled-by-reading mechanics. */
+function stageWarnings(scenarioStage: ScenarioStage, team: string): RunWarnings {
+  const { stage, bigHelp } = scenarioStage
+  const out: RunWarnings = stage.unmodelled.map((line): RunWarning => ({
+    severity: 'warning', code: 'stage-not-modelled', message: `Stage "${stage.id}": ${line}.`, team,
+  }))
+  for (const line of stage.assumptions) {
+    out.push({ severity: 'info', code: 'stage-mechanic-reading', message: `Stage "${stage.id}": ${line}.`, team })
+  }
+  const corroded = Object.values(stage.enemies).filter((e) => e.corrosion !== undefined)
+  if (corroded.length > 0) {
+    const c = corroded[0]!.corrosion!
+    out.push({
+      severity: 'info',
+      code: 'stage-mechanic-reading',
+      message: `Voracity Corrosion level ${c.level} on ${corroded.map((e) => e.key + (e.voracityPattern ? ` (pattern ${e.voracityPattern.join('')})` : '')).join(', ')}: ` +
+        `revive x${c.revive} (multi-phase x${c.reviveMultiPhase}), extra loss ${c.extra} / Elation ${c.extraElation}, dies once ${c.dieAt * 100}% suppressed ` +
+        '(decoded from game data, framework/endgame/data-report.md). IN-GAME CHECK: the re-lock heal is capped at the suppressed Max HP; ' +
+        'which hits count as Elation DMG (the kernel’s Elation-tagged hits).',
+      team,
+    })
+  }
+  if (bigHelp) {
+    const h = stage.bigHelp ?? AHA_BIG_HELP_LV3
+    out.push({
+      severity: 'info',
+      code: 'stage-mechanic-reading',
+      message: `Aha's Big Help is on for every ally (ATK +${h.atk}, DEF +${h.def}, Max HP +${h.hp}, SPD +${h.spd}, CRIT DMG +${h.critDmg * 100}%; ` +
+        'memosprites and summons do not get it here). Set enemies.big_help false to turn it off.',
+      team,
+    })
+  }
+  const module = MODES.get(stage.mode)
+  if (module) {
+    const notes = module.notes(stage, scenarioStage.stageBuff !== undefined ? { buff: scenarioStage.stageBuff } : {})
+    for (const line of notes.modelled) out.push({ severity: 'info', code: 'stage-mechanic-reading', message: `Stage "${stage.id}": ${line}.`, team })
+    for (const line of notes.notModelled) out.push({ severity: 'warning', code: 'stage-not-modelled', message: `Stage "${stage.id}": ${line}.`, team })
+  }
+  if (stage.cycles.limitScope !== undefined) {
+    out.push({ severity: 'info', code: 'stage-mechanic-reading', message: `Stage "${stage.id}" cycle limit ${stage.cycles.limit}: ${stage.cycles.limitScope}.`, team })
+  }
+  return out
 }
 
 function buildSetup(
@@ -265,7 +365,9 @@ function buildSetup(
   const problems: string[] = []
   const warnings: RunWarnings = []
   const standardBuilds: MemberStandardBuild[] = []
-  if (!Number.isInteger(enemyCount) || enemyCount < 1 || enemyCount > 5) {
+  if (scenario.enemies.stage !== undefined) {
+    if (!scenario.enemies.counts.includes(enemyCount)) problems.push(`a stage run's enemy count is ${scenario.enemies.counts[0]} (the enemies the stage lists), got ${enemyCount}`)
+  } else if (!Number.isInteger(enemyCount) || enemyCount < 1 || enemyCount > 5) {
     problems.push(`enemy count must be a whole number from 1 to 5, got ${enemyCount}`)
   }
   let period: PeriodModule | undefined
@@ -283,6 +385,8 @@ function buildSetup(
     problems.push(...period.check(members).map((p) => `team "${team.id}", period "${period.id}": ${p}`))
   }
   if (problems.length > 0) throw new RunError(problems)
+  const stage = scenario.enemies.stage
+  if (stage) warnings.push(...stageWarnings(stage, team.id))
 
   return {
     setup: {
@@ -295,6 +399,7 @@ function buildSetup(
       start: { ...scenario.battle.start },
       kernel: options.kernel,
       ...(period !== undefined && { period }),
+      ...(stage !== undefined && { stage: stageBattleSetup(stage) }),
     },
     warnings,
     standardBuilds,

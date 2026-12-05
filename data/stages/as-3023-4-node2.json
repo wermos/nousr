@@ -1,0 +1,872 @@
+{
+  "format": "nousr-stage",
+  "version": 1,
+  "id": "as-3023-4-node2",
+  "mode": "as",
+  "name": "Navigator's Netherveil - difficulty 4 node 2: Guide of Withering and Decay",
+  "source": "DimbreathBot/TurnBasedGameData @ 957e082: StageConfig 420574, ChallengeBossMazeConfig 30234",
+  "generated_by": "tools/gamedata/stages/build-stages.mjs",
+  "level": 90,
+  "period": "as-2026-11-navigators-netherveil",
+  "period_dates": "2026-11-16 to 2026-12-28 (UTC+8, README)",
+  "cycles": {
+    "first": 150,
+    "later": 100,
+    "limit": null,
+    "limit_scope": "Apocalyptic Shadow uses an action-value timer (ScoringGroup 902 \"Remaining Action Value\", display Countdown): ConstValueChallengeCommon Strong_Challenge_Battle_MaxDelaySlice 200 (the HUD shows 2,000 AV; read as slices of 10 AV), used by StrongChallenge_Scoring_Ability_0002 (src/modes/apocalypticShadow.ts)."
+  },
+  "weakness_hint": [
+    "ice",
+    "wind",
+    "quantum",
+    "imaginary"
+  ],
+  "waves": [
+    {
+      "enemies": [
+        "guide-of-withering-and-decay-401403604"
+      ]
+    }
+  ],
+  "enemies": {
+    "guide-of-withering-and-decay-401403604": {
+      "id": "guide-of-withering-and-decay-401403604",
+      "monster_id": 401403604,
+      "name": "Guide of Withering and Decay",
+      "rank": "LittleBoss",
+      "level": 90,
+      "hp": 29696933,
+      "atk": 662.78,
+      "def": 1100,
+      "spd": 190.08,
+      "toughness": 2400,
+      "weaknesses": [
+        "ice",
+        "wind",
+        "quantum",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0.2,
+        "ice": 0,
+        "lightning": 0.2,
+        "wind": 0,
+        "quantum": 0,
+        "imaginary": 0
+      },
+      "control_res": 0.5,
+      "debuff_res": {
+        "ctrl": 0.5
+      },
+      "effect_res": 0.4,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "To Stay the Fallen",
+          "target": "single",
+          "multiplier": 4,
+          "energy": 5,
+          "tag": "Single Target",
+          "damage_type": "quantum",
+          "skill_id": 401403601,
+          "params": [
+            4,
+            0.15
+          ],
+          "text": "Deals Quantum DMG to one target. If \"Guide of Withering and Decay\" is in the \"Fragrance of Death\" state, additionally deals Quantum \"Atrophy DMG\".",
+          "max_hp_ratio_in_state": 0.15,
+          "dot": {
+            "key": "thirstblood",
+            "multiplier": 0.8,
+            "hp_scale": 1
+          }
+        },
+        {
+          "id": "skill02",
+          "name": "To Bury the Slumbered",
+          "target": "distribute",
+          "multiplier": 12,
+          "energy": 5,
+          "tag": "Distribute",
+          "damage_type": "quantum",
+          "skill_id": 401403602,
+          "params": [
+            12,
+            0.15
+          ],
+          "text": "Deals massive Quantum DMG to all targets, with the DMG distributed evenly among all target units. If \"Guide of Withering and Decay\" is in the \"Fragrance of Death\" state, additionally deals Quantum \"Atrophy DMG\" to each target.",
+          "nousr_fallback": {
+            "target": "aoe",
+            "multiplier": 3,
+            "note": "total multiplier split evenly over all allies; /4 assumes 4 allies alive"
+          },
+          "max_hp_ratio_in_state": 0.15,
+          "dot": {
+            "key": "thirstblood",
+            "multiplier": 0.8,
+            "hp_scale": 1
+          }
+        },
+        {
+          "id": "skill03",
+          "name": "To Mourn the Departing",
+          "target": "aoe",
+          "multiplier": 0,
+          "energy": 5,
+          "tag": "AoE ATK",
+          "damage_type": "quantum",
+          "skill_id": 401403603,
+          "params": [
+            0.3
+          ],
+          "text": "Deals Quantum \"Atrophy DMG\" to 3 random targets.",
+          "random_targets": 3,
+          "max_hp_ratio": 0.3,
+          "dot": {
+            "key": "thirstblood",
+            "multiplier": 0.8,
+            "hp_scale": 1
+          }
+        },
+        {
+          "id": "skill04",
+          "name": "Bitterness Delivers Belated Evil News",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 5,
+          "tag": "Support",
+          "skill_id": 401403604,
+          "params": [],
+          "text": "Causes all \"The Long Arms of Sorrow\" in the Weakness Broken state to dispel their Weakness Break, restore all Toughness, and immediately take action.",
+          "kind": "support"
+        },
+        {
+          "id": "skill05",
+          "name": "To Die in Aromatic Pain",
+          "target": "aoe",
+          "multiplier": 0,
+          "energy": 5,
+          "tag": "Enhance",
+          "damage_type": "quantum",
+          "skill_id": 401403605,
+          "params": [
+            0.05,
+            1.2,
+            2,
+            5
+          ],
+          "text": "Enters the \"Fragrance of Death\" state and deals massive Quantum \"Atrophy DMG\" to all target characters.",
+          "max_hp_ratio": 1.2,
+          "dot": {
+            "key": "thirstblood",
+            "multiplier": 0.8,
+            "hp_scale": 1
+          }
+        },
+        {
+          "id": "skill06",
+          "name": "Death Wishes For More Death",
+          "target": "aoe",
+          "multiplier": 0,
+          "energy": 5,
+          "tag": "AoE ATK",
+          "damage_type": "quantum",
+          "skill_id": 401403606,
+          "params": [
+            0.8
+          ],
+          "text": "Deals Quantum \"Atrophy DMG\" to all targets. Deals fatal damage to targets in the \"Death Rattle\" state.",
+          "max_hp_ratio": 0.8,
+          "dot": {
+            "key": "thirstblood",
+            "multiplier": 0.8,
+            "hp_scale": 1
+          }
+        }
+      ],
+      "max_phase": 2,
+      "phases": [
+        {
+          "phase": 1,
+          "hp_ratio": 1,
+          "hp_ratio_source": "default (no PhaseMaxHPRatio)",
+          "opening": [],
+          "pattern": [
+            "skill03",
+            "skill02"
+          ]
+        },
+        {
+          "phase": 2,
+          "hp_ratio": 1,
+          "hp_ratio_source": "default (no PhaseMaxHPRatio)",
+          "opening": [],
+          "pattern": [
+            "skill03",
+            "skill02"
+          ],
+          "enter": {
+            "trigger": "hp-zero",
+            "refill": true,
+            "dispel": false,
+            "kill_summons": false,
+            "action_delay": 0,
+            "ai_flag": 1,
+            "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: Monster_W4_Pollux_00_IF_PhaseController_LockHP OnLimboWaitHeal -> Monster_W4_Pollux_00_IF_PassiveSkill_Insert -> GlobalTaskListTemplate Monster_ChangePhase"
+          }
+        }
+      ],
+      "interactions": [
+        {
+          "kind": "linked-summons",
+          "summons": [
+            {
+              "key": "the-long-arms-of-sorrow-401207604",
+              "place": "before"
+            },
+            {
+              "key": "the-long-arms-of-sorrow-401207704",
+              "place": "after"
+            }
+          ],
+          "shared_hp": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: Monster_W4_Pollux_00_IF_SkillP01 OnStart SummonMonster {SummonID0} BeforeCaster, SummonMonster {SummonID1} AfterCaster, DefineHPSharedGroup MainTarget=Caster SubTargets=CasterSummonedMinions; MMonster_W4_PolluxPart_00_IF_Status OnCreate LockHP (the Arms never die)",
+          "text": "Game text (SkillP05 \"Brilliance-Devouring Abyss\", the Arms' \"Death Blooms\") and recording 2026.12.05 06.23.45.29: both Long Arms stand from the start and never die; hits on them take the Guide's HP (HP shared group)."
+        },
+        {
+          "kind": "weakness-from-summons",
+          "own": [],
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: MMonster_W4_Pollux_00_IF_SkillP01_WeaknessControl OnStack StackWeakness [] (no Weakness); OnListenBreak of the L / R Arm -> _Part01 / _Part02_Weakness (StackWeakness Attach) on the Guide and the other Arm; OnListenEndBreak removes it",
+          "text": "Game text SkillP05: \"has no Weakness. When The Long Arms of Sorrow is in the Weakness Broken state, its initial Weakness will be added to all other enemy targets until it recovers from the Weakness Broken state.\""
+        },
+        {
+          "kind": "charge-state",
+          "dmg_reduction": 0.9,
+          "toughness_protection": true,
+          "fill": 0.2,
+          "counter": 0.3,
+          "empty_hp_loss": 0.15,
+          "action_delay": 2,
+          "enter_attack": "skill05",
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: SkillP01 (AllDamageReduce SkillP03[4], WeakControl, BloodPool); MMonster_W4_Pollux_00_IF_Status OnListenHPChange (TeamLight, HP change < 0, not Strengthen / BreakMark / broken): _EnergyValue += HP lost / Max HP x SkillP02[2] (max 1) -> at 1, after the turn / skill: Skill05 (Fragrance of Death; SetActionDelay Skill05[2]); MMonster_W4_Pollux_00_IF_Strengthen OnCreate removes AllDamageReduce + WeakControl, _Strengthen_Shield = SkillP03[0] x MaxHP lowered by the DMG of every hit on the Guide or its summons; at 0 or on a break: _Strengthen_BreakMark (DamageStance = current Toughness, TriggerCountDown, at the attack's end) + Stun_Insert LoseHPByRatio SkillP03[3]; Status OnBeingBreak while BloodPool removes both protections; _Strengthen_Break OnDestroy (break ends): BloodPool again (gauge from 0); PassiveSkill_Insert (phase change) adds AllDamageReduce + WeakControl again",
+          "text": "Game text SkillP02 \"Inky Fog of a Near-Death Dream\": decreases DMG received and Toughness Protection; allies losing HP fill \"Desperate Bubble\"; full: \"Fragrance of Death\" removes both; when it is dispelled the unit takes DMG and is Weakness Broken. Recording 06.23.45.29: gauge full ~97 AV, FoD to 320 AV, HP 51 -> 34% at once, Weakness Broken."
+        },
+        {
+          "kind": "retaliation",
+          "on": "linked-summons",
+          "while": "charging",
+          "damage": 600,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: MMonster_W4_PolluxPart_00_IF_Reflex (MDF_ReflexDamageValue = SkillP04[0]) on CasterSummonedMinions: OnAfterBeingAttacked DamageByAttackProperty DamageValue {MDF_ReflexDamageValue} ByBaseDamage on the attacker; added by PassiveSkill_Insert / SkillP01_Insert01 / _Strengthen_Break OnDestroy (charging), removed by Skill05 (Fragrance of Death)",
+          "text": "Game text SkillP04 \"Flesh-Corroding Retaliation\": the Long Arms of Sorrow gain \"Corrosive Retaliation\"."
+        },
+        {
+          "kind": "negative-hp",
+          "turns": 2,
+          "dmg_down": 0.9,
+          "break_down": 0.5,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: MMonster_W4_Pollux_00_IF_SkillP01_NegativeBlood_Controller (MDF_NegativeBlood_Target_DeathCountDown / _FatigueRatio / _StanceBreakDownRatio = SkillP01[0..2]) -> _NegativeBlood_Target on AllLightTeam: _LockHP EnableNegativeHP; _Display while NegativeHP != 0 (STAT_Fatigue): OnPhase1 countdown 0 -> DamageValue {NegativeHP} (fatal), else countdown -1",
+          "text": "Game text SkillP01 \"Dying Struggle\": all targets are \"Overloadable\"; targets in \"Death Rattle\" deal greatly reduced DMG and have greatly reduced Weakness Break Efficiency; after a certain number of turns in it they receive fatal damage. Recording 06.23.45.29 shows the \"HP Overload\" banner."
+        },
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "not run: Skill06 being fatal to allies in it, the heal of allies while the FoD counter drops (share x SkillP03[1]) and on an Arm break in FoD (SkillP01 of the Arm), Skill04 (restore a broken Arm) as its extra action in FoD, Skill02 of the Arms (blast + 8% Max HP Atrophy) in FoD, the Skill06 step of its second life in FoD (AIFlag 3), +SPD in FoD (Skill05[0] per turn)",
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: _SkillP01_NegativeBlood_*, _Strengthen_Shield HealHP, Monster_W4_Pollux_00_Strengthen_SpeedAdded, Monster_W4_Pollux_00_IF_AI Phase2_Strengthen"
+        }
+      ],
+      "pattern": [
+        "skill03",
+        "skill02"
+      ],
+      "per_turn": "skill01",
+      "rotation": {
+        "confidence": "auto",
+        "phases": [
+          {
+            "phase": 1,
+            "opening": [],
+            "pattern": [
+              "skill03",
+              "skill02"
+            ],
+            "note": "walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill03 | AIFlag=2: Skill02"
+          },
+          {
+            "phase": 2,
+            "opening": [],
+            "pattern": [
+              "skill03",
+              "skill02"
+            ],
+            "note": "walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill03 | AIFlag=2: Skill02"
+          }
+        ],
+        "notes": "Monster_W4_Pollux_00_IF_AI: in both phases it alternates Skill03 (To Mourn the Departing: Atrophy DMG to 3 random targets) and Skill02 (To Bury the Slumbered: 1200% distributed evenly over all allies); on an extra action (\"OneMore\", source not decoded) it uses Skill01 (400%), or Skill04 (restore a Broken Long Arm) if one is Broken. Phase 2 \"Strengthen\" group (after its Fragrance of Death state): AIFlag 3 adds Skill06 (Death Wishes For More Death: Atrophy AoE, kills targets in Death Rattle). Skill05 (To Die in Aromatic Pain) enters Fragrance of Death when \"Desperate Bubble\" (fed by allies losing HP) is full. Has no Weakness itself: Breaking a Long Arm of Sorrow adds that arm's Weakness to the other enemies until it recovers. || Config/ConfigAI/Monster_W4_Pollux_00_IF_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs); phase 1 shown as the pattern, every phase in phases[]: walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill03 | AIFlag=2: Skill02. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W4_Pollux_00_IF_AI.json"
+      },
+      "summons": [
+        "the-long-arms-of-sorrow-401207604",
+        "the-long-arms-of-sorrow-401207704"
+      ],
+      "mechanics": [
+        "boss-phases:2",
+        "steadfast-safeguard",
+        "dot:unremovable-atrophy"
+      ],
+      "passives": [
+        {
+          "skill_id": 401403607,
+          "key": "SkillP02",
+          "name": "Inky Fog of a Near-Death Dream",
+          "params": [
+            1,
+            0.8,
+            0.2,
+            1,
+            0,
+            5
+          ],
+          "text": "Decreases the initial DMG this unit receives, and grants Toughness Protection state. When targets lose HP, they accumulate \"Desperate Bubble.\" When \"Desperate Bubble\" reaches the maximum, this unit enters the \"Fragrance of Death\" state. Under that state, removes this unit's DMG Reduction and Toughness Protection states. When \"Fragrance of Death\" is dispelled, this unit takes DMG and enters Weakness Break state."
+        },
+        {
+          "skill_id": 401403608,
+          "key": "SkillP03",
+          "name": "Because I Could Not Stop For Death",
+          "params": [
+            0.3,
+            0.3,
+            0,
+            0.15,
+            0.9
+          ],
+          "text": "When \"Guide of Withering and Decay\" or \"The Long Arms of Sorrow\" attacks a target with an ability, applies a special Unremovable DoT state to the target. While under this state, the higher the target's HP percentage is, the more DMG they take."
+        },
+        {
+          "skill_id": 401403609,
+          "key": "SkillEX01",
+          "params": [
+            0.5,
+            1,
+            1.5
+          ],
+          "text": "(text not found)"
+        },
+        {
+          "skill_id": 401403610,
+          "key": "SkillEX02",
+          "params": [],
+          "text": "(text not found)"
+        },
+        {
+          "skill_id": 401403611,
+          "key": "SkillEX03",
+          "params": [],
+          "text": "(text not found)"
+        },
+        {
+          "skill_id": 401403612,
+          "key": "SkillEX04",
+          "params": [
+            0.2,
+            0.05
+          ],
+          "text": "(text not found)"
+        },
+        {
+          "skill_id": 401403613,
+          "key": "SkillEX05",
+          "params": [
+            40,
+            20,
+            4,
+            0.1
+          ],
+          "text": "(text not found)"
+        },
+        {
+          "skill_id": 401403614,
+          "key": "SkillP01",
+          "name": "Dying Struggle",
+          "params": [
+            2,
+            0.9,
+            0.5
+          ],
+          "text": "All targets in the battle are inflicted with the \"Overloadable\" state. Targets in the \"Death Rattle\" state deal greatly reduced DMG and have greatly reduced Weakness Break Efficiency. If targets remain in the \"Death Rattle\" state for a certain number of turns, they will receive fatal damage."
+        },
+        {
+          "skill_id": 401403615,
+          "key": "SkillP04",
+          "name": "Flesh-Corroding Retaliation",
+          "params": [
+            600
+          ],
+          "text": "When the \"Guide of Withering and Decay\" is in the \"Dream of Demise\" state, \"The Long Arms of Sorrow\" will gain the \"Corrosive Retaliation\" state."
+        },
+        {
+          "skill_id": 401403616,
+          "key": "SkillP05",
+          "name": "Brilliance-Devouring Abyss",
+          "params": [],
+          "text": "\"Guide of Withering and Decay\" has no Weakness. When \"The Long Arms of Sorrow\" is in the Weakness Broken state, its initial Weakness will be added to all other enemy targets until it recovers from the Weakness Broken state."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 4014036 base x MonsterConfig 401403604 ratio x EliteGroup 97 x HardLevelGroup 1 Lv90. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum). MonsterConfig CustomValues/DynamicValues HardLevel 4 (difficulty tier the ability files read).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 401403604, MonsterTemplateConfig 4014036, EliteGroup 97, HardLevelGroup 1:90, MonsterSkillConfig 401403601/401403602/401403603/401403604/401403605/401403606/401403607/401403608/401403609/401403610/401403611/401403612/401403613/401403614/401403615/401403616",
+        "ratios": {
+          "template": {
+            "hp": 46500,
+            "atk": 18,
+            "def": 210,
+            "spd": 144,
+            "toughness": 2400
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 97,
+            "hp": 2.7,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 90,
+            "hp": 236.53471,
+            "atk": 36.821384,
+            "def": 5.238095,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W4_Pollux_00_IF_AI.json",
+        "phases": "Config/ConfigCharacter/Monster/Monster_W4_Pollux_00_Config_IF.json, Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json, Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability.json"
+      }
+    },
+    "the-long-arms-of-sorrow-401207604": {
+      "id": "the-long-arms-of-sorrow-401207604",
+      "monster_id": 401207604,
+      "name": "The Long Arms of Sorrow",
+      "rank": "MinionLv2",
+      "level": 90,
+      "hp": 593939,
+      "atk": 662.78,
+      "def": 1100,
+      "spd": 158.4,
+      "toughness": 180,
+      "weaknesses": [
+        "wind",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0.2,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0.5,
+      "debuff_res": {
+        "ctrl": 0.5
+      },
+      "effect_res": 0.4,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "The Living Shan't Flee",
+          "target": "single",
+          "multiplier": 3,
+          "energy": 5,
+          "tag": "Single Target",
+          "damage_type": "quantum",
+          "skill_id": 401207601,
+          "params": [
+            3
+          ],
+          "text": "Deals minor Quantum DMG to one target."
+        },
+        {
+          "id": "skill02",
+          "name": "The Dead Shan't Avoid",
+          "target": "blast",
+          "multiplier": 3,
+          "energy": 5,
+          "tag": "Blast",
+          "damage_type": "quantum",
+          "skill_id": 401207602,
+          "params": [
+            3,
+            1.5,
+            0.08,
+            0.08
+          ],
+          "text": "Deals minor Quantum DMG and Quantum \"Atrophy DMG\" to one target and adjacent targets.",
+          "adjacent_multiplier": 1.5
+        }
+      ],
+      "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "part-broken",
+          "toughness": 210,
+          "hp_loss": 0.03,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: MMonster_W4_PolluxPart_00_IF_Reflex / _Link OnBeingBreak (not while MinionsSuperArmorBreak) -> TurnInsertAbility Monster_W4_PolluxPart_00_IF_SkillP01_Insert01 / 02_Phase02: WeakControl lifted, DamageStance on CasterSummoner #-451571518 (SkillP01[0]), LoseHPByRatio #175956013 (SkillP01[1]) Floor 1 (Monster_W4_PolluxPart_00_Config_IF DynamicValues)",
+          "text": "Game text \"Death Blooms\": \"When Breaking The Long Arms of Sorrow, reduces Guide of Withering and Decay's Toughness and HP.\""
+        },
+        {
+          "kind": "super-armor",
+          "dmg_reduction": 0.5,
+          "break_delay": 0,
+          "broken_dmg_taken": 1,
+          "break_self_damage": 0,
+          "follows_summoner": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: Monster_W4_PolluxPart_00_IF(_L)_PassiveSkill_Initiate MMonster_W4_PolluxPart_00_IF_MinionsSuperArmorController (MDF_MinionsSuperArmor_AllDamageReduce #-1443370927 = SkillEX01[0], _AllDamageTypeTakenRatio #1832842276 = SkillEX01[1]): MinionsSuperArmor StackProperty AllDamageReduce; OnListenBreak of the Guide (NegativeBlood_Controller): MinionsSuperArmorBreak (DamageStance current Toughness, AllDamageTypeTakenRatio) until the Guide's OnListenEndBreak (ExitBreakState)",
+          "text": "In-game boss trait (recording 06.23.45.29, 0:01): \"Boss Mirage and its summons take 50% less DMG. After its Weakness is broken ... the DMG it receives increases by 100%.\""
+        }
+      ],
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "The Long Arms of Sorrow: Skill01 (300%) every turn; enhanced to Skill02 (blast + Atrophy) while the Guide is in Fragrance of Death. Breaking it lowers the Guide's Toughness. || Config/ConfigAI/Monster_W4_PolluxPart_00_IF_AI.json: no flag state machine; modelled as its first active skill every turn.",
+        "source": "Config/ConfigAI/Monster_W4_PolluxPart_00_IF_AI.json"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 401207603,
+          "key": "SkillP01",
+          "name": "Death Blooms",
+          "params": [
+            210,
+            0.03,
+            0.15,
+            0.3
+          ],
+          "text": "While \"Guide of Withering and Decay\" is in \"Fragrance of Death\" state, \"The Long Arms of Sorrow's\" \"The Living Shan't Flee\" is enhanced to \"The Dead Shan't Avoid.\" When Breaking \"The Long Arms of Sorrow,\" reduces \"Guide of Withering and Decay's\" Toughness and HP. If \"Guide of Withering and Decay\" is in the \"Fragrance of Death\" state at this time, all targets additionally restore HP."
+        },
+        {
+          "skill_id": 401207604,
+          "key": "SkillEX01",
+          "params": [
+            0.5,
+            1,
+            1.5
+          ],
+          "text": "(text not found)"
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 4012076 base x MonsterConfig 401207604 ratio x EliteGroup 97 x HardLevelGroup 1 Lv90. Summoned (by guide-of-withering-and-decay-401403604); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum). MonsterConfig CustomValues/DynamicValues HardLevel 4 (difficulty tier the ability files read).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 401207604, MonsterTemplateConfig 4012076, EliteGroup 97, HardLevelGroup 1:90, MonsterSkillConfig 401207601/401207602/401207603/401207604",
+        "ratios": {
+          "template": {
+            "hp": 930,
+            "atk": 18,
+            "def": 210,
+            "spd": 120,
+            "toughness": 180
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 97,
+            "hp": 2.7,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 90,
+            "hp": 236.53471,
+            "atk": 36.821384,
+            "def": 5.238095,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W4_PolluxPart_00_IF_AI.json"
+      }
+    },
+    "the-long-arms-of-sorrow-401207704": {
+      "id": "the-long-arms-of-sorrow-401207704",
+      "monster_id": 401207704,
+      "name": "The Long Arms of Sorrow",
+      "rank": "MinionLv2",
+      "level": 90,
+      "hp": 593939,
+      "atk": 662.78,
+      "def": 1100,
+      "spd": 158.4,
+      "toughness": 180,
+      "weaknesses": [
+        "ice",
+        "quantum"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0.2,
+        "ice": 0,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0,
+        "imaginary": 0.2
+      },
+      "control_res": 0.5,
+      "debuff_res": {
+        "ctrl": 0.5
+      },
+      "effect_res": 0.4,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "The Living Shan't Flee",
+          "target": "single",
+          "multiplier": 3,
+          "energy": 5,
+          "tag": "Single Target",
+          "damage_type": "quantum",
+          "skill_id": 401207704,
+          "params": [
+            3
+          ],
+          "text": "Deals minor Quantum DMG to one target."
+        },
+        {
+          "id": "skill02",
+          "name": "The Dead Shan't Avoid",
+          "target": "blast",
+          "multiplier": 3,
+          "energy": 5,
+          "tag": "Blast",
+          "damage_type": "quantum",
+          "skill_id": 401207705,
+          "params": [
+            3,
+            1.5,
+            0.08,
+            0.08
+          ],
+          "text": "Deals minor Quantum DMG and Quantum \"Atrophy DMG\" to one target and adjacent targets.",
+          "adjacent_multiplier": 1.5
+        }
+      ],
+      "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "part-broken",
+          "toughness": 210,
+          "hp_loss": 0.03,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: MMonster_W4_PolluxPart_00_IF_Reflex / _Link OnBeingBreak (not while MinionsSuperArmorBreak) -> TurnInsertAbility Monster_W4_PolluxPart_00_IF_SkillP01_Insert01 / 02_Phase02: WeakControl lifted, DamageStance on CasterSummoner #-451571518 (SkillP01[0]), LoseHPByRatio #175956013 (SkillP01[1]) Floor 1 (Monster_W4_PolluxPart_01_Config_IF DynamicValues)",
+          "text": "Game text \"Death Blooms\": \"When Breaking The Long Arms of Sorrow, reduces Guide of Withering and Decay's Toughness and HP.\""
+        },
+        {
+          "kind": "super-armor",
+          "dmg_reduction": 0.5,
+          "break_delay": 0,
+          "broken_dmg_taken": 1,
+          "break_self_damage": 0,
+          "follows_summoner": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: Monster_W4_PolluxPart_00_IF(_L)_PassiveSkill_Initiate MMonster_W4_PolluxPart_00_IF_MinionsSuperArmorController (MDF_MinionsSuperArmor_AllDamageReduce #-1443370927 = SkillEX01[0], _AllDamageTypeTakenRatio #1832842276 = SkillEX01[1]): MinionsSuperArmor StackProperty AllDamageReduce; OnListenBreak of the Guide (NegativeBlood_Controller): MinionsSuperArmorBreak (DamageStance current Toughness, AllDamageTypeTakenRatio) until the Guide's OnListenEndBreak (ExitBreakState)",
+          "text": "In-game boss trait (recording 06.23.45.29, 0:01): \"Boss Mirage and its summons take 50% less DMG. After its Weakness is broken ... the DMG it receives increases by 100%.\""
+        }
+      ],
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "As the other Long Arms of Sorrow (other Weakness pair). || Config/ConfigAI/Monster_W4_PolluxPart_00_IF_AI.json: no flag state machine; modelled as its first active skill every turn.",
+        "source": "Config/ConfigAI/Monster_W4_PolluxPart_00_IF_AI.json"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 401207706,
+          "key": "SkillP01",
+          "name": "Death Blooms",
+          "params": [
+            210,
+            0.03,
+            0.15,
+            0.3
+          ],
+          "text": "While \"Guide of Withering and Decay\" is in \"Fragrance of Death\" state, \"The Long Arms of Sorrow's\" \"The Living Shan't Flee\" is enhanced to \"The Dead Shan't Avoid.\" When Breaking \"The Long Arms of Sorrow,\" reduces \"Guide of Withering and Decay's\" Toughness and HP. If \"Guide of Withering and Decay\" is in the \"Fragrance of Death\" state at this time, all targets additionally restore HP."
+        },
+        {
+          "skill_id": 401207707,
+          "key": "SkillEX01",
+          "params": [
+            0.5,
+            1,
+            1.5
+          ],
+          "text": "(text not found)"
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 4012077 base x MonsterConfig 401207704 ratio x EliteGroup 97 x HardLevelGroup 1 Lv90. Summoned (by guide-of-withering-and-decay-401403604); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum). MonsterConfig CustomValues/DynamicValues HardLevel 4 (difficulty tier the ability files read).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 401207704, MonsterTemplateConfig 4012077, EliteGroup 97, HardLevelGroup 1:90, MonsterSkillConfig 401207704/401207705/401207706/401207707",
+        "ratios": {
+          "template": {
+            "hp": 930,
+            "atk": 18,
+            "def": 210,
+            "spd": 120,
+            "toughness": 180
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 97,
+            "hp": 2.7,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 90,
+            "hp": 236.53471,
+            "atk": 36.821384,
+            "def": 5.238095,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W4_PolluxPart_00_IF_AI.json"
+      }
+    }
+  },
+  "period_buff": {
+    "id": 3110018,
+    "name": "Ruinous Embers",
+    "params": [
+      0.25,
+      0.15
+    ],
+    "text": "When an enemy target with \"Steadfast Safeguard\" is Weakness Broken, dispels control debuffs for all ally targets and activates their Ultimates. / Increases Skill DMG taken by all enemy targets by 25% and increases Elation DMG taken by 15%.",
+    "source": "MazeBuff 3110018"
+  },
+  "as": {
+    "boss": "guide-of-withering-and-decay-401403604",
+    "rules": [
+      "Game text (TextMapEN 7039255158974959772, Apocalyptic Shadow rules): an action-value timer is reduced after every action by either side. If the boss is defeated, score = 100% of the boss HP part plus points for the remaining action value; otherwise only the percentage of boss HP removed counts. Final score = node 1 + node 2.",
+      "Points per boss HP and per remaining action value: ConstValueChallengeCommon Strong_Challenge_Battle_MaxHPScore 2000 and _MaxDelaySliceScore 2000, applied by StrongChallenge_Scoring_Ability_0001/0002 (src/modes/apocalypticShadow.ts)."
+    ],
+    "steadfast_safeguard": {
+      "text": "Damage received by Silver Knight of Virtuous Gallantry is greatly reduced. However, after being Weakness Broken, its action is additionally delayed and it receives more DMG, as well as recovering all targets' Skill Points and activating all targets' Ultimates. (this boss's SkillEX01 has no text; text from the Silver Knight's SkillEX01, MonsterSkillConfig 302401322, which has the same params)",
+      "params": [
+        0.5,
+        1,
+        1.5
+      ],
+      "period_rule": "When an enemy target with \"Steadfast Safeguard\" is Weakness Broken, dispels control debuffs for all ally targets and activates their Ultimates. / Increases Skill DMG taken by all enemy targets by 25% and increases Elation DMG taken by 15%.",
+      "reading": "Boss trait SkillEX01 (same text and params [0.5, 1, 1.5] on all three bosses): DMG taken greatly reduced while Steadfast Safeguard holds; when Weakness Broken its action is delayed further, it takes more DMG, all allies recover Skill Points and their Ultimates are activated (this period: control debuffs on allies dispelled too). The params are [Common_Defence, WeaknessDMGUpRatio, BreakDelay] (the configs pass MDF_IF_BOSS_Common_Defence / _WeaknessDMGUpRatio / _BreakDelay = SkillEX01[0] / [1] / [2] to the SuperArmorController, e.g. Monster_W4_Pollux_00_Ability_IF SkillP01): 50% less DMG unbroken, DMG taken +100% while Broken (both in the in-game trait text, recording 2026.12.05 06.23.45.29), extra delay 150% on the break."
+    },
+    "phases": "Bosses have 2 phases. The `phases` of each boss (decoded by tools/gamedata/stages/phases.mjs from its character config and ability files) give the Max HP ratio, turn pattern and entry of every phase (HP 0 -> limbo -> Monster_ChangePhase: full HP of the new phase and a full toughness bar).",
+    "finality_axiom_choices": [
+      {
+        "id": 3111065,
+        "name": "Unstoppable Force",
+        "params": [
+          0.2
+        ],
+        "text": "DMG dealt by memosprites ignores 20% of the target's DEF.",
+        "source": "MazeBuff 3111065"
+      },
+      {
+        "id": 3111066,
+        "name": "Innervation",
+        "params": [
+          0.3,
+          0.01,
+          0.15
+        ],
+        "text": "Increases all allies' Skill DMG by 30%. At the start of their turn, if their current HP percentage is equal to or lower than 1%, restores HP equal to 15% of their Max HP.",
+        "source": "MazeBuff 3111066"
+      },
+      {
+        "id": 3111067,
+        "name": "Unstoppable Momentum",
+        "params": [
+          1,
+          0.4,
+          3
+        ],
+        "text": "When a character uses Ultimate, increases their Weakness Break Efficiency by 100% and increases CRIT DMG by 40%, lasting for 3 turn(s).",
+        "source": "MazeBuff 3111067"
+      }
+    ],
+    "finality_axiom_note": "ChallengeBossGroupExtra 3023 BuffList2: read as this node's choices (BuffList1/2/3 = node 1/2/3, inferred).",
+    "score_targets": [
+      {
+        "id": 3001,
+        "type": "TOTAL_SCORE",
+        "name": "Gain #1 points",
+        "value": 4000
+      },
+      {
+        "id": 3002,
+        "type": "TOTAL_SCORE",
+        "name": "Gain #1 points",
+        "value": 5200
+      },
+      {
+        "id": 3003,
+        "type": "TOTAL_SCORE",
+        "name": "Gain #1 points",
+        "value": 6600
+      }
+    ],
+    "scoring_group": 902,
+    "bosses_listed": "ChallengeBossMazeExtra 30234 MonsterID1/2/3 = [501402404,401403604,302401304] (the bosses of nodes 1, 2, 3)",
+    "group_maze_buff": {
+      "id": 3031001,
+      "name": "Word Shatter",
+      "params": [
+        0.6,
+        6
+      ],
+      "text": "When allies use their Ultimate to attack an enemy target, inflicts the target with Shatter, stacking up to 6 time(s). At the start of the target's turn or when the target is defeated, deals a set amount of DMG to the target and adjacent targets based on the number of Shatter stacks.",
+      "source": "MazeBuff 3031001",
+      "note": "ChallengeBossGroupConfig MazeBuffID; the stage itself binds MazeBuff 3110018 (StageConfig _BindingMazeBuff), which is period_buff. This one is probably a leftover (not used)."
+    }
+  },
+  "kill_energy": {
+    "value": 10,
+    "scaled_by_err": true,
+    "source": "Config/ConfigAbility/Avatar/Avatar_Common_Ability.json: Avatar_Common_PassiveSkill AddModifier Local_SPAdd MDF_AddValue 10; Local_SPAdd OnTriggerDeath ModifySPNew AddValue (Energy Regeneration Rate applies) on the character that landed the killing blow (memosprites: none)"
+  }
+}

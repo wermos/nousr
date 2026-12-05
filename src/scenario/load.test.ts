@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { loadScenarioFile, parseScenario, ScenarioError } from './load'
+import { loadScenarioFile, parseScenario, resolveAccountPath, ScenarioError } from './load'
 import type { AccountScan, ScanRelic, ScenarioFile } from './types'
 
 const EXAMPLE = resolve(import.meta.dirname, '../../examples/acheron-welt-vs-tribbie.scenario.json')
@@ -416,5 +416,38 @@ describe('technique per member (K31)', () => {
   it('the schema takes a boolean and nothing else', () => {
     expect(problemsOf(withTechniques(true, ['yes' as unknown as boolean]))[0]).toMatch(/technique/)
     expect(problemsOf(withTechniques(true, [true]))).toEqual([])
+  })
+})
+
+describe("Aha's Big Help default on a stage (real stage files)", () => {
+  const onStage = (stage: string): boolean | undefined => {
+    const s = parseScenario({ ...minimal(), enemies: { stage } })
+    return s.enemies.stage?.bigHelp
+  }
+  it('is on when a wave enemy carries Voracity (MoC 12 node 3, PF Starward node 3)', () => {
+    expect(onStage('moc-1036-12-node3')).toBe(true)
+    expect(onStage('pf-2028-4-node3')).toBe(true)
+  })
+  it('is on when only summons carry Voracity (AS node 1: the Daybreak Squadron)', () => {
+    expect(onStage('as-3023-4-node1')).toBe(true)
+  })
+  it('is off on a stage without Voracity', () => {
+    expect(onStage('as-3023-4-node2')).toBe(false)
+    expect(onStage('pf-2028-4-node1')).toBe(false)
+  })
+})
+
+describe('account paths with a * follow the newest export', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'nousr-acct-'))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+  for (const f of ['archive_output-2026-12-04T20-38-19.json', 'archive_output-2026-12-05T22-32-53.json', 'archive_output-notes.txt', 'other.json']) writeFileSync(join(dir, f), '{}')
+  it('picks the last match in name order (the newest timestamp)', () => {
+    expect(resolveAccountPath(dir, 'archive_output-*.json')).toBe(resolve(dir, 'archive_output-2026-12-05T22-32-53.json'))
+  })
+  it('keeps a full name as it is (pinned anchors)', () => {
+    expect(resolveAccountPath(dir, 'archive_output-2026-12-04T20-38-19.json')).toBe(resolve(dir, 'archive_output-2026-12-04T20-38-19.json'))
+  })
+  it('fails when nothing matches', () => {
+    expect(() => resolveAccountPath(dir, 'nothing-*.json')).toThrow(/no file matches/)
   })
 })

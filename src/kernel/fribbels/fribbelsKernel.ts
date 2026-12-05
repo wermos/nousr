@@ -7,7 +7,7 @@
  * which uses Fribbels' compiler options.
  */
 import { BasicKey } from '../../../vendor/hsr-optimizer/src/lib/optimization/basicStatsArray'
-import { DamageFunctionType } from '../../../vendor/hsr-optimizer/src/lib/optimization/engine/damage/damageCalculator'
+import { DamageFunctionType, getDamageFunction } from '../../../vendor/hsr-optimizer/src/lib/optimization/engine/damage/damageCalculator'
 import { OutputTag } from '../../../vendor/hsr-optimizer/src/lib/optimization/engine/config/tag'
 import { generateContext } from '../../../vendor/hsr-optimizer/src/lib/optimization/context/calculateContext'
 import type { ActionModifier } from '../../../vendor/hsr-optimizer/src/lib/optimization/context/calculateActions'
@@ -26,7 +26,7 @@ import { useScoringStore } from '../../../vendor/hsr-optimizer/src/lib/stores/sc
 import { getGameMetadata } from '../../../vendor/hsr-optimizer/src/lib/state/gameMetadata'
 import { Metadata } from '../../../vendor/hsr-optimizer/src/lib/state/metadataInitializer'
 import type { CharacterId } from '../../../vendor/hsr-optimizer/src/types/character'
-import type { HealTallyHit, Hit } from '../../../vendor/hsr-optimizer/src/types/hitConditionalTypes'
+import type { CritHit, ElationHit, HealTallyHit, Hit } from '../../../vendor/hsr-optimizer/src/types/hitConditionalTypes'
 import type { Form, Teammate } from '../../../vendor/hsr-optimizer/src/types/form'
 import type { LightConeId } from '../../../vendor/hsr-optimizer/src/types/lightCone'
 import type {
@@ -110,6 +110,8 @@ export class FribbelsKernel implements ScenarioKernel {
       BE: c[BasicKey.BE]!,
       ERR: c[BasicKey.ERR]!,
       OHB: c[BasicKey.OHB]!,
+      // Out-of-combat Elation, as the character screen shows it (only Elation-path characters have any).
+      elation: c[BasicKey.ELATION] ?? 0,
       baseSPD: context.baseSPD,
     }
   }
@@ -143,9 +145,10 @@ export class FribbelsKernel implements ScenarioKernel {
     if (enemy.elementalWeak !== undefined) form.enemyElementalWeak = enemy.elementalWeak
     if (enemy.weaknessBroken !== undefined) form.enemyWeaknessBroken = enemy.weaknessBroken
 
-    const { x, actionDamage, context, extra } = simulate(
+    const elationProbe: ElationProbe = new Map()
+    const { x, actionDamage, context, extra } = withElationProbe(elationProbe, () => simulate(
       form, request.build, request.injectedBuffs, request.extraHits, request.attacker.characterId, [request.attacker, ...request.teammates],
-    )
+    ))
 
     // x is a buffer Fribbels reuses on the next run, so copy the numbers out now.
     const stats: CombatStats = {
@@ -162,6 +165,9 @@ export class FribbelsKernel implements ScenarioKernel {
       OHB: x.a[StatKey.OHB]!,
       // Weakness Break Efficiency as a fraction, which the runner multiplies an attack's toughness damage by (K7).
       breakEfficiency: x.a[StatKey.BREAK_EFFICIENCY_BOOST]!,
+      // The Elation path's stats (fractions), for kits that compare them (Yao Guang's Great Boon) or show them.
+      elation: x.a[StatKey.ELATION]!,
+      merrymaking: x.a[StatKey.MERRYMAKING]!,
     }
     const damage: Record<string, number> = {}
     for (const [ability, value] of Object.entries(actionDamage ?? {})) {
@@ -178,15 +184,20 @@ export class FribbelsKernel implements ScenarioKernel {
       for (const hit of action.hits ?? []) {
         // An extra hit rides on a host action of Fribbels' (see `extraHitModifier`) and is reported as ability EXTRA below.
         if (extraHitObjects.has(hit)) continue
-        const scaling = hitScaling(hit)
+        const scaling = hitScaling(hit, elationProbe)
         const output = hitOutput(hit)
-        list.push({ damage: x.getHitRegisterValue(hit.registerIndex), ...(output !== undefined && { output }), ...(scaling !== undefined && { scaling }) })
+        list.push({
+          damage: x.getHitRegisterValue(hit.registerIndex),
+          ...(output !== undefined && { output }),
+          ...(scaling !== undefined && { scaling }),
+          ...(isElationDamage(hit) && { elation: true as const }),
+        })
       }
     }
     if (extra.hits.length > 0) {
       hits[EXTRA_ABILITY] = extra.hits.map((hit) => {
-        const scaling = hitScaling(hit)
-        return { damage: x.getHitRegisterValue(hit.registerIndex), ...(scaling !== undefined && { scaling }) }
+        const scaling = hitScaling(hit, elationProbe)
+        return { damage: x.getHitRegisterValue(hit.registerIndex), ...(scaling !== undefined && { scaling }), ...(isElationDamage(hit) && { elation: true as const }) }
       })
       damage[EXTRA_ABILITY] = hits[EXTRA_ABILITY].reduce((sum, hit) => sum + hit.damage, 0)
     }
@@ -215,14 +226,35 @@ function hitOutput(hit: Hit): HitResult['output'] {
 /**
  * The multiple of ATK, HP and DEF Fribbels multiplies this hit by (damageCalculator.ts,
  * calculateInitialDamage), with the tick coefficient Additional DMG hits carry. Only the Crit and
- * Additional damage functions are priced this way. A hit that adds a Break Effect or Elation term to
+ * Additional damage functions are priced this way. A hit that adds a Break Effect term to
  * its ATK multiple, or that is not damage, has no plain multiple: undefined.
+ *
+ * Elation (docs/elation.md):
+ * - An Elation DMG hit (`ElationDamageFunction`: 7535.107 x elationScaling x (1 + Elation) x ...) is priced per 100% of its
+ *   `elationScaling`: damage is linear in it, so a part's `scaling` is the Elation DMG multiple the text gives (50% is 0.5).
+ * - A Crit hit with an Elation term in its ATK multiple (Sparxie's Ultimate: "(0.6 x Elation + 50%) of ATK") has the multiple
+ *   `atkScaling + elationAtkScaling x Elation`, with the Elation stat Fribbels used for that very hit (recorded by
+ *   `withElationProbe`). A part then states the text's ATK multiple with the same Elation in it.
  */
-function hitScaling(hit: Hit): number | undefined {
+/** Whether Fribbels tags the hit as Elation DMG (`DamageTag.ELATION` in its damage type mask), for `HitResult.elation`. */
+function isElationDamage(hit: Hit): boolean {
+  return hit.outputTag === OutputTag.DAMAGE && ((hit.damageType ?? 0) & DamageTag.ELATION) !== 0
+}
+
+function hitScaling(hit: Hit, elationProbe?: ElationProbe): number | undefined {
   if (hit.outputTag !== OutputTag.DAMAGE) return undefined
   let tick = 1
+  if (hit.damageFunctionType === DamageFunctionType.Elation) {
+    const elationScaling = (hit as ElationHit).elationScaling
+    return elationScaling > 0 ? elationScaling : undefined
+  }
   if (hit.damageFunctionType === DamageFunctionType.Crit) {
-    if (hit.beScaling != null || hit.elationAtkScaling != null) return undefined
+    if (hit.beScaling != null) return undefined
+    if (hit.elationAtkScaling != null) {
+      const elation = elationProbe?.get(hit)
+      if (elation === undefined) return undefined
+      return ((hit.atkScaling ?? 0) + hit.elationAtkScaling * elation) * tick + (hit.hpScaling ?? 0) + (hit.defScaling ?? 0)
+    }
   } else if (hit.damageFunctionType === DamageFunctionType.Additional) {
     tick = hit.tickCoefficient ?? 1
   } else if (hit.damageFunctionType === DamageFunctionType.HealTally) {
@@ -234,6 +266,33 @@ function hitScaling(hit: Hit): number | undefined {
     return undefined
   }
   return ((hit.atkScaling ?? 0) + (hit.hpScaling ?? 0) + (hit.defScaling ?? 0)) * tick
+}
+
+/** Per Crit hit with an Elation term in its ATK multiple, the Elation stat Fribbels priced it with. */
+type ElationProbe = Map<Hit, number>
+
+/**
+ * Records, for every Crit hit with an Elation term in its ATK multiple (`elationAtkScaling`), the Elation stat Fribbels reads for it
+ * (`calculateInitialDamage`, damageCalculator.ts ~1043: `x.getValue(StatKey.ELATION, hitIndex, scalingEntityIndex)`), so the hit's
+ * multiple can be reported (`hitScaling`). Fribbels' stat container is overwritten action by action, so the value can only be read
+ * while that hit is being priced: the Crit damage function's `apply` is wrapped for the duration of one synchronous simulation and
+ * restored in `finally`, as `withExtraHits` and `withTraceOverrides` do. It only reads; no number changes.
+ */
+function withElationProbe<T>(probe: ElationProbe, run: () => T): T {
+  const crit = getDamageFunction(DamageFunctionType.Crit)
+  const original = crit.apply
+  crit.apply = (x, action, hitIndex, context) => {
+    const hit = action.hits![hitIndex] as CritHit
+    if (hit.elationAtkScaling != null) {
+      probe.set(hit, x.getValue(StatKey.ELATION, hitIndex, hit.scalingEntityIndex ?? hit.sourceEntityIndex ?? 0))
+    }
+    return original(x, action, hitIndex, context)
+  }
+  try {
+    return run()
+  } finally {
+    crit.apply = original
+  }
 }
 
 /**
@@ -308,8 +367,11 @@ const EXTRA_HIT_ELEMENTS: Record<string, ElementTag> = {
  * character's modifiers inside it, so a hit cannot be appended afterwards; instead the attacker's controller factory is wrapped
  * for the duration of that one synchronous call and restored in `finally`.
  *
- * Each extra hit is a standard Additional DMG hit (`standardAdditional()`), so it is priced with the attacker's own ATK/HP/DEF,
- * CRIT, element and buffs, including the hit-level buffs aimed at Additional DMG. It is put on the default action of ability
+ * An 'ADDITIONAL' extra hit is a standard Additional DMG hit (`standardAdditional()`), so it is priced with the attacker's own
+ * ATK/HP/DEF, CRIT, element and buffs, including the hit-level buffs aimed at Additional DMG. An 'ELATION' extra hit is an Elation
+ * DMG hit built as Fribbels' Pearl builds her Elation Skill procs (`HitDefinitionBuilder.elation()`, damage type ELATION, its
+ * `elationScaling` and `punchlineStacks`, no toughness), priced by Fribbels' Elation damage function with the attacker's Elation,
+ * Merrymake, CRIT and the hit-level buffs aimed at Elation DMG. It is put on the default action of ability
  * kind BREAK (the last default action when there is none): of Fribbels' actions that is the one least likely to carry buffs
  * the damage should not get (its action-level buffs are Break's). The hit is `recorded(false)`, so the host action's own
  * total in `damage` does not change, and the adapter takes it out of the host's hit list and reports it as ability EXTRA.
@@ -320,9 +382,16 @@ function withExtraHits<T>(characterId: string, extraHits: readonly ExtraHit[], s
     const name = `Extra hit "${hit.id}"`
     if (ids.has(hit.id)) throw new Error(`${name}: the id is used twice in one request`)
     ids.add(hit.id)
-    if (hit.damageType !== 'ADDITIONAL') throw new Error(`${name}: damage type must be 'ADDITIONAL', got ${String(hit.damageType)}`)
-    if (hit.scalingStat !== 'ATK' && hit.scalingStat !== 'HP' && hit.scalingStat !== 'DEF') {
-      throw new Error(`${name}: scaling stat must be 'ATK', 'HP' or 'DEF', got ${String(hit.scalingStat)}`)
+    if (hit.damageType === 'ADDITIONAL') {
+      if (hit.scalingStat !== 'ATK' && hit.scalingStat !== 'HP' && hit.scalingStat !== 'DEF') {
+        throw new Error(`${name}: scaling stat must be 'ATK', 'HP' or 'DEF', got ${String(hit.scalingStat)}`)
+      }
+    } else if (hit.damageType === 'ELATION') {
+      if (typeof hit.punchline !== 'number' || !Number.isFinite(hit.punchline) || hit.punchline < 0) {
+        throw new Error(`${name}: punchline must be a number of 0 or more, got ${String(hit.punchline)}`)
+      }
+    } else {
+      throw new Error(`${name}: damage type must be 'ADDITIONAL' or 'ELATION', got ${String((hit as { damageType?: unknown }).damageType)}`)
     }
     if (typeof hit.multiple !== 'number' || !Number.isFinite(hit.multiple) || hit.multiple <= 0) {
       throw new Error(`${name}: multiple must be a positive number, got ${String(hit.multiple)}`)
@@ -344,13 +413,26 @@ function withExtraHits<T>(characterId: string, extraHits: readonly ExtraHit[], s
       if (action.actionIndex !== hostIndex) return
       const element = ElementTag[context.element as keyof typeof ElementTag]
       for (const extraHit of extraHits) {
-        const builder = HitDefinitionBuilder.standardAdditional()
-          .damageElement(extraHit.element !== undefined ? EXTRA_HIT_ELEMENTS[extraHit.element]! : element)
-          .recorded(false)
-        if (extraHit.scalingStat === 'ATK') builder.atkScaling(extraHit.multiple)
-        else if (extraHit.scalingStat === 'HP') builder.hpScaling(extraHit.multiple)
-        else builder.defScaling(extraHit.multiple)
-        const hit = builder.build() as Hit
+        const hitElement = extraHit.element !== undefined ? EXTRA_HIT_ELEMENTS[extraHit.element]! : element
+        let hit: Hit
+        if (extraHit.damageType === 'ELATION') {
+          // The builder Fribbels' own Elation kits use for an extra Elation DMG hit (Pearl.ts: her Elation Skill proc and the one
+          // her actionModifiers push onto an ally's Elation Skill), with no toughness.
+          hit = HitDefinitionBuilder.elation()
+            .damageType(DamageTag.ELATION)
+            .damageElement(hitElement)
+            .elationScaling(extraHit.multiple)
+            .punchlineStacks(extraHit.punchline)
+            .toughnessDmg(0)
+            .recorded(false)
+            .build() as Hit
+        } else {
+          const builder = HitDefinitionBuilder.standardAdditional().damageElement(hitElement).recorded(false)
+          if (extraHit.scalingStat === 'ATK') builder.atkScaling(extraHit.multiple)
+          else if (extraHit.scalingStat === 'HP') builder.hpScaling(extraHit.multiple)
+          else builder.defScaling(extraHit.multiple)
+          hit = builder.build() as Hit
+        }
         action.hits!.push(hit)
         slot.hits.push(hit)
       }
@@ -385,6 +467,8 @@ const INJECTED_STAT_KEYS: Record<InjectedStat, number> = {
   VULNERABILITY: StatKey.VULNERABILITY,
   TRUE_DMG: StatKey.TRUE_DMG_MODIFIER,
   FINAL_DMG: StatKey.FINAL_DMG_BOOST,
+  /** Never sent to the kernel: the battle applies it after (the check in `injectBuffs`). */
+  FINAL_DMG_MULTIPLY: StatKey.FINAL_DMG_BOOST,
   BREAK_EFFECT: StatKey.BE,
   EFFECT_HIT_RATE: StatKey.EHR,
   ATK_PERCENT: StatKey.ATK_P,
@@ -403,6 +487,11 @@ const INJECTED_STAT_KEYS: Record<InjectedStat, number> = {
   UNCONVERTIBLE_CRIT_DMG: StatKey.UNCONVERTIBLE_CD_BUFF,
   UNCONVERTIBLE_BREAK_EFFECT: StatKey.UNCONVERTIBLE_BE_BUFF,
   UNCONVERTIBLE_EFFECT_HIT_RATE: StatKey.UNCONVERTIBLE_EHR_BUFF,
+  // Local fork (2026-12-05): the stage buffs of src/modes (Finality's Axiom). Fribbels' own characters buff these keys the same way
+  // (AeonAha: x.buff(StatKey.ELATION / MERRYMAKING, ...)); BREAK_EFFICIENCY_BOOST is what `stats.breakEfficiency` reports (K7).
+  ELATION: StatKey.ELATION,
+  MERRYMAKING: StatKey.MERRYMAKING,
+  BREAK_EFFICIENCY: StatKey.BREAK_EFFICIENCY_BOOST,
 }
 
 /** NouSR damage type to Fribbels' `DamageTag` (config/tag.ts). */
@@ -435,6 +524,9 @@ function injectBuffs(context: ReturnType<typeof generateContext>, buffs: readonl
   const resolved = buffs.map((buff) => {
     const name = describeBuff(buff)
     const key = Object.hasOwn(INJECTED_STAT_KEYS, buff.stat) ? INJECTED_STAT_KEYS[buff.stat] : undefined
+    if (buff.stat === 'FINAL_DMG_MULTIPLY') {
+      throw new Error(`Injected buff ${name}: FINAL_DMG_MULTIPLY is applied by the battle after the kernel (Battle.priceWorld), not sent to it`)
+    }
     if (key === undefined) {
       throw new Error(`Injected buff ${name}: unknown stat "${String(buff.stat)}". Known: ${Object.keys(INJECTED_STAT_KEYS).join(', ')}`)
     }
@@ -522,7 +614,23 @@ function unitForm(unit: KernelUnit, asTeammate: boolean): Form {
   )
   const role = asTeammate ? 'teammate' : 'attacker'
   overlay(form.characterConditionals, unit.characterConditionals, `character ${unit.characterId} as ${role}`)
-  overlay(form.lightConeConditionals, unit.lightConeConditionals, `light cone ${unit.lightConeId} as ${role}`)
+  // A light cone's passive works only for a wearer of its Path, and Fribbels' form then has no light cone conditionals at all. The
+  // wearer's module cannot know that (it sees the kit, not the game's Path), so its switches are dropped here rather than refused
+  // (Dan Heng PT, Preservation, wearing In the Name of the World, Nihility, on the 2026-12-04 account). They are still checked
+  // against the keys the cone has for a wearer of its own Path, so a typo is refused either way.
+  const characters = metadata.characters as Record<string, { path?: string }>
+  const lightConePath = (metadata.lightCones as Record<string, { path?: string }>)[unit.lightConeId]?.path
+  const characterPath = characters[unit.characterId]?.path
+  const samePath = lightConePath === undefined || characterPath === undefined || lightConePath === characterPath
+  if (samePath || Object.keys(form.lightConeConditionals).length > 0) {
+    overlay(form.lightConeConditionals, unit.lightConeConditionals, `light cone ${unit.lightConeId} as ${role}`)
+  } else {
+    const wearerOfPath = Object.keys(characters).find((id) => characters[id]?.path === lightConePath)
+    const own = wearerOfPath === undefined
+      ? {}
+      : generateFullDefaultForm(wearerOfPath as CharacterId, unit.lightConeId as LightConeId, 0, unit.superimposition, asTeammate, 0).lightConeConditionals
+    overlay({ ...own }, unit.lightConeConditionals, `light cone ${unit.lightConeId} as ${role} (on a wearer of another Path: no effect)`)
+  }
   return form
 }
 

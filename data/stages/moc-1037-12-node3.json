@@ -1,0 +1,925 @@
+{
+  "format": "nousr-stage",
+  "version": 1,
+  "id": "moc-1037-12-node3",
+  "mode": "moc",
+  "name": "Echo of Darkness - Starward (node 3): Alloy Mechatron: King Pom-Pom",
+  "source": "DimbreathBot/TurnBasedGameData @ 957e082: StageConfig 30127123, ChallengeMazeTierce 5613",
+  "generated_by": "tools/gamedata/stages/build-stages.mjs",
+  "level": 95,
+  "period": "moc-2026-12-echo-of-darkness",
+  "period_dates": "2026-12-14 to 2027-01-25 (UTC+8, README; next period)",
+  "cycles": {
+    "first": 150,
+    "later": 100,
+    "limit": 45,
+    "limit_scope": "Starward: 45 cycles shared by nodes 1, 2 and 3 (ChallengeMazeTierce 5613 field GNOOAGPBNLD; obfuscated name, read as the cycle pool: matches the recording's 45)",
+    "targets": [
+      {
+        "id": 601,
+        "type": "ROUNDS_LEFT",
+        "name": "Win with at least <unbreak>#1[i]</unbreak> Cycle(s) left",
+        "value": 15
+      },
+      {
+        "id": 602,
+        "type": "ROUNDS_LEFT",
+        "name": "Win with at least <unbreak>#1[i]</unbreak> Cycle(s) left",
+        "value": 30
+      },
+      {
+        "id": 603,
+        "type": "DEAD_AVATAR",
+        "name": "No more than <unbreak>#1[i]</unbreak> downed character(s)",
+        "value": null
+      }
+    ]
+  },
+  "weakness_hint": [
+    "fire",
+    "imaginary"
+  ],
+  "waves": [
+    {
+      "enemies": [
+        "joy-ascendant-5023010",
+        "present-inebriated-in-revelry-3003050"
+      ]
+    },
+    {
+      "enemies": [
+        "alloy-mechatron-king-pom-pom-5014020"
+      ]
+    }
+  ],
+  "enemies": {
+    "joy-ascendant-5023010": {
+      "id": "joy-ascendant-5023010",
+      "monster_id": 5023010,
+      "name": "Joy Ascendant",
+      "rank": "Elite",
+      "level": 95,
+      "hp": 2618684,
+      "atk": 750.61,
+      "def": 1150,
+      "spd": 190.08,
+      "toughness": 420,
+      "weaknesses": [
+        "fire",
+        "lightning",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Rapturous Exhalation",
+          "target": "single",
+          "multiplier": 3.5,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "wind",
+          "skill_id": 502301001,
+          "params": [
+            3.5
+          ],
+          "text": "Deals Wind DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Jubilation",
+          "target": "bounce",
+          "multiplier": 3,
+          "energy": 5,
+          "tag": "Bounce",
+          "damage_type": "wind",
+          "skill_id": 502301002,
+          "params": [
+            3,
+            0.5,
+            0.35,
+            0.7
+          ],
+          "text": "Consecutively deals Wind DMG to random single targets. Each hit has a chance to inflict \"Paramount Bliss\" on the attacked target. When this ability is used, if there are other \"Joy Ascendants\" on the field, they will also use this ability simultaneously.",
+          "hits": 1
+        },
+        {
+          "id": "skill03",
+          "name": "Blossoming Smile",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "damage_type": "wind",
+          "skill_id": 502301003,
+          "params": [],
+          "text": "Enters the \"Budding\" state. Uses \"Euphoric Spiral\" on all targets during the next action.",
+          "kind": "charging"
+        },
+        {
+          "id": "skill04",
+          "name": "Euphoric Spiral",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Impair",
+          "damage_type": "wind",
+          "skill_id": 502301004,
+          "params": [
+            5,
+            0.3,
+            1
+          ],
+          "text": "Deals DMG to all targets. If a target has the \"Paramount Bliss\" effect, removes \"Paramount Bliss,\" delays their action, and reduces Skill Point(s).",
+          "kind": "impair",
+          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+        }
+      ],
+      "max_phase": 1,
+      "opening": [
+        "skill01",
+        "skill02",
+        "skill02",
+        "skill03"
+      ],
+      "pattern": [
+        "skill04",
+        "skill01",
+        "skill02",
+        "skill03"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "Config/ConfigAI/Monster_XP_Elite02_03_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill02 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=3: Skill02 | AIFlag=4: Skill03 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=5: Skill04 | AIFlag=6: Skill01 (else Skill02 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=7: Skill02 | AIFlag=8: Skill03 (else Skill02 if ByIsContainModifier(ModifierName=OneMore)). Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_XP_Elite02_03_AI.json"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 502301005,
+          "key": "PassiveSkill01",
+          "name": "Illwish Fission",
+          "params": [
+            0.85,
+            0.4,
+            1.2,
+            0.66,
+            0.4,
+            1.2,
+            5,
+            0.857,
+            0.571
+          ],
+          "text": "Upon receiving fatal damage, splits into 2 \"Joy Ascendant: Prelude\" and grants targets a certain amount of Punchline. When \"Joy Ascendant: Prelude\" receives fatal damage, it splits into 2 \"Joy Ascendant: Finale\" and grants targets a certain amount of Punchline. \"Joy Ascendant: Finale\" will not split further."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 5023010 base x MonsterConfig 5023010 ratio x EliteGroup 175 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5023010, MonsterTemplateConfig 5023010, EliteGroup 175, HardLevelGroup 3:95, MonsterSkillConfig 502301001/502301002/502301003/502301004/502301005",
+        "ratios": {
+          "template": {
+            "hp": 558,
+            "atk": 18,
+            "def": 210,
+            "spd": 144,
+            "toughness": 420
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 175,
+            "hp": 12.5,
+            "atk": 1.2,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_XP_Elite02_03_AI.json"
+      }
+    },
+    "present-inebriated-in-revelry-3003050": {
+      "id": "present-inebriated-in-revelry-3003050",
+      "monster_id": 3003050,
+      "name": "\"Present Inebriated in Revelry\"",
+      "rank": "Elite",
+      "level": 95,
+      "hp": 5237367,
+      "atk": 750.61,
+      "def": 1150,
+      "spd": 158.4,
+      "toughness": 300,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Precious Blood Shed For You",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 5,
+          "tag": "Impair",
+          "damage_type": "wind",
+          "skill_id": 300305001,
+          "params": [
+            1,
+            2,
+            1.2,
+            3,
+            3
+          ],
+          "text": "High chance of inflicting Carousal of Wantonness or Carousal of Revelry to a single target.",
+          "kind": "impair",
+          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+        },
+        {
+          "id": "skill02",
+          "name": "Feast That Is Set For You",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Impair",
+          "damage_type": "wind",
+          "skill_id": 300305002,
+          "params": [
+            1,
+            2,
+            1.2
+          ],
+          "text": "High chance of inflicting Carousal of Wantonness or Carousal of Revelry to all targets.",
+          "kind": "impair",
+          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+        },
+        {
+          "id": "skill03",
+          "target": "single",
+          "multiplier": 1,
+          "energy": 15,
+          "tag": "Single Target",
+          "damage_type": "wind",
+          "skill_id": 300305003,
+          "params": [
+            1,
+            2,
+            1.2
+          ],
+          "text": "(text not found)"
+        },
+        {
+          "id": "skill04",
+          "name": "A Cup Runneth Over For You",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Charging",
+          "damage_type": "wind",
+          "skill_id": 300305004,
+          "params": [
+            1,
+            2,
+            1.2
+          ],
+          "text": "Enters the Charging state, with a high chance of inflicting Carousal of Wantonness or Carousal of Revelry to all targets. In the next Action, uses \"Wash Away All Sins For You\".",
+          "kind": "charging",
+          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+        },
+        {
+          "id": "skill05",
+          "name": "Wash Away All Sins For You",
+          "target": "aoe",
+          "multiplier": 1.25,
+          "energy": 15,
+          "tag": "AoE ATK",
+          "damage_type": "wind",
+          "skill_id": 300305005,
+          "params": [
+            1.25
+          ],
+          "text": "Immediately causes all DoT effects currently active on all targets to deal damage 1 time and dispels all DoT effects on all targets."
+        },
+        {
+          "id": "skill07",
+          "target": "single",
+          "multiplier": 1.2,
+          "energy": 15,
+          "tag": "Single Target",
+          "damage_type": "wind",
+          "skill_id": 300305007,
+          "params": [
+            1.2,
+            2,
+            1.2
+          ],
+          "text": "(text not found)"
+        }
+      ],
+      "max_phase": 1,
+      "opening": [
+        "skill02"
+      ],
+      "pattern": [
+        "skill02"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "Config/ConfigAI/Monster_W3_Figure_01_AI_Solo.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill02 | AIFlag=2: Skill02. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W3_Figure_01_AI_Solo.json"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 300305006,
+          "key": "PassiveSkillInitiate",
+          "params": [],
+          "text": "(text not found)"
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 3003050 base x MonsterConfig 3003050 ratio x EliteGroup 175 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 3003050, MonsterTemplateConfig 3003050, EliteGroup 175, HardLevelGroup 3:95, MonsterSkillConfig 300305001/300305002/300305003/300305004/300305005/300305006/300305007",
+        "ratios": {
+          "template": {
+            "hp": 1116,
+            "atk": 18,
+            "def": 210,
+            "spd": 120,
+            "toughness": 300
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 175,
+            "hp": 12.5,
+            "atk": 1.2,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W3_Figure_01_AI_Solo.json"
+      }
+    },
+    "alloy-mechatron-king-pom-pom-5014020": {
+      "id": "alloy-mechatron-king-pom-pom-5014020",
+      "monster_id": 5014020,
+      "name": "Alloy Mechatron: King Pom-Pom",
+      "rank": "LittleBoss",
+      "level": 95,
+      "hp": 16366772,
+      "atk": 750.61,
+      "def": 1150,
+      "spd": 158.4,
+      "toughness": 720,
+      "weaknesses": [
+        "fire",
+        "lightning",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0.5,
+      "debuff_res": {
+        "ctrl": 0.5
+      },
+      "effect_res": 0.4,
+      "initial_delay_ratio": 0.5,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Soulmend Shears",
+          "target": "single",
+          "multiplier": 3,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "quantum",
+          "skill_id": 501402001,
+          "params": [
+            3,
+            0
+          ],
+          "text": "Deals minor Quantum DMG to one designated target."
+        },
+        {
+          "id": "skill03",
+          "name": "High-Temp Sterilization Mode",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "damage_type": "quantum",
+          "skill_id": 501402003,
+          "params": [
+            0.3,
+            2,
+            0.3,
+            0.1,
+            2,
+            0.45
+          ],
+          "text": "Enters the \"Steam Wash\" state, increasing DMG dealt by this unit, and gains a set number of \"Lasting Antibac\" stacks, reduces the DMG this unit receives. When all stacks of \"Lasting Antibac\" are removed, exits the \"Steam Wash\" state and receives massive DMG.",
+          "kind": "enhance",
+          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+        },
+        {
+          "id": "skill02",
+          "name": "Zero-Blind-Spot Cleanse",
+          "target": "aoe",
+          "multiplier": 3,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "quantum",
+          "skill_id": 501402002,
+          "params": [
+            3,
+            3
+          ],
+          "text": "Deals Quantum DMG to all targets and grants the target team Punchline."
+        },
+        {
+          "id": "skill04",
+          "name": "Potent Foam Soap",
+          "target": "aoe",
+          "multiplier": 1.5,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "quantum",
+          "skill_id": 501402004,
+          "params": [
+            1.5,
+            1,
+            0.02,
+            5,
+            2,
+            1
+          ],
+          "text": "Deals Quantum DMG to all targets and applies the \"Work Is Bliss!\" effect, while causing the target team to gain Punchline."
+        },
+        {
+          "id": "skill05",
+          "name": "Duty Prep in Progress...",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "damage_type": "quantum",
+          "skill_id": 501402005,
+          "params": [],
+          "text": "Enters the \"Raring to Go\" state and gains the \"Weakness Protected\" effect. Uses \"Saturation Cleaning!\" in the next action.",
+          "kind": "charging"
+        },
+        {
+          "id": "skill06",
+          "name": "Saturation Cleaning!",
+          "target": "aoe",
+          "multiplier": 5,
+          "energy": 15,
+          "tag": "AoE ATK",
+          "damage_type": "quantum",
+          "skill_id": 501402006,
+          "params": [
+            5,
+            8
+          ],
+          "text": "Deals massive Quantum DMG to all targets and grants the target team Punchline."
+        }
+      ],
+      "max_phase": 2,
+      "phases": [
+        {
+          "phase": 1,
+          "hp_ratio": 1,
+          "hp_ratio_source": "default (no PhaseMaxHPRatio)",
+          "opening": [
+            "skill01",
+            "skill03"
+          ],
+          "pattern": [
+            "skill01",
+            "skill02"
+          ]
+        },
+        {
+          "phase": 2,
+          "hp_ratio": 1,
+          "hp_ratio_source": "default (no PhaseMaxHPRatio)",
+          "opening": [
+            "skill04",
+            "skill02"
+          ],
+          "pattern": [
+            "skill02",
+            "skill05",
+            "skill06",
+            "skill01",
+            "skill04",
+            "skill02"
+          ],
+          "enter": {
+            "trigger": "hp-zero",
+            "refill": true,
+            "dispel": true,
+            "kill_summons": false,
+            "action_delay": 0,
+            "ai_flag": 1,
+            "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability.json: Monster_W5_Pam_00_PhaseController OnLimboWaitHeal -> Monster_W5_Pam_PassiveSkill_PhaseChange_Insert -> GlobalTaskListTemplate Monster_ChangePhase"
+          }
+        }
+      ],
+      "opening": [
+        "skill01",
+        "skill03"
+      ],
+      "pattern": [
+        "skill01",
+        "skill02"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "phases": [
+          {
+            "phase": 1,
+            "opening": [
+              "skill01",
+              "skill03"
+            ],
+            "pattern": [
+              "skill01",
+              "skill02"
+            ],
+            "note": "walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill03 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=3: Skill01 | AIFlag=4: Skill02 (else Skill01 if ByIsContainModifier(ModifierName=OneMore))"
+          },
+          {
+            "phase": 2,
+            "opening": [
+              "skill04",
+              "skill02"
+            ],
+            "pattern": [
+              "skill02",
+              "skill05",
+              "skill06",
+              "skill01",
+              "skill04",
+              "skill02"
+            ],
+            "note": "walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill04 | AIFlag=2: Skill02 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=3: Skill02 | AIFlag=4: Skill05 (else Skill02 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=5: Skill06 | AIFlag=6: Skill01 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=7: Skill04 | AIFlag=8: Skill02"
+          }
+        ],
+        "notes": "Config/ConfigAI/Monster_W5_Pam_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs); phase 1 shown as the pattern, every phase in phases[]: walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill03 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=3: Skill01 | AIFlag=4: Skill02 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)). Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W5_Pam_00_AI.json"
+      },
+      "summons": [
+        "alloy-pommy-5012120"
+      ],
+      "mechanics": [
+        "summon:alloy-pommy-5012120",
+        "voracity-corrosion-3"
+      ],
+      "passives": [
+        {
+          "skill_id": 501402008,
+          "key": "PassiveSkill01",
+          "name": "Scrubber's Mutiny",
+          "params": [
+            20,
+            0.55,
+            0,
+            10,
+            0.6,
+            0.8
+          ],
+          "text": "Adds \"Venue Protocol Enforcer\" to the Action Order. Each time \"Venue Protocol Enforcer\" takes action, summons an \"Alloy Pommy\" for both ally and enemy teams. Each time allies gain 1 Punchline, the ally \"Alloy Pommy\" accumulates 1 Charge. Upon reaching 20 Charge, it can use an Enhanced Basic ATK to remove 1 stack of \"Lasting Antibac\" from \"Alloy Mechatron: King Pom-Pom.\" A maximum of 1 ally \"Alloy Pommy\" can exist, and it cannot be targeted by either side."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 5014020 base x MonsterConfig 5014020 ratio x EliteGroup 175 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5014020, MonsterTemplateConfig 5014020, EliteGroup 175, HardLevelGroup 3:95, MonsterSkillConfig 501402001/501402003/501402002/501402004/501402005/501402006/501402008",
+        "ratios": {
+          "template": {
+            "hp": 3487.5,
+            "atk": 18,
+            "def": 210,
+            "spd": 120,
+            "toughness": 720
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 175,
+            "hp": 12.5,
+            "atk": 1.2,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W5_Pam_00_AI.json",
+        "phases": "Config/ConfigCharacter/Monster/Monster_W5_Pam_00_Config.json, Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability.json"
+      }
+    },
+    "alloy-pommy-5012120": {
+      "id": "alloy-pommy-5012120",
+      "monster_id": 5012120,
+      "name": "\"Alloy Pommy\"",
+      "rank": "MinionLv2",
+      "level": 95,
+      "hp": 1309342,
+      "atk": 750.61,
+      "def": 1150,
+      "spd": 211.2,
+      "toughness": 180,
+      "weaknesses": [
+        "fire",
+        "lightning",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Housecleaning",
+          "target": "single",
+          "multiplier": 3,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "quantum",
+          "skill_id": 501212001,
+          "params": [
+            3
+          ],
+          "text": "Deals Quantum DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Dirt Water Slinging",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Impair",
+          "damage_type": "quantum",
+          "skill_id": 501212002,
+          "params": [
+            2,
+            0.5,
+            2
+          ],
+          "text": "Deals minor Quantum DMG to one designated target and reduces the attacked target's DEF.",
+          "kind": "impair",
+          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01",
+        "skill02"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "Config/ConfigAI/Monster_W5_PamPart_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill02. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W5_PamPart_00_AI.json"
+      },
+      "mechanics": [
+        "voracity-corrosion-3"
+      ],
+      "passives": [
+        {
+          "skill_id": 501212003,
+          "key": "PassiveSkill01",
+          "name": "Circuit Malfunction",
+          "params": [
+            5
+          ],
+          "text": "When a target receives a killing blow, they gain Punchline."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 5012120 base x MonsterConfig 5012120 ratio x EliteGroup 175 x HardLevelGroup 3 Lv95. Summoned (by alloy-mechatron-king-pom-pom-5014020); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5012120, MonsterTemplateConfig 5012120, EliteGroup 175, HardLevelGroup 3:95, MonsterSkillConfig 501212001/501212002/501212003",
+        "ratios": {
+          "template": {
+            "hp": 279,
+            "atk": 18,
+            "def": 210,
+            "spd": 160,
+            "toughness": 180
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 175,
+            "hp": 12.5,
+            "atk": 1.2,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W5_PamPart_00_AI.json"
+      },
+      "voracity_pattern": [
+        1,
+        0,
+        0,
+        1
+      ]
+    }
+  },
+  "period_buff": {
+    "id": 3030150,
+    "name": "Memory Turbulence",
+    "params": [
+      0.5,
+      1,
+      15,
+      0.12,
+      0.02,
+      0.012
+    ],
+    "text": "Basic ATK DMG dealt by all ally targets increases by 50%. After an ally character uses Basic ATK, adds 1 Hit(s) Per Action to \"Memory Turbulence,\" up to 15 hit(s). / At the start of each Cycle, each hit of \"Memory Turbulence\" deals 1 instance of True DMG to one random enemy target.",
+    "source": "MazeBuff 3030150",
+    "battle_event": {
+      "id": 30150,
+      "abilities": [
+        "BattleEventAbility_Challenge_Month_50"
+      ],
+      "params": [
+        0.5,
+        1,
+        15,
+        0.12,
+        0.02,
+        0.012
+      ]
+    }
+  },
+  "kill_energy": {
+    "value": 10,
+    "scaled_by_err": true,
+    "source": "Config/ConfigAbility/Avatar/Avatar_Common_Ability.json: Avatar_Common_PassiveSkill AddModifier Local_SPAdd MDF_AddValue 10; Local_SPAdd OnTriggerDeath ModifySPNew AddValue (Energy Regeneration Rate applies) on the character that landed the killing blow (memosprites: none)"
+  },
+  "voracity": {
+    "level": 3,
+    "params": {
+      "p1": 0.6,
+      "p2": 0.8,
+      "p3": 1,
+      "p4": 3,
+      "p5": 1.44
+    },
+    "param_meaning": {
+      "p1": "can only die once its suppressed (\"dirty\") Max HP is at least this fraction (it lives until Max HP is below 1 - p1)",
+      "p2": "revive: Max HP (BaseHP and HP bonuses) is multiplied by this, then healed to full - single-phase enemies",
+      "p3": "after the revive, each hit of d removes d + min(d x p3, HP_before x p3/(1+p3)); the extra part becomes suppressed Max HP - non-Elation damage",
+      "p4": "the same ratio for Elation damage",
+      "p5": "revive Max HP multiplier for multi-phase enemies (MaxMonsterPhase > 1)"
+    },
+    "enemies": [
+      {
+        "monster_id": 5014020,
+        "pattern": [],
+        "id": "alloy-mechatron-king-pom-pom-5014020"
+      },
+      {
+        "monster_id": 5012120,
+        "pattern": [
+          1,
+          0,
+          0,
+          1
+        ],
+        "id": "alloy-pommy-5012120"
+      }
+    ],
+    "pattern_meaning": "For summoned enemies: which summons get Voracity, in summon order, repeating ([1,0] = every other one). Inferred from the data shape; matches the community note \"every other summoned Pheasant\".",
+    "rules": [
+      "Decoded from Config/ConfigGlobalModifier/GlobalModifier_Common_Gluttony.json, modifier MCommon_Gluttony_LV3 (its MDF_Param1..5 are StageMonsterInvasionParam ParamList[0..4], per BattleEventAbility_ChallengePeakBattle.json ChallengePeakBattle_GluttonyAbility_LV3):",
+      "1. Its HP is locked (LockTargetHP) so the first killing blow does not kill it; it revives after the attack/action ends (OnAfterBeingAttackedEnd / OnListenAfterAction / its turn start): rest of that action's damage is wasted on the lock.",
+      "2. Revive: Max HP x p2 (x p5 for multi-phase enemies), healed to 100%.",
+      "3. After the revive, damage removes extra HP (ratio p3, Elation p4) and that extra part suppresses Max HP (DirtyHPRatio).",
+      "4. While suppression < p1, a further killing blow re-locks and heals it to full again after the action; once suppression >= p1 the lock is off and it dies normally.",
+      "5. Only in its last phase (ByCompareMonsterPhase == MaxMonsterPhase).",
+      "Not decoded: the lock threshold (MDF_LockHPRatio) and whether the heal in step 4 is capped at the suppressed Max HP (assumed: yes)."
+    ],
+    "ally_buff": {
+      "id": 3034013,
+      "name": "Aha's Big Help",
+      "params": [
+        300,
+        240,
+        600,
+        12,
+        0.3
+      ],
+      "text": "In stages affected by the Voracity Corrosion, increases all allies' ATK by 300, DEF by 240, Max HP by 600, SPD by 12, and CRIT DMG by 30%.",
+      "source": "MazeBuff 3034013"
+    },
+    "source": "DimbreathBot/TurnBasedGameData @ 957e082: StageInvasionConfig (StageID 30127123), StageMonsterInvasionParam 3, StageInvasionBuff, MazeBuff 3034013, GlobalModifier_Common_Gluttony.json"
+  }
+}

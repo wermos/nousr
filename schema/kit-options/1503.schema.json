@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:nousr:kit-options:1503",
+  "title": "NouSR kit options: Pearl (1503)",
+  "description": "A scenario member's kit_options for Pearl (DESIGN.md K25). Every option has a finite domain, so an optimizer can enumerate it from this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "technique_target": {
+      "type": "string",
+      "x-nousr-domain": { "member_keys": true, "exclude_self": true },
+      "x-nousr-computed-default": "The first other Elation character in party order, else the first other member.",
+      "description": "With her technique used: the member holding \"Aesthetic Archetype\" at battle start, i.e. the active character in the overworld when the battle starts (\"transfers to the currently active character\"; Pearl cannot be it). That member gets Deep Learning with 2 Charge."
+    },
+    "notes": { "type": "string" }
+  }
+}

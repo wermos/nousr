@@ -1,0 +1,644 @@
+import type { Battle, HitPart, Member } from '../battle/battle'
+import type { TurnInfo, UnitId } from '../engine/events'
+import type { TickPhase } from '../engine/modifiers'
+import { setDeparted, watchAllyAbilities } from './allyAbilities'
+import type { Kit, KitInstance, TeammateState } from './kit'
+
+/**
+ * Phainon (1408), from the 4.7.0 in-game text (`node tools/gamedata/kit-text.mjs 1408`; dump in
+ * `framework/phainon-kit-text.txt`), Fribbels' `vendor/hsr-optimizer/src/lib/conditionals/character/1400/Phainon.ts`, and the
+ * design notes `framework/phainon-design.md` (what the account's own in-game recording of 2026-12-04 settled; those override any
+ * reading of the text). Destruction, Physical, no energy bar: his Ultimate runs on "Coreflame" (kept by this kit, `maxEnergy` 0).
+ * All traces are taken as unlocked, as Fribbels does; ability levels follow the eidolon (Basic ATK and Ultimate one level up at
+ * E3, Skill and Talent at E5: Fribbels' `ULT_BASIC_3_SKILL_TALENT_5`). A member below the maximum level gets the run's
+ * `levels-not-modelled` warning (no `levelsModelled`).
+ *
+ * Abilities (normal form)
+ * - Basic ATK (Stride to Deliverance): +1 Skill Point, 100% ATK (110% at E3) to one enemy, toughness 30. Fribbels BASIC hit 0
+ *   with `transformedState` off.
+ * - Skill (Let There Be Light): -1 Skill Point, +2 Coreflame, 300% / 120% blast (330% / 132% at E5), toughness 60 / 30. Fribbels
+ *   SKILL hit 0 (the adjacent part priced per 100% on the same hit).
+ * - Ultimate (He Who Bears the World Must Burn): needs 12 Coreflame and spends 12 (the overflow stays). Transforms into Khaslana
+ *   (below). E1: CRIT DMG +50% for 3 turns (Fribbels `e1Buffs`).
+ * - Talent (Pyric Corpus): Coreflame, cap 12 plus 3 overflow points (no cap on overflow at E6), the overflow given back as
+ *   Coreflame when the transformation ends. +1 Coreflame whenever he is targeted by an ability of another unit; when it is a
+ *   teammate's, CRIT DMG +30% (33% at E5) for 3 turns (Fribbels `cdBuff`). Enemies: each enemy attack that reaches him gives
+ *   min(1, its expected hits on him) (the expected-value engine splits a single-target attack by aggro).
+ * - Traces: March to Oblivion (A2, +1 Coreflame at battle start, +3 when the transformation ends), Bide in Flames (A4, DMG +45%
+ *   for 4 turns on receiving a heal or a Shield from a teammate, at most once per turn, Fribbels `sustainDmgBuff`; +1 Coreflame on
+ *   receiving energy from a teammate's ability), Shine with Valor (A6, ATK +50% when entering combat and when a transformation
+ *   ends, 2 stacks, Fribbels `atkBuffStacks`).
+ * - Technique (Beginning of the End), with techniques on: 25 energy to every teammate, 2 Scourge, 1 Skill Point.
+ *
+ * The transformation (Khaslana), as the recording settled it (design notes):
+ * - One countdown at `ratio x 94` SPD, ratio 60% (66% from E1), Phainon's own base SPD from the game data (`PHAINON_BASE_SPD`; not
+ *   the light cone's +12 and no SPD buff: the recording's ~161 AV at E1 is 10,000 / (0.66 x 94)). It is a summon of this kit
+ *   (`Battle.addSummon`, `khaslanaClockId`) with 8 times that SPD and a full gauge, so its turns fall at 1/8, 2/8, ... of the
+ *   duration. Its turns 1 to 7 each give Phainon an extra turn (`Battle.grantExtraTurn`), where the policy picks one of
+ *   Khaslana's abilities; at its 8th the final hit is launched (960% ATK, 1056% at E3, Ultimate DMG split evenly over all enemies,
+ *   Fribbels ULT hit 0, toughness 60 each) and the transformation ends. Phainon is suspended (`Timeline.suspend`) for its length:
+ *   "Khaslana does not enter his own turn".
+ * - "Other teammates depart and cannot take action": every other member and their memosprites and summons are suspended (gauges
+ *   kept), made untargetable for enemies and marked departed (`setDeparted`, for Arcadia of Woven Dreams). Enemies keep acting and
+ *   can only target Khaslana. A teammate action during the transformation stops the run with an error naming the rule to guard
+ *   (the policy must hold teammates' Ultimates with `{ "what": "<phainon>.transformed", "is": false }`).
+ * - Khaslana keeps every buff (recording). Durations counted on Phainon's turns do not count down on Khaslana's extra turns
+ *   (the kit adds back the turn the timeline takes; see IN-GAME CHECK): the recording shows E1's "3 turns" still at 3 during the
+ *   transformation, and the text's "extended by 1 turn" when transforming in an ally's turn only makes sense if they otherwise
+ *   would not tick.
+ * - Fate: Divine Vessel: +4 Scourge on transforming. If that happens during an ally character's turn, every buff on that
+ *   character lasts 1 turn longer and the turn ends (see below for how the turn ends). ATK +80% and Max HP +270% (88% / 297% at
+ *   E5, Fribbels' `transformedState`; the party's Max HP is raised by what the kernel reports and lowered again at the end). After
+ *   each attack (Bloodthorn Ferry, Stardeath Verdict, the Counter, the final hit) he restores 20% of his Max HP. A killing blow
+ *   leaves him at 25% of his Max HP and launches the final hit at once, its multiple 12.5% lower per Khaslana extra turn still to
+ *   come (a knockdown guard). When the transformation ends, every ally's SPD +15% for 1 turn (their own turns, Fribbels' `spdBuff`).
+ * - Creation: Bloodthorn Ferry (`bloodthorn_ferry`, Enhanced Basic): +2 Scourge, 250% / 75% ATK blast (275% / 82.5% at E3),
+ *   toughness 90 / 60. Fribbels BASIC hit 0 with `transformedState`. No Skill Point (the text gives none).
+ * - Calamity: Soulscorch Edict (`soulscorch_edict`, Enhanced Skill): +Scourge equal to the number of enemies, 1 Soulscorch stack
+ *   (+4 at E4), and all enemies act at once: each is advanced 100% (the same reading as Sunday's "immediately take action").
+ *   While Soulscorch is up he takes 75% less DMG (`Party.setDamageReduction`). Each enemy turn taken (not skipped) while it is up
+ *   adds a stack. After the last of the forced enemies' turns, the Counter (an extra turn of the countdown unit, so it comes right
+ *   after them): 40% ATK to all enemies plus 4 random hits of 30% (44% / 33% at E5), every multiple x (1 + 20% x stacks), Skill and
+ *   Follow-Up DMG (Fribbels FUA hit 0, whose own multiple is 40% + 4 x 30% with no stacks), toughness 15 to every enemy and 30
+ *   spread over the 4 hits; then Soulscorch ends. If Soulscorch is still up when one of Khaslana's extra turns starts, the Counter
+ *   is launched then.
+ * - Foundation: Stardeath Verdict (`stardeath_verdict`, Enhanced Skill): consumes up to 4 Scourge; per Scourge 4 random hits of
+ *   45% ATK (49.5% at E5), and with 4 consumed 450% (495%) more split evenly over all enemies. Fribbels SKILL hit 0 with
+ *   `enhancedSkillType` FOUNDATION (whose multiple is the full 26 x 45% split over the enemies); toughness 10 per random hit and 60
+ *   to every enemy with the split part. E2: Physical RES PEN +20% while transformed (Fribbels `e2ResPen`), and a use that
+ *   consumes 4 Scourge gives an extra turn (not one of the 8; durations frozen like the others).
+ * - E4: +4 Soulscorch stacks on the Edict. E6: no cap on overflow, +6 Coreflame at battle start, and Fribbels' `e6TrueDmg` on
+ *   Stardeath Verdict (Fribbels adds the True DMG to the hit itself, so it is spread over the enemies the hits reach instead of
+ *   going to the one with the highest HP: the same total).
+ *
+ * "Targeted by an ability" from a teammate, and A4's energy, are read with `watchAllyAbilities` (src/kits/allyAbilities.ts): the
+ * engine has no event for "an ability targeted this ally", so an ally action counts as targeting Phainon when, during it, the
+ * acting unit's side gave him a buff, a Shield or a heal (+1 Coreflame and the CRIT DMG), or energy (+1 more, A4). An engine event
+ * (`abilityTargeted { actor, target }`) would make this exact; asked for in the report. Coreflame is not energy: Phainon's party
+ * energy cap is set to 1 so that `energyGained` fires for him and is reset to 0 at once (his `energy` quantity reads 0).
+ *
+ * Policy. Actions: `basic`, `skill`, `ultimate` (normal form only), `bloodthorn_ferry`, `soulscorch_edict`, `stardeath_verdict`
+ * (transformed only; Stardeath needs at least 1 Scourge). Quantities: `coreflame`, `overflow`, `transformed`, `scourge`,
+ * `soulscorch`, `khaslana_turn` (which of the 7 acting extra turns this is, 0 outside), `khaslana_turns_left` (acting extra turns
+ * still to come after this one), `enemy_count`.
+ *
+ * When the Ultimate can be used. The battle's Ultimate window comes before and after every turn's action. Casting the Ultimate in
+ * the window before an ally's action would leave that ally to act during the transformation (the battle reads its policy next), so
+ * the kit holds the Ultimate until the turn's unit has acted (any action of it or its owner), or until an enemy turn or a window
+ * outside any turn. So "the current turn ends" happens naturally: the turn's action is done.
+ *
+ * IN-GAME CHECK notes (not yet copied to docs/in-game-checks.md; the local fork keeps them in framework/validation/assumptions.md):
+ * - Khaslana's extra turns do not count down buffs held by Phainon (recording: E1's 3 turns unchanged; design notes).
+ * - The 8th extra turn is the final hit only (Khaslana acts on 7).
+ * - Blast/AoE ally abilities (Sparkle's Ultimate, Dan Heng PT's Shields) count as "targeting" him; a summon's action (the
+ *   Souldragon's) does not — VERIFIED IN GAME 2026-12-04 (recording 07.16.23.11: Sparkle Ult +1 at 0:44, Souldragon Shield +0 at 2:50).
+ * - Enemy attacks give min(1, expected hits) Coreflame per attack.
+ * - VERIFIED IN GAME (2026-12-04, account recording 07.16.23.11: 10 Coreflame before the Ult, exactly 3 after a transformation in
+ *   which enemies hit Khaslana): no Coreflame is gained while transformed. At the end the overflow held from before the Ult is added
+ *   back first, then A2's 3.
+ * - Scourge left over after a transformation is kept (the text never clears it); the Technique's 2 Scourge carry into the first.
+ * - Soulscorch: "takes action" read as a 100% advance; one stack per enemy turn taken; the multiple is base x (1 + 0.2 x stacks)
+ *   with no cap, the Edict's own stack included.
+ * - The Counter's toughness (30 / 15 of the Edict's line) and the final hit's 60 on every enemy; Stardeath's 60 only with 4 Scourge.
+ * - Bide in Flames' "once per turn" is per any unit's turn; outside turns (battle start) it always triggers.
+ * - The Ultimate during an ally character's turn extends every buff on that character (any source, any clock) by 1 turn.
+ * - After the transformation Phainon resumes with the gauge he had.
+ *
+ * NOT MODELLED:
+ * - (E1's +1.5% per enemy defeated is modelled since 2026-12-04 for stage runs, `transformRatio`; with an enemy profile nothing dies.)
+ * - The Technique's damage at the start of each wave (200% ATK AoE): Fribbels has no hit for it, and pricing it on a Basic or
+ *   Skill hit would give it the wrong DMG type.
+ * - Stardeath Verdict's debuff dispel (nothing debuffs allies here); Khaslana's CC immunity (enemies apply no CC).
+ * - Cyrene's Ode for Phainon (`cyreneSpecialEffect` stays off): the kit stops with an error when a Cyrene is in the team.
+ * - Ability levels below the maximum (the run warns).
+ * - The Ultimate cast before an ally has acted in its turn ("the current turn ends" without the action): held until after.
+ */
+
+export const PHAINON_BASE_SPD = 94
+export const KHASLANA_TURNS = 8
+const COREFLAME_MAX = 12
+const OVERFLOW_MAX = 3
+const SKILL_COREFLAME = 2
+const A2_START = 1
+const A2_END = 3
+const E6_START = 6
+const ATK_STACKS_MAX = 2
+const TRANSFORM_SCOURGE = 4
+const FERRY_SCOURGE = 2
+const STARDEATH_MAX = 4
+const SOULSCORCH_PER_STACK = 0.2
+const SOULSCORCH_DR = 0.75
+const E4_SOULSCORCH = 4
+const SELF_HEAL = 0.2
+const KILLING_BLOW_HP = 0.25
+const FINAL_HIT_STEP = 0.125
+const SPD_BUFF = 0.15
+const TALENT_CD_TURNS = 3
+const E1_TURNS = 3
+const BIDE_TURNS = 4
+const TECHNIQUE_ENERGY = 25
+const TECHNIQUE_SCOURGE = 2
+/** "Khaslana's exclusive charge with an upper limit of 7" (TextMap 13202337680078364683; review 2026-12-04). */
+const SCOURGE_MAX = 7
+const EPSILON = 1e-9
+
+const TOUGHNESS_BASIC = 30
+const TOUGHNESS_SKILL = 60
+const TOUGHNESS_SKILL_ADJACENT = 30
+const TOUGHNESS_FERRY = 90
+const TOUGHNESS_FERRY_ADJACENT = 60
+const TOUGHNESS_COUNTER_AOE = 15
+const TOUGHNESS_COUNTER_BOUNCES = 30
+const TOUGHNESS_VERDICT_HIT = 10
+const TOUGHNESS_SPLIT = 60
+
+/** Fribbels' `PhainonEnhancedSkillType`. */
+export const FOUNDATION = 0
+export const CALAMITY = 1
+
+export const TALENT_CD_MODIFIER = 'phainon.pyric_corpus_cd'
+export const E1_MODIFIER = 'phainon.e1_cd'
+export const BIDE_MODIFIER = 'phainon.bide_in_flames'
+export const SPD_MODIFIER = 'phainon.spd'
+const SOULSCORCH_REDUCTION = 'phainon.soulscorch'
+export const khaslanaClockId = (me: string): UnitId => `${me}.khaslana`
+
+/** E1: "For every enemy target defeated in one battle, additionally increases this ratio by 1.5%, up to a max of 84%." */
+export const E1_RATIO_PER_KILL = 0.015
+export const E1_RATIO_CAP = 0.84
+
+/**
+ * The base SPD inheritance ratio of the countdown: 60%, 66% from E1, plus 1.5% per enemy defeated so far at E1 (capped at 84%;
+ * enemies die only in a stage run). IN-GAME CHECK: the ratio is read when the countdown starts (the Ultimate); a kill during the
+ * transformation does not speed up the running countdown here.
+ */
+export const transformRatio = (eidolon: number, defeated = 0): number =>
+  eidolon >= 1 ? Math.min(E1_RATIO_CAP, 0.66 + E1_RATIO_PER_KILL * defeated) : 0.6
+
+/** Ability numbers by eidolon (the in-game Lv6 / Lv7 and Lv10 / Lv12 lines). */
+export function phainonScalings(eidolon: number) {
+  const e3 = eidolon >= 3
+  const e5 = eidolon >= 5
+  return {
+    basic: e3 ? 1.1 : 1.0,
+    skill: e5 ? 3.3 : 3.0,
+    skillAdjacent: e5 ? 1.32 : 1.2,
+    ferry: e3 ? 2.75 : 2.5,
+    ferryAdjacent: e3 ? 0.825 : 0.75,
+    verdictHit: e5 ? 0.495 : 0.45,
+    verdictSplit: e5 ? 4.95 : 4.5,
+    counterAoe: e5 ? 0.44 : 0.4,
+    counterBounce: e5 ? 0.33 : 0.3,
+    counterBounces: 4,
+    finalHit: e3 ? 10.56 : 9.6,
+    talentCd: e5 ? 0.33 : 0.3,
+  }
+}
+
+export const Phainon: Kit = {
+  characterId: '1408',
+  path: 'Destruction',
+  element: 'Physical',
+  maxEnergy: 0,
+  abilityVersions: [0],
+
+  create(battle: Battle, self: Member): KitInstance {
+    const { timeline, party } = battle
+    const modifiers = timeline.modifiers
+    const me = self.key
+    const e = self.eidolon
+    const s = phainonScalings(e)
+    const clock = khaslanaClockId(me)
+    /** Enemies defeated so far in this battle (E1's ratio; only a stage run defeats enemies). */
+    let defeated = 0
+    timeline.bus.on('enemyDefeated', () => {
+      defeated += 1
+    })
+    if (battle.members.some((m) => m.kernel.unit.characterId === '1415')) {
+      throw new Error(`${me} (Phainon): Cyrene's Ode for Phainon is not modelled; a team with Cyrene cannot be run yet`)
+    }
+
+    let coreflame = 0
+    let overflow = 0
+    const overflowCap = e >= 6 ? Infinity : OVERFLOW_MAX
+    let scourge = 0
+    let atkStacks = 0
+    let transformed = false
+    /** Countdown turns taken this transformation (1 to 8). */
+    let ticks = 0
+    /** Acting extra turns started this transformation (1 to 7). */
+    let khaslanaTurn = 0
+    /** E2 extra turns granted and not yet taken (they are not one of the 8). */
+    let bonusTurns = 0
+    let soulscorch = 0
+    /** Enemies the Edict made act, whose turn has not come yet. */
+    const forced = new Set<UnitId>()
+    let enemySkipped = false
+    /** Max HP added by the transformation (removed at its end). */
+    let hpAdded = 0
+    let earlyEnd = false
+    let bideTurn: number | undefined
+    let away: { suspended: UnitId[], untargetable: UnitId[], departed: UnitId[] } = { suspended: [], untargetable: [], departed: [] }
+
+    // Coreflame is not energy (see the header): an energy cap of 1 lets `energyGained` report a teammate's energy for A4.
+    party.setMaxEnergy(me, 1)
+    party.setEnergy(me, 0)
+
+    const gainCoreflame = (n: number) => {
+      if (!(n > 0)) return
+      // No Coreflame is gained while transformed (verified in game 2026-12-04: the account's recording shows 3 right after a
+      // transformation in which enemies hit Khaslana — only A2's +3, nothing from those hits; ledger row 9).
+      if (transformed) return
+      const total = coreflame + n
+      coreflame = Math.min(COREFLAME_MAX, total)
+      overflow = Math.min(overflowCap, overflow + Math.max(0, total - COREFLAME_MAX))
+    }
+    const downed = () => party.get(me).downed
+    const isTeammateOwned = (unit: UnitId): boolean => {
+      const owner = battle.ownerOf(unit)
+      return owner !== undefined && owner !== me
+    }
+
+    // ---------------------------------------------------------------- targeted by abilities (Talent, A4), Bide in Flames
+
+    watchAllyAbilities(battle, ({ owner, targets, energized, summon }) => {
+      // A summon's action (the Souldragon's all-ally Shield) gives no Coreflame (in game 2026-12-04, ledger row 14).
+      if (owner === me || downed() || summon) return
+      if (targets.has(me) || energized.has(me)) {
+        gainCoreflame(1)
+        modifiers.apply({ id: TALENT_CD_MODIFIER, target: me, source: me, duration: { turns: TALENT_CD_TURNS, tick: 'turnEnd' } })
+      }
+      if (energized.has(me)) gainCoreflame(1)
+    })
+    timeline.bus.on('energyGained', ({ unit }) => {
+      if (unit === me) party.setEnergy(me, 0)
+    })
+    timeline.bus.on('allyHit', ({ unit, hits }) => {
+      if (unit === me && hits > 0) gainCoreflame(Math.min(1, hits))
+    })
+    const bide = (unit: UnitId, source: UnitId) => {
+      if (unit !== me || !isTeammateOwned(source) || downed()) return
+      const turn = timeline.activeTurn?.serial
+      if (turn !== undefined && turn === bideTurn) return
+      bideTurn = turn
+      modifiers.apply({ id: BIDE_MODIFIER, target: me, source: me, duration: { turns: BIDE_TURNS, tick: 'turnEnd' } })
+    }
+    timeline.bus.on('healed', ({ unit, source }) => bide(unit, source))
+    timeline.bus.on('shieldGranted', ({ unit, source }) => bide(unit, source))
+
+    // ---------------------------------------------------------------- when the Ultimate may be cast
+
+    let turnOwner: string | undefined
+    let turnActed = true
+    timeline.bus.on('turnStart', (turn) => {
+      turnOwner = battle.enemies.has(turn.unit) ? undefined : (battle.ownerOf(turn.unit) ?? turn.unit)
+      turnActed = false
+    }, { priority: 1000 })
+    timeline.bus.on('turnEnd', () => {
+      turnOwner = undefined
+    })
+    timeline.bus.on('actionUsed', (action) => {
+      if (turnOwner !== undefined && (battle.ownerOf(action.owner ?? action.actor) ?? action.actor) === turnOwner) turnActed = true
+    })
+    const windowOpen = () => timeline.activeTurn === undefined || turnOwner === undefined || turnActed
+
+    // A teammate acting while it has departed is a policy that does not hold its Ultimate.
+    timeline.bus.on('actionUsed', (action) => {
+      if (!transformed) return
+      const owner = battle.ownerOf(action.owner ?? action.actor)
+      if (owner === undefined || owner === me) return
+      throw new Error(
+        `${owner} used "${action.action}" while ${me} is transformed (Ruinous Irontomb: other teammates depart and cannot take action). ` +
+          `Hold its rules with { "what": "${me}.transformed", "is": false }`,
+      )
+    })
+
+    // ---------------------------------------------------------------- Khaslana's extra turns keep durations
+
+    const everyTarget = (): Set<UnitId> =>
+      new Set<UnitId>([
+        ...battle.members.map((m) => m.key),
+        ...battle.members.flatMap((m) => battle.memospritesOf(m.key)),
+        ...battle.enemies.ids,
+        ...timeline.units(),
+      ])
+    /** Adds back the turn the timeline is about to take from every duration counted on Phainon's turns at this phase. */
+    const keepDurations = (turn: TurnInfo, phase: TickPhase) => {
+      for (const target of everyTarget()) {
+        for (const m of modifiers.on(target)) {
+          const d = m.duration
+          if (!d || d.clock !== me || d.tick !== phase || m.turnsLeft === undefined) continue
+          if (m.appliedInTurn === turn.serial && !d.countApplicationTurn) continue
+          m.turnsLeft += 1
+        }
+      }
+    }
+    timeline.bus.on('turnStart', (turn) => {
+      if (turn.unit !== me || !turn.extra || !transformed) return
+      keepDurations(turn, 'turnStart')
+      if (bonusTurns > 0) bonusTurns -= 1
+      else khaslanaTurn += 1
+      // "If Soulscorch is still active at the start of Khaslana's extra turn, immediately launches Counter."
+      if (soulscorch > 0) counter()
+    })
+    timeline.bus.on('turnEnd', (turn) => {
+      if (turn.unit === me && turn.extra && transformed) keepDurations(turn, 'turnEnd')
+    })
+
+    // ---------------------------------------------------------------- Soulscorch: the forced enemy turns and the Counter
+
+    timeline.bus.on('enemyTurnSkipped', () => {
+      enemySkipped = true
+    })
+    timeline.bus.on('turnStart', (turn) => {
+      if (battle.enemies.has(turn.unit)) enemySkipped = false
+    })
+    timeline.bus.on('turnEnd', (turn) => {
+      if (!battle.enemies.has(turn.unit)) return
+      if (soulscorch > 0 && !enemySkipped) soulscorch += 1
+      if (forced.delete(turn.unit) && forced.size === 0 && soulscorch > 0 && transformed) battle.grantExtraTurn(clock)
+      if (earlyEnd) killingBlowEnd()
+    })
+    // A stage: a forced enemy defeated before its turn will not take it; the Counter comes once the others have acted.
+    timeline.bus.on('enemyDefeated', ({ enemy }) => {
+      if (forced.delete(enemy) && forced.size === 0 && soulscorch > 0 && transformed) battle.grantExtraTurn(clock)
+    })
+
+    // ---------------------------------------------------------------- attacks
+
+    const heal = () => {
+      if (!downed()) party.heal(me, SELF_HEAL * party.get(me).maxHp, me)
+    }
+    const n = () => battle.enemies.ids.length
+
+    function counter(): void {
+      if (soulscorch <= 0 || downed()) return
+      const m = 1 + SOULSCORCH_PER_STACK * soulscorch
+      battle.performAction(me, 'counter', 'followUp', () => {
+        battle.attack({
+          attacker: me,
+          ability: 'FUA',
+          parts: [
+            { shape: 'aoe', scaling: s.counterAoe * m, hit: 0, toughness: TOUGHNESS_COUNTER_AOE, ignoresWeakness: true },
+            {
+              shape: 'bounce',
+              scaling: s.counterBounce * m,
+              hits: s.counterBounces,
+              hit: 0,
+              toughness: TOUGHNESS_COUNTER_BOUNCES / s.counterBounces,
+              ignoresWeakness: true,
+            },
+          ],
+        })
+        heal()
+      })
+      soulscorch = 0
+      forced.clear()
+      party.setDamageReduction(me, SOULSCORCH_REDUCTION, undefined)
+    }
+
+    const finalHit = (factor: number) => {
+      battle.performAction(me, 'final_hit', 'ultimate', () => {
+        battle.attack({
+          attacker: me,
+          ability: 'ULT',
+          parts: [{ shape: 'aoe', scaling: (s.finalHit * factor) / n(), hit: 0, toughness: TOUGHNESS_SPLIT, ignoresWeakness: true }],
+        })
+        heal()
+      })
+    }
+
+    // ---------------------------------------------------------------- the transformation
+
+    const transform = () => {
+      // "If this happens during an ally target's turn, the duration of all buffs on that target is extended by 1 turn."
+      const active = timeline.activeTurn
+      if (active !== undefined && battle.isCharacter(active.unit)) {
+        for (const m of modifiers.on(active.unit)) if (!m.debuff && m.turnsLeft !== undefined) m.turnsLeft += 1
+      }
+      coreflame = Math.max(0, coreflame - COREFLAME_MAX)
+      scourge = Math.min(SCOURGE_MAX, scourge + TRANSFORM_SCOURGE)
+      ticks = 0
+      khaslanaTurn = 0
+      bonusTurns = 0
+      earlyEnd = false
+
+      // Other teammates depart: off the order with their gauges, out of enemies' reach.
+      away = { suspended: [], untargetable: [], departed: [] }
+      for (const member of battle.members) {
+        if (member.key === me || party.get(member.key).downed) continue
+        const memosprites = battle.memospritesOf(member.key)
+        for (const unit of [member.key, ...memosprites, ...battle.summonsOf(member.key)]) {
+          if (timeline.has(unit) && !timeline.isSuspended(unit)) {
+            timeline.suspend(unit)
+            away.suspended.push(unit)
+          }
+        }
+        for (const unit of [member.key, ...memosprites]) {
+          setDeparted(battle, unit, true)
+          away.departed.push(unit)
+          if (party.has(unit) && party.get(unit).targetable) {
+            party.setTargetable(unit, false)
+            away.untargetable.push(unit)
+          }
+        }
+      }
+      if (timeline.has(me)) timeline.suspend(me)
+
+      const before = battle.combatStats(me).HP
+      transformed = true
+      hpAdded = Math.max(0, battle.combatStats(me).HP - before)
+      party.setStats(me, { maxHp: party.get(me).maxHp + hpAdded })
+
+      battle.addSummon({ id: clock, owner: me, baseSpd: KHASLANA_TURNS * transformRatio(e, defeated) * PHAINON_BASE_SPD, takeTurn: clockTurn })
+      if (e >= 1) modifiers.apply({ id: E1_MODIFIER, target: me, source: me, duration: { turns: E1_TURNS, tick: 'turnEnd' } })
+    }
+
+    const endTransformation = () => {
+      if (!transformed) return
+      if (soulscorch > 0) counter()
+      transformed = false
+      soulscorch = 0
+      forced.clear()
+      earlyEnd = false
+      party.setDamageReduction(me, SOULSCORCH_REDUCTION, undefined)
+      battle.removeSummon(clock)
+
+      for (const unit of away.untargetable) if (party.has(unit)) party.setTargetable(unit, true)
+      for (const unit of away.departed) setDeparted(battle, unit, false)
+      for (const unit of away.suspended) if (timeline.has(unit)) timeline.resume(unit)
+      away = { suspended: [], untargetable: [], departed: [] }
+      if (downed()) return
+      if (timeline.has(me)) timeline.resume(me)
+
+      party.setStats(me, { maxHp: Math.max(1, party.get(me).maxHp - hpAdded) })
+      hpAdded = 0
+      atkStacks = Math.min(ATK_STACKS_MAX, atkStacks + 1)
+      // "When the transformation ends, increases all allies' SPD by 15% for 1 turn."
+      for (const member of battle.members) {
+        if (party.get(member.key).downed) continue
+        for (const unit of [member.key, ...battle.memospritesOf(member.key)]) {
+          if (!timeline.has(unit)) continue
+          modifiers.apply({ id: SPD_MODIFIER, target: unit, source: me, spdPct: SPD_BUFF, duration: { turns: 1, tick: 'turnEnd' } })
+        }
+      }
+      const back = overflow
+      overflow = 0
+      gainCoreflame(back)
+      gainCoreflame(A2_END)
+    }
+
+    function clockTurn(turn: TurnInfo): void {
+      if (!transformed) return
+      if (turn.extra) {
+        // Queued by the last forced enemy turn: the Counter.
+        counter()
+        return
+      }
+      ticks += 1
+      if (ticks < KHASLANA_TURNS) {
+        battle.grantExtraTurn(me)
+        return
+      }
+      if (soulscorch > 0) counter()
+      if (!downed()) finalHit(1)
+      endTransformation()
+    }
+
+    // Divine Vessel: a killing blow during the transformation leaves him at 25% and launches the final hit at once.
+    party.addKnockdownGuard(`${me}.divine_vessel`, ({ unit }) => {
+      if (unit !== me || !transformed || earlyEnd) return undefined
+      earlyEnd = true
+      return KILLING_BLOW_HP * party.get(me).maxHp
+    })
+    function killingBlowEnd(): void {
+      if (!earlyEnd || !transformed) return
+      earlyEnd = false
+      // Extra turns still to come: the 8 less the countdown turns already taken.
+      finalHit(Math.max(0, 1 - FINAL_HIT_STEP * (KHASLANA_TURNS - ticks)))
+      endTransformation()
+    }
+
+    // ---------------------------------------------------------------- the kit
+
+    const blastParts = (main: number, adjacent: number, toughness: number, adjacentToughness: number, ignoresWeakness: boolean): HitPart[] => [
+      { shape: 'blast', scaling: main, adjacent, hit: 0, toughness, adjacentToughness, ...(ignoresWeakness && { ignoresWeakness: true }) },
+    ]
+
+    return {
+      actions: {
+        basic: {
+          kind: 'basic',
+          canUse: () => !transformed,
+          use: () =>
+            battle.performAction(me, 'basic', 'basic', () => {
+              battle.gainSkillPoints(1)
+              battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC }] })
+            }),
+        },
+        skill: {
+          kind: 'skill',
+          canUse: () => !transformed && battle.skillPoints >= 1,
+          use: () =>
+            battle.performAction(me, 'skill', 'skill', () => {
+              battle.spendSkillPoints(1)
+              gainCoreflame(SKILL_COREFLAME)
+              battle.attack({ attacker: me, ability: 'SKILL', parts: blastParts(s.skill, s.skillAdjacent, TOUGHNESS_SKILL, TOUGHNESS_SKILL_ADJACENT, false) })
+            }),
+        },
+        ultimate: {
+          kind: 'ultimate',
+          canUse: () => !transformed && !downed() && coreflame >= COREFLAME_MAX - EPSILON && windowOpen(),
+          use: () => battle.performAction(me, 'ultimate', 'ultimate', transform),
+        },
+        bloodthorn_ferry: {
+          kind: 'basic',
+          canUse: () => transformed,
+          use: () =>
+            battle.performAction(me, 'bloodthorn_ferry', 'basic', () => {
+              scourge = Math.min(SCOURGE_MAX, scourge + FERRY_SCOURGE)
+              battle.attack({ attacker: me, ability: 'BASIC', parts: blastParts(s.ferry, s.ferryAdjacent, TOUGHNESS_FERRY, TOUGHNESS_FERRY_ADJACENT, true) })
+              heal()
+            }),
+        },
+        soulscorch_edict: {
+          kind: 'skill',
+          canUse: () => transformed,
+          use: () =>
+            battle.performAction(me, 'soulscorch_edict', 'skill', () => {
+              scourge = Math.min(SCOURGE_MAX, scourge + n())
+              soulscorch = 1 + (e >= 4 ? E4_SOULSCORCH : 0)
+              party.setDamageReduction(me, SOULSCORCH_REDUCTION, SOULSCORCH_DR)
+              forced.clear()
+              for (const enemy of battle.enemies.ids) {
+                forced.add(enemy)
+                timeline.advance(enemy, 1)
+              }
+            }),
+        },
+        stardeath_verdict: {
+          kind: 'skill',
+          canUse: () => transformed && scourge >= 1 - EPSILON,
+          use: () => {
+            const used = Math.min(STARDEATH_MAX, Math.floor(scourge + EPSILON))
+            battle.performAction(me, 'stardeath_verdict', 'skill', () => {
+              scourge -= used
+              const parts: HitPart[] = [
+                { shape: 'bounce', scaling: s.verdictHit, hits: 4 * used, hit: 0, toughness: TOUGHNESS_VERDICT_HIT, ignoresWeakness: true },
+              ]
+              if (used === STARDEATH_MAX) {
+                parts.push({ shape: 'aoe', scaling: s.verdictSplit / n(), hit: 0, toughness: TOUGHNESS_SPLIT, ignoresWeakness: true })
+              }
+              battle.attack({ attacker: me, ability: 'SKILL', parts })
+              heal()
+              if (e >= 2 && used === STARDEATH_MAX) {
+                bonusTurns += 1
+                battle.grantExtraTurn(me)
+              }
+            })
+          },
+        },
+      },
+
+      quantities: {
+        coreflame: () => coreflame,
+        overflow: () => overflow,
+        transformed: () => transformed,
+        scourge: () => scourge,
+        soulscorch: () => soulscorch,
+        khaslana_turn: () => (transformed ? khaslanaTurn : 0),
+        khaslana_turns_left: () => (transformed ? Math.max(0, KHASLANA_TURNS - 1 - khaslanaTurn) : 0),
+        enemy_count: () => n(),
+      },
+
+      attackerState: () => ({
+        characterConditionals: {
+          transformedState: transformed,
+          enhancedSkillType: soulscorch > 0 ? CALAMITY : FOUNDATION,
+          atkBuffStacks: atkStacks,
+          cdBuff: modifiers.has(me, TALENT_CD_MODIFIER),
+          sustainDmgBuff: modifiers.has(me, BIDE_MODIFIER),
+          spdBuff: modifiers.has(me, SPD_MODIFIER),
+          cyreneSpecialEffect: false,
+          e1Buffs: e >= 1 && modifiers.has(me, E1_MODIFIER),
+          e2ResPen: e >= 2,
+          e6TrueDmg: e >= 6,
+        },
+      }),
+
+      // The end-of-transformation SPD buff is Fribbels' team switch; nothing else of his reaches a teammate.
+      teammateState: (attacker: Member): TeammateState => ({
+        characterConditionals: { spdBuff: modifiers.has(attacker.key, SPD_MODIFIER) },
+      }),
+
+      onBattleStart: ({ techniques }) => {
+        gainCoreflame(A2_START + (e >= 6 ? E6_START : 0))
+        atkStacks = 1
+        if (!techniques) return
+        battle.gainSkillPoints(1, me)
+        scourge = Math.min(SCOURGE_MAX, scourge + TECHNIQUE_SCOURGE)
+        for (const member of battle.members) if (member.key !== me && !party.get(member.key).downed) party.gainEnergy(member.key, TECHNIQUE_ENERGY)
+      },
+    }
+  },
+}

@@ -1,0 +1,21 @@
+{
+  "$schema": "../../schema/enemy-profile.schema.json",
+  "format": "nousr-enemy-profile",
+  "version": 1,
+  "id": "generic-moc-blast",
+  "name": "Generic Memory of Chaos floor 12 enemy, with a Blast attack (for lineup-order studies)",
+  "notes": "Same stats as generic-moc (see its notes). The second single-target attack of the single, single, AoE cycle is replaced by a Blast, so allies in the middle of the lineup (two neighbours) take more hits and gain more energy than those at the ends (one neighbour). Blast numbers are the medians of the floor 12 Blast skills in the game data (tools/gamedata/moc-enemies.mjs, 4.7.0, computed 2026-12-04): main target 2.5 x ATK (n=12: 1.8-3.5), each neighbour 1.8 x ATK (n=11: 1.5-3.0), energy 10 per ally hit (17 of 25 Blast skills). Hemotort Spew (Winged Serpent, current MoC 12) is 3.0 / 2.5. Added at the user's request (2026-12-04) as an optional profile; generic-moc stays the default and baseline.",
+  "level": 95,
+  "atk": 625.5,
+  "spd": 158.4,
+  "hp": 2904993,
+  "toughness": 480,
+  "res": 0.2,
+  "control_res": 0,
+  "attacks": [
+    { "id": "strike", "name": "Single-target attack", "target": "single", "multiplier": 2.5, "energy": 10 },
+    { "id": "blast", "name": "Blast attack", "target": "blast", "multiplier": 2.5, "adjacent_multiplier": 1.8, "energy": 10 },
+    { "id": "sweep", "name": "AoE attack", "target": "aoe", "multiplier": 3.0, "energy": 10 }
+  ],
+  "pattern": ["strike", "blast", "sweep"]
+}

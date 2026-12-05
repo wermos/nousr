@@ -50,7 +50,8 @@ export interface ResultLevels {
   minor_traces: boolean[]
 }
 
-export type ActionKind = 'basic' | 'skill' | 'ultimate' | 'follow_up'
+/** 'elation_skill': an Elation Skill used in an Aha Instant (docs/elation.md). */
+export type ActionKind = 'basic' | 'skill' | 'ultimate' | 'follow_up' | 'elation_skill'
 
 export interface ResultAction {
   serial: number
@@ -65,13 +66,16 @@ export interface ResultAction {
   sp_after: number
   expected_enemies_hit: number
   debuffed: Record<string, number>
+  /** Stages only: the primary target when the action started. */
+  target?: string
 }
 
 export interface ResultMemberRun {
   member: string
   damage: number
   share: number
-  actions: Record<ActionKind, number>
+  /** `elation_skill` is present only for a member that used one. */
+  actions: Record<Exclude<ActionKind, 'elation_skill'>, number> & { elation_skill?: number }
   by_ability: Record<string, number>
 }
 
@@ -85,8 +89,44 @@ export interface ResultRun {
   per_cycle: number[]
   by_member: ResultMemberRun[]
   downed: { member: string, at: number, cycle: number }[]
-  objectives: { no_downed: boolean }
+  objectives: { no_downed: boolean, cleared?: boolean, within_limit?: boolean }
+  /** Stages only. */
+  stage?: ResultStage
   actions?: ResultAction[]
+}
+
+export interface ResultStage {
+  id: string
+  targeting: string
+  cleared: boolean
+  cleared_at?: number
+  clear_cycle?: number
+  cycle_limit?: number
+  within_limit: boolean
+  waves: { wave: number, cleared_at?: number, cycle?: number }[]
+  enemies: { id: string, name: string, wave: number, max_hp: number, hp: number, defeated_at?: number, revived_at?: number, relocks?: number, summoner?: string, phase?: number }[]
+  overkill: number
+  big_help: boolean
+  /** Pure Fiction / Apocalyptic Shadow (src/modes): the node's points. */
+  score?: ResultScore
+}
+
+export interface ResultScore {
+  mode: string
+  points: number
+  max: number
+  /** Stars at this node's share of the targets (`pace_thresholds`). */
+  stars: number
+  pace_thresholds: number[]
+  /** The game's targets for the total of `nodes` nodes. */
+  targets: number[]
+  nodes: number
+  parts: { label: string, points: number, max: number, detail?: string }[]
+  stats?: Record<string, number>
+  /** Starward's Prismatic Star target, this node's share, reached or not. */
+  prismatic?: { target: number, pace: number, reached: boolean }
+  /** The chosen Cacophony / Finality's Axiom (`enemies.stage_buff`). */
+  buff?: { id: number, name: string }
 }
 
 export interface ResultWarning {

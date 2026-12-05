@@ -1,0 +1,941 @@
+{
+  "format": "nousr-stage",
+  "version": 1,
+  "id": "moc-1036-12-node3",
+  "mode": "moc",
+  "name": "Survival of the Fittest - Starward (node 3): Ichor Memosprite: Judge of Oblivion",
+  "source": "DimbreathBot/TurnBasedGameData @ 957e082: StageConfig 30126123, ChallengeMazeTierce 5513",
+  "generated_by": "tools/gamedata/stages/build-stages.mjs",
+  "level": 95,
+  "period": "moc-2026-11-survival-of-the-fittest",
+  "period_dates": "2026-11-02 to 2026-12-14 (UTC+8, README)",
+  "cycles": {
+    "first": 150,
+    "later": 100,
+    "limit": 45,
+    "limit_scope": "Starward: 45 cycles shared by nodes 1, 2 and 3 (ChallengeMazeTierce 5513 field GNOOAGPBNLD; obfuscated name, read as the cycle pool: matches the recording's 45)",
+    "targets": [
+      {
+        "id": 601,
+        "type": "ROUNDS_LEFT",
+        "name": "Win with at least <unbreak>#1[i]</unbreak> Cycle(s) left",
+        "value": 15
+      },
+      {
+        "id": 602,
+        "type": "ROUNDS_LEFT",
+        "name": "Win with at least <unbreak>#1[i]</unbreak> Cycle(s) left",
+        "value": 30
+      },
+      {
+        "id": 603,
+        "type": "DEAD_AVATAR",
+        "name": "No more than <unbreak>#1[i]</unbreak> downed character(s)",
+        "value": null
+      }
+    ]
+  },
+  "weakness_hint": [
+    "physical"
+  ],
+  "waves": [
+    {
+      "enemies": [
+        "ichor-memosprite-winged-serpent-4063010",
+        "aurumaton-spectral-envoy-2013020"
+      ]
+    },
+    {
+      "enemies": [
+        "ichor-memosprite-judge-of-oblivion-4064010"
+      ]
+    }
+  ],
+  "enemies": {
+    "ichor-memosprite-winged-serpent-4063010": {
+      "id": "ichor-memosprite-winged-serpent-4063010",
+      "monster_id": 4063010,
+      "name": "Ichor Memosprite: Winged Serpent",
+      "rank": "Elite",
+      "level": 95,
+      "hp": 4301624,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 158.4,
+      "toughness": 480,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "ice"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0,
+        "ice": 0,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0.2
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Hemotort Whip",
+          "target": "single",
+          "multiplier": 3.5,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "imaginary",
+          "skill_id": 406301001,
+          "params": [
+            3.5
+          ],
+          "text": "Deals Imaginary DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Hemotort Spew",
+          "target": "blast",
+          "multiplier": 3,
+          "energy": 10,
+          "tag": "Blast",
+          "damage_type": "imaginary",
+          "skill_id": 406301002,
+          "params": [
+            3,
+            2.5
+          ],
+          "text": "Deals Imaginary DMG to one designated target and adjacent targets.",
+          "adjacent_multiplier": 2.5
+        },
+        {
+          "id": "skill03",
+          "name": "Menacing Warning",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "skill_id": 406301003,
+          "params": [
+            5
+          ],
+          "text": "Enters the Charging state and gains \"Whirl.\" If \"Whirl\" still persist during the next action, uses \"Hemotort Vortex.\"",
+          "delay_ratio": 1.5,
+          "kind": "charging"
+        },
+        {
+          "id": "skill04",
+          "name": "Hemotort Vortex",
+          "target": "aoe",
+          "multiplier": 3.5,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "imaginary",
+          "skill_id": 406301004,
+          "params": [
+            3.5,
+            0.5,
+            0.2,
+            0.5,
+            2
+          ],
+          "text": "Deals Imaginary DMG to all targets and converts a portion of the targets' reduced HP to \"Corrosion.\" The higher the \"Whirl\" stacks, the higher the DMG. Then, loses all \"Whirl\" stacks."
+        },
+        {
+          "id": "skill05",
+          "name": "Torque Counter",
+          "target": "aoe",
+          "multiplier": 1.5,
+          "energy": 5,
+          "tag": "AoE ATK",
+          "damage_type": "imaginary",
+          "skill_id": 406301005,
+          "params": [
+            1.5,
+            0.5,
+            0.2,
+            0.5
+          ],
+          "text": "Deals minor Imaginary DMG to all targets and converts a portion of the hit target's reduced HP to \"Corrosion.\""
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill02",
+        "skill03",
+        "skill04",
+        "skill01",
+        "skill03",
+        "skill04"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "Monster_W4_Serpent_00_AI: AIFlag 1 Skill02 (Spew) -> 2 Skill03 (Menacing Warning, Charging + Whirl) -> 3 Skill04 (Vortex) -> 4 Skill01 (Whip) -> 5 Skill03 -> 6 Skill04 -> 1. In the two Charging steps, if it holds \"OneMore\" (an extra action) it uses Skill01 / Skill02 instead and stays on that step. Counter: Corkscrew Charge (talent) - while Whirl > 0, each enemy attack that hits it triggers Torque Counter (skill05, AoE 150% + Corrosion) and removes 1 Whirl, at most once per acting unit's turn; Whirl 0 dispels the Charging, so Vortex does not happen. Menacing Warning's param 5 is read as the Whirl stacks (inferred). Vortex params [3.5, 0.5, 0.2, 0.5, 2]: 350% base; the per-Whirl bonus and Corrosion conversion constants are not decoded.",
+        "source": "Config/ConfigAI/Monster_W4_Serpent_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "mechanics": [
+        "counter:skill05-while-whirl",
+        "charge-cancel:whirl-stacks-5",
+        "corrosion-hp-conversion",
+        "voracity-corrosion-3"
+      ],
+      "passives": [
+        {
+          "skill_id": 406301006,
+          "key": "PassiveSkillInitiate",
+          "name": "Corkscrew Charge",
+          "params": [],
+          "text": "After being hit by attacks from target units, if the \"Whirl\" stack is not 0, uses \"Torque Counter\" and loses 1 stack of \"Whirl.\" During any unit's turn, each target unit can only trigger this effect once. When the \"Whirl\" stack reaches 0, the Charging state is dispelled."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 4063010 base x MonsterConfig 4063010 ratio x EliteGroup 168 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 4063010, MonsterTemplateConfig 4063010, EliteGroup 168, HardLevelGroup 3:95, MonsterSkillConfig 406301001/406301002/406301003/406301004/406301005/406301006",
+        "ratios": {
+          "template": {
+            "hp": 1488,
+            "atk": 18,
+            "def": 210,
+            "spd": 120,
+            "toughness": 480
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 168,
+            "hp": 7.7,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W4_Serpent_00_AI.json"
+      }
+    },
+    "aurumaton-spectral-envoy-2013020": {
+      "id": "aurumaton-spectral-envoy-2013020",
+      "monster_id": 2013020,
+      "name": "Aurumaton Spectral Envoy",
+      "rank": "Elite",
+      "level": 95,
+      "hp": 3226218,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 158.4,
+      "toughness": 300,
+      "weaknesses": [
+        "physical",
+        "lightning",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0.2,
+        "ice": 0.2,
+        "lightning": 0,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Adjudicate",
+          "target": "single",
+          "multiplier": 3,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "physical",
+          "skill_id": 201302001,
+          "params": [
+            3
+          ],
+          "text": "Deals Physical DMG to a single target."
+        },
+        {
+          "id": "skill02",
+          "name": "Subdue",
+          "target": "single",
+          "multiplier": 3.6,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "physical",
+          "skill_id": 201302002,
+          "params": [
+            3.6,
+            0.7,
+            2
+          ],
+          "text": "Deals Physical DMG to a single target and has a high chance to inflict Reverberation on the target. After targets afflicted with Reverberation receive an attack, they enter the Strong Reverberation state and then have the Reverberation state dispelled. Targets with Strong Reverberation cannot take action."
+        },
+        {
+          "id": "skill03",
+          "name": "Revert Yin and Yang",
+          "target": "aoe",
+          "multiplier": 3,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "physical",
+          "skill_id": 201302003,
+          "params": [
+            3,
+            0.35,
+            2
+          ],
+          "text": "Deals Physical DMG to all targets and has a chance to inflict Reverberation."
+        },
+        {
+          "id": "skill04",
+          "name": "Heaven's Fall",
+          "target": "single",
+          "multiplier": 4,
+          "energy": 20,
+          "tag": "Single Target",
+          "damage_type": "physical",
+          "skill_id": 201302004,
+          "params": [
+            4,
+            2
+          ],
+          "text": "Deals massive Physical DMG to a single target. If the target is afflicted with Strong Reverberation, they additionally take Physical DMG, and Strong Reverberation is then dispelled."
+        },
+        {
+          "id": "skill06",
+          "name": "Heaven's Fall",
+          "target": "single",
+          "multiplier": 4,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "physical",
+          "skill_id": 201302006,
+          "params": [
+            4
+          ],
+          "text": "Deals massive Physical DMG to a single target. If the target is afflicted with Strong Reverberation, they additionally take Physical DMG, and Strong Reverberation is then dispelled."
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01",
+        "skill02",
+        "skill02",
+        "skill03"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "Monster_W2_Valkyrie02_00_AI: counter 1 Skill01 (Adjudicate) -> 2 Skill02 (Subdue) -> 3 Skill02 -> 4 Skill03 (Revert Yin and Yang, AoE) -> 1. Priority override: when an ally has Strong Reverberation (Subdue/Revert inflict Reverberation; the next hit on that ally turns it into Strong Reverberation = cannot act), its next action is Heaven's Fall (skill04, 400% +extra) on that ally, or skill06 if the ally lost the state. Reverberation chance params: Subdue [3.6, 0.7, 2], Revert [3, 0.35, 2] (base chance 70% / 35%, 2 turns - inferred).",
+        "source": "Config/ConfigAI/Monster_W2_Valkyrie02_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "mechanics": [
+        "crowd-control:reverberation",
+        "conditional:skill04-on-strong-reverberation"
+      ],
+      "passives": [
+        {
+          "skill_id": 201302005,
+          "key": "SkillP01",
+          "name": "Soul Warrant",
+          "params": [],
+          "text": "When there are targets afflicted with Strong Reverberation on the field, lock on to those targets and during the next action, use Heaven's Fall on them."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 2013020 base x MonsterConfig 2013020 ratio x EliteGroup 168 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 2013020, MonsterTemplateConfig 2013020, EliteGroup 168, HardLevelGroup 3:95, MonsterSkillConfig 201302001/201302002/201302003/201302004/201302005/201302006",
+        "ratios": {
+          "template": {
+            "hp": 1116,
+            "atk": 18,
+            "def": 210,
+            "spd": 120,
+            "toughness": 300
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 168,
+            "hp": 7.7,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W2_Valkyrie02_00_AI.json"
+      }
+    },
+    "ichor-memosprite-judge-of-oblivion-4064010": {
+      "id": "ichor-memosprite-judge-of-oblivion-4064010",
+      "monster_id": 4064010,
+      "name": "Ichor Memosprite: Judge of Oblivion",
+      "rank": "LittleBoss",
+      "level": 95,
+      "hp": 7258991,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 198,
+      "toughness": 360,
+      "weaknesses": [
+        "physical",
+        "ice",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0.2,
+        "ice": 0,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0.5,
+      "debuff_res": {
+        "ctrl": 0.5
+      },
+      "effect_res": 0.4,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Hemotort Teethgrind",
+          "target": "single",
+          "multiplier": 4.5,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "imaginary",
+          "skill_id": 406401001,
+          "params": [
+            4.5,
+            180,
+            0
+          ],
+          "text": "Deals massive Imaginary DMG to one designated target. If the target has Shield, reduce this unit's Toughness instead. This Toughness Reduction effect will not reduce Toughness below 1."
+        },
+        {
+          "id": "skill02",
+          "name": "Execution in Place",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Summon",
+          "skill_id": 406401002,
+          "params": [
+            0.1,
+            2,
+            180,
+            0.5
+          ],
+          "text": "Summons \"Ichor Memosprite: Pheasant.\" For every summon eliminated, reduces this unit's Toughness.",
+          "kind": "summon"
+        },
+        {
+          "id": "skill03",
+          "name": "Hemotort Glower",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Lock On",
+          "skill_id": 406401003,
+          "params": [
+            0.5,
+            0,
+            3
+          ],
+          "text": "Locks on to one designated character, increases this unit's SPD, and uses \"Hemotort Teethgrind\" and \"Hemotort Saw\" on the target within several turns. Take 1 extra action after using this ability.",
+          "kind": "lock-on"
+        },
+        {
+          "id": "skill04",
+          "name": "Hemotort Saw",
+          "target": "single",
+          "multiplier": 6,
+          "energy": 15,
+          "tag": "Single Target",
+          "damage_type": "imaginary",
+          "skill_id": 406401004,
+          "params": [
+            6,
+            180
+          ],
+          "text": "Deals massive Imaginary DMG to one designated target and converts a portion of the hit target's reduced HP into \"Corrosion.\" If the target has Shield, reduce this unit's Toughness instead. This Toughness Reduction effect will not reduce Toughness below 1."
+        },
+        {
+          "id": "skill05",
+          "name": "Hemotort Clamps",
+          "target": "aoe",
+          "multiplier": 4,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "imaginary",
+          "skill_id": 406401005,
+          "params": [
+            4,
+            0.5,
+            0.2,
+            0.5
+          ],
+          "text": "Deals massive Imaginary DMG to all targets and converts a portion of the targets' reduced HP to \"Corrosion.\""
+        },
+        {
+          "id": "skill06",
+          "name": "Name the Culprit",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "skill_id": 406401006,
+          "params": [
+            1
+          ],
+          "text": "Enters the Charging state. In the next action, uses \"Hemotort Decapitation.\" Selects 1 target to receive the highest DMG of \"Hemotort Decapitation\" and \"Hemotort Corruption.\"",
+          "kind": "charging"
+        },
+        {
+          "id": "skill07",
+          "name": "Hemotort Decapitation",
+          "target": "aoe",
+          "multiplier": 4.5,
+          "energy": 15,
+          "tag": "AoE ATK",
+          "damage_type": "imaginary",
+          "skill_id": 406401007,
+          "params": [
+            14,
+            4.5,
+            0.5
+          ],
+          "text": "Deals Imaginary Type DMG to target characters not selected with \"Name the Culprit.\" Deals massive Imaginary Type DMG to target characters selected with \"Name the Culprit,\" and applies \"Hemotort Corruption\" based on the amount of DMG taken (not offset by Shield) to the selected characters.",
+          "main_target_multiplier": 14,
+          "note": "Hemotort Decapitation params [14, 4.5, 0.5]: Skill07[0] to the ally chosen by Name the Culprit (the player's choice; read as by aggro share like a single-target hit), Skill07[1] to every other ally (mapping from the skill text, inferred). Hemotort Corruption from the DMG taken is not modelled."
+        }
+      ],
+      "max_phase": 2,
+      "phases": [
+        {
+          "phase": 1,
+          "hp_ratio": 1,
+          "hp_ratio_source": "default (no PhaseMaxHPRatio)",
+          "opening": [],
+          "pattern": [
+            "skill03",
+            "skill02",
+            "skill02",
+            "skill05"
+          ]
+        },
+        {
+          "phase": 2,
+          "hp_ratio": 1,
+          "hp_ratio_source": "default (no PhaseMaxHPRatio)",
+          "opening": [
+            "skill05",
+            "skill02"
+          ],
+          "pattern": [
+            "skill06",
+            "skill07",
+            "skill03",
+            "skill02",
+            "skill02"
+          ],
+          "enter": {
+            "trigger": "hp-zero",
+            "refill": true,
+            "dispel": true,
+            "kill_summons": true,
+            "action_delay": 0,
+            "ai_flag": 1,
+            "source": "Config/ConfigAbility/Monster/Monster_W4_Serpent_01_Ability.json: MMonster_W4_Serpent_01_ChangePhaseController OnLimboWaitHeal -> Monster_W4_Serpent_01_ChangePhase1 -> GlobalTaskListTemplate Monster_ChangePhase"
+          }
+        }
+      ],
+      "interactions": [
+        {
+          "kind": "super-armor",
+          "dmg_reduction": 0.5,
+          "break_delay": 2,
+          "broken_dmg_taken": 0.5,
+          "break_self_damage": 0.2,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Serpent_01_Ability.json: MMonster_W4_Serpent_01_Passive (MDF_AllDamageReduce / MDF_ActionDelay / MDF_AllDamageTypeTakenRatio / MDF_DamagePercentage = PassiveSkillInitiate[0..3]): _Sub StackProperty AllDamageReduce while not broken; OnBeingBreak ModifyActionDelay +MDF_ActionDelay, _Sub2 StackProperty AllDamageTypeTakenRatio and DamageByAttackProperty ByMaxHP x MDF_DamagePercentage on itself",
+          "text": "Game text \"Expedite Verdict\": reduces DMG received when not Weakness Broken; when broken its action is further delayed and it deals massive Imaginary DMG to itself; while broken it receives increased DMG."
+        },
+        {
+          "kind": "summon-defeated",
+          "summons": [
+            "ichor-memosprite-pheasant-4062010"
+          ],
+          "toughness": 180,
+          "unless_broken": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Serpent_01_Ability.json: Skill02 adds MMonster_W4_Serpent_01_Summon_Deathrattle to its Pheasants; OnDeathrattle (summoner not Break) inserts Monster_W4_Serpent_01_SummonDeathrattle: DamageStance on itself Skill02[2] x the Pheasants defeated, TriggerCountDown; the phase change removes the modifier first",
+          "text": "Game text \"Execution in Place\": for every summon eliminated, reduces this unit's Toughness."
+        }
+      ],
+      "pattern": [
+        "skill03",
+        "skill02",
+        "skill02",
+        "skill05"
+      ],
+      "extra_turns": {
+        "skill03": 2,
+        "skill06": 1
+      },
+      "lock_on": {
+        "skill03": {
+          "attacks": [
+            "skill01",
+            "skill01",
+            "skill04"
+          ],
+          "spd_pct": 0.5
+        }
+      },
+      "shield_toughness": {
+        "skill01": 180,
+        "skill04": 180
+      },
+      "conditional": {
+        "skill02": {
+          "else": "skill05",
+          "when": "its side has fewer than 5 units (AllTeamMember count < 5); otherwise it uses skill05 (Clamps) instead"
+        }
+      },
+      "rotation": {
+        "confidence": "inferred",
+        "phases": [
+          {
+            "phase": 1,
+            "pattern": [
+              "skill03",
+              "skill02",
+              "skill02",
+              "skill05"
+            ],
+            "note": "AIFlag 1 Skill03 (Hemotort Glower: lock on, SPD up Skill03[0], OneMoreCount 2: extra-actions.mjs) -> extra action 1: the lock-on's Teethgrind -> extra action 2: AIFlag 2 Skill02 (summon 2 Pheasants) if its side has < 5 units, else Skill05 (Clamps AoE) -> next turns: Teethgrind, Saw (the lock-on) -> AIFlag 3 summon-or-Clamps -> 4 Skill05 -> 1. Recording 06.42.19.30 3:41-3:46: Glower, Teethgrind, Execution in Place in one turn, the Judge at the top of the bar throughout."
+          },
+          {
+            "phase": 2,
+            "opening": [
+              "skill05",
+              "skill02"
+            ],
+            "pattern": [
+              "skill06",
+              "skill07",
+              "skill03",
+              "skill02",
+              "skill02"
+            ],
+            "note": "Phase 2 (Phase_Flag 2; Monster_W4_Serpent_01_ChangePhase1 sets AIFlag 1): 1 Skill05 (Clamps) -> 2 Skill02 (summon) -> 3 Skill06 Name the Culprit (the first action of its turn holds OneMore: OneMorePerTurn; extra-actions.mjs) -> 4 Skill07 Hemotort Decapitation -> 5 Skill03 Glower (+2 extra actions: Teethgrind, AIFlag 6 summon-or-Clamps; then Teethgrind, Saw) -> 7 summon-or-Clamps -> 8 Name the Culprit -> 4 ... Recording 06.42.19.30: Name the Culprit 6:12, Decapitation 6:21, Glower + Teethgrind + Execution in Place 7:01-7:05, Name the Culprit 9:31, Decapitation 9:34, Glower + Teethgrind + Execution in Place 9:53-9:56. Not modelled: a break while Name the Culprit charges resets AIFlag to 1 (Charge02 OnBeingBreak); with Decapitation at once no ally acts between."
+          }
+        ],
+        "notes": "Monster_W4_Serpent_01_AI. Summons \"Ichor Memosprite: Pheasant\" (4062010) with Execution in Place (Skill02_Phase02: two SummonMonster tasks = 2 Pheasants per use); each Pheasant eliminated reduces the Judge's Toughness. Teethgrind / Saw on a Shielded target reduce the Judge's own Toughness instead (not below 1). Talent Expedite Verdict [0.5, 2, 0.5, 0.2]: takes less DMG while not Broken, Break delays it further and deals Imaginary DMG to it, more DMG taken while Broken. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Serpent_01_Config.json: skill abilities set OneMorePerTurn.OneMoreCount (skill03 2); branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
+        "source": "Config/ConfigAI/Monster_W4_Serpent_01_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "summons": [
+        "ichor-memosprite-pheasant-4062010"
+      ],
+      "mechanics": [
+        "summon:ichor-memosprite-pheasant-4062010",
+        "boss-phases:2",
+        "corrosion-hp-conversion",
+        "voracity-corrosion-3"
+      ],
+      "passives": [
+        {
+          "skill_id": 406401008,
+          "key": "PassiveSkillInitiate",
+          "name": "Expedite Verdict",
+          "params": [
+            0.5,
+            2,
+            0.5,
+            0.2
+          ],
+          "text": "Reduces DMG received when not Weakness Broken. When this unit is Weakness Broken, its action will be further delayed, and deals massive Imaginary DMG to this unit. While Weakness Broken, this unit receives increased DMG."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 4064010 base x MonsterConfig 4064010 ratio x EliteGroup 168 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 4064010, MonsterTemplateConfig 4064010, EliteGroup 168, HardLevelGroup 3:95, MonsterSkillConfig 406401001/406401002/406401003/406401004/406401005/406401006/406401007/406401008",
+        "ratios": {
+          "template": {
+            "hp": 2511,
+            "atk": 18,
+            "def": 210,
+            "spd": 150,
+            "toughness": 360
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 168,
+            "hp": 7.7,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W4_Serpent_01_AI.json",
+        "phases": "Config/ConfigCharacter/Monster/Monster_W4_Serpent_01_Config.json, Config/ConfigAbility/Monster/Monster_W4_Serpent_01_Ability.json"
+      }
+    },
+    "ichor-memosprite-pheasant-4062010": {
+      "id": "ichor-memosprite-pheasant-4062010",
+      "monster_id": 4062010,
+      "name": "Ichor Memosprite: Pheasant",
+      "rank": "MinionLv2",
+      "level": 95,
+      "hp": 672129,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 132,
+      "toughness": 90,
+      "weaknesses": [
+        "physical",
+        "fire"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0.2
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.2,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Hemotort Graze",
+          "target": "single",
+          "multiplier": 2.8,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "imaginary",
+          "skill_id": 406201001,
+          "params": [
+            2.8,
+            1.2
+          ],
+          "text": "Deals minor Imaginary DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Hemotort Resonance",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 406201002,
+          "params": [],
+          "text": "Causes this unit and other \"Ichor Memosprites: Pheasant\" on the field to enter the \"Hemotort Resonance\" state.",
+          "kind": "enhance"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill02",
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "inferred",
+        "notes": "Monster_W4_Turkey_00_AI: if it lacks the \"Hemotort Resonance\" power modifier it uses Skill02 (puts itself and every other Pheasant in Hemotort Resonance), otherwise Skill01 (Graze, 280%). How long Resonance lasts is in its ability file (not decoded): with one Resonance per Pheasant group the real pattern is Resonance once, then Graze every turn; [skill02, skill01] is the upper bound on Resonance turns.",
+        "source": "Config/ConfigAI/Monster_W4_Turkey_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "mechanics": [
+        "voracity-corrosion-3"
+      ],
+      "passives": [],
+      "notes": "Stats = MonsterTemplateConfig 4062010 base x MonsterConfig 4062010 ratio x EliteGroup 168 x HardLevelGroup 3 Lv95. Summoned (by ichor-memosprite-judge-of-oblivion-4064010); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 4062010, MonsterTemplateConfig 4062010, EliteGroup 168, HardLevelGroup 3:95, MonsterSkillConfig 406201001/406201002",
+        "ratios": {
+          "template": {
+            "hp": 232.5,
+            "atk": 18,
+            "def": 210,
+            "spd": 100,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 168,
+            "hp": 7.7,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W4_Turkey_00_AI.json"
+      },
+      "voracity_pattern": [
+        1,
+        0
+      ]
+    }
+  },
+  "period_buff": {
+    "id": 3030149,
+    "name": "Memory Turbulence",
+    "params": [
+      5,
+      20
+    ],
+    "text": "When an ally target uses their Ultimate, they gain 5 Punchlines. / At the start of each Cycle, Aha immediately gains 1 extra turn with a fixed 20 Punchlines taken into account. This turn does not consume Punchlines.",
+    "source": "MazeBuff 3030149",
+    "battle_event": {
+      "id": 30149,
+      "abilities": [
+        "BattleEventAbility_Challenge_Month_49"
+      ],
+      "params": [
+        5,
+        20
+      ]
+    }
+  },
+  "kill_energy": {
+    "value": 10,
+    "scaled_by_err": true,
+    "source": "Config/ConfigAbility/Avatar/Avatar_Common_Ability.json: Avatar_Common_PassiveSkill AddModifier Local_SPAdd MDF_AddValue 10; Local_SPAdd OnTriggerDeath ModifySPNew AddValue (Energy Regeneration Rate applies) on the character that landed the killing blow (memosprites: none)"
+  },
+  "voracity": {
+    "level": 3,
+    "params": {
+      "p1": 0.6,
+      "p2": 0.8,
+      "p3": 1,
+      "p4": 3,
+      "p5": 1.44
+    },
+    "param_meaning": {
+      "p1": "can only die once its suppressed (\"dirty\") Max HP is at least this fraction (it lives until Max HP is below 1 - p1)",
+      "p2": "revive: Max HP (BaseHP and HP bonuses) is multiplied by this, then healed to full - single-phase enemies",
+      "p3": "after the revive, each hit of d removes d + min(d x p3, HP_before x p3/(1+p3)); the extra part becomes suppressed Max HP - non-Elation damage",
+      "p4": "the same ratio for Elation damage",
+      "p5": "revive Max HP multiplier for multi-phase enemies (MaxMonsterPhase > 1)"
+    },
+    "enemies": [
+      {
+        "monster_id": 4064010,
+        "pattern": [],
+        "id": "ichor-memosprite-judge-of-oblivion-4064010"
+      },
+      {
+        "monster_id": 4062010,
+        "pattern": [
+          1,
+          0
+        ],
+        "id": "ichor-memosprite-pheasant-4062010"
+      },
+      {
+        "monster_id": 4063010,
+        "pattern": [],
+        "id": "ichor-memosprite-winged-serpent-4063010"
+      }
+    ],
+    "pattern_meaning": "For summoned enemies: which summons get Voracity, in summon order, repeating ([1,0] = every other one). Inferred from the data shape; matches the community note \"every other summoned Pheasant\".",
+    "rules": [
+      "Decoded from Config/ConfigGlobalModifier/GlobalModifier_Common_Gluttony.json, modifier MCommon_Gluttony_LV3 (its MDF_Param1..5 are StageMonsterInvasionParam ParamList[0..4], per BattleEventAbility_ChallengePeakBattle.json ChallengePeakBattle_GluttonyAbility_LV3):",
+      "1. Its HP is locked (LockTargetHP) so the first killing blow does not kill it; it revives after the attack/action ends (OnAfterBeingAttackedEnd / OnListenAfterAction / its turn start): rest of that action's damage is wasted on the lock.",
+      "2. Revive: Max HP x p2 (x p5 for multi-phase enemies), healed to 100%.",
+      "3. After the revive, damage removes extra HP (ratio p3, Elation p4) and that extra part suppresses Max HP (DirtyHPRatio).",
+      "4. While suppression < p1, a further killing blow re-locks and heals it to full again after the action; once suppression >= p1 the lock is off and it dies normally.",
+      "5. Only in its last phase (ByCompareMonsterPhase == MaxMonsterPhase).",
+      "Not decoded: the lock threshold (MDF_LockHPRatio) and whether the heal in step 4 is capped at the suppressed Max HP (assumed: yes)."
+    ],
+    "ally_buff": {
+      "id": 3034013,
+      "name": "Aha's Big Help",
+      "params": [
+        300,
+        240,
+        600,
+        12,
+        0.3
+      ],
+      "text": "In stages affected by the Voracity Corrosion, increases all allies' ATK by 300, DEF by 240, Max HP by 600, SPD by 12, and CRIT DMG by 30%.",
+      "source": "MazeBuff 3034013"
+    },
+    "source": "DimbreathBot/TurnBasedGameData @ 957e082: StageInvasionConfig (StageID 30126123), StageMonsterInvasionParam 3, StageInvasionBuff, MazeBuff 3034013, GlobalModifier_Common_Gluttony.json"
+  }
+}

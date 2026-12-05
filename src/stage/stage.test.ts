@@ -1,0 +1,531 @@
+import { describe, expect, it } from 'vitest'
+import { parseScenario, ScenarioError } from '../scenario/load'
+import { stageBattleSetup } from '../run/run'
+import { transformRatio } from '../kits/phainon'
+import { loadStage, parseStage, StageError, stageEnemyCount, VORACITY_PARAMS } from './stage'
+
+/** A small stage in the generator's format (framework/endgame/data-report.md). */
+function file(over: Record<string, unknown> = {}, enemies: Record<string, unknown> = {}) {
+  return {
+    format: 'nousr-stage',
+    version: 1,
+    id: 'test-stage',
+    mode: 'moc',
+    level: 95,
+    cycles: { first: 150, later: 100, limit: 30 },
+    period: 'moc-2026-11-survival-of-the-fittest',
+    waves: [{ enemies: ['grunt', 'grunt'] }, { enemies: ['boss'] }],
+    enemies: {
+      grunt: {
+        id: 'grunt', name: 'Grunt', rank: 'MinionLv2', level: 95, hp: 1000, atk: 600, def: 1150, spd: 132, toughness: 90,
+        weaknesses: ['physical', 'fire'], res: 0.2,
+        res_by_element: { physical: 0, fire: 0, ice: 0.2, lightning: 0.4, wind: 0.2, quantum: 0.2, imaginary: 0.2 },
+        effect_res: 0.2, control_res: 0, max_phase: 1, pattern: ['hit'], mechanics: [],
+        attacks: [{ id: 'hit', target: 'single', multiplier: 2.8, energy: 10, tag: 'Single Target', skill_id: 1, params: [2.8], text: 'x' }],
+        ...(enemies.grunt as object),
+      },
+      boss: {
+        id: 'boss', name: 'Boss', rank: 'LittleBoss', hp: 5000, atk: 600, def: 1150, spd: 198, toughness: 360,
+        weaknesses: ['ice', 'imaginary'], res_by_element: { ice: 0, imaginary: 0, fire: 0.2 }, max_phase: 2,
+        opening: ['lock'], pattern: ['call', 'clamp', 'saw'], extra_actions: { lock: ['saw'] },
+        conditional: { call: { else: 'clamp', when: 'its side has fewer than 5 units (AllTeamMember count < 5)' } },
+        summons: ['pheasant'],
+        mechanics: ['summon:pheasant', 'boss-phases:2', 'dmg-reduction-unbroken', 'voracity-corrosion-3'],
+        attacks: [
+          { id: 'lock', target: 'none', multiplier: 0, energy: 0, kind: 'lock-on', params: [] },
+          { id: 'call', target: 'none', multiplier: 0, energy: 0, kind: 'summon', params: [0.1, 2, 180] },
+          { id: 'clamp', target: 'sweep', multiplier: 2.6, energy: 10, nousr_fallback: { target: 'blast', multiplier: 2.6, adjacent_multiplier: 2.6, note: 'sweep' } },
+          { id: 'saw', target: 'single', multiplier: 6, energy: 15 },
+        ],
+        ...(enemies.boss as object),
+      },
+      pheasant: {
+        id: 'pheasant', rank: 'MinionLv2', hp: 600, atk: 600, spd: 132, toughness: 90, weaknesses: ['physical'],
+        mechanics: ['voracity-corrosion-3'], voracity_pattern: [1, 0], pattern: ['graze'],
+        attacks: [{ id: 'graze', target: 'single', multiplier: 2.8, energy: 10 }],
+      },
+    },
+    voracity: { level: 3, params: { p1: 0.5, p2: 0.8, p3: 1, p4: 3, p5: 1.5 }, ally_buff: { params: [300, 240, 600, 12, 0.3] } },
+    ...over,
+  }
+}
+
+describe('reading a stage file', () => {
+  it('reads stats, ranks, per-element RES, weaknesses and effect RES', () => {
+    const s = parseStage(file())
+    expect(stageEnemyCount(s)).toBe(3)
+    const g = s.enemies.grunt!
+    expect(g.rank).toBe('minion')
+    expect(s.enemies.boss!.rank).toBe('boss')
+    expect(g.weaknesses).toEqual(['Physical', 'Fire'])
+    expect(g.res).toMatchObject({ Physical: 0, Lightning: 0.4, Ice: 0.2 })
+    expect(g.profile).toMatchObject({ hp: 1000, atk: 600, spd: 132, toughness: 90, level: 95, res: 0.2 })
+    expect(g.effectRes).toBe(0.2)
+    expect(g.profile.attacks[0]).toEqual({ id: 'hit', target: 'single', multiplier: 2.8, adjacentMultiplier: 0, hits: 1, energy: 10 })
+  })
+
+  it('reads the turn order: opening, pattern, extra actions, the "fewer than N units" conditional, none turns and fallbacks', () => {
+    const b = parseStage(file()).enemies.boss!
+    expect(b.opening.map((a) => a.id)).toEqual(['lock'])
+    expect(b.profile.pattern.map((a) => a.id)).toEqual(['call', 'clamp', 'saw'])
+    expect(b.extraActions.lock!.map((a) => a.id)).toEqual(['saw'])
+    expect(b.conditional.call).toMatchObject({ fieldBelow: 5, else: { id: 'clamp' } })
+    expect(b.profile.attacks.find((a) => a.id === 'call')).toMatchObject({ target: 'none', kind: 'summon', energy: 0 })
+    expect(b.profile.attacks.find((a) => a.id === 'clamp')).toMatchObject({ target: 'blast', multiplier: 2.6, adjacentMultiplier: 2.6 })
+    expect(b.summons).toEqual(['pheasant'])
+    expect(b.summonCount).toBe(2)
+  })
+
+  it('reads Voracity from the stage parameters (p1..p5) and the ally buff', () => {
+    const s = parseStage(file())
+    expect(s.enemies.boss!.corrosion).toEqual({ level: 3, dieAt: 0.5, revive: 0.8, extra: 1, extraElation: 3, reviveMultiPhase: 1.5 })
+    expect(s.enemies.pheasant!.voracityPattern).toEqual([1, 0])
+    expect(s.enemies.grunt!.corrosion).toBeUndefined()
+    expect(s.bigHelp).toEqual({ atk: 300, def: 240, hp: 600, spd: 12, critDmg: 0.3 })
+    const noParams = parseStage(file({ voracity: { level: 3 } }))
+    expect(noParams.enemies.boss!.corrosion).toEqual({ level: 3, ...VORACITY_PARAMS[3] })
+  })
+
+  it('records what it does not model, for the warnings', () => {
+    const s = parseStage(file())
+    expect(s.unmodelled).toContainEqual(expect.stringMatching(/^boss: mechanics not modelled: boss-phases:2, dmg-reduction-unbroken/))
+    expect(s.unmodelled).toContainEqual(expect.stringMatching(/^boss: 2 phases but no decoded phases in the file/))
+    expect(s.unmodelled).toContainEqual(expect.stringMatching(/^boss: attack clamp \("sweep"\) runs as its fallback blast/))
+    expect(s.assumptions).toContainEqual(expect.stringMatching(/^boss: each summon action brings 2 of each of pheasant/))
+    expect(s.unmodelled.filter((l) => l.startsWith('grunt:'))).toEqual([])
+    // Pure Fiction / Apocalyptic Shadow rules are the mode modules' (src/modes), which list what they model and what not.
+    const pf = parseStage(file({ mode: 'pf' }))
+    expect(pf.unmodelled).not.toContainEqual(expect.stringMatching(/Pure Fiction/))
+  })
+
+  it('reads decoded phases: Max HP ratio, each phase\'s turns (inherited when left out), no-action phases and the entry', () => {
+    const phases = [
+      { phase: 1, hp_ratio: 1, opening: [], pattern: [], acts: false },
+      {
+        phase: 2, hp_ratio: 2, opening: ['lock'],
+        enter: { trigger: 'hp-zero', refill: true, action_delay: 0, dispel: true, kill_summons: true, actions: ['saw'], source: 'x.json: Ctl OnLimboWaitHeal' },
+      },
+      { phase: 3, hp_ratio: 1.5, enter: { trigger: 'hp-zero', refill: true } },
+    ]
+    const s = parseStage(file({}, { boss: { phases } }))
+    const boss = s.enemies.boss!
+    expect(boss.maxPhase).toBe(3)
+    const [p1, p2, p3] = boss.phases!
+    expect(p1).toEqual({ hpRatio: 1, opening: [], pattern: [], acts: false })
+    expect(p2!.hpRatio).toBe(2)
+    expect(p2!.opening.map((a) => a.id)).toEqual(['lock'])
+    // Phase 2 lists no pattern: phase 1's (empty) is kept, and with an opening it acts.
+    expect(p2!.pattern).toEqual([])
+    expect(p2!.acts).toBe(true)
+    expect(p2!.enter).toEqual({ trigger: 'hp-zero', actionDelay: 0, dispel: true, killSummons: true, actions: [boss.profile.attacks.find((a) => a.id === 'saw')] })
+    expect(p3!.opening.map((a) => a.id)).toEqual(['lock'])
+    expect(p3!.enter).toEqual({ trigger: 'hp-zero', dispel: false, killSummons: false, actions: [] })
+    // Decoded phases: no "not modelled" line for them, an info line per phase change.
+    expect(s.unmodelled.some((l) => /phases|boss-phases/.test(l))).toBe(false)
+    expect(s.assumptions).toContainEqual(expect.stringMatching(/^boss: phase 1 has no action in its AI/))
+    expect(s.assumptions).toContainEqual(expect.stringMatching(/^boss: phase 2 \(decoded from game data: x\.json: Ctl OnLimboWaitHeal\).*Max HP x2;.*it acts at once; the debuffs on it removed; its summons killed; uses saw at once/))
+    // Phase 1 with no turns of its own keeps the enemy's pattern when the phase lists none.
+    const own = parseStage(file({}, { boss: { phases: [{ phase: 1, hp_ratio: 1 }, { phase: 2, hp_ratio: 1, enter: { trigger: 'hp-zero', refill: true } }] } }))
+    expect(own.enemies.boss!.phases![0]!.pattern.map((a) => a.id)).toEqual(['call', 'clamp', 'saw'])
+    expect(own.enemies.boss!.phases![0]!.opening.map((a) => a.id)).toEqual(['lock'])
+    expect(own.enemies.boss!.phases![0]!.acts).toBe(true)
+    // `acts: false` wins over a pattern (an AI with no usable decision, SPD 0).
+    const idle = parseStage(file({}, { boss: { phases: [{ phase: 1, hp_ratio: 1, acts: false }, { phase: 2, hp_ratio: 1, enter: { trigger: 'hp-zero', refill: true } }] } }))
+    expect(idle.enemies.boss!.phases![0]!.acts).toBe(false)
+    expect(idle.enemies.boss!.phases![1]!.acts).toBe(true)
+  })
+
+  it('warns where the engine runs a phase differently from the data', () => {
+    const odd = [
+      { phase: 1, hp_ratio: 1 },
+      { phase: 2, hp_ratio: null, hp_ratio_source: 'PhaseMaxHPRatio not decoded', enter: { trigger: 'event:OnHPChange', refill: false } },
+    ]
+    const s = parseStage(file({}, { boss: { phases: odd } }))
+    expect(s.enemies.boss!.phases![1]!.hpRatio).toBe(1)
+    expect(s.unmodelled).toContainEqual(expect.stringMatching(/^boss: phase 2's Max HP ratio is not decoded \(PhaseMaxHPRatio not decoded\)/))
+    expect(s.unmodelled).toContainEqual(expect.stringMatching(/^boss: phase 2 is entered by "event:OnHPChange" in the data/))
+    expect(s.unmodelled).toContainEqual(expect.stringMatching(/^boss: phase 2's change does not run Monster_ChangePhase/))
+    expect(() => parseStage(file({}, { boss: { phases: [{ phase: 1 }, { phase: 2, pattern: ['nope'] }] } }))).toThrow(/phases\[1\]\.pattern\[0\]: "nope" is not one of its attacks/)
+    expect(() => parseStage(file({}, { boss: { phases: [{ phase: 1 }, { phase: 3 }] } }))).toThrow(/phases\[1\]\.phase must be 2/)
+  })
+
+  it('reports every problem together', () => {
+    const bad = file({ waves: [{ enemies: ['nobody'] }] }, { grunt: { hp: -1, rank: 'Overlord' }, boss: { pattern: ['nope'] } })
+    expect(() => parseStage(bad)).toThrow(StageError)
+    try {
+      parseStage(bad)
+    } catch (e) {
+      const problems = (e as StageError).problems.join('\n')
+      expect(problems).toMatch(/enemies.grunt.hp must be a number above 0/)
+      expect(problems).toMatch(/rank: "Overlord"/)
+      expect(problems).toMatch(/enemies.boss.pattern\[0\]: "nope"/)
+      expect(problems).toMatch(/waves\[0\].enemies\[0\]: "nobody"/)
+    }
+  })
+})
+
+describe('a scenario on a stage', () => {
+  const scenario = (enemies: Record<string, unknown>, battle: Record<string, unknown> = {}) => ({
+    format: 'nousr-scenario', version: 1, game_version: '4.7',
+    battle: { mode: 'moc', cycles: 10, ...battle },
+    enemies,
+    teams: [{ id: 't', members: [{ key: 'a', character: '1308', eidolon: 0, light_cone: { id: '23024', superimposition: 1 } }], policy: [{ unit: 'a', use: 'basic', enemy_target: 'lowest-hp-first' }] }],
+  })
+
+  it('loads the stage: one run with the stage\'s enemy count, its period by default, Big Help on when corroded', () => {
+    const s = parseScenario(scenario({ stage: 'moc-1036-12-node3' }))
+    expect(s.enemies.counts).toEqual([3])
+    expect(s.enemies.stage!.targeting).toBe('highest-hp')
+    expect(s.enemies.stage!.bigHelp).toBe(true)
+    expect(s.battle.period).toBe('moc-2026-11-survival-of-the-fittest')
+    expect(s.enemies.weaknesses).toEqual(['Physical'])
+    expect(s.teams[0]!.policy[0]!.enemyTarget).toBe('lowest-hp-first')
+    const off = parseScenario(scenario({ stage: 'moc-1036-12-node3', targeting: 'lowest-max-hp-first', big_help: false }, { period: null }))
+    expect(off.battle.period).toBeNull()
+    expect(off.enemies.stage).toMatchObject({ targeting: 'lowest-max-hp-first', bigHelp: false })
+  })
+
+  it('rejects a stage with profile or counts, and targeting on a profile', () => {
+    expect(() => parseScenario(scenario({ stage: 'moc-1036-12-node3', counts: [1] }))).toThrow(ScenarioError)
+    expect(() => parseScenario(scenario({ profile: 'generic-moc', counts: [1], targeting: 'highest-hp' }))).toThrow(/apply to a stage only/)
+    expect(() => parseScenario(scenario({ stage: 'no-such-stage' }))).toThrow(/cannot read stage "no-such-stage"/)
+  })
+
+  it('an unknown stage period is a warning line, not a run error', () => {
+    const s = parseScenario(scenario({ stage: 'moc-1037-12-node3' }))
+    expect(s.battle.period).toBeNull()
+    expect(s.enemies.stage!.stage.unmodelled).toContainEqual(expect.stringMatching(/period "moc-2026-12-echo-of-darkness" has no period module/))
+  })
+})
+
+describe('the generated MoC 12 Node 3 (data/stages, stream A)', () => {
+  const stage = loadStage('moc-1036-12-node3')
+  const setup = stageBattleSetup({ stage, targeting: 'highest-hp', bigHelp: true })
+
+  it('has Winged Serpent + Spectral Envoy, then the Judge of Oblivion; Voracity on the Serpent, the Judge and every other Pheasant', () => {
+    expect(setup.waves.map((w) => w.map((e) => e.profile.name))).toEqual([
+      ['Ichor Memosprite: Winged Serpent', 'Aurumaton Spectral Envoy'],
+      ['Ichor Memosprite: Judge of Oblivion'],
+    ])
+    const [serpent, envoy] = setup.waves[0]!
+    const judge = setup.waves[1]![0]!
+    expect(serpent!.corrosion?.revive).toBe(0.8)
+    expect(envoy!.corrosion).toBeUndefined()
+    expect(judge.maxPhase).toBe(2)
+    expect(judge.corrosion?.reviveMultiPhase).toBe(1.44)
+    expect(judge.summons![0]!.count).toBe(2)
+    expect(judge.summons![0]!.spec.voracityPattern).toEqual([1, 0])
+    expect(setup.bigHelp).toEqual({ atk: 300, def: 240, hp: 600, spd: 12, critDmg: 0.3 })
+    expect(setup.cycleLimit).toBe(45)
+  })
+})
+
+describe('the generated boss phases (tools/gamedata/stages/phases.mjs, decoded from the datamine)', () => {
+  const bossOf = (id: string) => {
+    const stage = loadStage(id)
+    const setup = stageBattleSetup({ stage, targeting: 'highest-hp', bigHelp: false })
+    return setup.waves.flat().find((e) => (e.phases?.length ?? 0) > 1)!
+  }
+  const ids = (list: readonly { id: string }[] | undefined) => list?.map((a) => a.id)
+
+  it('every multi-phase enemy in every generated stage has decoded phases entered at 0 HP, with a full refill', () => {
+    const files = ['moc-1036-12-node1', 'moc-1036-12-node2', 'moc-1036-12-node3', 'moc-1037-12-node2', 'moc-1037-12-node3', 'as-3023-4-node1', 'as-3023-4-node2', 'as-3023-4-node3']
+    for (const id of files) {
+      const s = loadStage(id)
+      const multi = Object.values(s.enemies).filter((e) => e.maxPhase > 1)
+      expect(multi.length, id).toBeGreaterThan(0)
+      for (const e of multi) {
+        expect(e.phases, `${id} ${e.key}`).toHaveLength(2)
+        expect(e.phases![1]!.enter?.trigger).toBe('hp-zero')
+      }
+      expect(s.unmodelled.filter((l) => /phase/.test(l)), id).toEqual([])
+    }
+  })
+
+  it('Hoolay: phase 2 has the listed HP, restarts the same loop (AIFlag 1), acts at once, debuffs dispelled', () => {
+    const hoolay = bossOf('moc-1036-12-node1')
+    expect(hoolay.phases!.map((p) => p.hpRatio)).toEqual([1, 1])
+    expect(ids(hoolay.phases![1]!.pattern)).toEqual(['skill01', 'skill02', 'skill01', 'skill03'])
+    expect(hoolay.phases![1]!.enter).toMatchObject({ actionDelay: 0, dispel: true, killSummons: false, actions: [] })
+  })
+
+  it('Yabuli: no turns in phase 1 (the ceremony); phase 2 at 2x Max HP opens with All Are Within Me at once', () => {
+    const yabuli = bossOf('moc-1036-12-node2')
+    expect(yabuli.phases!.map((p) => [p.hpRatio, p.acts])).toEqual([[1, false], [2, true]])
+    expect(ids(yabuli.phases![1]!.enter!.actions)).toEqual(['skill04'])
+    expect(yabuli.phases![1]!.enter!.actionDelay).toBe(0)
+    expect(ids(yabuli.phases![1]!.pattern)).toEqual(['skill01', 'skill02', 'skill03'])
+  })
+
+  it('the Judge of Oblivion: phase 2 at the listed HP kills its Pheasants and opens Clamps, summon; Voracity only after it', () => {
+    const judge = bossOf('moc-1036-12-node3')
+    expect(judge.phases!.map((p) => p.hpRatio)).toEqual([1, 1])
+    expect(judge.phases![1]!.enter).toMatchObject({ actionDelay: 0, dispel: true, killSummons: true })
+    expect(ids(judge.phases![1]!.opening)).toEqual(['skill05', 'skill02'])
+    expect(judge.corrosion?.reviveMultiPhase).toBe(1.44)
+  })
+
+  it('the Long-Suffering Conductor (AS node 1): phase 2 at 1.2x Max HP from its IF ability file', () => {
+    const conductor = bossOf('as-3023-4-node1')
+    expect(conductor.phases!.map((p) => p.hpRatio)).toEqual([1, 1.2])
+    expect(conductor.phaseRefill).toBe(true)
+  })
+})
+
+describe('Phainon E1: +1.5% countdown ratio per enemy defeated, up to 84%', () => {
+  it('reads the kills so far', () => {
+    expect(transformRatio(0, 5)).toBe(0.6)
+    expect(transformRatio(1, 0)).toBe(0.66)
+    expect(transformRatio(1, 4)).toBeCloseTo(0.72, 12)
+    expect(transformRatio(1, 12)).toBeCloseTo(0.84, 12)
+    expect(transformRatio(1, 30)).toBe(0.84)
+  })
+})
+
+describe('enemy interactions (src/stage/interactions.ts): read from the file, decoded by the generator', () => {
+  const withInteractions = (list: unknown) => parseStage(file({}, { boss: { interactions: list } }))
+
+  it('reads each kind with its numbers, and an info line per entry', () => {
+    const s = withInteractions([
+      { kind: 'summon-defeated', summons: ['grunt'], hp_loss: 0.02, source: 'x' },
+      { kind: 'super-armor', dmg_reduction: 0.5, break_delay: 2, broken_dmg_taken: 0.5, break_self_damage: 0.2 },
+      { kind: 'barrier', phase: 2, threshold: 0.7, hp_floor: 0.3, shield: 0.65, reduction: 0.75, exempt: 'elation', break_hp_loss: 0.35, break_delay: 1, timer: { spd: 40, initial_gauge: 1, base: 0.025, per_charge: 0.05 } },
+      { kind: 'summon-timer', spd: 132, count: 2, acts_on_phase_change: true },
+    ])
+    expect(s.enemies.boss!.interactions).toEqual([
+      { kind: 'summon-defeated', summons: ['grunt'], hpLoss: 0.02, source: 'x' },
+      { kind: 'super-armor', dmgReduction: 0.5, breakDelay: 2, brokenDmgTaken: 0.5, breakSelfDamage: 0.2 },
+      { kind: 'barrier', phase: 2, threshold: 0.7, hpFloor: 0.3, shield: 0.65, reduction: 0.75, exempt: 'elation', breakHpLoss: 0.35, breakDelay: 1, timer: { spd: 40, initialGauge: 1, base: 0.025, perCharge: 0.05 } },
+      { kind: 'summon-timer', spd: 132, count: 2, actsOnPhaseChange: true },
+    ])
+    expect(s.assumptions.filter((l) => l.startsWith('boss:') && l.includes('IN-GAME CHECK') && /barrier|summon timer|DMG taken|loses/i.test(l))).toHaveLength(4)
+    expect(stageBattleSetup({ stage: s, targeting: 'highest-hp', bigHelp: false }).waves[1]![0]!.interactions).toHaveLength(4)
+  })
+
+  it('reports bad entries; a decoded but unrun entry (modelled: false) or an unknown kind is a warning, not an error', () => {
+    expect(() => withInteractions([{ kind: 'summon-defeated', summons: [] }])).toThrow(/needs hp_loss or toughness/)
+    expect(() => withInteractions([{ kind: 'super-armor', dmg_reduction: 1, break_delay: 0, broken_dmg_taken: 0, break_self_damage: 0 }])).toThrow(/dmg_reduction must be below 1/)
+    expect(() => withInteractions([{ kind: 'barrier', phase: 1, threshold: 0.3, hp_floor: 0.5, shield: 0.1, reduction: 0, break_hp_loss: 0, break_delay: 0 }])).toThrow(/hp_floor must not be above threshold/)
+    const s = withInteractions([{ kind: 'note', modelled: false, text: 'arms lend their weakness' }, { kind: 'teleport' }])
+    expect(s.enemies.boss!.interactions).toEqual([])
+    expect(s.unmodelled.filter((l) => l.startsWith('boss: arms lend') || l.includes('"teleport"'))).toHaveLength(2)
+  })
+
+  it('reads the linked-part kinds (linked-summons, part-broken, weakness-from-summons, charge-state, super armor following its summoner)', () => {
+    const s = withInteractions([
+      { kind: 'linked-summons', summons: [{ key: 'grunt', place: 'before' }], shared_hp: true },
+      { kind: 'part-broken', toughness: 210, hp_loss: 0.03 },
+      { kind: 'weakness-from-summons', own: ['ice'] },
+      { kind: 'charge-state', dmg_reduction: 0.9, toughness_protection: true, fill: 0.2, counter: 0.3, empty_hp_loss: 0.15, action_delay: 2 },
+      { kind: 'super-armor', dmg_reduction: 0.5, break_delay: 0, broken_dmg_taken: 1, break_self_damage: 0, follows_summoner: true },
+    ])
+    expect(s.enemies.boss!.interactions).toEqual([
+      { kind: 'linked-summons', summons: [{ key: 'grunt', place: 'before' }], sharedHp: true },
+      { kind: 'part-broken', toughness: 210, hpLoss: 0.03 },
+      { kind: 'weakness-from-summons', own: ['Ice'] },
+      { kind: 'charge-state', dmgReduction: 0.9, toughnessProtection: true, fill: 0.2, counter: 0.3, emptyHpLoss: 0.15, actionDelay: 2 },
+      { kind: 'super-armor', dmgReduction: 0.5, breakDelay: 0, brokenDmgTaken: 1, breakSelfDamage: 0, followsSummoner: true },
+    ])
+    expect(() => withInteractions([{ kind: 'linked-summons', summons: [{ key: 'grunt', place: 'above' }] }])).toThrow(/place/)
+    expect(() => withInteractions([{ kind: 'weakness-from-summons', own: ['fire', 'void'] }])).toThrow(/own must be a list of elements/)
+    expect(() => withInteractions([{ kind: 'charge-state', dmg_reduction: 1, fill: 0.2, counter: 0.3, empty_hp_loss: 0.15, action_delay: 0 }])).toThrow(/dmg_reduction must be below 1/)
+    expect(() => withInteractions([{ kind: 'charge-state', dmg_reduction: 0.5, fill: 0, counter: 0.3, empty_hp_loss: 0.15, action_delay: 0 }])).toThrow(/fill must be above 0/)
+  })
+
+  const of = (id: string, key: string) => loadStage(id).enemies[key]!.interactions
+
+  it('the Guide of Withering and Decay (generated, AS 3023 node 2): both Arms linked (L before, R after, shared HP), no own Weakness, the Fragrance of Death charge state; the Arms\' break costs and super armor', () => {
+    const guide = 'guide-of-withering-and-decay-401403604'
+    const g = of('as-3023-4-node2', guide)
+    expect(g.find((x) => x.kind === 'linked-summons')).toMatchObject({
+      summons: [{ key: 'the-long-arms-of-sorrow-401207604', place: 'before' }, { key: 'the-long-arms-of-sorrow-401207704', place: 'after' }], sharedHp: true,
+    })
+    expect(g.find((x) => x.kind === 'weakness-from-summons')).toMatchObject({ own: [] })
+    expect(g.find((x) => x.kind === 'charge-state')).toMatchObject({ dmgReduction: 0.9, toughnessProtection: true, fill: 0.2, counter: 0.3, emptyHpLoss: 0.15, actionDelay: 2 })
+    for (const armKey of ['the-long-arms-of-sorrow-401207604', 'the-long-arms-of-sorrow-401207704']) {
+      const a = of('as-3023-4-node2', armKey)
+      expect(a.find((x) => x.kind === 'part-broken'), armKey).toMatchObject({ toughness: 210, hpLoss: 0.03 })
+      expect(a.find((x) => x.kind === 'super-armor'), armKey).toMatchObject({ dmgReduction: 0.5, brokenDmgTaken: 1, breakDelay: 0, breakSelfDamage: 0, followsSummoner: true })
+    }
+    const stage = loadStage('as-3023-4-node2')
+    expect(stage.enemies[guide]!.mechanics).not.toContain('state:fragrance-of-death')
+    expect(stage.enemies[guide]!.mechanics).not.toContain('weakness-from-summons')
+    expect(stage.unmodelled.some((l) => l.startsWith(`${guide}:`) && l.includes('no summon attack'))).toBe(false)
+  })
+
+  it('Yabuli (generated): Seed Germs from a SPD-132 timer, -2% Max HP each; a 65% barrier at 70% per phase (Elation exempt)', () => {
+    const y = of('moc-1036-12-node2', 'blood-of-the-fallen-god-yabuli-5034010')
+    expect(y.find((x) => x.kind === 'summon-timer')).toMatchObject({ spd: 132, count: 2, actsOnPhaseChange: true })
+    expect(y.find((x) => x.kind === 'summon-defeated')).toMatchObject({ summons: ['frenzied-beasts-seed-germ-503201002'], hpLoss: 0.02 })
+    const barriers = y.filter((x) => x.kind === 'barrier')
+    expect(barriers).toMatchObject([
+      { phase: 1, threshold: 0.7, hpFloor: 0.3, shield: 0.65, reduction: 0.75, exempt: 'elation', breakHpLoss: 0.35, breakDelay: 0, timer: { spd: 66, initialGauge: 1, base: 0.05, perCharge: 0.1 } },
+      { phase: 2, threshold: 0.7, hpFloor: 0.3, shield: 0.65, reduction: 0.75, exempt: 'elation', breakHpLoss: 0.35, breakDelay: 1, timer: { spd: 40, initialGauge: 1, base: 0.025, perCharge: 0.05 } },
+    ])
+    const stage = loadStage('moc-1036-12-node2')
+    expect(stage.enemies['blood-of-the-fallen-god-yabuli-5034010']!.mechanics).not.toContain('barrier:blood-brain')
+    expect(stage.unmodelled.some((l) => l.startsWith('blood-of-the-fallen-god-yabuli-5034010:') && l.includes('no summon attack'))).toBe(false)
+  })
+
+  it('reads the squad kinds (phase-summons, tally-state, immunity-from-summons) and the boss traits', () => {
+    const tally = {
+      kind: 'tally-state', immune: ['fire'], toughness_protection: true, dmg_reduction: 0.75, count: 16, per_attack: 1, per_elation_attack: 2,
+      entered_by: 'strike', enter_scope: 'all', exit_hp_loss: 0.3, exit_action_gauge: 1, debuff_turns: 2, debuff_dmg_taken: 0.3, debuff_res_down: 0.6,
+      state_pattern: ['strike'], exit_rotation: ['strike'],
+    }
+    const s = parseStage(file({}, { boss: {
+      interactions: [
+        { kind: 'phase-summons', phases: [{ phase: 1, summons: [{ key: 'grunt', delay: 1.2 }] }], replace: true, enter_state: true },
+        { kind: 'immunity-from-summons', toughness_protection: true },
+        tally,
+      ],
+      traits: [
+        { marker: 'M_EX03', name: 'Mountainous Poise', gate: 'HardLevel GreaterEqual 3 (this monster: 4)', active: true, applies: ['tally-state.count'] },
+        { marker: 'M_EX01', name: 'Steadfast Safeguard', gate: 'g', active: true, applies: ['not modelled: frenzy'] },
+        { marker: 'M_EX09', name: 'Off', gate: 'g', active: false, applies: ['not modelled: x'] },
+      ],
+    } }))
+    expect(s.enemies.boss!.interactions).toEqual([
+      { kind: 'phase-summons', phases: [{ phase: 1, summons: [{ key: 'grunt', delay: 1.2 }] }], replace: true, enterState: true },
+      { kind: 'immunity-from-summons', toughnessProtection: true },
+      {
+        kind: 'tally-state', immune: ['Fire'], dmgReduction: 0.75, toughnessProtection: true, count: 16, perAttack: 1, perElationAttack: 2, enteredBy: 'strike',
+        enterScope: 'all', exitHpLoss: 0.3, exitActionGauge: 1, debuffTurns: 2, debuffDmgTaken: 0.3, debuffResDown: 0.6, statePattern: ['strike'], exitRotation: ['strike'],
+      },
+    ])
+    expect(s.assumptions.some((l) => l.includes('boss trait "Mountainous Poise"') && l.includes('tally-state.count'))).toBe(true)
+    expect(s.unmodelled.some((l) => l.includes('boss trait "Steadfast Safeguard"') && l.includes('frenzy'))).toBe(true)
+    expect(s.unmodelled.some((l) => l.includes('"Off"'))).toBe(false)
+    expect(s.unmodelled.some((l) => l.includes('field "traits"'))).toBe(false)
+    expect(() => withInteractions([{ kind: 'phase-summons', phases: [{ phase: 1, summons: [{ key: 'grunt', delay: -1 }] }] }])).toThrow(/delay/)
+    expect(() => withInteractions([{ ...tally, immune: ['void'] }])).toThrow(/immune must be a list of elements/)
+    expect(() => withInteractions([{ ...tally, count: 0 }])).toThrow(/count must be above 0/)
+    expect(() => withInteractions([{ ...tally, enter_scope: 'some' }])).toThrow(/enter_scope/)
+  })
+
+  it('The Long-Suffering Conductor (generated, AS 3023 node 1): the Daybreak Squadron per phase, Forcefield (Mountainous Poise 16, Indestructible 75%), the boss\'s immunity', () => {
+    const conductor = 'the-long-suffering-conductor-501402404'
+    const c = of('as-3023-4-node1', conductor)
+    expect(c.find((x) => x.kind === 'phase-summons')).toMatchObject({
+      replace: true, enterState: true,
+      phases: [
+        { phase: 1, summons: [{ key: 'daybreak-squadron-blazeweaver-5013052', delay: 1.2 }, { key: 'daybreak-squadron-cinderborne-5013072', delay: 0.6 }] },
+        { phase: 2, summons: [{ key: 'daybreak-squadron-blazeweaver-5013052', delay: 1.2 }, { key: 'daybreak-squadron-cinderborne-5013072', delay: 0.3 },
+          { key: 'daybreak-squadron-azurewing-5013042', delay: 0.6 }, { key: 'daybreak-squadron-dawnlance-5013062', delay: 0.9 }] },
+      ],
+    })
+    expect(c.find((x) => x.kind === 'immunity-from-summons')).toMatchObject({ toughnessProtection: true })
+    const types: Record<string, string> = { 'daybreak-squadron-blazeweaver-5013052': 'Fire', 'daybreak-squadron-cinderborne-5013072': 'Physical', 'daybreak-squadron-azurewing-5013042': 'Quantum', 'daybreak-squadron-dawnlance-5013062': 'Imaginary' }
+    for (const [key, type] of Object.entries(types)) {
+      expect(of('as-3023-4-node1', key).find((x) => x.kind === 'tally-state'), key).toMatchObject({
+        immune: [type], dmgReduction: 0.75, toughnessProtection: true, count: 16, perAttack: 1, perElationAttack: 2, enteredBy: 'skill03',
+        enterScope: key.includes('blazeweaver') ? 'all' : 'self', exitHpLoss: 0.3, exitActionGauge: 1, debuffTurns: 2, debuffDmgTaken: 0.3, debuffResDown: 0.6,
+        statePattern: ['skill04'], exitRotation: ['skill01', 'skill02', 'skill02', 'skill03'],
+      })
+    }
+    const stage = loadStage('as-3023-4-node1')
+    expect(stage.enemies[conductor]!.mechanics).not.toContain('immunity:daybreak-forcefield')
+    expect(stage.unmodelled.some((l) => l.startsWith(`${conductor}:`) && l.includes('no summon attack'))).toBe(false)
+    expect(stage.unmodelled.some((l) => l.includes('Alloy Pommy'))).toBe(true)
+    expect(stage.assumptions.some((l) => l.includes('boss trait "Indestructible"'))).toBe(true)
+  })
+
+  it('the Judge of Oblivion (generated): super armor 50% / +200% delay / +50% / -20% Max HP; 180 Toughness per Pheasant', () => {
+    const j = of('moc-1036-12-node3', 'ichor-memosprite-judge-of-oblivion-4064010')
+    expect(j.find((x) => x.kind === 'super-armor')).toMatchObject({ dmgReduction: 0.5, breakDelay: 2, brokenDmgTaken: 0.5, breakSelfDamage: 0.2 })
+    expect(j.find((x) => x.kind === 'summon-defeated')).toMatchObject({ summons: ['ichor-memosprite-pheasant-4062010'], toughness: 180, unlessBroken: true })
+    expect(loadStage('moc-1036-12-node3').enemies['ichor-memosprite-judge-of-oblivion-4064010']!.mechanics).not.toContain('dmg-reduction-unbroken')
+  })
+})
+
+describe('enemy pressure fields (ledger row 48): read from the file, decoded by the generator', () => {
+  const boss = (over: Record<string, unknown>) => parseStage(file({}, { boss: over })).enemies.boss!
+
+  it('reads extra_turns, lock_on, shield_toughness, per_turn and the attack fields', () => {
+    const b = boss({
+      extra_turns: { lock: 2 }, lock_on: { lock: { attacks: ['saw', 'saw'], spd_pct: 0.5 } }, shield_toughness: { saw: 180 }, per_turn: 'saw',
+      attacks: [
+        { id: 'lock', target: 'none', multiplier: 0, energy: 0, kind: 'lock-on' },
+        { id: 'call', target: 'none', multiplier: 0, energy: 0, kind: 'summon', params: [0.1, 2, 180] },
+        { id: 'clamp', target: 'aoe', multiplier: 0, energy: 10, random_targets: 3, max_hp_ratio: 0.3, main_target_multiplier: 2, dot: { key: 'd', multiplier: 0.8, hp_scale: 1 } },
+        { id: 'saw', target: 'single', multiplier: 6, energy: 15, max_hp_ratio_in_state: 0.15, adjacent_max_hp_ratio: 0.08 },
+      ],
+    })
+    expect(b.extraTurns).toEqual({ lock: 2 })
+    expect(b.lockOn.lock!.attacks.map((a) => a.id)).toEqual(['saw', 'saw'])
+    expect(b.lockOn.lock!.spdPct).toBe(0.5)
+    expect(b.shieldToughness).toEqual({ saw: 180 })
+    expect(b.perTurn?.id).toBe('saw')
+    const clamp = b.profile.attacks.find((a) => a.id === 'clamp')!
+    expect(clamp).toMatchObject({ randomTargets: 3, maxHpRatio: 0.3, mainMultiplier: 2, dot: { key: 'd', multiplier: 0.8, hpScale: 1 } })
+    expect(b.profile.attacks.find((a) => a.id === 'saw')).toMatchObject({ maxHpRatioInState: 0.15, adjacentMaxHpRatio: 0.08 })
+    const spec = stageBattleSetup({ stage: parseStage(file({}, { boss: { extra_turns: { lock: 2 }, per_turn: 'saw' } })), targeting: 'highest-hp', bigHelp: false }).waves[1]![0]!
+    expect(spec.extraTurns).toEqual({ lock: 2 })
+    expect(spec.perTurn?.id).toBe('saw')
+  })
+
+  it('reports bad values', () => {
+    expect(() => boss({ extra_turns: { lock: 0 } })).toThrow(/extra_turns.lock must be a whole number/)
+    expect(() => boss({ lock_on: { lock: { attacks: [] } } })).toThrow(/lock_on.lock must be/)
+    expect(() => boss({ per_turn: 'nope' })).toThrow(/"nope" is not one of its attacks/)
+    expect(() => boss({ attacks: [{ id: 'saw', target: 'single', multiplier: 6, energy: 15, random_targets: 3 }], pattern: ['saw'], opening: [], extra_actions: {}, conditional: {} })).toThrow(/need an AoE/)
+    expect(() => parseStage(file({}, { boss: { interactions: [{ kind: 'retaliation', damage: 600, on: 'everyone' }] } }))).toThrow(/on must be/)
+  })
+
+  it('reads retaliation and negative-hp, and a charge state\'s enter_attack', () => {
+    const s = parseStage(file({}, { boss: { interactions: [
+      { kind: 'retaliation', damage: 600, on: 'linked-summons', while: 'charging' },
+      { kind: 'negative-hp', turns: 2, dmg_down: 0.9, break_down: 0.5 },
+      { kind: 'charge-state', dmg_reduction: 0.9, toughness_protection: true, fill: 0.2, counter: 0.3, empty_hp_loss: 0.15, action_delay: 2, enter_attack: 'saw' },
+    ] } }))
+    expect(s.enemies.boss!.interactions).toEqual([
+      { kind: 'retaliation', damage: 600, on: 'linked-summons', while: 'charging' },
+      { kind: 'negative-hp', turns: 2, dmgDown: 0.9, breakDown: 0.5 },
+      { kind: 'charge-state', dmgReduction: 0.9, toughnessProtection: true, fill: 0.2, counter: 0.3, emptyHpLoss: 0.15, actionDelay: 2, enterAttack: 'saw' },
+    ])
+  })
+
+  it('the generated Judge of Oblivion: Glower gives 2 extra actions (decoded), a 3-attack lock-on at SPD +50%, 180 Toughness per shielded hit', () => {
+    const judge = loadStage('moc-1036-12-node3').enemies['ichor-memosprite-judge-of-oblivion-4064010']!
+    expect(judge.extraTurns).toEqual({ skill03: 2, skill06: 1 })
+    expect(judge.lockOn.skill03!.attacks.map((a) => a.id)).toEqual(['skill01', 'skill01', 'skill04'])
+    expect(judge.lockOn.skill03!.spdPct).toBe(0.5)
+    expect(judge.shieldToughness).toEqual({ skill01: 180, skill04: 180 })
+    expect(judge.phases![1]!.pattern.map((a) => a.id)).toEqual(['skill06', 'skill07', 'skill03', 'skill02', 'skill02'])
+    expect(judge.profile.attacks.find((a) => a.id === 'skill07')).toMatchObject({ target: 'aoe', multiplier: 4.5, mainMultiplier: 14 })
+  })
+
+  it('the generated Guide of Withering and Decay: Skill01 every turn, Atrophy DMG by Max HP, ThirstBlood, retaliation, negative HP', () => {
+    const guide = loadStage('as-3023-4-node2').enemies['guide-of-withering-and-decay-401403604']!
+    expect(guide.perTurn?.id).toBe('skill01')
+    const a = (id: string) => guide.profile.attacks.find((x) => x.id === id)!
+    expect(a('skill03')).toMatchObject({ target: 'aoe', multiplier: 0, randomTargets: 3, maxHpRatio: 0.3, dot: { key: 'thirstblood', multiplier: 0.8, hpScale: 1 } })
+    expect(a('skill05')).toMatchObject({ target: 'aoe', multiplier: 0, maxHpRatio: 1.2 })
+    expect(a('skill01')).toMatchObject({ multiplier: 4, maxHpRatioInState: 0.15 })
+    expect(guide.interactions.find((x) => x.kind === 'retaliation')).toMatchObject({ damage: 600, on: 'linked-summons', while: 'charging' })
+    expect(guide.interactions.find((x) => x.kind === 'negative-hp')).toMatchObject({ turns: 2, dmgDown: 0.9, breakDown: 0.5 })
+    expect(guide.interactions.find((x) => x.kind === 'charge-state')).toMatchObject({ enterAttack: 'skill05' })
+  })
+})
+
+describe('the generated skill summons (tools/gamedata/stages/summons.mjs, decoded from the datamine; audit 2026-12 B1)', () => {
+  it('the Noontide Gryphon (MoC 1036 node 2, PF node 3) summons its 4 Meteoric Eagles with Heralding the Dawn, delays Skill02[1..4]', () => {
+    for (const [id, gryphon, eagle] of [['moc-1036-12-node2', 'noontide-gryphon-402301001', 'meteoric-eagle-402201001'], ['pf-2028-4-node3', 'noontide-gryphon-402301002', 'meteoric-eagle-4022010']] as const) {
+      const s = loadStage(id)
+      expect(s.enemies[gryphon]!.interactions, id).toEqual([expect.objectContaining({
+        kind: 'skill-summons', skill: 'skill02', replace: true,
+        summons: [0.5, 0.8, 1.1, 1.5].map((delay) => ({ key: eagle, delay })),
+      })])
+      expect(s.unmodelled.filter((l) => l.startsWith(`${gryphon}:`) && /never appear/.test(l)), id).toEqual([])
+    }
+  })
+})
+
+describe('the generated enemy timing (audit 2026-12 B7 / B8)', () => {
+  it('InitialDelayRatio and skill DelayRatio reach the enemy specs of the battle', () => {
+    const setup = stageBattleSetup({ stage: loadStage('moc-1036-12-node1'), targeting: 'highest-hp', bigHelp: false })
+    const all = setup.waves.flat()
+    expect(all.find((e) => e.name === 'rocking-rebel-5013010')!.initialDelay).toBe(0.25)
+    expect(all.find((e) => e.name === 'decaying-shadow-800304016')!.profile.attacks.find((a) => a.id === 'skill05')!.delayRatio).toBe(2)
+  })
+})

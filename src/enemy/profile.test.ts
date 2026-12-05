@@ -46,6 +46,24 @@ describe('the generic Memory of Chaos profile', () => {
   })
 })
 
+describe('the generic Memory of Chaos profile with a Blast attack (lineup-order studies)', () => {
+  it('has the same stats as generic-moc', () => {
+    const { id: _a, name: _b, notes: _c, attacks: _d, pattern: _e, ...base } = loadEnemyProfile('generic-moc') as unknown as Record<string, unknown>
+    const { id, name: _f, notes: _g, attacks: _h, pattern: _i, ...blast } = loadEnemyProfile('generic-moc-blast') as unknown as Record<string, unknown>
+    expect(id).toBe('generic-moc-blast')
+    expect(blast).toEqual(base)
+  })
+
+  it('attacks single, Blast (2.5 main, 1.8 each neighbour: floor 12 medians), AoE, each giving 10 energy', () => {
+    const p = loadEnemyProfile('generic-moc-blast')
+    expect(p.pattern.map((a) => [a.id, a.target, a.multiplier, a.adjacentMultiplier, a.energy])).toEqual([
+      ['strike', 'single', 2.5, 0, 10],
+      ['blast', 'blast', 2.5, 1.8, 10],
+      ['sweep', 'aoe', 3, 0, 10],
+    ])
+  })
+})
+
 describe('parsing', () => {
   it('resolves the pattern to attacks and fills in hits and the adjacent multiplier', () => {
     const p = parseEnemyProfile(valid())

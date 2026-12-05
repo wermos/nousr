@@ -1,4 +1,4 @@
-import type { BattleResult } from '../battle/battle'
+import type { BattleResult, StageResult } from '../battle/battle'
 import type { TeamRun } from '../run/run'
 import type { RunWarning } from '../run/warnings'
 import type { Member, Scenario, Team } from '../scenario/types'
@@ -11,6 +11,7 @@ import type {
   ResultMember,
   ResultMemberRun,
   ResultRun,
+  ResultStage,
   ResultStandardBuild,
   ResultTeam,
   ResultWarning,
@@ -39,7 +40,7 @@ export interface BuildInput {
 /** MoC cycle 1 lasts 150 action value, each later cycle 100 (DESIGN.md, decision 2). */
 export const windowActionValue = (cycles: number): number => 150 + 100 * (cycles - 1)
 
-const KINDS: Record<string, ActionKind> = { basic: 'basic', skill: 'skill', ultimate: 'ultimate', followUp: 'follow_up' }
+const KINDS: Record<string, ActionKind> = { basic: 'basic', skill: 'skill', ultimate: 'ultimate', followUp: 'follow_up', elationSkill: 'elation_skill' }
 
 /** Builds the `nousr-result` object from a scenario run (results-format.md). Pure: no clock, no files. */
 export function buildResult(input: BuildInput): NousrResult {
@@ -178,16 +179,66 @@ function resultRun(run: TeamRun, scenario: Scenario, withLog: boolean): ResultRu
     per_cycle: [...r.damageByCycle],
     by_member: team.members.map((m) => memberRun(m.key, r)),
     downed: r.downedAt.map((d) => ({ member: d.member, at: d.at, cycle: d.cycle })),
-    objectives: { no_downed: r.downed.length === 0 },
+    objectives: {
+      no_downed: r.downed.length === 0,
+      ...(r.stage !== undefined && { cleared: r.stage.cleared, within_limit: r.stage.withinLimit }),
+    },
+    ...(r.stage !== undefined && { stage: resultStage(r.stage) }),
     ...(withLog && { actions: r.actions.map(resultAction) }),
+  }
+}
+
+function resultStage(s: StageResult): ResultStage {
+  return {
+    id: s.id,
+    targeting: s.targeting,
+    cleared: s.cleared,
+    ...(s.clearedAt !== undefined && { cleared_at: s.clearedAt }),
+    ...(s.clearCycle !== undefined && { clear_cycle: s.clearCycle }),
+    ...(s.cycleLimit !== undefined && { cycle_limit: s.cycleLimit }),
+    within_limit: s.withinLimit,
+    waves: s.waves.map((w) => ({ wave: w.wave, ...(w.clearedAt !== undefined && { cleared_at: w.clearedAt, cycle: w.cycle! }) })),
+    enemies: s.enemies.map((e) => ({
+      id: e.id,
+      name: e.name,
+      wave: e.wave,
+      max_hp: e.maxHp,
+      hp: e.hp,
+      ...(e.defeatedAt !== undefined && { defeated_at: e.defeatedAt }),
+      ...(e.revivedAt !== undefined && { revived_at: e.revivedAt }),
+      ...(e.relocks !== undefined && { relocks: e.relocks }),
+      ...(e.summoner !== undefined && { summoner: e.summoner }),
+      ...(e.phase !== undefined && { phase: e.phase }),
+    })),
+    overkill: s.overkill,
+    big_help: s.bigHelp,
+    ...(s.score !== undefined && {
+      score: {
+        mode: s.score.mode,
+        points: s.score.points,
+        max: s.score.max,
+        stars: s.score.stars,
+        pace_thresholds: [...s.score.paceThresholds],
+        targets: [...s.score.targets],
+        nodes: s.score.nodes,
+        parts: s.score.parts.map((p) => ({ label: p.label, points: p.points, max: p.max, ...(p.detail !== undefined && { detail: p.detail }) })),
+        ...(s.score.stats !== undefined && { stats: { ...s.score.stats } }),
+        ...(s.score.prismatic !== undefined && { prismatic: { ...s.score.prismatic } }),
+        ...(s.score.buff !== undefined && { buff: { ...s.score.buff } }),
+      },
+    }),
   }
 }
 
 function memberRun(key: string, r: BattleResult): ResultMemberRun {
   const damage = r.damageByMember[key] ?? 0
-  const actions: Record<ActionKind, number> = { basic: 0, skill: 0, ultimate: 0, follow_up: 0 }
-  // A memosprite's actions count under its owner, as its damage does (K6).
-  for (const a of r.actions) if ((a.owner ?? a.actor) === key) actions[KINDS[a.kind]!]++
+  const actions: ResultMemberRun['actions'] = { basic: 0, skill: 0, ultimate: 0, follow_up: 0 }
+  // A memosprite's actions count under its owner, as its damage does (K6). Elation Skills (docs/elation.md) only appear when used.
+  for (const a of r.actions) {
+    if ((a.owner ?? a.actor) !== key) continue
+    const kind = KINDS[a.kind]!
+    actions[kind] = (actions[kind] ?? 0) + 1
+  }
   return {
     member: key,
     damage,
@@ -211,6 +262,7 @@ function resultAction(a: BattleResult['actions'][number]): ResultAction {
     sp_after: a.skillPointsAfter,
     expected_enemies_hit: a.expectedEnemiesHit,
     debuffed: { ...a.debuffChance },
+    ...(a.target !== undefined && { target: a.target }),
   }
 }
 

@@ -47,12 +47,12 @@ export const EternalCalculus: LightConeModule = {
     let stacks = 0
     /** The attacks (each one `Battle.attack` call) the wearer has made in the action in progress. */
     let attacks: HitPart[][] = []
-    let field: { enemies: readonly string[], primary: string } | undefined
+    let field: { enemies: readonly string[], primary: string, gone: (id: string) => boolean } | undefined
 
     timeline.bus.on('attackResolved', (attack) => {
       if (attack.attacker !== me) return
       attacks.push([...attack.parts])
-      field = { enemies: [...battle.enemies.ids], primary: battle.primary }
+      field = { enemies: [...battle.enemies.ids], primary: battle.primary, gone: (id: string) => battle.enemies.known(id) && !battle.enemies.has(id) }
     })
 
     timeline.bus.on('actionUsed', (action) => {

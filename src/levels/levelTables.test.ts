@@ -16,6 +16,7 @@ const GAMEDATA = resolve(ROOT, '.gamedata')
 const ROSTER: [string, number][] = [
   ['1308', 0], ['1204', 0], ['1006', 1], ['1004', 1], ['1414', 0], ['1208', 0], ['1313', 0],
   ['1403', 0], ['1512', 0], ['1407', 0], ['1415', 0], ['1409', 0], ['1401', 0], ['1405', 0],
+  ['1503', 0], // Pearl (Elation team, local fork)
 ]
 const fileFor = (id: string, version: number) => `${id}${version ? `_v${version}` : ''}.json`
 
@@ -136,7 +137,7 @@ describe('level tables: minor traces against Fribbels game data', () => {
     StatusProbabilityBase: 'Effect Hit Rate', BreakDamageAddedRatioBase: 'Break Effect',
     ThunderAddedRatio: 'Lightning DMG Boost', IceAddedRatio: 'Ice DMG Boost', WindAddedRatio: 'Wind DMG Boost',
     QuantumAddedRatio: 'Quantum DMG Boost', FireAddedRatio: 'Fire DMG Boost', PhysicalAddedRatio: 'Physical DMG Boost',
-    ImaginaryAddedRatio: 'Imaginary DMG Boost',
+    ImaginaryAddedRatio: 'Imaginary DMG Boost', ElationDamageAddedRatioBase: 'Elation',
   }
   interface FNode { id: string; stat: string; value: number; pre: string | null; children: FNode[] }
   const game = JSON.parse(readFileSync(resolve(ROOT, 'vendor/hsr-optimizer/src/data/game_data.json'), 'utf8')) as {

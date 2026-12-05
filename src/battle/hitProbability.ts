@@ -34,6 +34,12 @@ export interface ActionHits {
   enemies: readonly UnitId[]
   /** The enemy a `single` or `blast` part without a `target` lands on. */
   primary: UnitId
+  /**
+   * A stage: whether an id that is not in `enemies` is an enemy that has left the field (defeated). A part aimed at one reaches
+   * nobody (the battle re-aims such a part at the primary only when it is dealt, which was before it left). Left out: such an id is
+   * an error.
+   */
+  gone?: (id: UnitId) => boolean
 }
 
 interface Choice { reach: number, chance: number }
@@ -45,11 +51,13 @@ export function reachedSetDistribution(action: ActionHits): Map<number, number> 
   if (count > 20) throw new Error(`hitProbability: ${count} enemies is more than the subset walk is meant for`)
   const bit = (id: UnitId): number => {
     const i = enemies.indexOf(id)
+    if (i < 0 && action.gone?.(id) === true) return 0
     if (i < 0) throw new Error(`hitProbability: ${id} is not one of the enemies`)
     return 1 << i
   }
   const reachOf = (target: UnitId, adjacent: number | undefined): number => {
     let mask = bit(target)
+    if (mask === 0) return 0
     if (adjacent !== undefined && adjacent > 0) {
       const i = enemies.indexOf(target)
       if (i > 0) mask |= 1 << (i - 1)

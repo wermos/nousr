@@ -81,12 +81,12 @@ on Genshin's GOOD format. A **standard-relics mode** reuses Fribbels' benchmark 
 | S3 | Relics per member | `"equipped"` (from the scan), `"standard"` (Fribbels' benchmark build), or an explicit list of scan `_uid`s or v4 relic objects |
 | S4 | Action policy | An ordered rule list per team; the first rule that applies is taken. Conditions are structured (`what` with `min` / `max` / `is`). A turn where no rule applies is an error, never a silent basic attack |
 | S5 | Enemy weaknesses | `"all"` by default (every team hits a weakness); an explicit element list models a specific stage |
-| S6 | Do enemies die | No. A fixed window of `cycles`; enemies are damage sponges and the result is damage per cycle. Enemy HP is tracked (K10) but nothing reacts to it |
+| S6 | Do enemies die | With an enemy *profile*: no. A fixed window of `cycles`; enemies are damage sponges and the result is damage per cycle. Enemy HP is tracked (K10) but nothing reacts to it. With a *stage* (`enemies.stage`, local fork 2026-12-04, "Stages" below): yes |
 | S7 | Strictness | Unknown keys are rejected. Every level has a free-text `notes` field the simulator ignores |
 | S8 | Identity | `format: "nousr-scenario"`, integer `version`, `game_version`. The schema `$id` is a placeholder URN until a publication address is chosen |
 | S9 | Multi-target damage | Fribbels computes an action against the primary target only. Each kit action declares its parts as single / blast / AoE / bounce with their scaling; NouSR asks the kernel per part and multiplies by the enemies hit |
 
-Consequence of S6 to keep in mind: effects that trigger on a kill, overkill, and wave changes are not modelled.
+Consequence of S6 to keep in mind: with an enemy profile, effects that trigger on a kill, overkill, and wave changes are not modelled. Stage runs model them (see "Stages").
 
 ## Known approximations (documented on purpose)
 
@@ -276,10 +276,150 @@ the known ones, and the module's `check` runs while each team is planned. `Battl
 *To add a period:* write `src/periods/<name>.ts` exporting a `PeriodModule`, add it to the list in
 `src/periods/index.ts`, and set `battle.period` in the scenario to its ID. Nothing else changes.
 
-*`moc-2026-11-survival-of-the-fittest`:* its rule is about Punchlines and Aha, which are the Elation path's
-mechanic and not modelled. A team with no Elation-path character (kit `path` is `'Elation'`, the same word
-Fribbels uses) runs exactly as with `period: null`; a team with one stops with an error naming the member.
+*`moc-2026-11-survival-of-the-fittest`:* its rule is about Punchlines and Aha, the Elation path's mechanic. A team with no
+Elation-path character (kit `path` is `'Elation'`, the same word Fribbels uses) runs exactly as with `period: null`. **Since
+2026-12-04 (local fork) Elation is modelled** (`src/battle/elation.ts`, docs/elation.md): for a team with an Elation character the
+period adds 5 Punchline when an ally uses an Ultimate (before its body: game data, framework ledger 55) and gives Aha an extra turn with a fixed 20 Punchline at the start of every cycle but the first (seen in game, 2026-12-05: none at the battle start).
 The in-game text is in the module's header.
+
+**The Elation path (local fork, 2026-12-04).** docs/elation.md has the model, the kit API and the IN-GAME CHECKs. In short: one team
+Punchline pool; Aha as a battle-event unit (`Battle.addBattleEvent`, id `elation.aha`) with SPD 80 + 1/5, 1/10, 1/20, 1/40 of the
+Elation characters' SPD (live, `UnitInit.baseSpdFn`); Aha Instants run every registered Elation Skill (`actionUsed` kind
+`elationSkill`), grant Certified Banger (modifiers `elation.cb.*`, 2 turns) for the Punchline taken into account, and on a natural
+turn consume and refill the pool. Elation DMG hits are priced per 100% of their Elation multiple (the kernel adapter reports it).
+Additive interface changes: `skillPointsChanged.offset` and `Battle.consumeSkillPointOffset` (Thrill), `CombatStats.elation` /
+`.merrymaking`, policy quantities `team.punchline` and `<member>.certified_banger`, result kind `elation_skill`, result warning
+`elation-not-modelled`, and result `sp_before` / `sp_after` as numbers (expected Skill Points can be fractional). A team that gains
+no Punchline is unchanged. First kit: Sparxie (1501), with Mushy Shroomy's Adventures and Ever-Glorious Magical Girl.
+
+## Stages (local fork, 2026-12-04)
+
+Decisions delegated by the user and recorded in `framework/endgame/stage-sim-spec.md` ([D] items there); stage files are generated
+from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/<id>.json` (format: the spec plus
+`framework/endgame/data-report.md`). Code: `src/stage/stage.ts` (reader), `src/battle/enemies.ts` (waves, death, Voracity, enemy turns),
+`src/battle/battle.ts` (`BattleSetup.stage`, targeting, per-enemy pricing), `src/stage/mechanics.ts` (Aha's Big Help).
+
+- **Scenario:** `enemies: { "stage": "<id>", "targeting": "highest-hp" | "lowest-hp-first" | "lowest-max-hp-first", "big_help": bool }`
+  instead of `profile` / `counts` / `weaknesses`. One run per team; its `enemy_count` is the number of enemies the stage's waves list.
+  The stage's period applies when `battle.period` is left out (an unregistered period id is a warning, the run has none). `battle.cycles`
+  is the simulation cap; the result says the cycle the stage was cleared in. A policy rule may carry `enemy_target` (a strategy, a unit
+  id `enemyN` — numbered across the stage in wave order, summons after — or a stage enemy key) to choose the primary for that action.
+- **Enemies** have their own profile, weaknesses (toughness and the kernel's weakness flag per enemy), RES per element, effect RES,
+  level and ATK. The kernel's enemy count is the number standing in the wave. `Battle.weaknesses` is the stage's common list (every
+  enemy weak to it); `Battle.weaknessesOf(enemy)` / `isWeakTo` are per enemy.
+- **Death:** HP at 0 or below is resolved after every top-level action and every turn (`Enemies.settle`): the enemy leaves the field
+  (suspended on the timeline), damage past 0 inside the action is overkill (wasted, reported). When the wave is empty the next appears
+  with full gauges; in a MoC stage (no mode module) every gauge is then reset to full and the cycle in progress starts over, number unchanged (seen in game 2026-12-05, framework ledger row 41; a later-cycle wave change is an IN-GAME CHECK); after the last wave the battle ends. The battle also ends when every character is downed.
+  **Fatal damage (2026-12-05, framework ledger row 45):** an enemy brought to 0 HP that will be defeated or change phase leaves the field AT ONCE (limbo: not in `ids`, `has` false) and `settle` resolves it after the action; the action's later single-target hits on it are wasted, a new action (also a nested follow-up) aims at an enemy still standing, and a stage BOUNCE is shared out hit by hit among the enemies still standing (`shareBounces`, mean-field expected value; `Battle.bouncesLeft` reports hits that found no one). A Voracity revive / re-lock or a barrier's HP floor keeps the enemy on the field (the game's HP lock). Evidence: Silver Wolf LV.999's text ("bounce onto random enemies ... When dealing fatal damage to all enemies on the field, this ability ends") and recording 21.56.14.24 4:14-4:23.5. APPROXIMATION: inside one attack the non-bounce parts are read as landing before its bounce.
+- **Targeting:** sticky (chosen when the wave starts or the previous primary dies, kept until it dies). `highest-hp`: rank (boss, elite,
+  minion), then current HP, then standing order. A part aimed at a defeated enemy is re-aimed at the primary; debuffs on a defeated
+  enemy are dropped; `highestHpAmong` skips defeated enemies. Each logged action records its primary (`actionUsed.target`, result
+  `actions[].target`) so a playbook can be read from the log.
+- **Enemy turns:** `opening` once, then `pattern`; `extra_actions` follow at once in the same turn; `conditional` of the "fewer than N
+  units" kind is evaluated; `target: none` turns deal nothing (a `kind: summon` turn brings `summons`, `summonCount` each, at most 5 on the
+  field; summons leave when their summoner is defeated and are not needed to clear the wave: IN-GAME CHECK); `sweep` / `multi` /
+  `distribute` run as their `nousr_fallback`.
+  **Enemy pressure (2026-12-05, framework ledger 48):** `extraTurns` (after an attack, n more actions at once, each the NEXT of its own
+  order; decoded for any monster from its abilities' OneMoreCount by tools/gamedata/stages/extra-actions.mjs), `lockOn` (its next
+  attacks, one per turn, SPD up meanwhile; a break or phase change ends it), `shieldToughness` (that attack on a shielded ally costs it
+  Toughness instead, floor 1, in expected value over the shielded share), `perTurn` (an extra action every turn). Attacks may carry
+  `randomTargets`, `mainMultiplier` (an AoE with a main target by aggro), `maxHpRatio` / `adjacentMaxHpRatio` / `maxHpRatioInState` (DMG
+  by the TARGET's Max HP, mitigated like a hit) and `dot` (an ally DoT of ATK x (1 + hpScale x HP%), chance-weighted, not stacking,
+  ticking at the ally's turn start; not a hit). Interactions `retaliation` (flat DMG per attack on it or its linked summons) and
+  `negative-hp` (allies go below 0 HP, to -100% Max HP; Death Rattle = `FINAL_DMG_MULTIPLY`, a separate multiplier the battle applies
+  after the kernel, and Break Efficiency down; down at the start of the third turn below 0); `charge-state.enterAttack`. A MoC wave
+  change restarts the cycle as a fresh 150 AV in any cycle.
+- **Voracity Corrosion** (decoded from game data by stream A): first killing blow → after the action, Max HP x p2 (p5 for multi-phase
+  enemies), full HP; then a hit of d removes d + min(d x p, HP x p / (1 + p)), p = p3 (p4 for the Elation DMG share: kernel hits tagged
+  ELATION, `HitResult.elation`), the extra suppressing Max HP; a killing blow below p1 suppression re-locks and heals to the unsuppressed
+  Max HP; from p1 it dies. `voracity_pattern` picks which summons carry it. **Aha's Big Help** (corroded stages, on by default): flat ATK,
+  DEF, Max HP, SPD, CRIT DMG as team-wide injected kernel buffs plus the party's HP/DEF and the timeline's SPD.
+- **Kits that react to kills and waves** (2026-12-04): Phainon E1 (+1.5% countdown ratio per enemy defeated, read at the Ultimate;
+  a forced enemy defeated before its Soulscorch turn no longer blocks the Counter), The Herta (1 stack per entering enemy, 25 on a new
+  wave's highest rank, transfer on death to the highest rank left, Ultimate Rearrangement by rank), Anaxa (E2 and Technique on each
+  wave's enemies), Robin (Technique energy per wave), When She Decided to See (15 energy per wave).
+- **Boss phases (2026-12-05), generic and data-driven.** The stage generator decodes every multi-phase monster from its own files
+  (`tools/gamedata/stages/phases.mjs`; no per-boss code): Max HP ratio per phase (character config `PhaseList[].PhaseMaxHPRatio`, a
+  skill parameter when dynamic), the trigger (a modifier's `OnLimboWaitHeal` callback running `SetMonsterPhase` = HP reached 0), and
+  what the inserted phase-change ability does (`Monster_ChangePhase` template = full HP of the new phase and a full, unbroken bar;
+  `SetActionDelay` 0 = acts at once; `DispelStatus` = its debuffs removed; `ForceKill` of its summons; its own skills inserted). Turn
+  patterns per phase come from the rotations (hand or AI walk); a phase with no action takes no turns (off the action order). The
+  stage file's `phases` → `StageEnemy.phases` (`EnemyPhase`) → `EnemySpec.phases`; `Enemies.settle` runs the change after the action
+  that took the HP to 0 (overkill wasted), emits `enemyPhaseChanged` (not a defeat), restarts the pattern, and Voracity Corrosion
+  applies in the last phase only (the game's Gluttony modifier gates on `MaxMonsterPhase`). `phaseMaxHps(spec)` gives the per-phase
+  Max HP (the AS score). `phaseRefill` stays as the fallback for a stage file without `phases`. Readings are info lines with
+  IN-GAME CHECKs; whatever the engine runs differently from the data (another trigger, an undecoded ratio) is a warning.
+- **Enemy-side mechanics (2026-12-05), generic primitives as data.** A stage enemy's `interactions` (src/stage/interactions.ts; generated by
+  tools/gamedata/stages/interactions.mjs: hand-read structure per monster template, every number a skill parameter of the monster):
+  `summon-defeated` (a summon defeated by damage costs its summoner HP or Toughness; `enemyDefeated.forced` marks defeats not by damage),
+  `super-armor` (DMG reduction while unbroken as injected `FINAL_DMG`; on break extra delay and self HP loss; `VULNERABILITY` while broken),
+  `barrier` (per phase: HP floor until it lands after the crossing action; a shield of Max HP that takes hits first, non-Elation reduced,
+  Toughness locked; its end costs HP and delays; an optional timer battle event), `summon-timer` (a battle event that summons). `Enemies`
+  runs the barrier and HP loss (`loseHp`, `barrierOf`, `barrierTimerTurn`, `summonFor`); `EnemyMechanics` (src/battle/enemyMechanics.ts)
+  the rest, created for any stage that has them. A break by Toughness loss without an attacker gets the base 25% delay, no Break DMG,
+  and is a `weaknessBroken` event with the enemy as its own attacker (element 'none'), so a mode's break rules (Steadfast Safeguard) apply.
+  Entries the generator marks `modelled: false` are warnings. Sources and checks: framework/endgame/data-report.md "Enemy mechanics".
+  **Linked parts and charge states (2026-12-05, framework ledger 47; the Guide of Withering and Decay):** `linked-summons` (summons on the
+  field from the enemy's appearance, before / after it in the line; with `sharedHp` a hit on one is priced against the summon and takes
+  the summoner's HP: `Enemies.hpHolder`, the summon never leaves by damage), `part-broken` (on a summon: its break costs its summoner
+  Toughness through Toughness Protection and a share of Max HP, after the action, not while the summoner is broken), `weakness-from-summons`
+  (the enemy's own Weakness replaced; a broken summon lends its listed Weakness to it and its other summons until the break ends:
+  `Battle.weaknessesOf` asks `EnemyMechanics.weaknessesOf`), `super-armor.followsSummoner` (reduction / broken state / DMG taken follow
+  the summoner's break), `charge-state` (a protection state gated by a gauge that allies' HP loss fills (`hpLost`); full: after the action
+  a counter of Max HP lowered by DMG on it and its linked summons; at 0 or on a break in the state: Weakness Broken and an HP loss after the
+  action; the gauge restarts when the break ends, the protections only at a phase change; bus event `enemyChargeState`). "After the
+  action" = `Enemies.onSettle` hooks (start of every `settle`). The line order is `order` (a summon placed before / after its summoner sits
+  between it and its neighbour); a stage enemy key in `enemy_target` may name a summon.
+  **Summoned squads with a protective state (2026-12-05, framework ledger 49; The Long-Suffering Conductor's Daybreak Squadron):**
+  `phase-summons` (at its appearance and at each phase change it summons the phase's list in order, each first turn after `delay` x a full
+  gauge: `Enemies.summonOne`; `replace` sends the earlier ones away (forced), `enterState` puts the new ones in their tally state),
+  `tally-state` (the game's attack-count shield: no DMG of its `immune` Types (`Battle.priceWorld` zeroes those hits:
+  `EnemyMechanics.immuneTo`), DMG taken x (1 - `dmgReduction`), Toughness Protection; each `Battle.attack` that hits it adds `perAttack`
+  (`perElationAttack` with an Elation DMG hit: `damageDealt.elation`) at the chance it hit; full: after the attack, HP loss, a debuff
+  (DMG taken, RES down for its immune Types, until its Nth turn starts), its gauge set, and its turns from `exitRotation` then
+  `statePattern` (`Enemies.setRotation`); its `enteredBy` attack (bus event `enemyAction`, every enemy action) puts it, or with scope
+  'all' every squad member out of the state, back in), `immunity-from-summons` (the summoner is immune to the Types of its summons in the
+  state, with Toughness Protection while any is). Boss traits gated by difficulty (`HardLevel`) are read generically by
+  tools/gamedata/stages/traits.mjs (its `TRAITS` table says what each decoded marker changes); a stage enemy's `traits` list becomes
+  info lines (or warnings for parts not modelled).
+- **Datamine audit fixes (2026-12-05, framework ledger 51-55, framework/endgame/datamine-audit-2026-12.md).**
+  *Files:* `tools/gamedata/stages/needs.mjs` derives every file the stages of `stages/stage-list.mjs` need (each enemy's character
+  config, AI file, and the ability files of the ability stems its config names, from the datamine's directory listing
+  `.gamedata-stages/LISTING.json`); `fetch.mjs --stages` / `--needs` fetch them and `build-stages.mjs` fails on a missing one
+  (`readConfig` throws). *Stats:* MonsterConfig flat `StanceModifyValue` / `SpeedModifyValue` added to the template base before the
+  stage scaling (`enemyStats`). *Primitives:* `skill-summons` (interaction: each use of `skill` summons the listed summons in order,
+  first turn after `delay` gauges, `replace` sends the earlier ones away; decoded for any monster by `stages/summons.mjs` from the
+  skill's SummonMonster tasks); **kill Energy** (`BattleSetup.stage.killEnergy`, stage field `kill_energy` from
+  `stages/kill-energy.mjs`: 10 x (1 + ERR), Pure Fiction 5, to the character whose hit took the enemy to 0 HP, `enemyDefeated.killer`;
+  memosprite hits and forced defeats give none); **enemy timing** (`EnemySpec.initialDelay` from MonsterTemplateConfig
+  InitialDelayRatio, absent = 0: first turn after that many gauges at a spawn and after a MoC wave reset; `EnemyAttack.delayRatio` from
+  MonsterSkillConfig DelayRatio: the turn's natural action sets the next turn that many gauges later; `Enemies.reinforce(spec, gauge)`:
+  PF respawns after `pf.battle_event.respawn_delay_ratio`, 0.3). IN-GAME CHECKs: framework assumptions SG1, KE1, ID1, ID2, PR1, SS1.
+- **Not modelled (each a run warning, `stage-not-modelled`):** enemy mechanics other than the above (counters, crowd control on allies, damage reduction while
+  unbroken outside the primitives above, HP-conversion "Corrosion", marks, heals by enemies, the Guide's Fragrance-of-Death variants;
+  Max-HP DMG, ally DoTs, negative HP and retaliation are modelled since ledger 48), the next MoC's period (no module). Every kit not listed above that reads
+  enemies was checked to keep working with dying, mixed enemies (they read `battle.enemies.ids`, which is the live field, and
+  `battle.primary`).
+- **Game modes (2026-12-05, `src/modes`).** A stage file's `mode` picks a mode module (`MODES`): `pf` (Pure Fiction) and `as`
+  (Apocalyptic Shadow); MoC has none. `prepare` builds the waves (PF: each wave's first field from its spawn queue, scaled by the wave
+  ability; AS: the Boss with `EnemySpec.phaseRefill`), `create` attaches the rules to the battle (`StageBattleSetup.mode`): a
+  `WaveController` called from `Enemies.settle` (PF respawns via `Enemies.reinforce`, the wave-clear sweep via `forceDefeat`), kernel
+  buffs per (attacker, enemy) through `StageModeInstance.injectedBuffs` (Surging Grit +50% DMG taken; AS +25% Skill / +15% Elation
+  DMG taken, Steadfast Safeguard), battle-event timers (Surging Grit's 100 AV, the AS 2,000 AV timer), and `stop`. The result's
+  `stage.score` (schema `score`: points, max, parts, stars at the node's share of the targets) is the node's score; the CLI prints a
+  Score table. Rules and their sources (decoded ability configs, game text, one community number) are in each module's header; the
+  readings are in docs/in-game-checks.md. The mode's period ids (`MODE_PERIODS`) are not "a period with no module". Elation's
+  `stageElationSkill` marks a stage Elation Skill (Concordant Truce) so a characterless Aha Instant is not "Let There Be Laughter".
+  `toughness: null` in a stage file (no bar) loads as `UNBREAKABLE_TOUGHNESS`.
+- **Stage buffs (2026-12-05, docs/stage-buffs.md).** The player-chosen Cacophony (PF) / Finality's Axiom (AS) is the scenario's
+  `enemies.stage_buff` (MazeBuff id or name, one of the node's options in the stage file). It is DATA, not per-option code:
+  `data/stage-buffs/options.json` (generated: every option's params, text and bound stage ability) and `data/stage-buffs/effects.json`
+  (hand-decoded, keyed by the bound ability, `"$n"` = parameter #n) built from the generic primitives of `src/modes/stageEffects.ts`
+  (`buff` with a scope / condition / team-composition value, `timed-buff`, `punchline`, `grit`, `aha-spd`, `enemy-res`, `unmodelled`).
+  The mode module only hands the primitives its states (`ModeHooks`: Surging Grit, Grit). Engine additions for it: injectable
+  `ELATION`, `MERRYMAKING`, `BREAK_EFFICIENCY` (`InjectedStat`), and the bus event `actionStarted` (before an action's body, for
+  "before the skill is used" effects). Scores are paced at Starward's targets (3 nodes; `STARWARD` in src/modes/mode.ts, with the
+  Prismatic Star target as `score.prismatic`), the same per-node share as the regular 2-node targets.
 
 ## Enemy profiles
 
@@ -419,7 +559,7 @@ Affinitive Eidolon. This is the text kits are transcribed from. Game text is not
 | K20 | Level data in the repo (2026-11-13) | Ability max levels, per-level values (1 to 15) and trace lists are extracted by a script from the game data into a small committed file under `data/`, regenerated when the game version changes. Numbers only, no game text. Users need no game-data download |
 | K21 | Thresholds on random-hit counts (2026-11-13) | A buff that needs "N or more enemies hit" is applied scaled by the chance the condition holds (P(N or more) x the buff), the expected value of the buff itself, with no cliff. First case: Eternal Calculus's SPD buff |
 | K22 | Random-target debuffs (2026-11-14) | A debuff from a random-target hit is present on each enemy with the chance it landed there (expected value), not on every enemy the hit could reach. Debuff counts become expected values; thresholds on them use K21's scaled form; "once per action" triggers use the chance. Silver Wolf's random Bug is each of ATK, DEF and SPD at 1/3. Affects Silver Wolf, Welt's Skill slow, Along the Passing Shore on bounces, and every debuff consumer (Acheron's talent, Pioneer Diver, Good Night and Sleep Well, Silver Wolf E1/E4/E6) |
-| K23 | Extra hits for teammates (2026-11-14) | A damage request can carry extra Additional DMG hits. A kit hands one to a teammate through its teammate state, and it is priced in that teammate's own request (the teammate's ATK, crits, element and buffs). First use: Dan Heng • Permansor Terrae's Bondmate Additional DMG (enhanced Souldragon, Sublimity, E6), which Fribbels does not price. Built 2026-11-14: Fribbels builds all hits in one pass inside `generateContext`, so the adapter adds the extra hit through Fribbels' own per-character `actionModifiers` hook (the extension point its Hidden Shadow light cone uses), for one synchronous call, restored afterwards, and reports it as ability `EXTRA`. Priced exactly as Fribbels' own Additional hits (tested against Pela with Hidden Shadow and Tribbie's Zone) |
+| K23 | Extra hits for teammates (2026-11-14) | A damage request can carry extra Additional DMG hits. A kit hands one to a teammate through its teammate state, and it is priced in that teammate's own request (the teammate's ATK, crits, element and buffs). First use: Dan Heng • Permansor Terrae's Bondmate Additional DMG (enhanced Souldragon, Sublimity, E6), which Fribbels does not price. Built 2026-11-14: Fribbels builds all hits in one pass inside `generateContext`, so the adapter adds the extra hit through Fribbels' own per-character `actionModifiers` hook (the extension point its Hidden Shadow light cone uses), for one synchronous call, restored afterwards, and reports it as ability `EXTRA`. Priced exactly as Fribbels' own Additional hits (tested against Pela with Hidden Shadow and Tribbie's Zone) **Local fork, 2026-12-04:** (1) an extra hit can also be Elation DMG (`damageType: 'ELATION'`, its Elation multiple and Punchline; built as Fribbels' Pearl builds her procs), priced on the receiving member's Elation stats; matches Fribbels' own Elation hits (Pearl's proc, her proc on an ally's Elation Skill, her Imagenate hit) exactly. First use: Pearl's procs and her Aesthetic Archetype's Ice Elation DMG. (2) An extra hit of another element than its attacker's is priced against the enemy's weakness to its own element: the battle asks the kernel once more with `elementalWeak` flipped and takes only those hits from that answer. (3) `Battle.kernelHits(attacker, ability, enemy?)` exposes the hit list (Yao Guang's Great Boon). (4) Equipment modules' attacker and teammate states can carry `injectedBuffs` (K15a), merged as a kit's (a teammate's only when aimed at the team): Flowing Nightglow's Cadenza DMG on the wearer, Dreamlit Actor's CRIT DMG on the allies that are not the ability's target |
 | K24 | Break effects are debuffs (2026-11-14) | Each break effect NouSR models (Entanglement and Imprisonment delays, Imprisonment's slow, Freeze) counts as a debuff while it lasts, and one shared Imprisoned state serves both a break and Welt. Damage over time stays out (K7b) |
 | K25 | Netherwing burn or hold (2026-11-15) | Both are modelled and the user picks per scenario: burn (Breath into the finisher on Netherwing's first turn, what the game's auto-battle does, the default) or hold (Breath only above 25% HP until a chosen turn 2 or 3, Claw Splits the Veil on held turns with no HP above 25%, finish on that turn). Built as Castorice's `finishOnTurn`, set from a scenario with `kit_options.netherwing_finish_turn` (K27). Purpose: the experiment under "Planned experiments" |
 | K26 | Demiurge's order (2026-11-15) | Demiurge's choice turns follow a user-set order (an ally key per Ode, or attack), as part of the rotation, e.g. Hyacine, Castorice, Robin (never Cyrene herself: the Ode cannot target her, settled 2026-11-15). Every option like this has a finite, schema-declared domain so the optimizer can search it. Scenario field `kit_options.demiurge_order` / `after_order` (K27); the order's default (every other member in party order, then attack) is a placeholder that raises `kit-option-default-used`, to be replaced by a priority derived from runs before anyone outside the private beta relies on it; running past the list raises `kit-option-list-exhausted` |

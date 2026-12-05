@@ -14,9 +14,12 @@ import type { UnitId } from '../engine/events'
 /** The game has seven elements, so an enemy has at most seven Weakness Types. */
 export const MAX_WEAKNESS_TYPES = 7
 
-/** The scenario's count: 'all' is every type, a list is its length (a repeated element counts once). */
-export function scenarioWeaknessTypes(battle: Battle): number {
-  const { weaknesses } = battle
+/**
+ * The scenario's count: 'all' is every type, a list is its length (a repeated element counts once). With `enemy`, that enemy's
+ * own list (a stage gives each enemy its own; for an enemy profile it is the scenario's).
+ */
+export function scenarioWeaknessTypes(battle: Battle, enemy?: UnitId): number {
+  const weaknesses = enemy === undefined ? battle.weaknesses : battle.weaknessesOf(enemy)
   return weaknesses === 'all' ? MAX_WEAKNESS_TYPES : Math.min(MAX_WEAKNESS_TYPES, new Set(weaknesses).size)
 }
 
@@ -38,5 +41,5 @@ export function registerWeaknessCounter(battle: Battle, member: string, counter:
  */
 export function weaknessTypesFor(battle: Battle, member: string, enemy: UnitId): number {
   const counter = counters.get(battle)?.get(member)
-  return counter === undefined ? scenarioWeaknessTypes(battle) : counter(enemy)
+  return counter === undefined ? scenarioWeaknessTypes(battle, enemy) : counter(enemy)
 }

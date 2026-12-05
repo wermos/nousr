@@ -1,0 +1,302 @@
+import { describe, expect, it } from 'vitest'
+import { Battle } from '../battle/battle'
+import type { MemberSetup } from '../battle/battle'
+import { fakeResult } from '../kernel/testing'
+import type { DamageKernel, DamageRequest, InjectedBuff } from '../kernel/types'
+import type { Kit } from '../kits/kit'
+import type { Rule } from '../scenario/types'
+import { stageBattleSetup } from '../run/run'
+import { loadStage, parseStage } from '../stage/stage'
+import { AS_TIMER_AV, asScore } from './apocalypticShadow'
+import { paceThresholds, starsFor } from './mode'
+import { concordantTruceHit, ELATION_BASE, hpPoints, punchlineFactor } from './pureFiction'
+
+// ---------------------------------------------------------------- the scoring rules (pure)
+
+describe('Pure Fiction score (FantasticStoryHard_Scoring_Ability_0003)', () => {
+  it('counts HP in steps of 1/400, rounded up, of the unit\'s HPScore', () => {
+    expect(hpPoints(16000, 1000, 1000)).toBe(0)
+    expect(hpPoints(16000, 0, 1000)).toBe(16000)
+    expect(hpPoints(16000, 500, 1000)).toBe(8000)
+    // 49.9% left: ceil(199.6) = 200 steps still standing, the same as 50%.
+    expect(hpPoints(16000, 499, 1000)).toBe(8000)
+    // 49.75% left: exactly 199 steps: one more step of 40.
+    expect(hpPoints(16000, 497.5, 1000)).toBe(8040)
+    // The Ensemble (8,000) after k of its 20 kills: 400 per kill.
+    for (const k of [1, 7, 19]) expect(hpPoints(8000, 1000 - k * (1000 / 20 + 0.0009999999), 1000)).toBe(400 * k)
+  })
+
+  it('prices a Concordant Truce hit as Elation DMG of a level-80 unit', () => {
+    expect(punchlineFactor(0)).toBe(1)
+    expect(punchlineFactor(240)).toBe(3.5)
+    // Level 85 enemy: DEF 100 / 205; RES 20%; not broken (0.9); no Punchline, no DMG taken.
+    const base = concordantTruceHit({ multiple: 3.5, punchline: 0, enemyLevel: 85, res: 0.2, vulnerability: 0, broken: false, elationSkillScale: 1 })
+    expect(base).toBeCloseTo(ELATION_BASE * 3.5 * (100 / 205) * 0.8 * 0.9, 6)
+    const surging = concordantTruceHit({ multiple: 3.5, punchline: 20, enemyLevel: 85, res: 0, vulnerability: 0.5, broken: true, elationSkillScale: 0.5 })
+    expect(surging).toBeCloseTo(ELATION_BASE * 3.5 * punchlineFactor(20) * (100 / 205) * 1 * 1.5 * 1 * 0.5, 6)
+  })
+})
+
+describe('Apocalyptic Shadow score (StrongChallenge_Scoring_Ability_0001 / 0002)', () => {
+  it('HP share x 2,000 when the Boss stands; 2,000 + 2,000 x whole action value left / timer when it falls', () => {
+    expect(asScore({ removed: 250, total: 1000, timer: 2000 })).toEqual({ hp: 500, time: 0 })
+    expect(asScore({ removed: 1000, total: 1000, defeatedAt: 500, timer: 2000 })).toEqual({ hp: 2000, time: 1500 })
+    expect(asScore({ removed: 1000, total: 1000, defeatedAt: 500.4, timer: 2000 }).time).toBeCloseTo(1499, 9)
+    expect(asScore({ removed: 1000, total: 1000, defeatedAt: 2500, timer: 2000 }).time).toBe(0)
+  })
+})
+
+describe('stars at a node\'s share of the targets', () => {
+  it('divides the targets by the nodes and counts the thresholds met', () => {
+    expect(paceThresholds([40000, 50000, 60000], 2)).toEqual([20000, 25000, 30000])
+    expect(paceThresholds([6000, 7800, 9900], 3)).toEqual([2000, 2600, 3300])
+    expect(starsFor(29999, [20000, 25000, 30000])).toBe(2)
+    expect(starsFor(30000, [20000, 25000, 30000])).toBe(3)
+    expect(starsFor(0, [20000, 25000, 30000])).toBe(0)
+  })
+})
+
+// ---------------------------------------------------------------- battles on small stages
+
+/** A made-up Fire character: Basic 100% single 30 toughness; Skill 100% blast (100% adjacent). 1,000 damage per 100% (fake kernel). */
+const Striker: Kit = {
+  characterId: 'striker',
+  path: 'Hunt',
+  element: 'Fire',
+  maxEnergy: 100,
+  create: (battle, self) => {
+    const act = (name: string, kind: 'basic' | 'skill', body: () => void) => ({ kind, canUse: () => true, use: () => battle.performAction(self.key, name, kind, body) })
+    return {
+      actions: {
+        basic: act('basic', 'basic', () => battle.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0, toughness: 30 }] })),
+        skill: act('skill', 'skill', () => battle.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'blast', scaling: 1, adjacent: 1, hit: 0 }] })),
+        ultimate: { kind: 'ultimate', canUse: () => false, use: () => undefined },
+      },
+      attackerState: () => ({}),
+      teammateState: () => ({}),
+    }
+  },
+}
+
+function fakeKernel(): DamageKernel & { requests: DamageRequest[] } {
+  return {
+    requests: [],
+    actionDamage(request) {
+      this.requests.push(request)
+      return fakeResult({ BASIC: [{ damage: 1000, scaling: 1 }], BREAK: [{ damage: 0 }] })
+    },
+  }
+}
+
+const striker: MemberSetup = {
+  key: 'a',
+  kit: Striker,
+  eidolon: 0,
+  affinitiveEidolon: false,
+  stats: { maxHp: 1_000_000, def: 1000, baseSpd: 100 },
+  kernel: {
+    unit: { characterId: 'striker', lightConeId: 'none', eidolon: 0, superimposition: 1 },
+    build: { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet: '', planarSphere: '', linkRope: '', substatRolls: {} },
+  },
+}
+
+const WAIT = [{ id: 'wait', target: 'none', multiplier: 0, energy: 0, kind: 'charge' }]
+const enemy = (over: Record<string, unknown>) => ({
+  rank: 'MinionLv2', level: 85, atk: 100, def: 1050, spd: 50, toughness: 60, weaknesses: ['fire'], res_by_element: { fire: 0 },
+  pattern: ['wait'], attacks: WAIT, ...over,
+})
+
+function pfStage(pfWaves: Record<string, unknown>[], enemies: Record<string, unknown>, firstWave: string[]) {
+  return parseStage({
+    format: 'nousr-stage', version: 1, id: 'pf-test', mode: 'pf', name: 'PF test node 1', level: 85,
+    cycles: { first: 150, later: 100, limit: 4 },
+    waves: [{ enemies: firstWave }],
+    enemies,
+    pf: { waves: pfWaves, score_targets: [{ value: 40000 }, { value: 50000 }, { value: 60000 }] },
+  })
+}
+
+function battleOn(stage: ReturnType<typeof parseStage>, policy: Rule[], cycles: number, baseSpd = 100) {
+  const kernel = fakeKernel()
+  const setup = stageBattleSetup({ stage, targeting: 'highest-hp', bigHelp: false })
+  const battle = new Battle({
+    members: [{ ...striker, stats: { ...striker.stats, baseSpd } }], policy, profile: setup.waves[0]![0]!.profile, enemyCount: 5, weaknesses: ['Fire'], cycles,
+    start: { energy: 0, skillPoints: 3, techniques: false }, kernel, stage: setup,
+  })
+  return { battle, kernel }
+}
+
+const grunts = (n: number) => Array.from({ length: n }, () => 'grunt')
+const skillAt = (target: string): Rule[] => [{ unit: 'a', use: 'skill', when: [], enemyTarget: target }]
+const labels = (r: DamageRequest) => (r.injectedBuffs ?? []).map((b: InjectedBuff) => b.label)
+
+describe('Pure Fiction in a battle', () => {
+  const ENEMIES = {
+    ensemble: enemy({ monster_id: 8003060, rank: 'Elite', hp: 1000, toughness: 0, weaknesses: [] }),
+    grunt: enemy({ hp: 500 }),
+    boss: enemy({ rank: 'LittleBoss', hp: 10000, toughness: 300 }),
+  }
+
+  it('wave 1: each kill takes 1/20 of the Fictional Ensemble (400 points), the field refills, Grit +5 per kill and +2 per Punchline', () => {
+    const stage = pfStage([{ wave: 1, spawn_queue: ['ensemble', ...grunts(24)], max_on_field: 5, max_monster_count: 25, wave_ability: { params: [0, 0.9] } }], ENEMIES, grunts(5))
+    // One Skill at AV 100 on the middle grunt (enemy3): 3 kills.
+    const { battle } = battleOn(stage, skillAt('enemy3'), 1)
+    const result = battle.run()
+    expect(result.actions).toHaveLength(1)
+    expect(battle.enemies.ids).toHaveLength(5)
+    expect(battle.enemies.ids).toEqual(['enemy1', 'enemy5', 'enemy6', 'enemy7', 'enemy8'])
+    const score = result.stage!.score!
+    expect(score.parts[0]).toMatchObject({ label: 'wave 1 Ensemble', points: 1200, max: 8000 })
+    expect(score.points).toBe(1200)
+    expect(score.stats).toMatchObject({ kills: 3, grit_left: 21, surging_grit: 0 })
+    // The wave ability: Max HP x (1 + 0.9).
+    expect(result.stage!.enemies.find((e) => e.id === 'enemy1')!.maxHp).toBe(950)
+  })
+
+  it('a respawned unit takes its first turn after pf.battle_event.respawn_delay_ratio of a gauge (audit B7); without it, a full gauge', () => {
+    const waves = [{ wave: 1, spawn_queue: ['ensemble', ...grunts(24)], max_on_field: 5, max_monster_count: 25, wave_ability: { params: [0, 0] } }]
+    const gaugeOfRespawn = (battleEvent?: Record<string, unknown>) => {
+      const stage = parseStage({
+        format: 'nousr-stage', version: 1, id: 'pf-test', mode: 'pf', name: 'PF test node 1', level: 85, cycles: { first: 150, later: 100, limit: 4 },
+        waves: [{ enemies: grunts(5) }], enemies: ENEMIES,
+        pf: { waves, score_targets: [{ value: 40000 }, { value: 50000 }, { value: 60000 }], ...(battleEvent !== undefined && { battle_event: battleEvent }) },
+      })
+      const { battle } = battleOn(stage, skillAt('enemy3'), 1)
+      battle.run()
+      return battle.timeline.gauge('enemy6')
+    }
+    // The Skill at AV 100 kills 3; enemy6 is the first respawn (SPD 50): at the cycle's end (AV 150) 50 AV x 50 SPD of its gauge is gone.
+    expect(gaugeOfRespawn({ respawn_delay_ratio: { value: 0.3, source: 'x' } })).toBeCloseTo(3000 - 2500)
+    expect(gaugeOfRespawn()).toBeCloseTo(10000 - 2500)
+  })
+
+  it('a wave Boss loses 3% of its Max HP per kill and scores 16,000 x the 1/400 steps it lost', () => {
+    const queue = ['grunt', 'grunt', 'grunt', 'boss', ...grunts(10)]
+    const stage = pfStage([{ wave: 1, spawn_queue: queue, max_on_field: 5, max_monster_count: 45, wave_ability: { params: [0, 1] }, boss_from_stage_config: 'boss' }], ENEMIES, ['boss'])
+    const { battle } = battleOn(stage, skillAt('enemy2'), 1)
+    const result = battle.run()
+    // 3 kills x 3% of 20,000 = 1,800: 18,200 left = 91% -> 364 of 400 steps stand -> 1,440 points.
+    const boss = result.stage!.enemies.find((e) => e.name === 'boss')!
+    expect(boss.hp).toBeCloseTo(18_200, 6)
+    expect(result.stage!.score!.parts[0]).toMatchObject({ label: 'wave 1 Boss', points: 1440, max: 16000 })
+  })
+
+  it('defeating the Boss clears the wave (the rest are swept, no Grit for them) and scores it in full', () => {
+    const queue = ['grunt', 'boss', 'grunt', ...grunts(10)]
+    const weak = { ...ENEMIES, boss: enemy({ rank: 'LittleBoss', hp: 900, toughness: 300 }) }
+    const stage = pfStage([
+      { wave: 1, spawn_queue: queue, max_on_field: 5, max_monster_count: 45, wave_ability: { params: [0, 0] }, boss_from_stage_config: 'boss' },
+      { wave: 2, spawn_queue: ['grunt', 'boss', ...grunts(10)], max_on_field: 5, max_monster_count: 45, wave_ability: { params: [0, 100] }, boss_from_stage_config: 'boss' },
+    ], weak, ['boss'])
+    const waves: number[] = []
+    const { battle } = battleOn(stage, skillAt('enemy2'), 1)
+    battle.timeline.bus.on('waveStarted', (e) => waves.push(e.wave))
+    const result = battle.run()
+    expect(waves).toEqual([2])
+    const score = result.stage!.score!
+    expect(score.parts[0]).toMatchObject({ points: 16000, detail: 'defeated' })
+    expect(score.parts[1]!.points).toBe(0)
+    // Two grunts died to the blast (5 Grit each); the first one's replacement came in before the Boss's death was resolved and was swept with\n    // the other two. Every defeat (2 kills, the Boss, 3 swept) gives 1 Punchline, +2 Grit each; the swept units give no kill Grit.
+    expect(score.stats).toMatchObject({ kills: 2 })
+    expect(score.stats!.grit_left).toBe(2 * 5 + 6 * 2)
+  })
+
+  it('Surging Grit: at 100 Grit enemies take +50% DMG for 100 AV, Aha gets an extra turn with Elation Skill DMG at 50%', () => {
+    // A Boss that does not fall, so the kills go on: Striker (SPD 300) kills 2 grunts per Skill next to it.
+    const tough = { ...ENEMIES, boss: enemy({ rank: 'LittleBoss', hp: 1e9, toughness: 300 }) }
+    const queue = ['grunt', 'grunt', 'boss', ...grunts(40)]
+    const stage = pfStage([{ wave: 1, spawn_queue: queue, max_on_field: 5, max_monster_count: 45, wave_ability: { params: [0, 0] }, boss_from_stage_config: 'boss' }], tough, ['boss'])
+    const { battle, kernel } = battleOn(stage, skillAt('enemy2'), 4, 300)
+    const starts: number[] = []
+    const ends: number[] = []
+    battle.timeline.bus.on('ahaInstantStarted', (e) => { if (e.source === 'pf.surging-grit') starts.push(e.at) })
+    battle.timeline.bus.on('turnStart', (e) => { if (e.unit === 'pf.surging-grit') ends.push(e.at) })
+    const result = battle.run()
+    const score = result.stage!.score!
+    expect(score.stats!.surging_grit).toBeGreaterThanOrEqual(1)
+    expect(starts.length).toBe(score.stats!.surging_grit)
+    // Each Surging Grit lasts 100 AV: its timer's turn comes 100 AV after it began (the Aha turn is taken at once).
+    expect(ends[0]! - starts[0]!).toBeCloseTo(100, 6)
+    expect(kernel.requests.some((r) => labels(r).includes('Surging Grit (Pure Fiction)'))).toBe(true)
+    expect(kernel.requests.filter((r) => !labels(r).includes('Surging Grit (Pure Fiction)')).length).toBeGreaterThan(0)
+    expect(result.stage!.cleared).toBe(false)
+  })
+
+  it('stops at the cycle limit', () => {
+    const stage = pfStage([{ wave: 1, spawn_queue: ['ensemble', ...grunts(24)], max_on_field: 5, max_monster_count: 25, wave_ability: { params: [0, 1000] } }], ENEMIES, grunts(5))
+    const { battle } = battleOn(stage, skillAt('enemy3'), 10)
+    const result = battle.run()
+    // Cycle 1 ends at 150, cycle 4 at 450: Striker acts at 100, 200, 300, 400.
+    expect(result.actions.map((a) => a.at)).toEqual([100, 200, 300, 400])
+  })
+})
+
+describe('Apocalyptic Shadow in a battle', () => {
+  const asStage = (bossHp: number) => parseStage({
+    format: 'nousr-stage', version: 1, id: 'as-test', mode: 'as', name: 'AS test node 1', level: 90,
+    cycles: { first: 150, later: 100 },
+    waves: [{ enemies: ['boss'] }],
+    enemies: { boss: enemy({ rank: 'LittleBoss', hp: bossHp, toughness: 60, max_phase: 2, spd: 10 }) },
+    period_buff: { id: 3110018, params: [0.25, 0.15] },
+    as: { boss: 'boss', steadfast_safeguard: { params: [0.5, 1, 1.5] }, score_targets: [{ value: 4000 }, { value: 5200 }, { value: 6600 }] },
+  })
+  const basic: Rule[] = [{ unit: 'a', use: 'basic', when: [] }]
+
+  it('Steadfast Safeguard [0.5, 1, 1.5] = RES -50% unbroken, DMG taken +100% once broken, +150% delay on the break; Energy filled', () => {
+    // Ledger row 45: the configs name the params Common_Defence / WeaknessDMGUpRatio / BreakDelay; the in-game text says +100%.
+    const { battle, kernel } = battleOn(asStage(1e9), basic, 3)
+    const delays: number[] = []
+    battle.timeline.bus.on('gaugeChanged', (g) => { if (g.cause === 'delay' && battle.enemies.known(g.unit)) delays.push(g.after - g.before) })
+    battle.run()
+    expect(delays).toContainEqual(15000)
+    expect(kernel.requests.some((r) => (r.injectedBuffs ?? []).some((b) => b.stat === 'VULNERABILITY' && b.value === 1.5))).toBe(false)
+    const first = kernel.requests[0]!
+    expect(first.injectedBuffs).toContainEqual(expect.objectContaining({ stat: 'RES_PEN', value: -0.5 }))
+    expect(first.injectedBuffs).toContainEqual(expect.objectContaining({ stat: 'VULNERABILITY', value: 0.25, damageType: 'SKILL' }))
+    expect(first.injectedBuffs).toContainEqual(expect.objectContaining({ stat: 'VULNERABILITY', value: 0.15, damageType: 'ELATION' }))
+    expect(kernel.requests.some((r) => (r.injectedBuffs ?? []).some((b) => b.stat === 'VULNERABILITY' && b.value === 1 && b.label === 'Steadfast Safeguard (broken)'))).toBe(true)
+    expect(battle.party.get('a').energy).toBe(100)
+  })
+
+  it('the Boss refills its HP for phase 2; defeated at AV t it scores 2,000 + 2,000 x (2,000 - t) / 2,000', () => {
+    // 1,000 per Basic: 3 Basics per phase (2,500 HP), the 6th at AV 600 defeats it.
+    const { battle } = battleOn(asStage(2500), basic, 20)
+    const result = battle.run()
+    const boss = result.stage!.enemies[0]!
+    expect(boss.phase).toBe(2)
+    expect(boss.defeatedAt).toBe(600)
+    const score = result.stage!.score!
+    expect(score.points).toBe(2000 + 1400)
+    expect(score.stars).toBe(3)
+  })
+
+  it('the timer ends the battle at 2,000 AV; a standing Boss scores its HP share over both phases', () => {
+    const { battle } = battleOn(asStage(15_000), basic, 30)
+    const result = battle.run()
+    expect(Math.max(...result.actions.map((a) => a.at))).toBeLessThanOrEqual(AS_TIMER_AV)
+    expect(result.actions).toHaveLength(20)
+    // 20 Basics: phase 1 (15,000) and 5,000 of phase 2 = 20,000 of 30,000 (two phases of 15,000): 1,333 points.
+    expect(result.stage!.enemies[0]!.phase).toBe(2)
+    expect(result.stage!.score!.points).toBe(1333)
+    expect(result.stage!.score!.parts[1]!.points).toBe(0)
+  })
+})
+
+describe('the generated PF and AS stages', () => {
+  it('PF node 1: the wave fields come from the spawn queues, scaled by the wave ability', () => {
+    const stage = loadStage('pf-2028-4-node1')
+    const setup = stageBattleSetup({ stage, targeting: 'highest-hp', bigHelp: false })
+    expect(setup.waves.map((w) => w.length)).toEqual([5, 5, 5])
+    const gepard = setup.waves[2]!.find((e) => e.name === 'gepard-100402014')!
+    expect(gepard.profile.hp).toBeCloseTo(stage.enemies['gepard-100402014']!.profile.hp * 43, 3)
+    expect(setup.cycleLimit).toBe(4)
+    expect(setup.mode?.id).toBe('pf')
+  })
+
+  it('AS node 1: the Boss refills per phase', () => {
+    const stage = loadStage('as-3023-4-node1')
+    const setup = stageBattleSetup({ stage, targeting: 'highest-hp', bigHelp: false })
+    expect(setup.waves[0]![0]!.phaseRefill).toBe(true)
+    expect(setup.mode?.id).toBe('as')
+  })
+})

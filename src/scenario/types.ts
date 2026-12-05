@@ -1,3 +1,4 @@
+import type { StageBuffChoice } from '../modes/stageBuffs'
 /**
  * Two layers of types:
  * - `ScenarioFile` and friends are the JSON exactly as schema/scenario.schema.json defines it
@@ -6,7 +7,9 @@
  *   eidolon, light cone and relics resolved against the account scan.
  */
 
+import type { TargetStrategy } from '../battle/enemies'
 import type { LevelsFile } from '../levels/resolve'
+import type { Stage } from '../stage/stage'
 import type { MemberLevels } from '../levels/levels'
 
 export type Element = 'Physical' | 'Fire' | 'Ice' | 'Lightning' | 'Wind' | 'Quantum' | 'Imaginary'
@@ -92,6 +95,8 @@ export interface RuleFile {
   unit: string
   use: string
   target?: string
+  /** Stages: the primary target for this rule's action (a strategy, an enemy unit id or a stage enemy key). */
+  enemy_target?: string
   when?: ConditionFile[]
   notes?: string
 }
@@ -138,15 +143,34 @@ export interface ScenarioFile {
     notes?: string
   }
   enemies: {
-    profile: string
-    counts: number[]
+    profile?: string
+    counts?: number[]
     weaknesses?: 'all' | Element[]
+    /** A real stage (data/stages/<id>.json) instead of profile/counts/weaknesses (local fork). */
+    stage?: string
+    targeting?: TargetStrategy
+    big_help?: boolean
+    /**
+     * Pure Fiction / Apocalyptic Shadow stages only (local fork, 2026-12-05): the player-chosen buff of the node, Cacophony or
+     * Finality's Axiom, by MazeBuff id or name (src/modes/stageBuffs.ts). Left out: none.
+     */
+    stage_buff?: string | number
     notes?: string
   }
   teams: TeamFile[]
 }
 
 // ---------------------------------------------------------------- resolved, for the simulator
+
+/** A scenario's stage, loaded and with the scenario's choices. */
+export interface ScenarioStage {
+  stage: Stage
+  targeting: TargetStrategy
+  /** Aha's Big Help Lv.3 for every ally. */
+  bigHelp: boolean
+  /** The node's chosen Cacophony / Finality's Axiom (`enemies.stage_buff`), resolved. */
+  stageBuff?: StageBuffChoice
+}
 
 export interface Condition {
   what: string
@@ -159,6 +183,8 @@ export interface Rule {
   unit: string
   use: string
   target?: string
+  /** Stages: the primary target for this rule's action (`Enemies.resolveTarget`). */
+  enemyTarget?: string
   /** All must hold. Empty = always. */
   when: Condition[]
 }
@@ -213,10 +239,14 @@ export interface Scenario {
     start: { energy: number, skillPoints: number, techniques: boolean }
   }
   enemies: {
+    /** The enemy profile id; for a stage, the stage's id (for display only). */
     profile: string
-    /** One run per value. */
+    /** One run per value. For a stage: one value, the number of enemies the stage lists. */
     counts: number[]
+    /** For a stage: the elements every enemy of the stage is weak to (each enemy has its own list in the stage). */
     weaknesses: 'all' | Element[]
+    /** A real stage (local fork): its waves replace the profile copies. */
+    stage?: ScenarioStage
   }
   teams: Team[]
   /** The account scan's `source` ('HSR-Scanner', 'reliquary_archiver'), when the scenario has an account. */

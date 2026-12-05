@@ -6,3 +6,7 @@ coverage/
 
 # game data tables downloaded by tools/gamedata/fetch.mjs
 .gamedata/
+
+# datamine copies for the stage generator (re-fetch with tools/gamedata/fetch.mjs --stages)
+.gamedata-merged/
+.gamedata-stages/

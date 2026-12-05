@@ -418,6 +418,35 @@ describe('how conditionals reach the kernel', () => {
     expect(seen[0]).toBe('a>enemy1')
   })
 
+  it('injected buffs (K15a): all of the attacker\'s own gear\'s, in module order; a teammate\'s gear only where aimed at the team', () => {
+    const { kernel, requests } = recordingKernel()
+    const lc = { stat: 'DMG_PERCENT' as const, value: 0.24, target: 'self' as const, label: 'lc' }
+    const set = { stat: 'CRIT_RATE' as const, value: 0.1, target: 'team' as const, label: 'set' }
+    const mateSelf = { stat: 'ATK_PERCENT' as const, value: 0.5, target: 'self' as const, label: 'mate self' }
+    const mateTeam = { stat: 'CRIT_DMG' as const, value: 0.12, target: 'team' as const, label: 'mate team' }
+    const mateMemo = { stat: 'CRIT_DMG' as const, value: 0.3, target: 'selfAndMemosprite' as const, label: 'mate memo' }
+    const own: MemberEquipment = {
+      lightCone: fixture({ attackerState: () => ({ injectedBuffs: [lc] }), teammateState: () => ({ injectedBuffs: [lc] }) }),
+      sets: [{ module: setFixture({ attackerState: () => ({ injectedBuffs: [set] }) }), pieces: 4 }],
+    }
+    const mate: MemberEquipment = {
+      lightCone: fixture({
+        attackerState: () => ({ injectedBuffs: [mateSelf] }),
+        teammateState: (attacker) => (attacker.key === 'a' ? { injectedBuffs: [mateSelf, mateTeam, mateMemo] } : {}),
+      }),
+      sets: [],
+    }
+    battleOf([member('a', prober(1), own), member('b', prober(1), mate)], [rule('a', 'basic'), rule('b', 'basic')], kernel, { cycles: 1 }).run()
+    const as = (key: string) => requests.find((r) => r.attacker.characterId === key)!
+    expect(as('a').injectedBuffs).toEqual([lc, set, mateTeam])
+    // b's own gear reaches b; a's light cone's 'self' buff given as a teammate does not; b gives nothing to itself as a teammate.
+    expect(as('b').injectedBuffs).toEqual([mateSelf])
+    // Gear with no injected buffs leaves the field out of the request.
+    const plain = recordingKernel()
+    battleOf([member('a', prober(1), { lightCone: fixture({}), sets: [] })], [rule('a', 'basic')], plain.kernel, { cycles: 1 }).run()
+    expect(plain.requests[0]).not.toHaveProperty('injectedBuffs')
+  })
+
   it('two modules setting the same key is an error, not a silent merge', () => {
     const { kernel } = recordingKernel()
     const wearing: MemberEquipment = {

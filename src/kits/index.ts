@@ -14,6 +14,15 @@ import { Welt } from './welt'
 import type { Kit } from './kit'
 import type { KitOptions } from '../scenario/kitOptions'
 import { Tribbie } from './tribbie'
+import { Sparkle } from './sparkle'
+import { Archer } from './archer'
+import { RinTohsaka } from './rinTohsaka'
+import { Robin } from './robin'
+import { Sparxie } from './sparxie'
+import { Phainon } from './phainon'
+import { SilverWolfLv999 } from './silverWolfLv999'
+import { YaoGuang } from './yaoGuang'
+import { makePearl, Pearl } from './pearl'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -68,6 +77,28 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     // kit (K28); The Herta aims her Enhanced Skill at the most Interpretation (K30).
     { name: 'The Herta', kit: TheHerta },
     { name: 'Anaxa', kit: Anaxa },
+    // Local fork (HSR framework), 2026-12-04. Sparkle (buffed, v1): independent review done, one defect fixed.
+    { name: 'Sparkle', kit: Sparkle },
+    // Archer + Rin Tohsaka: independent review 2026-12-04, no defects in the kits. IN-GAME CHECKs in the kit headers and
+    // framework/validation/assumptions.md (AR1–AR8).
+    { name: 'Archer', kit: Archer },
+    { name: 'Rin Tohsaka', kit: RinTohsaka },
+    // Robin (original, 1309): local fork 2026-12-04; independent review done, Flowing Nightglow wearer DMG fixed in her kit.
+    { name: 'Robin', kit: Robin },
+    // Sparxie (1501) on the Elation core (src/battle/elation.ts, docs/elation.md): local fork 2026-12-04; review pending.
+    { name: 'Sparxie', kit: Sparxie },
+    // Phainon (1408): local fork 2026-12-04; Coreflame-while-transformed verified in game (none gained); independent review done (Scourge cap fixed).
+    { name: 'Phainon', kit: Phainon },
+    // Silver Wolf LV.999 (1506) on the Elation core: local fork 2026-12-04; review pending.
+    { name: 'Silver Wolf LV.999', kit: SilverWolfLv999 },
+    // Yao Guang (1502) and Pearl (1503) on the Elation core: local fork 2026-12-04; Pearl and Yao Guang reviewed (no defects). Pearl's Elation DMG on other
+    // members' stats is priced through K23 Elation extra hits (2026-12-04).
+    { name: 'Yao Guang', kit: YaoGuang },
+    {
+      name: 'Pearl',
+      kit: Pearl,
+      configure: (o: KitOptions) => makePearl({ ...(o.technique_target !== undefined && { techniqueTarget: o.technique_target as string }) }),
+    },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
 

@@ -1,0 +1,986 @@
+{
+  "format": "nousr-stage",
+  "version": 1,
+  "id": "as-3023-4-node3",
+  "mode": "as",
+  "name": "Navigator's Netherveil - Starward (node 3): Silver Knight of Virtuous Gallantry",
+  "source": "DimbreathBot/TurnBasedGameData @ 957e082: StageConfig 420584, ChallengeBossMazeTierce 30235",
+  "generated_by": "tools/gamedata/stages/build-stages.mjs",
+  "level": 90,
+  "period": "as-2026-11-navigators-netherveil",
+  "period_dates": "2026-11-16 to 2026-12-28 (UTC+8, README)",
+  "cycles": {
+    "first": 150,
+    "later": 100,
+    "limit": null,
+    "limit_scope": "Apocalyptic Shadow uses an action-value timer (ScoringGroup 902 \"Remaining Action Value\", display Countdown): ConstValueChallengeCommon Strong_Challenge_Battle_MaxDelaySlice 200 (the HUD shows 2,000 AV; read as slices of 10 AV), used by StrongChallenge_Scoring_Ability_0002 (src/modes/apocalypticShadow.ts)."
+  },
+  "weakness_hint": [
+    "physical",
+    "fire",
+    "ice",
+    "imaginary"
+  ],
+  "waves": [
+    {
+      "enemies": [
+        "silver-knight-of-virtuous-gallantry-302401304"
+      ]
+    }
+  ],
+  "enemies": {
+    "silver-knight-of-virtuous-gallantry-302401304": {
+      "id": "silver-knight-of-virtuous-gallantry-302401304",
+      "monster_id": 302401304,
+      "name": "Silver Knight of Virtuous Gallantry",
+      "rank": "LittleBoss",
+      "level": 90,
+      "hp": 13198637,
+      "atk": 662.78,
+      "def": 1100,
+      "spd": 138.6,
+      "toughness": 900,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "ice",
+        "imaginary"
+      ],
+      "res": 0.4,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0,
+        "ice": 0,
+        "lightning": 0.6,
+        "wind": 0.4,
+        "quantum": 0.4,
+        "imaginary": 0
+      },
+      "control_res": 1,
+      "debuff_res": {
+        "ctrl": 1
+      },
+      "effect_res": 0.4,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Piety",
+          "target": "single",
+          "multiplier": 3.6,
+          "energy": 15,
+          "tag": "Single Target",
+          "damage_type": "physical",
+          "skill_id": 302401301,
+          "params": [
+            3.6
+          ],
+          "text": "Deals Physical DMG to a single target."
+        },
+        {
+          "id": "skill02",
+          "name": "Imbue Devotion",
+          "target": "blast",
+          "multiplier": 3.5,
+          "energy": 10,
+          "tag": "Blast",
+          "damage_type": "physical",
+          "skill_id": 302401302,
+          "params": [
+            3.5,
+            2.5
+          ],
+          "text": "Deals Physical DMG to a single target and units adjacent to the target.",
+          "adjacent_multiplier": 2.5
+        },
+        {
+          "id": "skill03",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Summon",
+          "skill_id": 302401303,
+          "params": [
+            1,
+            0.5,
+            0.5
+          ],
+          "text": "(text not found)",
+          "kind": "summon"
+        },
+        {
+          "id": "skill04",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 302401304,
+          "params": [
+            3
+          ],
+          "text": "(text not found)",
+          "kind": "enhance"
+        },
+        {
+          "id": "skill05",
+          "name": "Hymn of Gorgeous Courage",
+          "target": "aoe",
+          "multiplier": 4.5,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "physical",
+          "skill_id": 302401305,
+          "params": [
+            4.5
+          ],
+          "text": "Deals Physical DMG to all targets.",
+          "delay_ratio": 1.25
+        },
+        {
+          "id": "skill06",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 302401306,
+          "params": [
+            3
+          ],
+          "text": "(text not found)",
+          "kind": "enhance"
+        },
+        {
+          "id": "skill07",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Summon",
+          "skill_id": 302401307,
+          "params": [],
+          "text": "(text not found)",
+          "kind": "summon"
+        },
+        {
+          "id": "skill08",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Summon",
+          "skill_id": 302401308,
+          "params": [
+            1.5
+          ],
+          "text": "(text not found)",
+          "kind": "summon"
+        },
+        {
+          "id": "skill11",
+          "name": "Lance's Summon",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 15,
+          "tag": "Summon",
+          "damage_type": "physical",
+          "skill_id": 302401311,
+          "params": [
+            0.25,
+            0.5,
+            0.7,
+            0.75
+          ],
+          "text": "Summons 4 statues of Speartips. If 4 statues of Speartip already exist on the field, use Sweeping Lance.",
+          "delay_ratio": 1.5,
+          "kind": "summon",
+          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+        },
+        {
+          "id": "skill12",
+          "name": "Shield's Summon",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Summon",
+          "damage_type": "physical",
+          "skill_id": 302401312,
+          "params": [
+            0.5,
+            0.7,
+            0.75,
+            1
+          ],
+          "text": "Summons 4 statues of The Shield.",
+          "delay_ratio": 1.75,
+          "kind": "summon",
+          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+        },
+        {
+          "id": "skill13",
+          "name": "Honored Multitudes",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Summon",
+          "skill_id": 302401313,
+          "params": [
+            0.75,
+            1,
+            1.25,
+            1.25
+          ],
+          "text": "Summon 4 statues of The Honored.",
+          "delay_ratio": 1.5,
+          "kind": "summon"
+        },
+        {
+          "id": "skill14",
+          "name": "Sweeping Lance",
+          "target": "aoe",
+          "multiplier": 10,
+          "energy": 40,
+          "tag": "AoE ATK",
+          "damage_type": "physical",
+          "skill_id": 302401314,
+          "params": [
+            10
+          ],
+          "text": "Releases the power in the Speartip statue and deals Physical DMG to all targets.",
+          "delay_ratio": 1.6
+        },
+        {
+          "id": "skill15",
+          "name": "Shield's Retribution",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Enhance",
+          "damage_type": "physical",
+          "skill_id": 302401315,
+          "params": [
+            1
+          ],
+          "text": "Releases the power in \"The Shield\" statue. Commands \"The Shield\" statue to Taunt the target character directly facing the statue, and adjusts the statue's Weakness Type according to the targets facing it.",
+          "delay_ratio": 1.75,
+          "kind": "enhance",
+          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+        },
+        {
+          "id": "skill09",
+          "name": "Strength of Honor",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 302401316,
+          "params": [],
+          "text": "Enters an unselectable state. In the next turn, use Undeniable Fate.",
+          "delay_ratio": 1.5,
+          "kind": "enhance"
+        },
+        {
+          "id": "skill16",
+          "name": "Soul Regained",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 302401317,
+          "params": [
+            0.08
+          ],
+          "text": "Regains \"Soulfreed\" from all statues and Enhances this unit based on the number of \"Soulfreed,\" lasting for 1 turn.",
+          "kind": "enhance"
+        },
+        {
+          "id": "skill10",
+          "name": "Undeniable Fate",
+          "target": "aoe",
+          "multiplier": 3.2,
+          "energy": 15,
+          "tag": "AoE ATK",
+          "damage_type": "physical",
+          "skill_id": 302401319,
+          "params": [
+            3.2,
+            1
+          ],
+          "text": "Deals Physical DMG to all targets. Additionally, apply Physical DMG 1 time for every stack of Wreath.",
+          "delay_ratio": 1.25
+        }
+      ],
+      "max_phase": 2,
+      "phases": [
+        {
+          "phase": 1,
+          "hp_ratio": 1,
+          "hp_ratio_source": "default (no PhaseMaxHPRatio)",
+          "opening": [],
+          "pattern": [
+            "skill11",
+            "skill14",
+            "skill14",
+            "skill01",
+            "skill14",
+            "skill01",
+            "skill01"
+          ]
+        },
+        {
+          "phase": 2,
+          "hp_ratio": 1,
+          "hp_ratio_source": "default (no PhaseMaxHPRatio)",
+          "opening": [],
+          "pattern": [
+            "skill11",
+            "skill14",
+            "skill14",
+            "skill01",
+            "skill14",
+            "skill01",
+            "skill01"
+          ],
+          "enter": {
+            "trigger": "hp-zero",
+            "refill": true,
+            "dispel": true,
+            "kill_summons": false,
+            "ai_flag": 1,
+            "action_delay": 0,
+            "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Monster_W2_Argenti_00_IF_Initiate OnLimboWaitHeal -> Monster_W2_Argenti_00_PhaseChange_Insert -> GlobalTaskListTemplate Monster_ChangePhase"
+          }
+        }
+      ],
+      "pattern": [
+        "skill11",
+        "skill14",
+        "skill14",
+        "skill01",
+        "skill14",
+        "skill01",
+        "skill01"
+      ],
+      "conditional": {
+        "skill14": {
+          "else": "skill11",
+          "when": "4 Speartip statues are on the field (otherwise it summons them with skill11)"
+        }
+      },
+      "rotation": {
+        "confidence": "partial",
+        "phases": [
+          {
+            "phase": 1,
+            "pattern": [
+              "skill11",
+              "skill14",
+              "skill14",
+              "skill01",
+              "skill14",
+              "skill01",
+              "skill01"
+            ],
+            "note": "Lance stance (SAIFlag group A): Skill11 Lance's Summon (4 Speartips) -> Skill14 Sweeping Lance (AoE 1000%) -> Skill14 or Skill11 -> Skill01 -> Skill14 or Skill11 -> Skill01 -> Skill01 or Skill16 (Soul Regained)."
+          },
+          {
+            "phase": 1,
+            "stance": "shield",
+            "pattern": [
+              "skill12",
+              "skill15",
+              "skill02",
+              "skill05",
+              "skill02",
+              "skill05",
+              "skill01"
+            ],
+            "note": "Shield stance (SAIFlag group B): Skill12 Shield's Summon -> Skill15 Shield's Retribution (Taunt) -> Skill02 -> Skill05 (AoE 450%) -> Skill02 -> Skill05 -> Skill01 or Skill16, then into the Lance stance. Which stance it starts in and when it switches (SAIFlag) is in its ability file (not decoded)."
+          },
+          {
+            "phase": 2,
+            "pattern": [
+              "skill11",
+              "skill14",
+              "skill14",
+              "skill01",
+              "skill14",
+              "skill01",
+              "skill01"
+            ],
+            "note": "Phase 2 repeats the stance groups and adds Skill13 (Honored Multitudes), Skill09 (Strength of Honor: unselectable) -> Skill10 (Undeniable Fate, AoE 320% + 100% per Wreath stack)."
+          }
+        ],
+        "notes": "Monster_W2_Argenti_00_AI_IF: two stance groups (keyed by SAIFlag) per phase. Statues: Speartip (AoE, explodes on the enemy side when killed), The Shield (shields itself), The Honored (Wreath stacks for Undeniable Fate). Soulfreed statues buff the team when killed (trait). Stellar Aegis: every other enemy unit on the field reduces DMG all enemies take and raises their DMG.",
+        "source": "Config/ConfigAI/Monster_W2_Argenti_00_AI_IF.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "summons": [
+        "the-honored-3021022",
+        "speartip-3021032",
+        "the-shield-3021042"
+      ],
+      "mechanics": [
+        "boss-phases:2",
+        "steadfast-safeguard",
+        "stances:lance-shield",
+        "summon-statues",
+        "summon:the-honored-3021022",
+        "summon:speartip-3021032",
+        "summon:the-shield-3021042"
+      ],
+      "passives": [
+        {
+          "skill_id": 302401310,
+          "key": "SkillP01",
+          "params": [
+            0.12
+          ],
+          "text": "(text not found)"
+        },
+        {
+          "skill_id": 302401318,
+          "key": "Skill17",
+          "name": "Soulfreed",
+          "params": [
+            0.05,
+            0.1
+          ],
+          "text": "Silver Knight of Virtuous Gallantry will apply \"Soulfreed\" to the summoned statues. When the unit with \"Soulfreed\" is defeated, apply \"Soul Enhancement\" to all targets and increase DMG dealt. If Silver Knight of Virtuous Gallantry regains \"Soulfreed,\" it will instead increase the DMG dealt by Silver Knight of Virtuous Gallantry in this turn."
+        },
+        {
+          "skill_id": 302401320,
+          "key": "SkillP02",
+          "params": [
+            0.2
+          ],
+          "text": "(text not found)"
+        },
+        {
+          "skill_id": 302401321,
+          "key": "SkillP03",
+          "params": [],
+          "text": "(text not found)"
+        },
+        {
+          "skill_id": 302401322,
+          "key": "SkillEX01",
+          "name": "Unstoppable Momentum",
+          "params": [
+            0.5,
+            1,
+            1.5
+          ],
+          "text": "Damage received by Silver Knight of Virtuous Gallantry is greatly reduced. However, after being Weakness Broken, its action is additionally delayed and it receives more DMG, as well as recovering all targets' Skill Points and activating all targets' Ultimates."
+        },
+        {
+          "skill_id": 302401323,
+          "key": "SkillEX02",
+          "name": "Reversal of Fortune",
+          "params": [
+            0.05,
+            0.1,
+            0.1
+          ],
+          "text": "The Silver Knight of Virtuous Gallantry can switch their own Combat Stance in battle and summon different statues to fight. When characters defeat statues in the \"Soulfreed\" state, DMG dealt by the team in this battle will be increased."
+        },
+        {
+          "skill_id": 302401324,
+          "key": "SkillEX03",
+          "name": "Turn Back the Tide",
+          "params": [],
+          "text": "When the Silver Knight of Virtuous Gallantry uses \"Soulfreed\" in their second phase, they will target all the statues."
+        },
+        {
+          "skill_id": 302401325,
+          "key": "SkillEX04",
+          "name": "Stellar Aegis",
+          "params": [
+            0.05,
+            0.03
+          ],
+          "text": "For every unit on the enemy's side of the field aside from the Silver Knight of Virtuous Gallantry, all enemies receive less DMG and deal more DMG."
+        },
+        {
+          "skill_id": 302401326,
+          "key": "SkillEX05",
+          "params": [
+            40,
+            20,
+            4,
+            0.1
+          ],
+          "text": "(text not found)"
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 3024013 base x MonsterConfig 302401304 ratio x EliteGroup 173 x HardLevelGroup 1 Lv90. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum). MonsterConfig CustomValues/DynamicValues HardLevel 4 (difficulty tier the ability files read).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 302401304, MonsterTemplateConfig 3024013, EliteGroup 173, HardLevelGroup 1:90, MonsterSkillConfig 302401301/302401302/302401303/302401304/302401305/302401306/302401307/302401308/302401310/302401311/302401312/302401313/302401314/302401315/302401316/302401317/302401318/302401319/302401320/302401321/302401322/302401323/302401324/302401325/302401326",
+        "ratios": {
+          "template": {
+            "hp": 5812.5,
+            "atk": 18,
+            "def": 210,
+            "spd": 105,
+            "toughness": 810
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1,
+            "toughness_value": 90
+          },
+          "eliteGroup": {
+            "id": 173,
+            "hp": 9.6,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 90,
+            "hp": 236.53471,
+            "atk": 36.821384,
+            "def": 5.238095,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W2_Argenti_00_AI_IF.json",
+        "phases": "Config/ConfigCharacter/Monster/Monster_W2_Argenti_00_Config_IF.json, Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json, Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability.json, Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json"
+      }
+    },
+    "the-honored-3021022": {
+      "id": "the-honored-3021022",
+      "monster_id": 3021022,
+      "name": "The Honored",
+      "rank": "Minion",
+      "level": 90,
+      "hp": 844713,
+      "atk": 662.78,
+      "def": 1100,
+      "spd": 118.8,
+      "toughness": 90,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "ice",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0.2,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0.2
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.4,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Honors of the Red Queen",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 302102201,
+          "params": [
+            0.06,
+            1,
+            2,
+            3
+          ],
+          "text": "Applies 1 stack of Wreath to Silver Knight of Virtuous Gallantry and greatly increases the DMG from the next use of Undeniable Fate.",
+          "kind": "enhance"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "AISkillSequence [302102201] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 302102202,
+          "key": "SkillP01",
+          "name": "Stone of Plummeting Foundation",
+          "params": [
+            0.25,
+            1,
+            2,
+            3
+          ],
+          "text": "When receiving a killing blow, targets will additionally gain one stack of Soul Enhancement."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 3021022 base x MonsterConfig 3021022 ratio x EliteGroup 173 x HardLevelGroup 1 Lv90. Summoned (by silver-knight-of-virtuous-gallantry-302401304); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 3021022, MonsterTemplateConfig 3021022, EliteGroup 173, HardLevelGroup 1:90, MonsterSkillConfig 302102201/302102202",
+        "ratios": {
+          "template": {
+            "hp": 372,
+            "atk": 18,
+            "def": 210,
+            "spd": 90,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 173,
+            "hp": 9.6,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 90,
+            "hp": 236.53471,
+            "atk": 36.821384,
+            "def": 5.238095,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json"
+      }
+    },
+    "speartip-3021032": {
+      "id": "speartip-3021032",
+      "monster_id": 3021032,
+      "name": "Speartip",
+      "rank": "Minion",
+      "level": 90,
+      "hp": 791918,
+      "atk": 662.78,
+      "def": 1100,
+      "spd": 132,
+      "toughness": 90,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0.2,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0.2
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.4,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "So Cometh Beauty's Knight",
+          "target": "aoe",
+          "multiplier": 1.2,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "physical",
+          "skill_id": 302103201,
+          "params": [
+            1.2,
+            2.5
+          ],
+          "text": "Deals Physical DMG to all targets. Increases DMG dealt while in the \"Soulfreed\" state."
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "AISkillSequence [302103201] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 302103202,
+          "key": "SkillP01",
+          "name": "Amor of Destined Death",
+          "params": [
+            0.2,
+            30,
+            0.4,
+            60
+          ],
+          "text": "When receiving a killing blow, deals Physical DMG to all friendly units."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 3021032 base x MonsterConfig 3021032 ratio x EliteGroup 173 x HardLevelGroup 1 Lv90. Summoned (by silver-knight-of-virtuous-gallantry-302401304); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 3021032, MonsterTemplateConfig 3021032, EliteGroup 173, HardLevelGroup 1:90, MonsterSkillConfig 302103201/302103202",
+        "ratios": {
+          "template": {
+            "hp": 348.75,
+            "atk": 18,
+            "def": 210,
+            "spd": 100,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 173,
+            "hp": 9.6,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 90,
+            "hp": 236.53471,
+            "atk": 36.821384,
+            "def": 5.238095,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json"
+      }
+    },
+    "the-shield-3021042": {
+      "id": "the-shield-3021042",
+      "monster_id": 3021042,
+      "name": "The Shield",
+      "rank": "Minion",
+      "level": 90,
+      "hp": 950302,
+      "atk": 662.78,
+      "def": 1100,
+      "spd": 118.8,
+      "toughness": 90,
+      "weaknesses": [],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0.2,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0.2
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.4,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Diadem of the Stale",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Defense",
+          "skill_id": 302104201,
+          "params": [
+            0.15,
+            0.25,
+            0.5
+          ],
+          "text": "Applies a Shield to this unit. The Shield Effect increases when under the \"Soulfreed\" state.",
+          "kind": "defense"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "AISkillSequence [302104201] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 302104202,
+          "key": "SkillP01",
+          "name": "Imitation of Alacritous Desire",
+          "params": [
+            0.1
+          ],
+          "text": "When receiving a killing blow, provide all targets with a stackable Shield."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 3021042 base x MonsterConfig 3021042 ratio x EliteGroup 173 x HardLevelGroup 1 Lv90. Summoned (by silver-knight-of-virtuous-gallantry-302401304); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 3021042, MonsterTemplateConfig 3021042, EliteGroup 173, HardLevelGroup 1:90, MonsterSkillConfig 302104201/302104202",
+        "ratios": {
+          "template": {
+            "hp": 418.5,
+            "atk": 18,
+            "def": 210,
+            "spd": 90,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 173,
+            "hp": 9.6,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 90,
+            "hp": 236.53471,
+            "atk": 36.821384,
+            "def": 5.238095,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json"
+      }
+    }
+  },
+  "period_buff": {
+    "id": 3110018,
+    "name": "Ruinous Embers",
+    "params": [
+      0.25,
+      0.15
+    ],
+    "text": "When an enemy target with \"Steadfast Safeguard\" is Weakness Broken, dispels control debuffs for all ally targets and activates their Ultimates. / Increases Skill DMG taken by all enemy targets by 25% and increases Elation DMG taken by 15%.",
+    "source": "MazeBuff 3110018"
+  },
+  "as": {
+    "boss": "silver-knight-of-virtuous-gallantry-302401304",
+    "rules": [
+      "Game text (TextMapEN 7039255158974959772, Apocalyptic Shadow rules): an action-value timer is reduced after every action by either side. If the boss is defeated, score = 100% of the boss HP part plus points for the remaining action value; otherwise only the percentage of boss HP removed counts. Final score = node 1 + node 2.",
+      "Points per boss HP and per remaining action value: ConstValueChallengeCommon Strong_Challenge_Battle_MaxHPScore 2000 and _MaxDelaySliceScore 2000, applied by StrongChallenge_Scoring_Ability_0001/0002 (src/modes/apocalypticShadow.ts)."
+    ],
+    "steadfast_safeguard": {
+      "text": "Damage received by Silver Knight of Virtuous Gallantry is greatly reduced. However, after being Weakness Broken, its action is additionally delayed and it receives more DMG, as well as recovering all targets' Skill Points and activating all targets' Ultimates.",
+      "params": [
+        0.5,
+        1,
+        1.5
+      ],
+      "period_rule": "When an enemy target with \"Steadfast Safeguard\" is Weakness Broken, dispels control debuffs for all ally targets and activates their Ultimates. / Increases Skill DMG taken by all enemy targets by 25% and increases Elation DMG taken by 15%.",
+      "reading": "Boss trait SkillEX01 (same text and params [0.5, 1, 1.5] on all three bosses): DMG taken greatly reduced while Steadfast Safeguard holds; when Weakness Broken its action is delayed further, it takes more DMG, all allies recover Skill Points and their Ultimates are activated (this period: control debuffs on allies dispelled too). The params are [Common_Defence, WeaknessDMGUpRatio, BreakDelay] (the configs pass MDF_IF_BOSS_Common_Defence / _WeaknessDMGUpRatio / _BreakDelay = SkillEX01[0] / [1] / [2] to the SuperArmorController, e.g. Monster_W4_Pollux_00_Ability_IF SkillP01): 50% less DMG unbroken, DMG taken +100% while Broken (both in the in-game trait text, recording 2026.12.05 06.23.45.29), extra delay 150% on the break."
+    },
+    "phases": "Bosses have 2 phases. The `phases` of each boss (decoded by tools/gamedata/stages/phases.mjs from its character config and ability files) give the Max HP ratio, turn pattern and entry of every phase (HP 0 -> limbo -> Monster_ChangePhase: full HP of the new phase and a full toughness bar).",
+    "finality_axiom_choices": [
+      {
+        "id": 3111092,
+        "name": "Land of Fertility",
+        "params": [
+          0.3,
+          0.3
+        ],
+        "text": "Increases Skill and Ultimate DMG dealt by all allies by 30%, and additionally increases Skill and Ultimate DMG dealt by the 1st character in the lineup by 30%.",
+        "source": "MazeBuff 3111092"
+      },
+      {
+        "id": 3111093,
+        "name": "Literary Brilliance",
+        "params": [
+          0.4
+        ],
+        "text": "Decreases the Wind RES and Lightning RES of all enemies by 40%.",
+        "source": "MazeBuff 3111093"
+      },
+      {
+        "id": 3111089,
+        "name": "Beaming Bliss",
+        "params": [
+          0.3,
+          0.5
+        ],
+        "text": "Increases Elation DMG taken by all enemies by 30%. When there is a character following the Path of Elation on the team, increases the Weakness Break Efficiency of all allies by 50%.",
+        "source": "MazeBuff 3111089"
+      }
+    ],
+    "finality_axiom_note": "ChallengeBossGroupExtra 3023 BuffList3: read as this node's choices (BuffList1/2/3 = node 1/2/3, inferred).",
+    "score_targets": [
+      {
+        "id": 5001,
+        "type": "TOTAL_SCORE",
+        "name": "Gain #1 points",
+        "value": 6000
+      },
+      {
+        "id": 5002,
+        "type": "TOTAL_SCORE",
+        "name": "Gain #1 points",
+        "value": 7800
+      },
+      {
+        "id": 5003,
+        "type": "TOTAL_SCORE",
+        "name": "Gain #1 points",
+        "value": 9900
+      }
+    ],
+    "score_targets_special": [
+      {
+        "id": 5000,
+        "type": "TOTAL_SCORE",
+        "name": "Gain #1 points",
+        "value": 10200
+      }
+    ],
+    "scoring_group": 902,
+    "group_maze_buff": {
+      "id": 3031001,
+      "name": "Word Shatter",
+      "params": [
+        0.6,
+        6
+      ],
+      "text": "When allies use their Ultimate to attack an enemy target, inflicts the target with Shatter, stacking up to 6 time(s). At the start of the target's turn or when the target is defeated, deals a set amount of DMG to the target and adjacent targets based on the number of Shatter stacks.",
+      "source": "MazeBuff 3031001",
+      "note": "ChallengeBossGroupConfig MazeBuffID; the stage itself binds MazeBuff 3110018 (StageConfig _BindingMazeBuff), which is period_buff. This one is probably a leftover (not used)."
+    }
+  },
+  "kill_energy": {
+    "value": 10,
+    "scaled_by_err": true,
+    "source": "Config/ConfigAbility/Avatar/Avatar_Common_Ability.json: Avatar_Common_PassiveSkill AddModifier Local_SPAdd MDF_AddValue 10; Local_SPAdd OnTriggerDeath ModifySPNew AddValue (Energy Regeneration Rate applies) on the character that landed the killing blow (memosprites: none)"
+  }
+}

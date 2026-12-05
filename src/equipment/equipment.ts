@@ -1,6 +1,6 @@
 import type { Battle, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
-import type { ConditionalValues, KernelBuild, KernelUnit } from '../kernel/types'
+import type { ConditionalValues, InjectedBuff, KernelBuild, KernelUnit } from '../kernel/types'
 import { isScannedBuild } from '../kernel/types'
 
 /**
@@ -20,6 +20,11 @@ import { isScannedBuild } from '../kernel/types'
  *   `teammateContent`/`teammateDefaults` keys) and the team flags `teamRelicSet` / `teamOrnamentSet`,
  *   which Fribbels reads only for a fixed list of sets.
  *
+ * Both can also carry `injectedBuffs` (DESIGN.md, K15a) for a part of the text Fribbels does not apply in that role (Flowing
+ * Nightglow's "all allies' DMG" on the wearer's own hits; Dreamlit Actor's CRIT DMG on the allies that are not the ability's
+ * target). They are merged the way a kit's are: as the attacker every target reaches the wearer; as a teammate only buffs aimed
+ * at the `'team'` reach the attacker, a `'self'` one changing only the wearer.
+ *
  * Effects Fribbels has no clock for (a team SPD set, an action advance) act on the timeline directly:
  * the module registers modifiers or advances units from `create`, like a kit, and supplies no
  * conditionals.
@@ -31,6 +36,8 @@ export interface AttackerEquipmentState {
   lightConeConditionals?: ConditionalValues
   /** By Fribbels set name. The value is that set's conditional (a switch, a count or a menu index). */
   setConditionals?: ConditionalValues
+  /** Buffs on top of the kernel's own (K15a) for the wearer's own hits. Every target (`'self'`, `'team'`, ...) reaches the wearer. */
+  injectedBuffs?: InjectedBuff[]
 }
 
 export interface TeammateEquipmentState {
@@ -39,6 +46,11 @@ export interface TeammateEquipmentState {
   teamRelicSet?: string
   /** Fribbels set name of a 2-piece ornament effect this wearer is giving the team right now. */
   teamOrnamentSet?: string
+  /**
+   * Buffs on top of the kernel's own (K15a) that this wearer gives `attacker` now. Only those aimed at the `'team'` reach the
+   * attacker; a `'self'` buff changes only the wearer and is dropped, as for a kit's `teammateState`.
+   */
+  injectedBuffs?: InjectedBuff[]
 }
 
 export interface EquipmentInstance {
@@ -218,7 +230,12 @@ export function attackerEquipmentState(instances: readonly EquipmentInstance[], 
   const states = instances.map((i) => i.attackerState?.(enemy) ?? {})
   const lightConeConditionals = mergeConditionals(states.map((s) => s.lightConeConditionals), `${owner} light cone`)
   const setConditionals = mergeConditionals(states.map((s) => s.setConditionals), `${owner} sets`)
-  return { ...(lightConeConditionals && { lightConeConditionals }), ...(setConditionals && { setConditionals }) }
+  const injectedBuffs = states.flatMap((s) => s.injectedBuffs ?? [])
+  return {
+    ...(lightConeConditionals && { lightConeConditionals }),
+    ...(setConditionals && { setConditionals }),
+    ...(injectedBuffs.length > 0 && { injectedBuffs }),
+  }
 }
 
 export function teammateEquipmentState(
@@ -236,9 +253,11 @@ export function teammateEquipmentState(
   }
   const teamRelicSet = one((s) => s.teamRelicSet, 'teamRelicSet')
   const teamOrnamentSet = one((s) => s.teamOrnamentSet, 'teamOrnamentSet')
+  const injectedBuffs = states.flatMap((s) => s.injectedBuffs ?? [])
   return {
     ...(lightConeConditionals && { lightConeConditionals }),
     ...(teamRelicSet !== undefined && { teamRelicSet }),
     ...(teamOrnamentSet !== undefined && { teamOrnamentSet }),
+    ...(injectedBuffs.length > 0 && { injectedBuffs }),
   }
 }

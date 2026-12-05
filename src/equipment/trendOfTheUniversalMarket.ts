@@ -42,7 +42,7 @@ export const TrendOfTheUniversalMarket: LightConeModule = {
 
     battle.timeline.bus.on('allyHit', ({ unit, enemy, attack, hits }) => {
       if (unit !== me || !(hits > 0)) return
-      const profileAttack = battle.enemies.profile.attacks.find((a) => a.id === attack)
+      const profileAttack = battle.enemies.profileOf(enemy).attacks.find((a) => a.id === attack)
       if (!profileAttack) throw new Error(`Trend of the Universal Market: no enemy attack "${attack}" in the profile`)
       const chance =
         profileAttack.target === 'bounce'

@@ -71,8 +71,9 @@ export interface TeammateState {
    */
   injectedBuffs?: InjectedBuff[]
   /**
-   * Extra Additional DMG hits this character gives `attacker` (DESIGN.md, K23): damage that is dealt by the attacker, on
-   * the attacker's own stats, because of this character ("the Bondmate deals Additional DMG equal to 80% of its ATK").
+   * Extra Additional or Elation DMG hits this character gives `attacker` (DESIGN.md, K23): damage that is dealt by the attacker,
+   * on the attacker's own stats, because of this character ("the Bondmate deals Additional DMG equal to 80% of its ATK"; Pearl's
+   * "Elation DMG ... calculated based on the Aesthetic Archetype's stats").
    * The battle merges them into the attacker's kernel request next to the team's injected buffs, and the kernel prices
    * them as hits of ability kind 'EXTRA'. To deal one, the kit makes a bare
    * `battle.attack({ attacker, ability: 'EXTRA', parts: [{ ..., hit: battle.extraHitIndex(attacker, id) }] })`, never inside a
@@ -98,4 +99,10 @@ export interface KitInstance {
   teammateState(attacker: Member, enemy: UnitId): TeammateState
   /** Effects at the start of battle. `techniques` is this member's own setting (K31): the member's `technique`, else the scenario's default. */
   onBattleStart?(options: { techniques: boolean }): void
+  /**
+   * Whether this member's turn goes on after the action it just took ("the current turn does not end": Archer's Circuit
+   * Connection). Read by the battle after each action of the member's own turn and the Ultimate window that follows it; true
+   * makes the battle read the policy again for the same turn (no turn end, no duration ticks in between). Left out: false.
+   */
+  continuesTurn?(): boolean
 }

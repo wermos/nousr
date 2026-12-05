@@ -1,0 +1,1030 @@
+{
+  "format": "nousr-stage",
+  "version": 1,
+  "id": "moc-1036-12-node2",
+  "mode": "moc",
+  "name": "Survival of the Fittest - floor 12 node 2: Blood of the Fallen God: Yabuli",
+  "source": "DimbreathBot/TurnBasedGameData @ 957e082: StageConfig 30126122, ChallengeMazeConfig 5512",
+  "generated_by": "tools/gamedata/stages/build-stages.mjs",
+  "level": 95,
+  "period": "moc-2026-11-survival-of-the-fittest",
+  "period_dates": "2026-11-02 to 2026-12-14 (UTC+8, README)",
+  "cycles": {
+    "first": 150,
+    "later": 100,
+    "limit": 30,
+    "limit_scope": "floor 12 regular: 30 cycles shared by nodes 1 and 2 (ChallengeMazeConfig 5512 ChallengeCountDown). In Starward the same stage counts against the 45-cycle pool (see node 3).",
+    "targets": [
+      {
+        "id": 251,
+        "type": "ROUNDS_LEFT",
+        "name": "Win with at least <unbreak>#1[i]</unbreak> Cycle(s) left",
+        "value": 10
+      },
+      {
+        "id": 252,
+        "type": "ROUNDS_LEFT",
+        "name": "Win with at least <unbreak>#1[i]</unbreak> Cycle(s) left",
+        "value": 20
+      },
+      {
+        "id": 253,
+        "type": "DEAD_AVATAR",
+        "name": "No more than <unbreak>#1[i]</unbreak> downed character(s)",
+        "value": null
+      }
+    ]
+  },
+  "weakness_hint": [
+    "quantum",
+    "imaginary"
+  ],
+  "waves": [
+    {
+      "enemies": [
+        "moonlit-pegasus-402302001",
+        "noontide-gryphon-402301001"
+      ]
+    },
+    {
+      "enemies": [
+        "blood-of-the-fallen-god-yabuli-5034010"
+      ]
+    }
+  ],
+  "enemies": {
+    "moonlit-pegasus-402302001": {
+      "id": "moonlit-pegasus-402302001",
+      "monster_id": 402302001,
+      "name": "Moonlit Pegasus",
+      "rank": "Elite",
+      "level": 95,
+      "hp": 3631240,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 132,
+      "toughness": 480,
+      "weaknesses": [
+        "fire",
+        "quantum",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Creating Moonlight",
+          "target": "single",
+          "multiplier": 3,
+          "energy": 5,
+          "tag": "Single Target",
+          "damage_type": "quantum",
+          "skill_id": 402302001,
+          "params": [
+            3
+          ],
+          "text": "Deals minor Quantum DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Triple Waning Moon",
+          "target": "sweep",
+          "multiplier": 2.6,
+          "energy": 10,
+          "tag": "Sweep",
+          "damage_type": "quantum",
+          "skill_id": 402302002,
+          "params": [
+            2.6
+          ],
+          "text": "Deals minor Quantum DMG to 3 consecutive targets, starting from the right side of the team, and applies \"Oronyx's Mark\" to targets hit.",
+          "targets": 3,
+          "nousr_fallback": {
+            "target": "blast",
+            "multiplier": 2.6,
+            "adjacent_multiplier": 2.6,
+            "note": "sweep hits 3 consecutive allies at the same multiplier"
+          }
+        },
+        {
+          "id": "skill03",
+          "name": "Double Waxing Moon",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "skill_id": 402302003,
+          "params": [],
+          "text": "Lock on to 2 targets and enters the \"Double Waxing Moon\" state. \"Sixfold Plenilune\" will be used with next action.",
+          "kind": "charging"
+        },
+        {
+          "id": "skill04",
+          "name": "Sixfold Plenilune",
+          "target": "multi",
+          "multiplier": 4.5,
+          "energy": 20,
+          "tag": "AoE ATK",
+          "damage_type": "quantum",
+          "skill_id": 402302004,
+          "params": [
+            4.5
+          ],
+          "text": "Deals Quantum DMG to locked on targets and applies \"Oronyx's Mark\" to targets hit.",
+          "targets": 2,
+          "nousr_fallback": {
+            "target": "bounce",
+            "multiplier": 4.5,
+            "hits": 2,
+            "note": "hits the locked-on targets once each"
+          }
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01",
+        "skill03",
+        "skill04",
+        "skill01",
+        "skill02"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "Monster_W4_Unicorn_00_AI: 1 Skill01 -> 2 Skill03 (Double Waxing Moon: lock on 2 targets, Charging) -> 3 Skill04 (Sixfold Plenilune 450% to the 2 locked targets) -> 4 Skill01 -> 5 Skill02 (Triple Waning Moon, sweep 3 from the right) -> 1. Oronyx's Mark: passive effects (params [40, 1.5, 0.25] and [1.2, 1, 0.4, 1, 1.5]) have no text in TextMapEN.",
+        "source": "Config/ConfigAI/Monster_W4_Unicorn_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "mechanics": [
+        "mark:oronyx"
+      ],
+      "passives": [
+        {
+          "skill_id": 402302005,
+          "key": "PassiveSkill01",
+          "params": [
+            40,
+            1.5,
+            0.25
+          ],
+          "text": "(text not found)"
+        },
+        {
+          "skill_id": 402302006,
+          "key": "PassiveSkill02",
+          "params": [
+            1.2,
+            1,
+            0.4,
+            1,
+            1.5
+          ],
+          "text": "(text not found)"
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 4023020 base x MonsterConfig 402302001 ratio x EliteGroup 164 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 402302001, MonsterTemplateConfig 4023020, EliteGroup 164, HardLevelGroup 3:95, MonsterSkillConfig 402302001/402302002/402302003/402302004/402302005/402302006",
+        "ratios": {
+          "template": {
+            "hp": 1023,
+            "atk": 18,
+            "def": 210,
+            "spd": 100,
+            "toughness": 480
+          },
+          "monster": {
+            "hp": 1.454545,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 164,
+            "hp": 6.5,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W4_Unicorn_00_AI.json"
+      }
+    },
+    "noontide-gryphon-402301001": {
+      "id": "noontide-gryphon-402301001",
+      "monster_id": 402301001,
+      "name": "Noontide Gryphon",
+      "rank": "Elite",
+      "level": 95,
+      "hp": 4085145,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 158.4,
+      "toughness": 480,
+      "weaknesses": [
+        "physical",
+        "quantum",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0.2,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 0.5,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Through the Darkness",
+          "target": "single",
+          "multiplier": 3,
+          "energy": 5,
+          "tag": "Single Target",
+          "damage_type": "fire",
+          "skill_id": 402301001,
+          "params": [
+            3
+          ],
+          "text": "Deals minor Fire DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Heralding the Dawn",
+          "target": "sweep",
+          "multiplier": 2.6,
+          "energy": 10,
+          "tag": "Sweep",
+          "damage_type": "fire",
+          "skill_id": 402301002,
+          "params": [
+            2.6,
+            0.5,
+            0.8,
+            1.1,
+            1.5
+          ],
+          "text": "Deals minor Fire DMG to 3 consecutive targets, starting from the left side of the team, applies Aquila's Mark to targets hit, and also summons \"Meteoric Eagle.\"",
+          "targets": 3,
+          "nousr_fallback": {
+            "target": "blast",
+            "multiplier": 2.6,
+            "adjacent_multiplier": 2.6,
+            "note": "sweep hits 3 consecutive allies at the same multiplier"
+          }
+        },
+        {
+          "id": "skill03",
+          "name": "Light the Future",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "skill_id": 402301003,
+          "params": [],
+          "text": "Lock on to 1 target and enters the \"Light the Future\" state. \"Praise Aquila\" will be used with next action.",
+          "kind": "charging"
+        },
+        {
+          "id": "skill04",
+          "name": "Praise Aquila",
+          "target": "blast",
+          "multiplier": 4,
+          "energy": 20,
+          "tag": "Blast",
+          "damage_type": "fire",
+          "skill_id": 402301004,
+          "params": [
+            4,
+            3
+          ],
+          "text": "Deals Fire DMG to locked on targets and adjacent targets and applies \"Aquila's Mark\" to targets hit.",
+          "adjacent_multiplier": 3
+        }
+      ],
+      "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "skill-summons",
+          "skill": "skill02",
+          "summons": [
+            {
+              "key": "meteoric-eagle-402201001",
+              "delay": 0.5
+            },
+            {
+              "key": "meteoric-eagle-402201001",
+              "delay": 0.8
+            },
+            {
+              "key": "meteoric-eagle-402201001",
+              "delay": 1.1
+            },
+            {
+              "key": "meteoric-eagle-402201001",
+              "delay": 1.5
+            }
+          ],
+          "replace": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Griffin_00_Ability.json: Monster_W4_Griffin_00_Skill02_Phase02: SummonMonster meteoric-eagle-402201001 (SummonID01, delay Skill02[1]), meteoric-eagle-402201001 (SummonID02, delay Skill02[2]), meteoric-eagle-402201001 (SummonID03, delay Skill02[3]), meteoric-eagle-402201001 (SummonID04, delay Skill02[4]); ForceKill CasterSummonedMinions first (the earlier ones leave) (tools/gamedata/stages/summons.mjs)"
+        }
+      ],
+      "pattern": [
+        "skill01",
+        "skill02",
+        "skill01",
+        "skill03",
+        "skill04"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "Monster_W4_Griffin_00_AI: 1 Skill01 -> 2 Skill02 (Heralding the Dawn: sweep 3 from the left + summons a Meteoric Eagle) -> 3 Skill01 -> 4 Skill03 (lock on 1 target, Charging) -> 5 Skill04 (Praise Aquila, blast 400%/300% on the locked target) -> 1.",
+        "source": "Config/ConfigAI/Monster_W4_Griffin_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "summons": [
+        "meteoric-eagle-402201001",
+        "meteoric-eagle-402201001",
+        "meteoric-eagle-402201001",
+        "meteoric-eagle-402201001"
+      ],
+      "mechanics": [
+        "mark:aquila"
+      ],
+      "passives": [
+        {
+          "skill_id": 402301005,
+          "key": "PassiveSkill01",
+          "params": [
+            40,
+            1.5,
+            0.25
+          ],
+          "text": "(text not found)"
+        },
+        {
+          "skill_id": 402301006,
+          "key": "PassiveSkill02",
+          "params": [
+            1.2,
+            1,
+            0.4,
+            1,
+            1.5
+          ],
+          "text": "(text not found)"
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 4023010 base x MonsterConfig 402301001 ratio x EliteGroup 164 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 402301001, MonsterTemplateConfig 4023010, EliteGroup 164, HardLevelGroup 3:95, MonsterSkillConfig 402301001/402301002/402301003/402301004/402301005/402301006",
+        "ratios": {
+          "template": {
+            "hp": 1209,
+            "atk": 18,
+            "def": 210,
+            "spd": 120,
+            "toughness": 480
+          },
+          "monster": {
+            "hp": 1.384615,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 164,
+            "hp": 6.5,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W4_Griffin_00_AI.json"
+      }
+    },
+    "meteoric-eagle-402201001": {
+      "id": "meteoric-eagle-402201001",
+      "monster_id": 402201001,
+      "name": "Meteoric Eagle",
+      "rank": "MinionLv2",
+      "level": 95,
+      "hp": 680858,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 132,
+      "toughness": 90,
+      "weaknesses": [
+        "wind",
+        "quantum",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0.2,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0,
+        "quantum": 0,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Pierce the Night Sky",
+          "target": "single",
+          "multiplier": 2,
+          "energy": 5,
+          "tag": "Single Target",
+          "damage_type": "wind",
+          "skill_id": 402201001,
+          "params": [
+            2
+          ],
+          "text": "Deals minor Wind DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Shine Like Meteors",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Support",
+          "skill_id": 402201002,
+          "params": [],
+          "text": "Applies 1 stack of \"Stormride\" to one designated friendly unit. Units in the \"Stormride\" state will immediately take action at the end of their turn.",
+          "kind": "support"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "inferred",
+        "notes": "Monster_W4_Harpy_00_AI: uses Skill02 (Stormride: an ally enemy acts immediately at the end of its turn) when the usage limit (12 action-delay) and a listen flag allow and some ally lacks the fast-action state; otherwise Skill01 (200%). Modelled as Skill01 every turn.",
+        "source": "Config/ConfigAI/Monster_W4_Harpy_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "mechanics": [
+        "support:stormride-extra-action"
+      ],
+      "passives": [],
+      "notes": "Stats = MonsterTemplateConfig 4022010 base x MonsterConfig 402201001 ratio x EliteGroup 164 x HardLevelGroup 3 Lv95. Summoned (by noontide-gryphon-402301001); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 402201001, MonsterTemplateConfig 4022010, EliteGroup 164, HardLevelGroup 3:95, MonsterSkillConfig 402201001/402201002",
+        "ratios": {
+          "template": {
+            "hp": 279,
+            "atk": 18,
+            "def": 210,
+            "spd": 100,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 164,
+            "hp": 6.5,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W4_Harpy_00_AI.json"
+      }
+    },
+    "blood-of-the-fallen-god-yabuli-5034010": {
+      "id": "blood-of-the-fallen-god-yabuli-5034010",
+      "monster_id": 5034010,
+      "name": "Blood of the Fallen God: Yabuli",
+      "rank": "LittleBoss",
+      "level": 95,
+      "hp": 5106433,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 237.6,
+      "toughness": 1080,
+      "weaknesses": [
+        "ice",
+        "quantum",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0.2,
+        "ice": 0,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0,
+        "imaginary": 0
+      },
+      "control_res": 1,
+      "debuff_res": {
+        "ctrl": 1
+      },
+      "effect_res": 0.4,
+      "initial_delay_ratio": 0,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Mark of Predation",
+          "target": "single",
+          "multiplier": 5,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "quantum",
+          "skill_id": 503401001,
+          "params": [
+            5
+          ],
+          "text": "Deals minor Quantum DMG to one designated target character, and inflicts 1 stack of the \"Fallen God's Decay\" state on them."
+        },
+        {
+          "id": "skill02",
+          "name": "Howl of Hunger",
+          "target": "aoe",
+          "multiplier": 1.8,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "quantum",
+          "skill_id": 503401002,
+          "params": [
+            1.8
+          ],
+          "text": "Deals Quantum DMG to all targets."
+        },
+        {
+          "id": "skill03",
+          "name": "Macroecosystem",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 503401003,
+          "params": [
+            0.1,
+            2,
+            0.04,
+            5
+          ],
+          "text": "Devours \"Frenzied Beast's Seed Germ\" to increase DMG dealt by this unit and restore HP.",
+          "kind": "enhance"
+        },
+        {
+          "id": "skill04",
+          "name": "All Are Within Me",
+          "target": "aoe",
+          "multiplier": 5,
+          "energy": 20,
+          "tag": "AoE ATK",
+          "damage_type": "quantum",
+          "skill_id": 503401004,
+          "params": [
+            5,
+            0.1
+          ],
+          "text": "Deals massive Quantum DMG to all targets, and has a high chance to inflict an \"Essence Devour\" state on all targets."
+        }
+      ],
+      "max_phase": 2,
+      "phases": [
+        {
+          "phase": 1,
+          "hp_ratio": 1,
+          "hp_ratio_source": "default (no PhaseMaxHPRatio)",
+          "opening": [],
+          "pattern": [],
+          "acts": false
+        },
+        {
+          "phase": 2,
+          "hp_ratio": 2,
+          "hp_ratio_source": "PhaseMaxHPRatio = PassiveSkill01 (MonsterSkillConfig 503401005) param 5",
+          "opening": [],
+          "pattern": [
+            "skill01",
+            "skill02",
+            "skill03"
+          ],
+          "enter": {
+            "trigger": "hp-zero",
+            "refill": true,
+            "dispel": true,
+            "kill_summons": false,
+            "actions": [
+              "skill04"
+            ],
+            "action_delay": 0,
+            "ai_flag": 1,
+            "source": "Config/ConfigAbility/Monster/Monster_W5_Fallen_00_Ability.json: Monster_W5_Fallen_00_PhaseController OnLimboWaitHeal -> Monster_W5_Fallen_00_PassiveSkill_Insert -> GlobalTaskListTemplate Monster_ChangePhase"
+          }
+        }
+      ],
+      "interactions": [
+        {
+          "kind": "summon-timer",
+          "spd": 132,
+          "count": 2,
+          "acts_on_phase_change": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Fallen_00_Ability.json: PassiveSkillInitiate CreateBattleEvent 20041 (\"Lysisgenesis\", BattleEventConfig BaseSpeed, HardLevel scaled); BattleEventAbility_Monster_W5_Fallen_00_Summon OnAdd SetActionDelay 0; _SummonMonster: 2 x SummonMonster (phase 1 and 2) while AllDarkTeam < 6; PassiveSkill_Insert SetActionDelay Monster_W5_Fallen_00_Summon_Self 0",
+          "text": "A battle event of its own acts at once and summons 2 Seed Germs per turn; it acts at once again on the phase change."
+        },
+        {
+          "kind": "summon-defeated",
+          "summons": [
+            "frenzied-beasts-seed-germ-503201002"
+          ],
+          "hp_loss": 0.02,
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Witch_00_Ability.json: Monster_W5_Witch_00_SpecialPassive OnBeforeDying -> LoseHPByRatio Monster_W5_Fallen_00_Self MaxHP x MDF_LoseHPRatio, ConsumeShield; MDF_LoseHPRatio = PassiveSkill03[3] (Config/ConfigAbility/Monster/Monster_W5_Fallen_00_Ability.json _SummonMonster AddModifier)",
+          "text": "Game text: \"When Frenzied Beast's Seed Germ is defeated, the HP of Blood of the Fallen God will decrease.\""
+        },
+        {
+          "kind": "barrier",
+          "phase": 1,
+          "threshold": 0.7,
+          "hp_floor": 0.3,
+          "shield": 0.65,
+          "reduction": 0.75,
+          "exempt": "elation",
+          "break_hp_loss": 0.35,
+          "break_delay": 0,
+          "timer": {
+            "spd": 66,
+            "initial_gauge": 1,
+            "base": 0.05,
+            "per_charge": 0.1
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Fallen_00_Ability.json: Monster_W5_Fallen_00_Heal -> Monster_W5_Fallen_00_LockHP (MDF_LockHPValue = PassiveSkill01[1]: OnHPChange at or below it inserts Skill05 after the action; HardLockHP LockHP at PassiveSkill01[6]) -> Monster_W5_FallenPart_00_SpecialShield (SingleBlock = PassiveSkill01[2] x MaxHP; OnBeforeBeingHitAll not ElationDamage: Defender_AllDamageReduce PassiveSkill01[3]; Monster_Common_WeakControl; OnDestroy LoseHPByRatio PassiveSkill01[4] x (1 - ChargeRatioSum) Floor 1); BattleEvent 20062 \"Homeostatic Imbalance\" (BaseSpeed + PassiveSkill01[9], first turn after ParamList[0] of a gauge; BrokenEffect removes PassiveSkill01[8] + PassiveSkill01[7] x (1 + an undecoded value, read as 0) x ChargeValue of the barrier, ChargeValue +1 per Seed Germ defeated)",
+          "text": "Game text \"Blood-Brain Barrier\": HP drops to a certain value -> barrier, Toughness cannot be reduced, DMG greatly reduced, Elation DMG far better at dispelling it; Homeostatic Imbalance deals DMG to it by Charge; when dispelled the unit takes a massive amount of DMG. Recording 21.56.14.24: the bar has a mark at 70%, the barrier came at 68% (phase 1) and 38% (phase 2, one action from 74%), and its end took phase 2 from 38% to 3% (35%)."
+        },
+        {
+          "kind": "barrier",
+          "phase": 2,
+          "threshold": 0.7,
+          "hp_floor": 0.3,
+          "shield": 0.65,
+          "reduction": 0.75,
+          "exempt": "elation",
+          "break_hp_loss": 0.35,
+          "break_delay": 1,
+          "timer": {
+            "spd": 40,
+            "initial_gauge": 1,
+            "base": 0.025,
+            "per_charge": 0.05
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Fallen_00_Ability.json: Monster_W5_Fallen_00_Phase2 -> Monster_W5_Fallen_00_LockHP (MDF_LockHPValue = PassiveSkill02[0]: OnHPChange at or below it inserts Skill07 after the action; HardLockHP LockHP at PassiveSkill02[6]) -> Monster_W5_FallenPart_00_SpecialShield (SingleBlock = PassiveSkill02[1] x MaxHP; OnBeforeBeingHitAll not ElationDamage: Defender_AllDamageReduce PassiveSkill02[2]; Monster_Common_WeakControl; OnDestroy LoseHPByRatio PassiveSkill02[3] x (1 - ChargeRatioSum) Floor 1, ModifyActionDelay PassiveSkill02[4]); BattleEvent 20062 \"Homeostatic Imbalance\" (BaseSpeed + PassiveSkill02[9], first turn after ParamList[0] of a gauge; BrokenEffect removes PassiveSkill02[8] + PassiveSkill02[7] x (1 + an undecoded value, read as 0) x ChargeValue of the barrier, ChargeValue +1 per Seed Germ defeated)",
+          "text": "Game text \"Blood-Brain Barrier\": HP drops to a certain value -> barrier, Toughness cannot be reduced, DMG greatly reduced, Elation DMG far better at dispelling it; Homeostatic Imbalance deals DMG to it by Charge; when dispelled the unit takes a massive amount of DMG. Recording 21.56.14.24: the bar has a mark at 70%, the barrier came at 68% (phase 1) and 38% (phase 2, one action from 74%), and its end took phase 2 from 38% to 3% (35%)."
+        },
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "during the ceremony each attack on it advances every Seed Germ by PassiveSkill01[0] (8%); SPD +PassiveSkill02[5] while the second barrier stands (enemy turns only); the Seed Germs' Corrosion / Phantom Illusion on allies",
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Fallen_00_Ability.json: Monster_W5_Fallen_00_Heal OnAfterBeingAttacked ModifyActionDelay -PassiveSkill01[0]; Skill07 SpeedUp"
+        }
+      ],
+      "pattern": [
+        "skill01",
+        "skill02",
+        "skill03"
+      ],
+      "rotation": {
+        "confidence": "partial",
+        "phases": [
+          {
+            "phase": 1,
+            "pattern": [],
+            "note": "Phase 1 (\"ceremony\"): its only decision uses Skill05, which is not in its SkillList: read as no attack; the Seed Germs act."
+          },
+          {
+            "phase": 2,
+            "pattern": [
+              "skill01",
+              "skill02",
+              "skill03"
+            ],
+            "note": "AIFlag 1 Skill01 (Skill02 if every ally is transformed) -> 2 Skill02 (AoE 180%) -> 3 Skill03 (devour a Seed Germ, if any; otherwise Skill02 on an extra action or Skill01) -> 1. Skill04 All Are Within Me (AoE 500%) fires when Eye of Voracity (+1 per action) reaches its threshold (talent param 40?)."
+          }
+        ],
+        "notes": "Monster_W5_Fallen_00_AI. Lysisgenesis (an Action Order unit) summons Frenzied Beast's Seed Germs; defeating a Germ lowers Yabuli's HP. Blood-Brain Barrier: at an HP threshold, Toughness locked and DMG taken greatly reduced; Elation DMG removes it faster. Phase change decoded (phases.mjs): at 0 HP in phase 1 it enters phase 2 at 2x Max HP and uses All Are Within Me at once. The Blood-Brain Barrier thresholds (70% insert, HP lock 30%) and the Germ HP loss are in its ability file, not modelled.",
+        "source": "Config/ConfigAI/Monster_W5_Fallen_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "summons": [
+        "frenzied-beasts-seed-germ-503201002"
+      ],
+      "mechanics": [
+        "summon:frenzied-beasts-seed-germ-503201002",
+        "boss-phases:2"
+      ],
+      "passives": [
+        {
+          "skill_id": 503401005,
+          "key": "PassiveSkill01",
+          "name": "Linked Cluster Stress Response",
+          "params": [
+            0.08,
+            0.7,
+            0.65,
+            0.75,
+            0.35,
+            2,
+            0.3,
+            0.1,
+            0.05,
+            66
+          ],
+          "text": "Being attacked during the ceremony advances the action of \"Frenzied Beast's Seed Germs,\" and \"Blood of the Fallen God\" is unaffected by action advance effects."
+        },
+        {
+          "skill_id": 503401006,
+          "key": "PassiveSkill02",
+          "name": "Myriad Aspects of the Beast Eye",
+          "params": [
+            0.7,
+            0.65,
+            0.75,
+            0.35,
+            1,
+            0.5,
+            0.3,
+            0.05,
+            0.025,
+            40
+          ],
+          "text": "Gains 1 Eye of Voracity after every action. At the end of the turn, if Eye of Voracity reaches a certain amount, immediately uses \"All Are Within Me.\" When gaining \"Blood-Brain Barrier,\" SPD greatly increases."
+        },
+        {
+          "skill_id": 503401007,
+          "key": "PassiveSkill03",
+          "name": "Dream of Embryos",
+          "params": [
+            3,
+            2,
+            3,
+            0.02
+          ],
+          "text": "Adds \"Lysisgenesis\" to the Action Order. Each time \"Lysisgenesis\" takes action, summons a \"Frenzied Beast's Seed Germ.\" While \"Blood of the Fallen God\" is on the field, attacks from \"Frenzied Beast's Seed Germ\" will additionally inflict \"Fallen God's Decay\" and \"Essence Devour.\" When \"Frenzied Beast's Seed Germ\" is defeated, the HP of \"Blood of the Fallen God\" will decrease. When attacked, causes \"Frenzied Beast's Seed Germs\" to lock onto the attacking character. When all target characters are under the \"Phantom Illusion\" state, the battle fails."
+        },
+        {
+          "skill_id": 503401008,
+          "key": "PassiveSkill04",
+          "name": "Blood-Brain Barrier",
+          "params": [
+            0.3,
+            0.2,
+            0.98,
+            1
+          ],
+          "text": "When HP drops to a certain value, this unit gains \"Blood-Brain Barrier,\" Toughness cannot be reduced, and all DMG taken is greatly reduced. Elation DMG's efficiency at dispelling \"Blood-Brain Barrier\" greatly increases. Upon gaining \"Blood-Brain Barrier,\" adds \"Homeostatic Imbalance\" to the Action Order. Defeating \"Frenzied Beast's Seed Germ\" increases \"Homeostatic Imbalance's\" Charge. When \"Homeostatic Imbalance\" takes action, it deals DMG to \"Blood-Brain Barrier\" based on the Charge accumulated. When \"Blood-Brain Barrier\" is dispelled, this unit takes a massive amount of DMG."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 5034010 base x MonsterConfig 5034010 ratio x EliteGroup 164 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5034010, MonsterTemplateConfig 5034010, EliteGroup 164, HardLevelGroup 3:95, MonsterSkillConfig 503401001/503401002/503401003/503401004/503401005/503401006/503401007/503401008",
+        "ratios": {
+          "template": {
+            "hp": 2092.5,
+            "atk": 18,
+            "def": 210,
+            "spd": 180,
+            "toughness": 1080
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 164,
+            "hp": 6.5,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W5_Fallen_00_AI.json",
+        "phases": "Config/ConfigCharacter/Monster/Monster_W5_Fallen_00_Config.json, Config/ConfigAbility/Monster/Monster_W5_Fallen_00_Ability.json"
+      }
+    },
+    "frenzied-beasts-seed-germ-503201002": {
+      "id": "frenzied-beasts-seed-germ-503201002",
+      "monster_id": 503201002,
+      "name": "Frenzied Beast's Seed Germ",
+      "rank": "MinionLv2",
+      "level": 95,
+      "hp": 1361715,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 190.08,
+      "toughness": 120,
+      "weaknesses": [
+        "fire",
+        "wind",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.2,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Nip It in the Bud",
+          "target": "single",
+          "multiplier": 2,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "quantum",
+          "skill_id": 503201001,
+          "params": [
+            2,
+            3,
+            2,
+            3,
+            0.1,
+            0.1,
+            3,
+            5
+          ],
+          "text": "Deals minor Quantum DMG to one designated target character and inflicts them with 1 stack of the \"Decay\" state."
+        },
+        {
+          "id": "skill02",
+          "name": "Feedforward Control Operation",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Support",
+          "skill_id": 503201002,
+          "params": [
+            0.02,
+            0.1,
+            2,
+            5
+          ],
+          "text": "Restores HP for one designated friendly unit and increases their DMG dealt.",
+          "kind": "support"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill02",
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "inferred",
+        "notes": "Monster_W5_Witch_00_AI: alternates Skill02 (heal + DMG up for Yabuli) and Skill01 (200% + Decay); in phase 2 the return to Skill02 is random (50% / 70%). [skill02, skill01] is the expected alternation.",
+        "source": "Config/ConfigAI/Monster_W5_Witch_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "mechanics": [],
+      "passives": [],
+      "notes": "Stats = MonsterTemplateConfig 5032010 base x MonsterConfig 503201002 ratio x EliteGroup 164 x HardLevelGroup 3 Lv95. Summoned (by blood-of-the-fallen-god-yabuli-5034010); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 503201002, MonsterTemplateConfig 5032010, EliteGroup 164, HardLevelGroup 3:95, MonsterSkillConfig 503201001/503201002",
+        "ratios": {
+          "template": {
+            "hp": 279,
+            "atk": 18,
+            "def": 210,
+            "spd": 132,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 2,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1,
+            "spd_value": 12,
+            "toughness_value": 30
+          },
+          "eliteGroup": {
+            "id": 164,
+            "hp": 6.5,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W5_Witch_00_AI.json"
+      }
+    }
+  },
+  "period_buff": {
+    "id": 3030149,
+    "name": "Memory Turbulence",
+    "params": [
+      5,
+      20
+    ],
+    "text": "When an ally target uses their Ultimate, they gain 5 Punchlines. / At the start of each Cycle, Aha immediately gains 1 extra turn with a fixed 20 Punchlines taken into account. This turn does not consume Punchlines.",
+    "source": "MazeBuff 3030149",
+    "battle_event": {
+      "id": 30149,
+      "abilities": [
+        "BattleEventAbility_Challenge_Month_49"
+      ],
+      "params": [
+        5,
+        20
+      ]
+    }
+  },
+  "kill_energy": {
+    "value": 10,
+    "scaled_by_err": true,
+    "source": "Config/ConfigAbility/Avatar/Avatar_Common_Ability.json: Avatar_Common_PassiveSkill AddModifier Local_SPAdd MDF_AddValue 10; Local_SPAdd OnTriggerDeath ModifySPNew AddValue (Energy Regeneration Rate applies) on the character that landed the killing blow (memosprites: none)"
+  }
+}

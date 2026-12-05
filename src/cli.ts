@@ -18,7 +18,7 @@ import { planTeam, RunError, runScenario } from './run/run'
 import type { RunOptions } from './run/run'
 import { formatWarning } from './run/warnings'
 import type { RunWarning } from './run/warnings'
-import { parseScenario, ScenarioError, SUPPORTED_GAME_VERSIONS } from './scenario/load'
+import { parseScenario, resolveAccountPath, ScenarioError, SUPPORTED_GAME_VERSIONS } from './scenario/load'
 import type { Scenario } from './scenario/types'
 import type { ScenarioKernel } from './kernel/types'
 
@@ -89,7 +89,7 @@ function loadScenario(path: string, deps: CliDeps): LoadedScenario {
   let accountSha256: string | undefined
   const scenario = parseScenario(content, {
     readAccount: (accountPath) => {
-      const accountFile = resolve(dirname(file), accountPath)
+      const accountFile = resolveAccountPath(dirname(file), accountPath)
       const accountBytes = readBytes(accountFile)
       accountSha256 = sha256(accountBytes)
       return parseJson(accountBytes, accountFile)

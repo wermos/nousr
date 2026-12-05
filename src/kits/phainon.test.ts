@@ -1,0 +1,623 @@
+import { describe, expect, it } from 'vitest'
+import { Battle } from '../battle/battle'
+import type { BattleSetup, MemberSetup } from '../battle/battle'
+import type { EngineEvents } from '../engine'
+import { loadEnemyProfile } from '../enemy/profile'
+import { fakeResult } from '../kernel/testing'
+import type { DamageKernel, DamageRequest } from '../kernel/types'
+import type { Rule } from '../scenario/types'
+import { isDeparted } from './allyAbilities'
+import type { Kit } from './kit'
+import {
+  BIDE_MODIFIER,
+  CALAMITY,
+  E1_MODIFIER,
+  FOUNDATION,
+  khaslanaClockId,
+  Phainon,
+  PHAINON_BASE_SPD,
+  phainonScalings,
+  SPD_MODIFIER,
+  TALENT_CD_MODIFIER,
+  transformRatio,
+} from './phainon'
+
+const profile = loadEnemyProfile('generic-moc')
+const noBuild = { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet: '', planarSphere: '', linkRope: '', substatRolls: {} }
+const HP = 10_000
+const HP_TRANSFORMED = 37_000
+const CLOCK = khaslanaClockId('ph')
+
+/** Per 100% of the multiple: BASIC 1,000, SKILL 2,000, ULT 3,000, FUA 4,000 (the same in both forms). */
+function makeKernel(requests: DamageRequest[] = []): DamageKernel {
+  return {
+    actionDamage(request) {
+      requests.push(request)
+      if (request.attacker.characterId !== '1408') return fakeResult({ BASIC: [{ damage: 1000, scaling: 1 }] })
+      const transformed = request.attacker.characterConditionals?.transformedState === true
+      return fakeResult(
+        {
+          BASIC: [{ damage: 1000, scaling: 1 }],
+          SKILL: [{ damage: 2000, scaling: 1 }],
+          ULT: [{ damage: 3000, scaling: 1 }],
+          FUA: [{ damage: 4000, scaling: 1 }],
+          BREAK: [{ damage: 0 }],
+        },
+        { ATK: 0, DEF: 0, HP: transformed ? HP_TRANSFORMED : HP, SPD: 94, CR: 0, CD: 0, EHR: 0, RES: 0, BE: 0, ERR: 0, OHB: 0 },
+      )
+    },
+  }
+}
+
+/** A teammate whose actions give the named target a buff, a Shield, a heal or energy, and an Ultimate with no condition. */
+const Helper: Kit = {
+  characterId: 'helper',
+  path: 'Harmony',
+  element: 'Ice',
+  maxEnergy: 100,
+  create: (battle, self) => {
+    const me = self.key
+    const act = (name: string, body: (target: string) => void) => ({
+      kind: 'skill' as const,
+      canUse: () => true,
+      use: (target?: string) => battle.performAction(me, name, 'skill', () => body(target ?? 'ph')),
+    })
+    return {
+      actions: {
+        basic: {
+          kind: 'basic',
+          canUse: () => true,
+          use: () => battle.performAction(me, 'basic', 'basic', () => battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0 }] })),
+        },
+        buff: act('buff', (t) => battle.timeline.modifiers.apply({ id: `${me}.buff`, target: t, source: me, duration: { turns: 2, tick: 'turnEnd' } })),
+        shield: act('shield', (t) => battle.party.setShield(t, `${me}.shield.${Math.random()}`, 100, me)),
+        heal: act('heal', (t) => battle.party.heal(t, 100, me)),
+        energy: act('energy', (t) => battle.party.gainEnergy(t, 10, { fixed: true })),
+        double: act('double', (t) => {
+          battle.party.setShield(t, `${me}.shield.1`, 100, me)
+          battle.party.setShield(t, `${me}.shield.2`, 200, me)
+        }),
+        curse: act('curse', (t) => battle.timeline.modifiers.apply({ id: `${me}.curse`, target: t, source: me, debuff: true })),
+        // A buff from another member landing during this action (another kit reacting to it).
+        proxy: act('proxy', (t) => battle.timeline.modifiers.apply({ id: `${me}.proxy`, target: t, source: me === 'a' ? 'b' : 'a' })),
+        ultimate: { kind: 'ultimate', canUse: () => true, use: () => battle.performAction(me, 'ultimate', 'ultimate', () => {}) },
+      },
+      attackerState: () => ({}),
+      teammateState: () => ({}),
+    }
+  },
+}
+
+const phSetup = (eidolon: number): MemberSetup => ({
+  key: 'ph',
+  kit: Phainon,
+  eidolon,
+  affinitiveEidolon: false,
+  stats: { maxHp: HP, def: 1000, baseSpd: 106 },
+  kernel: { unit: { characterId: '1408', lightConeId: 'x', eidolon, superimposition: 1 }, build: noBuild },
+})
+const helperSetup = (key: string, baseSpd: number): MemberSetup => ({
+  key,
+  kit: Helper,
+  eidolon: 0,
+  affinitiveEidolon: false,
+  stats: { maxHp: 5000, def: 1000, baseSpd },
+  kernel: { unit: { characterId: 'helper', lightConeId: 'x', eidolon: 0, superimposition: 1 }, build: noBuild },
+})
+
+const HELD = [{ what: 'ph.transformed', is: false }]
+/** Khaslana: Stardeath at 4 Scourge, else Bloodthorn Ferry; teammates attack and never use their Ultimate. */
+const KHASLANA_POLICY: Rule[] = [
+  { unit: 'ph', use: 'ultimate', when: [] },
+  { unit: 'ph', use: 'stardeath_verdict', when: [{ what: 'ph.scourge', min: 4 }] },
+  { unit: 'ph', use: 'bloodthorn_ferry', when: [] },
+  { unit: 'ph', use: 'basic', when: [] },
+  { unit: 'a', use: 'basic', when: HELD },
+  { unit: 'b', use: 'basic', when: HELD },
+]
+
+interface Options { enemies?: number, cycles?: number, policy?: Rule[], techniques?: boolean }
+
+function setup(eidolon = 1, options: Options = {}) {
+  const requests: DamageRequest[] = []
+  const members = [phSetup(eidolon), helperSetup('a', 90), helperSetup('b', 80)]
+  const arg: BattleSetup = {
+    members,
+    policy: options.policy ?? [{ unit: 'ph', use: 'basic', when: [] }, { unit: 'a', use: 'basic', when: [] }, { unit: 'b', use: 'basic', when: [] }],
+    profile,
+    enemyCount: options.enemies ?? 3,
+    weaknesses: 'all',
+    cycles: options.cycles ?? 2,
+    start: { energy: 0, skillPoints: 3, techniques: options.techniques ?? false },
+    kernel: makeKernel(requests),
+  }
+  const battle = new Battle(arg)
+  const dealt: EngineEvents['damageDealt'][] = []
+  battle.timeline.bus.on('damageDealt', (d) => dealt.push(d))
+  const actions: EngineEvents['actionUsed'][] = []
+  battle.timeline.bus.on('actionUsed', (a) => actions.push(a))
+  const ph = battle.member('ph').instance
+  const q = (name: string) => ph.quantities![name]!()
+  return { battle, requests, dealt, actions, ph, q }
+}
+type Setup = ReturnType<typeof setup>
+const use = (t: Setup, who: string, action: string, target?: string) => t.battle.member(who).instance.actions[action]!.use(target)
+const total = (t: Setup, ability: string) => t.dealt.filter((d) => d.ability === ability).reduce((s, d) => s + d.damage, 0)
+const start = (t: Setup, techniques = false) => {
+  for (const m of t.battle.members) m.instance.onBattleStart?.({ techniques })
+}
+/** Coreflame up to `n` with teammate buffs (1 each). */
+const charge = (t: Setup, n: number) => {
+  while ((t.q('coreflame') as number) < n) use(t, 'a', 'buff')
+}
+const ph = (t: Setup) => t.requests.filter((r) => r.attacker.characterId === '1408').at(-1)!.attacker.characterConditionals!
+
+describe('normal form', () => {
+  it('Basic ATK: +1 Skill Point, 100% (110% at E3) to one enemy, no Coreflame', () => {
+    for (const [e, mult] of [[0, 1.0], [3, 1.1]] as const) {
+      const t = setup(e)
+      const sp = t.battle.skillPoints
+      use(t, 'ph', 'basic')
+      expect(t.battle.skillPoints).toBe(sp + 1)
+      expect(total(t, 'BASIC')).toBeCloseTo(1000 * mult, 9)
+      expect(t.q('coreflame')).toBe(0)
+      expect(ph(t).transformedState).toBe(false)
+    }
+  })
+
+  it('Skill: -1 Skill Point, +2 Coreflame, 300% / 120% blast (330% / 132% at E5)', () => {
+    for (const [e, main, adj] of [[0, 3, 1.2], [5, 3.3, 1.32]] as const) {
+      const t = setup(e)
+      const sp = t.battle.skillPoints
+      use(t, 'ph', 'skill')
+      expect(t.battle.skillPoints).toBe(sp - 1)
+      expect(t.q('coreflame')).toBe(2)
+      // Middle of 3 enemies: the target and both neighbours, 2,000 per 100%.
+      expect(total(t, 'SKILL')).toBeCloseTo(2000 * (main + 2 * adj), 9)
+    }
+  })
+
+  it('the Skill needs a Skill Point; Khaslana\'s abilities are not available', () => {
+    const t = setup()
+    use(t, 'ph', 'skill')
+    use(t, 'ph', 'skill')
+    use(t, 'ph', 'skill')
+    expect(t.ph.actions.skill!.canUse()).toBe(false)
+    for (const a of ['bloodthorn_ferry', 'soulscorch_edict', 'stardeath_verdict']) expect(t.ph.actions[a]!.canUse()).toBe(false)
+  })
+})
+
+describe('Coreflame', () => {
+  it('battle start gives 1 (A2), 7 at E6; the technique gives a Skill Point, 2 Scourge and 25 energy to each teammate', () => {
+    const t = setup(1)
+    const sp = t.battle.skillPoints
+    start(t, true)
+    expect(t.q('coreflame')).toBe(1)
+    expect(t.q('scourge')).toBe(2)
+    expect(t.battle.skillPoints).toBe(sp + 1)
+    expect(t.battle.party.get('a').energy).toBeCloseTo(25, 9)
+    const t6 = setup(6)
+    start(t6)
+    expect(t6.q('coreflame')).toBe(7)
+    expect(t6.q('scourge')).toBe(0)
+  })
+
+  it('a teammate ability on him: +1 and CRIT DMG +30% for 3 turns (the kernel\'s cdBuff); each kind counts once per action', () => {
+    const t = setup()
+    use(t, 'ph', 'basic')
+    expect(ph(t).cdBuff).toBe(false)
+    for (const action of ['buff', 'shield', 'heal']) use(t, 'a', action)
+    expect(t.q('coreflame')).toBe(3)
+    expect(t.battle.timeline.modifiers.get('ph', TALENT_CD_MODIFIER)!.turnsLeft).toBe(3)
+    use(t, 'ph', 'basic')
+    expect(ph(t).cdBuff).toBe(true)
+    expect(phainonScalings(0).talentCd).toBe(0.3)
+    expect(phainonScalings(5).talentCd).toBe(0.33)
+  })
+
+  it('a teammate ability aimed at someone else gives nothing', () => {
+    const t = setup()
+    use(t, 'a', 'buff', 'b')
+    use(t, 'a', 'shield', 'b')
+    expect(t.q('coreflame')).toBe(0)
+    expect(t.battle.timeline.modifiers.has('ph', TALENT_CD_MODIFIER)).toBe(false)
+  })
+
+  it("a summon's action that Shields him gives no Coreflame (in game 2026-12-04: Souldragon +0), a teammate's does", () => {
+    const t = setup()
+    t.battle.addSummon({ id: 'a.dragon', owner: 'a', baseSpd: 100, gauge: 1e9, takeTurn: () => {} })
+    t.battle.performAction('a.dragon', 'souldragon', 'followUp', () => t.battle.party.setShield('ph', 'a.dragon.shield', 100, 'a.dragon'))
+    expect(t.q('coreflame')).toBe(0)
+    use(t, 'a', 'shield')
+    expect(t.q('coreflame')).toBe(1)
+  })
+
+  it('a debuff from a teammate is not a targeting buff; a buff from someone else during a teammate\'s action is not that teammate\'s', () => {
+    const t = setup()
+    use(t, 'a', 'curse')
+    use(t, 'a', 'proxy')
+    expect(t.q('coreflame')).toBe(0)
+  })
+
+  it('energy from a teammate\'s ability: +1 for being targeted and +1 from A4; his energy stays 0', () => {
+    const t = setup()
+    use(t, 'a', 'energy')
+    expect(t.q('coreflame')).toBe(2)
+    expect(t.battle.party.get('ph').energy).toBe(0)
+  })
+
+  it('caps at 12 with 3 overflow points (no overflow cap at E6)', () => {
+    const t = setup(1)
+    for (let i = 0; i < 20; i++) use(t, 'a', 'buff')
+    expect(t.q('coreflame')).toBe(12)
+    expect(t.q('overflow')).toBe(3)
+    const t6 = setup(6)
+    for (let i = 0; i < 20; i++) use(t6, 'a', 'buff')
+    expect(t6.q('overflow')).toBe(8)
+  })
+
+  it('an enemy attack on him gives min(1, its expected hits)', () => {
+    const t = setup()
+    t.battle.timeline.bus.emit('allyHit', { unit: 'ph', enemy: 'e', attack: 'strike', hits: 0.4, damage: 0 })
+    expect(t.q('coreflame')).toBeCloseTo(0.4, 9)
+    t.battle.timeline.bus.emit('allyHit', { unit: 'ph', enemy: 'e', attack: 'sweep', hits: 3, damage: 0 })
+    expect(t.q('coreflame')).toBeCloseTo(1.4, 9)
+    t.battle.timeline.bus.emit('allyHit', { unit: 'a', enemy: 'e', attack: 'sweep', hits: 1, damage: 0 })
+    expect(t.q('coreflame')).toBeCloseTo(1.4, 9)
+  })
+})
+
+describe('Bide in Flames', () => {
+  it('a teammate\'s Shield or heal: DMG +45% for 4 turns (sustainDmgBuff), not his own heal, once per turn', () => {
+    const t = setup()
+    t.battle.party.heal('ph', 100, 'ph')
+    expect(t.battle.timeline.modifiers.has('ph', BIDE_MODIFIER)).toBe(false)
+    use(t, 'a', 'shield')
+    expect(t.battle.timeline.modifiers.get('ph', BIDE_MODIFIER)!.turnsLeft).toBe(4)
+    use(t, 'ph', 'basic')
+    expect(ph(t).sustainDmgBuff).toBe(true)
+  })
+
+  it('at most once per turn: two Shields in one teammate turn apply it once', () => {
+    const t = setup(1, { policy: [{ unit: 'ph', use: 'basic', when: [] }, { unit: 'a', use: 'double', target: 'ph', when: [] }, { unit: 'b', use: 'basic', when: [] }], cycles: 1 })
+    const applied: number[] = []
+    t.battle.timeline.bus.on('modifierApplied', ({ modifier }) => {
+      if (modifier.id === BIDE_MODIFIER) applied.push(t.battle.timeline.activeTurn?.serial ?? -1)
+    })
+    t.battle.run()
+    expect(applied.length).toBeGreaterThan(0)
+    expect(new Set(applied).size).toBe(applied.length)
+  })
+})
+
+describe('the Ultimate and the transformation (E1)', () => {
+  function transformed(eidolon = 1, options: Options = {}) {
+    const t = setup(eidolon, { policy: KHASLANA_POLICY, ...options })
+    charge(t, 11)
+    const result = t.battle.run()
+    return { ...t, result }
+  }
+
+  it('needs 12 Coreflame and spends 12, keeping the overflow', () => {
+    const t = setup()
+    charge(t, 11)
+    expect(t.ph.actions.ultimate!.canUse()).toBe(false)
+    use(t, 'a', 'buff')
+    use(t, 'a', 'buff')
+    expect(t.q('overflow')).toBe(1)
+    expect(t.ph.actions.ultimate!.canUse()).toBe(true)
+    use(t, 'ph', 'ultimate')
+    expect(t.q('transformed')).toBe(true)
+    expect(t.q('coreflame')).toBe(0)
+    expect(t.q('overflow')).toBe(1)
+    expect(t.q('scourge')).toBe(4)
+    expect(t.ph.actions.ultimate!.canUse()).toBe(false)
+  })
+
+  it('teammates depart (suspended, untargetable, departed) and Phainon is off the order; the countdown runs at 8 x 66% x 94', () => {
+    const t = setup(1)
+    charge(t, 12)
+    use(t, 'ph', 'ultimate')
+    const tl = t.battle.timeline
+    for (const id of ['a', 'b', 'ph']) expect(tl.isSuspended(id)).toBe(true)
+    for (const id of ['a', 'b']) {
+      expect(t.battle.party.get(id).targetable).toBe(false)
+      expect(isDeparted(t.battle, id)).toBe(true)
+    }
+    expect(t.battle.party.get('ph').targetable).toBe(true)
+    expect(tl.spd(CLOCK)).toBeCloseTo(8 * 0.66 * PHAINON_BASE_SPD, 9)
+    expect(transformRatio(0)).toBe(0.6)
+    // Max HP raised by what the kernel reports for the transformed state.
+    expect(t.battle.party.get('ph').maxHp).toBeCloseTo(HP + (HP_TRANSFORMED - HP), 9)
+    expect(tl.modifiers.get('ph', E1_MODIFIER)!.turnsLeft).toBe(3)
+  })
+
+  it('7 acting extra turns at 1/8 steps, then the final hit at 8/8 (161.2 AV at E1), then everyone is back', () => {
+    const t = transformed()
+    const step = 10_000 / (8 * 0.66 * 94)
+    const mine = t.actions.filter((a) => a.actor === 'ph')
+    const names = mine.map((a) => a.action)
+    expect(names.slice(0, 9)).toEqual([
+      'ultimate', 'stardeath_verdict', 'bloodthorn_ferry', 'bloodthorn_ferry', 'stardeath_verdict', 'bloodthorn_ferry', 'bloodthorn_ferry',
+      'stardeath_verdict', 'final_hit',
+    ])
+    for (let k = 1; k <= 7; k++) expect(mine[k]!.at).toBeCloseTo(k * step, 6)
+    expect(mine[8]!.at).toBeCloseTo(8 * step, 6)
+    expect(8 * step).toBeCloseTo(161.19, 2)
+    // No teammate acted inside the transformation.
+    expect(t.actions.filter((a) => a.actor !== 'ph' && a.at > 0 && a.at < 8 * step - 1e-6)).toEqual([])
+    expect(t.q('transformed')).toBe(false)
+    expect(t.battle.timeline.has(CLOCK)).toBe(false)
+  })
+
+  it('E0: the countdown is 8 x 60% x 94 (177.3 AV)', () => {
+    const t = transformed(0)
+    const final = t.actions.find((a) => a.action === 'final_hit')!
+    expect(final.at).toBeCloseTo(10_000 / (0.6 * 94), 6)
+  })
+
+  it('the final hit is 960% split over all enemies, priced on ULT hit 0 (1056% at E3)', () => {
+    for (const [e, mult] of [[1, 9.6], [3, 10.56]] as const) {
+      const t = transformed(e, { enemies: 5 })
+      const hit = t.dealt.filter((d) => d.ability === 'ULT')
+      expect(hit).toHaveLength(5)
+      for (const d of hit) expect(d.scaling).toBeCloseTo(mult / 5, 9)
+      expect(total(t, 'ULT')).toBeCloseTo(3000 * mult, 6)
+    }
+  })
+
+  it('no Coreflame while transformed: with no overflow at the Ult, the transformation ends at exactly 3 (in-game recording)', () => {
+    const t = setup(1, { policy: KHASLANA_POLICY, cycles: 2 })
+    charge(t, 11) // + battle start's 1 = 12, overflow 0
+    expect(t.q('overflow')).toBe(0)
+    let ended = false
+    let after: number | undefined
+    let hitsOnKhaslana = 0
+    t.battle.timeline.bus.on('hpLost', (e) => { if (e.unit === 'ph' && t.q('transformed') === true) hitsOnKhaslana++ })
+    t.battle.timeline.bus.on('actionUsed', (a) => { if (a.action === 'final_hit') ended = true })
+    t.battle.timeline.bus.on('turnStart', () => { if (ended && after === undefined) after = t.q('coreflame') as number })
+    t.battle.run()
+    expect(hitsOnKhaslana).toBeGreaterThan(0)
+    expect(after).toBe(3)
+  })
+
+  it('the end: allies SPD +15% for 1 turn, ATK stacks 2, overflow from before the Ult then +3, Max HP back', () => {
+    const t = setup(1, { policy: KHASLANA_POLICY, cycles: 2 })
+    charge(t, 12)
+    use(t, 'a', 'buff')
+    use(t, 'a', 'buff') // overflow 2; battle start's +1 makes 3
+    let ended = false
+    let after: { coreflame: number, overflow: number, maxHp: number, spd: number[] } | undefined
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.action === 'final_hit') ended = true
+    })
+    t.battle.timeline.bus.on('turnStart', () => {
+      if (!ended || after) return
+      after = {
+        coreflame: t.q('coreflame') as number,
+        overflow: t.q('overflow') as number,
+        maxHp: t.battle.party.get('ph').maxHp,
+        spd: ['ph', 'a', 'b'].map((id) => t.battle.timeline.modifiers.get(id, SPD_MODIFIER)?.spdPct ?? 0),
+      }
+    })
+    t.battle.run()
+    // Enemies hit Khaslana during the transformation, but the overflow was full: 3 + A2's 3.
+    expect(after).toEqual({ coreflame: 6, overflow: 0, maxHp: HP, spd: [0.15, 0.15, 0.15] })
+    use(t, 'ph', 'basic')
+    expect(ph(t).atkBuffStacks).toBe(2)
+  })
+
+  it('the overflow and A2\'s 3 at the end, worked: 0 Coreflame and 2 overflow before the end give 5', () => {
+    const t = setup(1)
+    start(t)
+    charge(t, 12)
+    use(t, 'a', 'buff')
+    use(t, 'a', 'buff')
+    use(t, 'ph', 'ultimate')
+    expect(t.q('coreflame')).toBe(0)
+    expect(t.q('overflow')).toBe(2)
+    // Drive the countdown by hand: 8 of its turns.
+    const clock = t.battle.timeline
+    for (let k = 0; k < 8; k++) (t.battle as unknown as { summonMap: Map<string, { takeTurn: (turn: unknown) => void }> }).summonMap.get(CLOCK)?.takeTurn({ unit: CLOCK, serial: 1000 + k, index: k + 1, at: 0, cycle: 1 })
+    expect(clock.has(CLOCK)).toBe(false)
+    expect(t.q('transformed')).toBe(false)
+    expect(t.q('coreflame')).toBe(5)
+    expect(t.q('overflow')).toBe(0)
+    expect(t.battle.timeline.isSuspended('a')).toBe(false)
+    expect(t.battle.party.get('a').targetable).toBe(true)
+    expect(isDeparted(t.battle, 'a')).toBe(false)
+    use(t, 'ph', 'basic')
+    expect(ph(t).atkBuffStacks).toBe(2)
+    expect(ph(t).transformedState).toBe(false)
+  })
+
+  it('durations counted on his turns do not count down on Khaslana\'s extra turns', () => {
+    const t = transformed()
+    // E1's 3 turns, applied by the Ultimate at battle start (no turn), still 3 after the 7 extra turns.
+    const e1 = t.actions.find((a) => a.action === 'final_hit')
+    expect(e1).toBeDefined()
+    const t2 = setup(1, { policy: KHASLANA_POLICY, cycles: 2 })
+    charge(t2, 11)
+    let left: number | undefined
+    t2.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.action === 'final_hit') left = t2.battle.timeline.modifiers.get('ph', E1_MODIFIER)?.turnsLeft
+    })
+    t2.battle.run()
+    expect(left).toBe(3)
+  })
+
+  it('a teammate acting during the transformation stops the run, naming the guard', () => {
+    const t = setup(1, { policy: [...KHASLANA_POLICY.slice(0, 3), { unit: 'a', use: 'ultimate', when: [{ what: 'ph.transformed', is: true }] }, ...KHASLANA_POLICY.slice(3)] })
+    charge(t, 11)
+    expect(() => t.battle.run()).toThrow(/ph.transformed/)
+  })
+
+  it('the Ultimate waits until the turn\'s unit has acted; enemy turns and the battle start are open', () => {
+    const t = setup(1, { policy: [{ unit: 'ph', use: 'basic', when: [] }, { unit: 'a', use: 'basic', when: [] }, { unit: 'b', use: 'basic', when: [] }] })
+    charge(t, 12)
+    expect(t.ph.actions.ultimate!.canUse()).toBe(true)
+    const seen: string[] = []
+    t.battle.timeline.bus.on('turnStart', (turn) => {
+      if (seen.length < 6) seen.push(`${turn.unit}:start:${t.ph.actions.ultimate!.canUse()}`)
+    })
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (seen.length < 6) seen.push(`${a.actor}:acted:${t.ph.actions.ultimate!.canUse()}`)
+    })
+    t.battle.run()
+    // The enemies (SPD 158.4) come first, open; then ph (base SPD 106): closed until it has acted.
+    expect(seen).toEqual(['enemy1:start:true', 'enemy2:start:true', 'enemy3:start:true', 'ph:start:false', 'ph:acted:true', 'a:start:false'])
+  })
+
+  it('cast in an ally character\'s turn, every buff on that character lasts 1 turn longer', () => {
+    const t = setup(1, {
+      policy: [
+        { unit: 'ph', use: 'ultimate', when: [] },
+        { unit: 'ph', use: 'bloodthorn_ferry', when: [] },
+        { unit: 'ph', use: 'basic', when: [] },
+        { unit: 'a', use: 'buff', target: 'ph', when: HELD },
+        { unit: 'b', use: 'basic', when: HELD },
+      ],
+    })
+    // Slow Phainon down so that a acts first; a's buff on ph gives the 12th point in a's turn.
+    t.battle.timeline.delay('ph', 5)
+    for (const id of t.battle.enemies.ids) t.battle.timeline.delay(id, 5)
+    charge(t, 10)
+    t.battle.timeline.modifiers.apply({ id: 'test.on_a', target: 'a', source: 'b', duration: { turns: 2, tick: 'turnEnd' } })
+    let leftAtUlt: number | undefined
+    let ultTurn: string | undefined
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.action === 'ultimate' && a.actor === 'ph' && leftAtUlt === undefined) {
+        leftAtUlt = t.battle.timeline.modifiers.get('a', 'test.on_a')?.turnsLeft
+        ultTurn = t.battle.timeline.activeTurn?.unit
+      }
+    })
+    t.battle.run()
+    expect(ultTurn).toBe('a')
+    expect(leftAtUlt).toBe(3)
+  })
+
+  it('kernel switches while transformed: transformedState, FOUNDATION, e1Buffs; e2ResPen only from E2', () => {
+    const t = setup(1)
+    charge(t, 12)
+    use(t, 'ph', 'ultimate')
+    use(t, 'ph', 'bloodthorn_ferry')
+    expect(ph(t)).toMatchObject({ transformedState: true, enhancedSkillType: FOUNDATION, e1Buffs: true, e2ResPen: false, cyreneSpecialEffect: false })
+    const t2 = setup(2)
+    charge(t2, 12)
+    use(t2, 'ph', 'ultimate')
+    use(t2, 'ph', 'bloodthorn_ferry')
+    expect(ph(t2).e2ResPen).toBe(true)
+  })
+})
+
+describe('Khaslana\'s abilities', () => {
+  function khaslana(eidolon = 1, enemies = 3) {
+    const t = setup(eidolon, { enemies })
+    charge(t, 12)
+    use(t, 'ph', 'ultimate')
+    t.dealt.length = 0
+    return t
+  }
+
+  it('Bloodthorn Ferry: +2 Scourge, 250% / 75% blast on BASIC hit 0 (275% / 82.5% at E3), restores 20% Max HP', () => {
+    for (const [e, main, adj] of [[1, 2.5, 0.75], [3, 2.75, 0.825]] as const) {
+      const t = khaslana(e)
+      t.battle.party.takeDamage('ph', 20_000, 'x')
+      const hp = t.battle.party.get('ph').hp
+      const sp = t.battle.skillPoints
+      use(t, 'ph', 'bloodthorn_ferry')
+      expect(t.q('scourge')).toBe(6)
+      expect(t.battle.skillPoints).toBe(sp)
+      expect(total(t, 'BASIC')).toBeCloseTo(1000 * (main + 2 * adj), 9)
+      expect(t.battle.party.get('ph').hp).toBeCloseTo(hp + 0.2 * HP_TRANSFORMED, 6)
+    }
+  })
+
+  it('Stardeath Verdict with 4 Scourge: 16 x 45% bounces + 450% split on SKILL hit 0 (1170% in all)', () => {
+    const t = khaslana(1, 3)
+    use(t, 'ph', 'stardeath_verdict')
+    expect(t.q('scourge')).toBe(0)
+    expect(total(t, 'SKILL')).toBeCloseTo(2000 * (16 * 0.45 + 4.5), 6)
+    // Spread evenly: each of the 3 enemies gets 11.7 / 3.
+    for (const d of t.dealt) expect(d.scaling).toBeCloseTo(11.7 / 3, 9)
+    expect(t.ph.actions.stardeath_verdict!.canUse()).toBe(false)
+  })
+
+  it('Stardeath Verdict with 2 Scourge: 8 bounces, no split part; E5 numbers 49.5% / 495%', () => {
+    const t = khaslana(1, 3)
+    use(t, 'ph', 'stardeath_verdict')
+    use(t, 'ph', 'bloodthorn_ferry')
+    t.dealt.length = 0
+    use(t, 'ph', 'stardeath_verdict')
+    expect(total(t, 'SKILL')).toBeCloseTo(2000 * 8 * 0.45, 6)
+    const s5 = phainonScalings(5)
+    expect([s5.verdictHit, s5.verdictSplit]).toEqual([0.495, 4.95])
+  })
+
+  it('E2: a Stardeath Verdict that consumes 4 Scourge gives an extra turn; with fewer, none', () => {
+    const t = khaslana(2)
+    use(t, 'ph', 'stardeath_verdict')
+    expect(t.battle.timeline.pendingExtraTurns()).toEqual(['ph'])
+    const t1 = khaslana(1)
+    use(t1, 'ph', 'stardeath_verdict')
+    expect(t1.battle.timeline.pendingExtraTurns()).toEqual([])
+  })
+
+  it('Soulscorch Edict: +Scourge per enemy, 75% less DMG taken, every enemy advanced to act now', () => {
+    const t = khaslana(1, 5)
+    use(t, 'ph', 'soulscorch_edict')
+    expect(t.q('scourge')).toBe(7) // 4 from transforming + 5 enemies, capped at 7 ("upper limit of 7")
+    expect(t.q('soulscorch')).toBe(1)
+    expect(t.battle.party.damageTakenMultiplier('ph')).toBeCloseTo(0.25, 9)
+    for (const id of t.battle.enemies.ids) expect(t.battle.timeline.gauge(id)).toBe(0)
+    use(t, 'ph', 'bloodthorn_ferry')
+    expect(ph(t).enhancedSkillType).toBe(CALAMITY)
+  })
+
+  it('the Counter after the forced enemy turns: (40% AoE + 4 x 30% bounce) x (1 + 20% x stacks) on FUA hit 0', () => {
+    const t = setup(1, {
+      enemies: 3,
+      policy: [
+        { unit: 'ph', use: 'ultimate', when: [] },
+        { unit: 'ph', use: 'soulscorch_edict', when: [{ what: 'ph.khaslana_turn', max: 1 }] },
+        { unit: 'ph', use: 'bloodthorn_ferry', when: [] },
+        { unit: 'ph', use: 'basic', when: [] },
+        { unit: 'a', use: 'basic', when: HELD },
+        { unit: 'b', use: 'basic', when: HELD },
+      ],
+    })
+    charge(t, 11)
+    t.battle.run()
+    const names = t.actions.filter((a) => a.actor === 'ph').map((a) => a.action)
+    expect(names.slice(0, 4)).toEqual(['ultimate', 'soulscorch_edict', 'counter', 'bloodthorn_ferry'])
+    // 1 stack from the Edict + 3 enemy turns = 4: x 1.8. Per enemy 0.4 x 1.8 + (4 x 0.3 x 1.8) / 3.
+    const fua = t.dealt.filter((d) => d.ability === 'FUA')
+    expect(fua).toHaveLength(3)
+    for (const d of fua) expect(d.scaling).toBeCloseTo(0.4 * 1.8 + (4 * 0.3 * 1.8) / 3, 9)
+    expect(t.q('soulscorch')).toBe(0)
+    // Counter comes after all three enemies acted, before the next countdown turn.
+    const edict = t.actions.find((a) => a.action === 'soulscorch_edict')!
+    const counter = t.actions.find((a) => a.action === 'counter')!
+    expect(counter.at).toBeCloseTo(edict.at, 9)
+  })
+
+  it('E4: the Edict starts with 5 stacks', () => {
+    const t = khaslana(4)
+    use(t, 'ph', 'soulscorch_edict')
+    expect(t.q('soulscorch')).toBe(5)
+  })
+
+  it('quantities: khaslana_turn and khaslana_turns_left on the acting extra turns', () => {
+    const t = setup(1, { policy: KHASLANA_POLICY })
+    charge(t, 11)
+    const seen: Array<[number, number]> = []
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.actor === 'ph' && a.action !== 'ultimate' && a.action !== 'final_hit' && t.q('transformed')) {
+        seen.push([t.q('khaslana_turn') as number, t.q('khaslana_turns_left') as number])
+      }
+    })
+    t.battle.run()
+    expect(seen.slice(0, 7)).toEqual([[1, 6], [2, 5], [3, 4], [4, 3], [5, 2], [6, 1], [7, 0]])
+    expect(t.q('enemy_count')).toBe(3)
+  })
+})

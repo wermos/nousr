@@ -1,0 +1,293 @@
+import type { Battle, Member } from '../battle/battle'
+import { certain } from '../battle/battle'
+import type { EngineEvents, UnitId } from '../engine/events'
+import type { HitPart } from '../battle/battle'
+import type { Kit, KitInstance, TeammateState } from './kit'
+
+/**
+ * Archer (1015), from the in-game text (`node tools/gamedata/kit-text.mjs 1015 .gamedata-merged`; the collab characters live in the
+ * game's `*LD` tables). The Hunt, Quantum, 220 energy, ability version 0. Fribbels: `vendor/hsr-optimizer/src/lib/conditionals/
+ * character/1000/Archer.ts`. All traces are taken as unlocked, as Fribbels does, and every ability is at the level the eidolon gives
+ * (Fribbels' `SKILL_BASIC_3_ULT_TALENT_5`, the same eidolons as the text): Basic ATK Lv7 and Skill Lv12 from E3, Ultimate Lv12 and
+ * Talent Lv12 from E5. There is no level table for him (data/levels), so lower ability levels are not followed.
+ *
+ * Abilities
+ * - Basic ATK (Kanshou and Bakuya): +20 energy, +1 Skill Point, 100% (E3: 110%) ATK to one enemy, toughness 30. Not usable in Circuit
+ *   Connection (the in-game button is "End" there).
+ * - Skill (Caladbolg II: Fake Spiral Sword): +30 energy, -2 Skill Points, 360% (E3: 396%) ATK to one enemy, toughness 60. Enters
+ *   Circuit Connection. While in it, the turn does not end after the Skill (`continuesTurn`): the battle reads the policy again for the
+ *   same turn, so the policy chooses another `skill` or `end`. Each Skill used in Circuit Connection adds one stack of Skill DMG +100%
+ *   (E3: 108%), 2 stacks (E6: 3), kept until he leaves it: Skill k of the state is priced with min(k - 1, cap) stacks (Fribbels'
+ *   `skillEnhances`). He leaves it after 5 Skills, or when the Skill Points left after a Skill (and everything it set off: Rin Tohsaka's
+ *   Joint ATK, his own follow-ups) are fewer than 2. Leaving takes the stacks away and the turn ends.
+ * - End (the "End" skill, id 101509): leaves Circuit Connection and ends the turn. No action, no energy, no Skill Point; it is not an
+ *   attack (no `actionUsed`), so nothing that reacts to his actions sees it. Usable only in Circuit Connection.
+ * - Ultimate (Unlimited Blade Works): costs 220, +5 energy, 1000% (E5: 1080%) ATK to one enemy, toughness 90, +2 Charge (max 4).
+ * - Talent (Mind's Eye (True)): after a teammate attacks (an `actionUsed` of another ally character or memosprite with at least one
+ *   non-Additional attack part), if he holds a Charge he spends 1 and launches a follow-up on the primary target: 200% (E5: 220%) ATK,
+ *   toughness 30, +5 energy, +1 Skill Point. One follow-up per teammate action.
+ * - Technique (Clairvoyance): +1 Charge at the start of battle (techniques on). Its 200% AoE is NOT MODELLED (no Fribbels hit).
+ * - Projection Magecraft (trace): the Skill Point cap +2 (`Battle.raiseSkillPointCap`), from his creation.
+ * - Hero of Justice (trace): +1 Charge at the start of battle.
+ * - Guardian (trace): after allies gain Skill Points (`skillPointsChanged` with a positive delta), if there are 4 or more, his CRIT DMG
+ *   +120% for 1 turn (his own turns; Fribbels' `cdBuff`).
+ * - E1: after the 3rd Skill within one turn, +2 Skill Points (once per turn). E2: the Ultimate puts Quantum RES -20% on its target for 2
+ *   of its turns (Fribbels' `e2QuantumResPen`, on every ally's hits against that enemy), and Quantum Weakness (see NOT MODELLED). E4:
+ *   Ultimate DMG +150% (`e4UltDmg`). E6: +1 Skill Point when his turn starts; 3 Skill DMG stacks; the Skill ignores 20% DEF (`e6Buffs`).
+ *
+ * Pricing: BASIC hit 0, SKILL hit 0, ULT hit 0, FUA hit 0, and UNIQUE hit 0 for his half of Rin Tohsaka's Joint ATK (300% of his ATK,
+ * dealt by `rinTohsaka.ts` as his attack inside her action; Fribbels prices it only with Rin in the team). Switches, all live:
+ * `cdBuff` (Guardian), `skillEnhances` (the stacks), `e2QuantumResPen` (the E2 debuff on the priced enemy), `e4UltDmg`, `e6Buffs`.
+ *
+ * IN-GAME CHECK notes (the text does not settle these; Fribbels has no reading of them, so the most literal one is taken):
+ * - The Skill DMG stacks: the first Skill (which enters the state) has none, the second has 1, the third and later 2 (E6: 3).
+ *   Fribbels' default `skillEnhances` 2 is the third-and-later case.
+ * - "When Skill Points are insufficient to use Skill again" is checked once the Skill and its reactions (Rin's Joint ATK, his talent
+ *   follow-ups) have resolved, before the Ultimate window that follows: an Ultimate that recovers Skill Points (Rin's) does not keep the
+ *   state up.
+ * - E1 counts Skills "within one turn" (his turn), at the 3rd; its 2 Skill Points come inside the 3rd Skill's action. Rin Tohsaka's
+ *   "3 or fewer Skill Points" check reads the pool from before them (in game: ledger row 19), so 5 -> 3 -> 5 still triggers her Joint.
+ * - Talent: a teammate's attack is any action of another ally (character or memosprite) with a non-Additional attack part. Rin
+ *   Tohsaka's Joint ATK counts as her attack (one follow-up of his, if he has a Charge). An attack by a summon is credited to its owner.
+ * - Guardian: "after allies gain a Skill Point" needs Skill Points actually gained: a gain at the cap (delta 0) does not trigger it.
+ *   1 turn of his own, counted at the end of his turn; applied during his own turn it lasts to the end of his next one.
+ * - The Joint ATK gives him no energy (it is Rin's talent).
+ * - Skill Points an action recovers or consumes change before its hit (the Skill Point line comes first in each action), so the
+ *   Guardian buff from a Basic ATK's own Skill Point, and Rin Tohsaka's Talent buff from a Skill's own cost, already count for that hit.
+ * - E2's debuff is applied before the Ultimate's hit ("when using Ultimate"), so the Ultimate itself is priced with it.
+ *
+ * NOT MODELLED:
+ * - The Technique's 200% AoE damage (Fribbels has no hit for it); its Charge is modelled.
+ * - E2's Quantum Weakness implant: an enemy is weak to Quantum only through the scenario's weaknesses. With weaknesses that leave out
+ *   Quantum, an E2+ Archer stops with an error rather than price the hits as against a non-weak enemy.
+ * - "After all enemy targets have been defeated in each wave, exits Circuit Connection", the talent's retarget, and Projection
+ *   Magecraft's cap being lost when he leaves the field: enemies do not die (S6) and a downed Archer keeps the raised cap.
+ * - Ability levels below the maximum: there is no level table for him yet.
+ */
+
+const MAX_ENERGY = 220
+const BASIC_ENERGY = 20
+const SKILL_ENERGY = 30
+const ULT_ENERGY = 5
+const FUA_ENERGY = 5
+const SKILL_COST = 2
+const MAX_CHARGE = 4
+const ULT_CHARGE = 2
+const START_CHARGE = 1
+const TECHNIQUE_CHARGE = 1
+const CIRCUIT_MAX_SKILLS = 5
+const CAP_RAISE = 2
+const GUARDIAN_THRESHOLD = 4
+const GUARDIAN_TURNS = 1
+const E1_SKILLS = 3
+const E1_SKILL_POINTS = 2
+const E2_TURNS = 2
+const E6_SKILL_POINTS = 1
+
+const TOUGHNESS_BASIC = 30
+const TOUGHNESS_SKILL = 60
+const TOUGHNESS_ULT = 90
+const TOUGHNESS_FUA = 30
+
+/** Archer's game id: Rin Tohsaka's kit looks for it. */
+export const ARCHER_ID = '1015'
+export const GUARDIAN_MODIFIER = 'archer.guardian_crit_dmg'
+export const E2_MODIFIER = 'archer.e2_quantum_res'
+
+/** Ability numbers by eidolon (the in-game Lv6 / Lv7, Lv10 / Lv12 lines). */
+export function archerScalings(eidolon: number) {
+  const e3 = eidolon >= 3
+  const e5 = eidolon >= 5
+  return {
+    basic: e3 ? 1.1 : 1.0,
+    skill: e3 ? 3.96 : 3.6,
+    /** Skill DMG per stack, for reference: Fribbels applies it from `skillEnhances`. */
+    skillStack: e3 ? 1.08 : 1.0,
+    skillStackCap: eidolon >= 6 ? 3 : 2,
+    ult: e5 ? 10.8 : 10.0,
+    fua: e5 ? 2.2 : 2.0,
+    /** His half of Rin Tohsaka's Joint ATK, by RIN's eidolon (her Talent level). */
+    joint: (rinEidolon: number) => (rinEidolon >= 5 ? 3.3 : 3.0),
+  }
+}
+
+export const Archer: Kit = {
+  characterId: ARCHER_ID,
+  path: 'Hunt',
+  element: 'Quantum',
+  maxEnergy: MAX_ENERGY,
+  // Fribbels has no buffed version of him: only the original kit (K13).
+  abilityVersions: [0],
+
+  create(battle: Battle, self: Member): KitInstance {
+    const { timeline, party } = battle
+    const me = self.key
+    const e = self.eidolon
+    const s = archerScalings(e)
+    const modifiers = timeline.modifiers
+
+    if (e >= 2 && battle.weaknesses !== 'all' && !battle.weaknesses.includes('Quantum')) {
+      throw new Error(
+        `${me}: Archer E${e}'s E2 applies Quantum Weakness to his Ultimate's target, which is not modelled; this scenario's enemies are ` +
+          `not weak to Quantum (weaknesses: ${battle.weaknesses.join(', ')}), so his hits after an Ultimate would be priced wrong`,
+      )
+    }
+
+    // Projection Magecraft.
+    battle.raiseSkillPointCap(CAP_RAISE)
+
+    let charge = 0
+    let circuit = false
+    /** Skills used in the current Circuit Connection (the Skill DMG stacks are one fewer, capped). */
+    let circuitSkills = 0
+    /** Skills used in his turn in progress (E1). */
+    let turnSkills = 0
+    let e1Given = false
+    /** The serial of his turn in progress, or undefined between his turns. */
+    let ownTurn: number | undefined
+    /** The Skill DMG stacks the hit being priced has (set around his Skill's attack). */
+    let pricingStacks = 0
+
+    const stacks = () => Math.min(s.skillStackCap, Math.max(0, circuitSkills - 1))
+    const exitCircuit = () => {
+      circuit = false
+      circuitSkills = 0
+    }
+
+    timeline.bus.on('turnStart', (turn) => {
+      if (turn.unit !== me) return
+      ownTurn = turn.serial
+      turnSkills = 0
+      e1Given = false
+      if (e >= 6) battle.gainSkillPoints(E6_SKILL_POINTS, me)
+    })
+    timeline.bus.on('turnEnd', (turn) => {
+      if (turn.unit !== me) return
+      ownTurn = undefined
+      // The turn is over: whatever kept the state up, it does not reach his next turn.
+      exitCircuit()
+    })
+
+    // Guardian.
+    timeline.bus.on('skillPointsChanged', (change) => {
+      if (!(change.delta > 0) || change.after < GUARDIAN_THRESHOLD || party.get(me).downed) return
+      modifiers.apply({ id: GUARDIAN_MODIFIER, target: me, source: me, duration: { turns: GUARDIAN_TURNS, tick: 'turnEnd' } })
+    })
+
+    // Talent: per action, whether it had a non-Additional attack part.
+    const attacked = new Set<number>()
+    timeline.bus.on('attackResolved', (attack) => {
+      const serial = battle.actionSerialInProgress
+      if (serial === undefined || attack.parts.every((p) => p.additional === true)) return
+      attacked.add(serial)
+    })
+    const followUp = () => {
+      charge -= 1
+      battle.performAction(me, 'talent_follow_up', 'followUp', () => {
+        party.gainEnergy(me, FUA_ENERGY)
+        battle.gainSkillPoints(1)
+        battle.attack({ attacker: me, ability: 'FUA', parts: [{ shape: 'single', scaling: s.fua, hit: 0, toughness: TOUGHNESS_FUA }] })
+      })
+    }
+    timeline.bus.on('actionUsed', (action: EngineEvents['actionUsed']) => {
+      const hadAttack = attacked.delete(action.serial)
+      if (!hadAttack || action.actor === me || !battle.isAlly(action.actor) || battle.ownerOf(action.actor) === me) return
+      if (charge < 1 || party.get(me).downed) return
+      followUp()
+    })
+
+    const single = (scaling: number, toughness: number): HitPart[] => [{ shape: 'single', scaling, hit: 0, toughness }]
+
+    return {
+      actions: {
+        basic: {
+          kind: 'basic',
+          canUse: () => !circuit,
+          use: () =>
+            battle.performAction(me, 'basic', 'basic', () => {
+              battle.gainSkillPoints(1)
+              party.gainEnergy(me, BASIC_ENERGY)
+              battle.attack({ attacker: me, ability: 'BASIC', parts: single(s.basic, TOUGHNESS_BASIC) })
+            }),
+        },
+        skill: {
+          kind: 'skill',
+          canUse: () => battle.skillPoints >= SKILL_COST - 1e-9,
+          use: () => {
+            // Only his own turn can be kept open (a Skill used from anywhere else, a test calling it directly, is a single Skill).
+            const inOwnTurn = ownTurn !== undefined && timeline.activeTurn?.serial === ownTurn
+            circuit = true
+            circuitSkills += 1
+            turnSkills += 1
+            battle.performAction(me, 'skill', 'skill', () => {
+              battle.spendSkillPoints(SKILL_COST)
+              party.gainEnergy(me, SKILL_ENERGY)
+              pricingStacks = stacks()
+              try {
+                battle.attack({ attacker: me, ability: 'SKILL', parts: single(s.skill, TOUGHNESS_SKILL) })
+              } finally {
+                pricingStacks = 0
+              }
+              if (e >= 1 && turnSkills >= E1_SKILLS && !e1Given) {
+                e1Given = true
+                battle.gainSkillPoints(E1_SKILL_POINTS)
+              }
+            })
+            // Everything the Skill set off has resolved: leave the state after the 5th, or without Skill Points for another.
+            if (!inOwnTurn || circuitSkills >= CIRCUIT_MAX_SKILLS || battle.skillPoints < SKILL_COST - 1e-9 || party.get(me).downed) exitCircuit()
+          },
+        },
+        end: {
+          kind: 'skill',
+          canUse: () => circuit,
+          use: () => exitCircuit(),
+        },
+        ultimate: {
+          kind: 'ultimate',
+          canUse: () => party.get(me).energy >= MAX_ENERGY,
+          use: () =>
+            battle.performAction(me, 'ultimate', 'ultimate', () => {
+              party.setEnergy(me, 0)
+              party.gainEnergy(me, ULT_ENERGY)
+              // E2 "when using Ultimate": on before the hit, so the Ultimate itself has it (Fribbels' default too).
+              if (e >= 2) {
+                battle.applyDebuff({ id: E2_MODIFIER, target: battle.primary, source: me, duration: { turns: E2_TURNS, tick: 'turnEnd' } })
+              }
+              battle.attack({ attacker: me, ability: 'ULT', parts: single(s.ult, TOUGHNESS_ULT) })
+              charge = Math.min(MAX_CHARGE, charge + ULT_CHARGE)
+            }),
+        },
+      },
+
+      quantities: {
+        charge: () => charge,
+        circuit: () => circuit,
+        /** Skills used in the current Circuit Connection (0 outside it). */
+        circuit_skills: () => circuitSkills,
+        /** The Skill DMG stacks the next Skill would have. */
+        skill_stacks: () => (circuit ? Math.min(s.skillStackCap, circuitSkills) : 0),
+        guardian: () => modifiers.has(me, GUARDIAN_MODIFIER),
+      },
+
+      continuesTurn: () => circuit,
+
+      attackerState: (enemy: UnitId) => ({
+        characterConditionals: {
+          cdBuff: modifiers.has(me, GUARDIAN_MODIFIER),
+          skillEnhances: pricingStacks,
+          e2QuantumResPen: e >= 2 && certain(battle.presence(enemy, E2_MODIFIER)),
+          e4UltDmg: e >= 4,
+          e6Buffs: e >= 6,
+        },
+      }),
+
+      teammateState: (_attacker: Member, enemy: UnitId): TeammateState => ({
+        characterConditionals: { e2QuantumResPen: e >= 2 && certain(battle.presence(enemy, E2_MODIFIER)) },
+      }),
+
+      onBattleStart: ({ techniques }) => {
+        charge = Math.min(MAX_CHARGE, START_CHARGE + (techniques ? TECHNIQUE_CHARGE : 0))
+      },
+    }
+  },
+}

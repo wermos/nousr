@@ -12,12 +12,17 @@ import { ModifierStore } from './modifiers'
  *   Source: https://hsr.keqingmains.com/misc/speed-guide
  * - SPD = base SPD x (1 + sum of SPD%) + sum of flat SPD, the same composition Fribbels uses
  *   (vendor/hsr-optimizer/src/lib/optimization/calculateStats.ts).
- * - Memory of Chaos cycles: the first lasts 150 AV, each later one 100 AV (DESIGN.md, decision 2).
+ * - Memory of Chaos cycles: the first lasts 150 AV, each later one 100 AV (DESIGN.md, decision 2). `restartCycle` starts the
+ *   cycle in progress over (a MoC wave change, done by Battle).
  *
  * Choices made here that sources do not settle. Each one is a single line to change:
  * - A turn landing exactly on a cycle boundary counts in the cycle that is ending (CYCLE_INCLUSIVE).
- * - Equal AV: a unit advanced to 0 goes before a unit that reached 0 by waiting, the most recently
- *   advanced first (KQM); otherwise the unit added to the timeline earlier goes first (compareOrder).
+ * - Equal AV: a unit advanced to 0 goes before a unit that reached 0 by waiting (KQM). Among advanced units, one made ready
+ *   by an earlier ability goes first, and units made ready by the same ability (`newAdvanceGroup`; Battle starts one per
+ *   action) keep the order they had before it: less action value left first. Verified in game (ledger rows 20 and 23):
+ *   Robin's Ultimate on two lineups kept the bar order; an ally already at 0 stayed ahead of one Dance! Dance! Dance! pushed
+ *   to 0 later. (This replaced "the most recently advanced first", which the game contradicted.) Otherwise the unit added
+ *   to the timeline earlier goes first (compareOrder).
  * - A suspended unit (`suspend`) is outside the order: its gauge neither drains nor produces a turn. Advance and delay on it
  *   move its frozen gauge (settled by Smitty for Robin Summeretto's Fever, DESIGN.md in-game check table). `resume` puts it back.
  * - The gauge refills after the turnStart event and before the unit acts. An advance during
@@ -55,18 +60,27 @@ export interface UnitInit {
   spdFlat?: number
   /** Starting gauge. Defaults to a full gauge. */
   gauge?: number
+  /**
+   * A base SPD that follows the battle's live state, read every time the unit's SPD is (Aha, whose SPD comes from the Elation
+   * characters' SPD: src/battle/elation.ts). Replaces `baseSpd` in the SPD formula; `baseSpd` is still required (and checked) as
+   * the value for the record. Like any SPD change, a change in what it returns keeps the gauge and rescales the time left.
+   */
+  baseSpdFn?: () => number
 }
 
 interface Unit {
   readonly id: UnitId
   readonly baseSpd: number
+  readonly baseSpdFn: (() => number) | undefined
   readonly spdPct: number
   readonly spdFlat: number
   /** Position in the order units were added. */
   readonly slot: number
   gauge: number
-  /** Non-zero while the unit sits at 0 gauge because of an advance. Higher is more recent. */
+  /** Non-zero while the unit sits at 0 gauge because of an advance: the advance group that took it there (lower is earlier). */
   advancedStamp: number
+  /** The action value it had left just before that advance (orders units made ready by the same group). */
+  advancedFromAv: number
   turnsTaken: number
   /** True while the unit is suspended: it keeps its gauge but is not in the order and takes no turn (`Timeline.suspend`). */
   suspended: boolean
@@ -85,6 +99,8 @@ export interface RunOptions {
   takeTurn?: TurnHandler
   /** Guard against a kit that advances itself forever. */
   maxTurns?: number
+  /** Checked after every step: true ends the run there (a stage that is cleared). */
+  stop?: () => boolean
 }
 
 export class Timeline {
@@ -94,11 +110,13 @@ export class Timeline {
 
   private readonly unitMap = new Map<UnitId, Unit>()
   private elapsed = 0
+  /** How far `restartCycle` has moved the cycle boundaries (AV). */
+  private cycleShift = 0
   private currentCycle = 1
   private started = false
   private cycleStartPending = true
   private nextSlot = 0
-  private nextStamp = 1
+  private advanceGroup = 1
   private turnSerial = 0
   private active: TurnInfo | undefined
   private extraQueue: UnitId[] = []
@@ -145,11 +163,13 @@ export class Timeline {
     this.unitMap.set(init.id, {
       id: init.id,
       baseSpd: init.baseSpd,
+      baseSpdFn: init.baseSpdFn,
       spdPct: init.spdPct ?? 0,
       spdFlat: init.spdFlat ?? 0,
       slot: this.nextSlot++,
       gauge,
       advancedStamp: 0,
+      advancedFromAv: 0,
       turnsTaken: 0,
       suspended: false,
     })
@@ -167,7 +187,8 @@ export class Timeline {
 
   spd(id: UnitId): number {
     const u = this.unit(id)
-    const spd = u.baseSpd * (1 + u.spdPct + this.modifiers.spdPct(id)) + u.spdFlat + this.modifiers.spdFlat(id)
+    const base = u.baseSpdFn === undefined ? u.baseSpd : u.baseSpdFn()
+    const spd = base * (1 + u.spdPct + this.modifiers.spdPct(id)) + u.spdFlat + this.modifiers.spdFlat(id)
     if (!(spd > 0)) throw new Error(`Unit ${id} has non-positive SPD ${spd}`)
     return spd
   }
@@ -220,9 +241,21 @@ export class Timeline {
     if (!(fraction >= 0)) throw new Error(`advance fraction must not be negative, got ${fraction}`)
     const u = this.unit(id)
     const before = u.gauge
+    const avBefore = before > 0 ? this.av(id) : 0
     u.gauge = Math.max(0, before - fraction * ACTION_GAUGE)
-    if (before > 0 && u.gauge === 0) u.advancedStamp = this.nextStamp++
+    if (before > 0 && u.gauge === 0) {
+      u.advancedStamp = this.advanceGroup
+      u.advancedFromAv = avBefore
+    }
     if (u.gauge !== before) this.bus.emit('gaugeChanged', { unit: id, before, after: u.gauge, cause: 'advance' })
+  }
+
+  /**
+   * Starts a new advance group: advances after this call count as a later ability than those before it (see the tie rule at
+   * the top). Battle calls it at the start of every action; each turn also starts one.
+   */
+  newAdvanceGroup(): void {
+    this.advanceGroup++
   }
 
   /** Action delay. `fraction` 0.25 is "delay action by 25%". */
@@ -244,9 +277,31 @@ export class Timeline {
       .map(({ u, av }) => ({ unit: u.id, av }))
   }
 
-  /** Elapsed action value at which the given cycle ends. */
+  /** Elapsed action value at which the given cycle (the one in progress, or a later one) ends. */
   cycleEnd(cycle: number): number {
-    return this.cycleRules.firstCycleAv + (cycle - 1) * this.cycleRules.laterCycleAv
+    return this.cycleRules.firstCycleAv + (cycle - 1) * this.cycleRules.laterCycleAv + this.cycleShift
+  }
+
+  /**
+   * The cycle in progress starts over as a FIRST cycle: it now ends `firstCycleAv` (150 AV) from now, whatever cycle it is, and
+   * every later boundary moves with it. Its number does not change and no cycle event is emitted. For a Memory of Chaos wave
+   * change (Battle; seen in game, framework/validation/ledger.md row 41 in cycle 1 and row 48 in cycle 2: after the wave change
+   * Rin, SPD 143 and not advanced, had two turns before the cycle marker, which needs more than 140 AV).
+   */
+  restartCycle(): void {
+    const length = this.cycleRules.firstCycleAv
+    this.cycleShift += this.elapsed + length - this.cycleEnd(this.currentCycle)
+  }
+
+  /**
+   * Every unit's gauge back to full (10,000), as when it joined: no unit keeps an advance or a delay. Suspended units stay
+   * suspended (with a full gauge). Extra turns already granted are kept. No event. For a Memory of Chaos wave change (Battle).
+   */
+  resetGauges(): void {
+    for (const u of this.unitMap.values()) {
+      u.gauge = ACTION_GAUGE
+      u.advancedStamp = 0
+    }
   }
 
   /** Advances to the next thing that happens: one unit's turn, or the end of the current cycle. */
@@ -332,6 +387,7 @@ export class Timeline {
 
     // Listeners first, countdown second: an effect that triggers "at the start of the turn" still
     // sees a modifier on its last turn. Same order at the end of the turn.
+    this.advanceGroup++
     this.bus.emit('turnStart', turn)
     if (ticks) this.modifiers.tick(turn, 'turnStart')
 
@@ -352,7 +408,7 @@ export class Timeline {
     return { kind: 'turn', ...turn }
   }
 
-  /** Runs until the given number of cycles have ended and returns everything that happened, in order. */
+  /** Runs until the given number of cycles have ended (or `stop` says so) and returns everything that happened, in order. */
   run(options: RunOptions): Step[] {
     const maxTurns = options.maxTurns ?? 10_000
     const steps: Step[] = []
@@ -361,6 +417,7 @@ export class Timeline {
       const step = this.step(options.takeTurn)
       steps.push(step)
       if (step.kind === 'cycleEnd' && step.cycle >= options.cycles) return steps
+      if (options.stop?.()) return steps
       if (step.kind === 'turn' && ++turns > maxTurns) {
         throw new Error(`More than ${maxTurns} turns: something is advancing itself without end`)
       }
@@ -386,6 +443,8 @@ export class Timeline {
 
 function compareOrder(a: Unit, aAv: number, b: Unit, bAv: number): number {
   if (Math.abs(aAv - bAv) > EPSILON) return aAv - bAv
-  if (a.advancedStamp !== b.advancedStamp) return b.advancedStamp - a.advancedStamp
+  if ((a.advancedStamp === 0) !== (b.advancedStamp === 0)) return a.advancedStamp === 0 ? 1 : -1
+  if (a.advancedStamp !== b.advancedStamp) return a.advancedStamp - b.advancedStamp
+  if (a.advancedStamp !== 0 && Math.abs(a.advancedFromAv - b.advancedFromAv) > EPSILON) return a.advancedFromAv - b.advancedFromAv
   return a.slot - b.slot
 }

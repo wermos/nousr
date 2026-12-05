@@ -1,0 +1,430 @@
+import type { Battle, HitPart, Member } from '../battle/battle'
+import { levelsOf } from '../levels/levels'
+import type { Kit, KitInstance, TeammateState } from './kit'
+
+/**
+ * Silver Wolf LV.999 (game id 1506), on the Elation core (src/battle/elation.ts, docs/elation.md). NOT the original Silver Wolf
+ * (1006, src/kits/silverWolf.ts). From the 4.7.0 in-game text (`node tools/gamedata/kit-text.mjs 1506 .gamedata-merged`, dump in
+ * framework/kit-text-1506.txt) and Fribbels' `SilverWolfLv999.ts`
+ * (vendor/hsr-optimizer/src/lib/conditionals/character/1500/SilverWolfLv999.ts). Elation, Imaginary.
+ *
+ * Her Ultimate is charged by "Hidden MMR", not energy (every ability gives +0 energy; the Talent: "After Hidden MMR reaches 60, can
+ * activate Ultimate"). The kit has no energy bar (`maxEnergy` 0) and keeps Hidden MMR itself: max 60, overflowing by 240, so at most 300
+ * (Fribbels' cap with no Aeon Aha). IN-GAME CHECK: the 50% energy a Memory of Chaos fight starts with gives her no Hidden MMR, and ERR,
+ * hits taken and allies' energy do not fill it.
+ *
+ * Abilities (Fribbels' hit indexes in brackets)
+ * - Basic ATK (One Punch!): +1 Skill Point, 100% ATK to one enemy (110% at E3), toughness 30 [BASIC 0].
+ * - Skill (Trigger Happy): -1 Skill Point, gains 5 Punchline, then 160% ATK to all enemies (176% at E3), toughness 30 each [SKILL 0].
+ * - Talent (I Carry, We Win):
+ *   - Hidden MMR: "When gaining Punchline, Silver Wolf LV.999 gains an equal amount": every team Punchline gain (`punchlineChanged`
+ *     reason 'gain', any source: Aha's refill, the battle start's, Pearl's Archetype's 60 included; IN-GAME CHECK). Each point is +0.4%
+ *     CRIT Rate, past 100% +0.8% CRIT DMG instead (0.44% / 0.88% at E5): Fribbels' `hiddenMmr` switch does that conversion itself.
+ *   - While she holds Certified Banger, Basic ATK and Skill also deal 40% Imaginary Elation DMG (44% at E5) to the attacked enemies,
+ *     priced with her Certified Banger as the Punchline count [BASIC 1, SKILL 1 with `certifiedBanger`, `certifiedBangerStacks`].
+ *   - Godmode Player (below): cannot use the Ultimate; Enhanced Basic ATK and Enhanced Elation Skill; after 3 Enhanced Basic ATKs she
+ *     exits and Hidden MMR is cleared (E1: 20% kept).
+ * - Ultimate (God Mode: ON!), needs Hidden MMR >= 60, not in Godmode: enters "Godmode Player" and advances her action by 100%. Hidden
+ *   MMR is not spent (it is cleared on exit; Fribbels' default prices Godmode with 120 held). IN-GAME CHECK. It deploys the Zone:
+ *   while she holds Certified Banger, every Skill Point an ally consumes (`skillPointsChanged` delta < 0, Sparxie's Thrill offsets
+ *   included) has a chance to trigger one "Top Loot Box". The chance starts at 100% and after each trigger becomes 20% of what it was;
+ *   the Enhanced Elation Skill resets it. The kit carries the exact distribution of the number of triggers since the last reset
+ *   (`LootBoxOdds`) and deals each consumption's expected box.
+ * - Top Loot Box: 90% Imaginary Elation DMG (99% at E5) split evenly among all enemies, priced with her Certified Banger [UNIQUE 0,
+ *   whose multiple Fribbels gives per enemy as 90% / enemies], toughness 30 each (the box abilities' 0/30/0); then one of three effects
+ *   at random: in expected value 1 in 3 each, except at full Skill Points, where Kaboom is never drawn and Sword and Bean are 1 in 2
+ *   each (seen in game: ledger row 28): "Big Flipping Sword", True DMG of 20% of this box's damage to
+ *   the enemy with the highest HP (`Battle.highestHpAmong`, `dealFlatDamage`); "Kaboom Eggsplosion", 2 Skill Points; "Funky Munch
+ *   Bean", 3 Punchline (so 3 Hidden MMR). Not an action of hers: the damage is booked where it happens.
+ * - Enhanced Basic ATK (Bonus Stage: alpha-Wolf Instant), in Godmode, policy action `basic`: no Skill Point. 240% ATK (264% at E3) in 100
+ *   bounces on random enemies (toughness 30 in all, spread like the damage), 3 Top Loot Boxes, then a Final Hit of 100% (110% at E3)
+ *   split evenly among all enemies (toughness 30 each). Its DMG is Elation DMG at the same multiples (Talent), and +15% per 60 Hidden
+ *   MMR held, at most +30%. Fribbels prices bounces and Final Hit as one Elation hit of (240% + 100%) / enemies x that factor, with
+ *   Certified Banger as Punchline [BASIC 0 with `godmodePlayer`, `hiddenMmr`]; the parts here are the text's shapes priced from it.
+ *   The Talent's 40% reaches every enemy (all are attacked) [BASIC 1].
+ * - Elation Skill (Pro-Gamer Move), outside Godmode: gains 15 Hidden MMR. No damage.
+ * - Enhanced Elation Skill (Honkai-DMG Demo), in Godmode: 6 instances of 90% Imaginary Elation DMG (94.5% / 99% with E3 / E3+E5) on
+ *   random enemies, toughness 30 each, priced with the Punchline taken into account [ELATION_SKILL 0, `punchlineStacks`]; then the
+ *   Top Loot Box chance goes back to 100%.
+ * - Technique (This? Absolute Meta!): with her technique on, one Top Loot Box at battle start, with a fixed 99 Certified Banger. Its
+ *   random effect is modelled in expected value (2/3 Skill Point, 1 Punchline); its damage (and the Sword's) is NOT MODELLED
+ *   (NouSR prices no technique damage, DESIGN.md).
+ *
+ * Traces (B1 to B3 in the text's order)
+ * - False Ending Speedrun (B1): Elation +50% at 160 SPD, +2% per SPD above, up to 100 above. Fribbels' `spdToElation` converts it.
+ * - True Ending Unlocked (B2): when she uses an Elation Skill (either) with 20 or more Punchline taken into account, +20 Hidden MMR
+ *   (+40 at 40 or more). Read as the skill begins.
+ * - Secret Level Maxed (B3): after entering Godmode, +20 Hidden MMR.
+ *
+ * Eidolons (Fribbels' keys in brackets)
+ * - E1: enemies in the Zone take +20% DMG [`e1Vulnerability`, for the whole team while she is in Godmode]; on exiting Godmode 20% of
+ *   Hidden MMR is kept.
+ * - E2: after entering Godmode, every buff on her lasts 1 more turn (each modifier on her that is not a debuff and has turns left); in
+ *   the current Godmode, every 120 Hidden MMR gained (the amount held on entering included) gives her 1 extra turn and 1 more Enhanced
+ *   Basic ATK use. IN-GAME CHECK: a use regained while none has been spent yet still adds one.
+ * - E3 / E5: ability levels (the numbers above).
+ * - E4: Honkai-DMG Demo takes 5 times more Punchline into account [`e4PunchlineBoost`; Fribbels multiplies it].
+ * - E6: Elation DMG during Enhanced Basic ATK merrymakes +50% [`e6Merrymake`]; Absolute Weakness: all enemies' All-Type RES to 0
+ *   [`e6ResPen`, whole team]. Its All-Type Weakness (toughness against every element) is NOT MODELLED: use `weaknesses: 'all'`.
+ *
+ * Where game text and Fribbels differ, and which the kit follows:
+ * - "+15% of the original DMG per 60 Hidden MMR" is "DMG dealt during Enhanced Basic ATK": Fribbels applies it to the bounce + Final
+ *   Hit only, not to the Talent's 40% or the boxes during it. The kit follows Fribbels. IN-GAME CHECK.
+ * - Fribbels makes the Enhanced Basic ATK Elation DMG whether or not she holds Certified Banger; the text's sentence follows "While
+ *   holding Certified Banger". The kit follows Fribbels (it has no price for the non-Elation form). IN-GAME CHECK.
+ * - Fribbels prices the Talent hit of the Enhanced Basic ATK on one enemy; the text's "attacked enemy targets" are all enemies there,
+ *   so the kit deals it to all.
+ *
+ * IN-GAME CHECK notes (also framework/validation/assumptions.md):
+ * - Hidden MMR is not spent by the Ultimate; the MoC 50% energy start gives none.
+ * - Every Punchline gain counts for Hidden MMR, including Aha's refill and Pearl's Archetype's 60 (which is removed after).
+ * - The Zone counts her own Skill Points (her Skill in Godmode) as "an ally target" consuming them; the kit lets her use her Skill in
+ *   Godmode (the text does not forbid it).
+ * - A new Ultimate (a new Zone) starts the Top Loot Box chance at 100% again; only Honkai-DMG Demo resets it inside one Zone.
+ * - The 3 boxes of the Enhanced Basic ATK always trigger (no chance, no Certified Banger needed) and do not lower the Zone's chance.
+ * - "Kaboom Eggsplosion" recovers its 2 Skill Points during the Enhanced Basic ATK too ("cannot recover Skill Points" read as its own +1).
+ * - The three box effects are equally likely. The Enhanced Basic ATK's 3 boxes come after all bounces, before the Final Hit (order
+ *   only matters through the boxes' Punchline / Hidden MMR).
+ *
+ * KNOWN APPROXIMATIONS (DESIGN.md, "Known approximations"): Punchline is an expected value (Sparxie's gifts, the boxes), so Hidden MMR
+ * is one too, and its thresholds (60 for the Ultimate, 60 / 120 for the Enhanced Basic ATK's bonus, 20 / 40 for True Ending, 120 for
+ * E2) are taken on the expected value.
+ *
+ * NOT MODELLED:
+ * - Kills: "When dealing fatal damage to all enemies ... gains 1 extra turn", the buff extension tied to it, and "If the target is
+ *   defeated before it triggers" (enemies never die, DESIGN.md S6).
+ * - Crowd Control immunity in Godmode (allies are never crowd-controlled in NouSR).
+ * - The Technique's damage. Aeon Aha's "Faces of Elation" ascension (Hidden MMR cap 360 / 999, +40% CRIT DMG): no kit for 1511.
+ * - Ability levels below the maximum (no level table for 1506): the kit runs at its eidolon's maximum levels.
+ */
+
+const MMR_FOR_ULT = 60
+const MMR_CAP = 300
+const SKILL_PUNCHLINE = 5
+const PRO_GAMER_MMR = 15
+const TRUE_ENDING_STEP = 20
+const SECRET_LEVEL_MMR = 20
+const ENHANCED_USES = 3
+const ENHANCED_BOUNCES = 100
+const ENHANCED_LOOT_BOXES = 3
+const MMR_DMG_PER = 60
+const MMR_DMG_STEP = 0.15
+const MMR_DMG_MAX_STACKS = 2
+const HONKAI_INSTANCES = 6
+
+/** After a Top Loot Box triggers, the next chance is this share of the current one. */
+export const LOOT_BOX_NEXT_CHANCE = 0.2
+const BOX_EFFECTS = 3
+const SWORD_SHARE = 0.2
+const KABOOM_SKILL_POINTS = 2
+const FUNKY_PUNCHLINE = 3
+
+const E1_RETAIN = 0.2
+const E2_MMR_STEP = 120
+
+const TOUGHNESS_BASIC = 30
+const TOUGHNESS_SKILL = 30
+const TOUGHNESS_ENHANCED_BOUNCES = 30
+const TOUGHNESS_ENHANCED_FINAL = 30
+const TOUGHNESS_HONKAI_INSTANCE = 30
+const TOUGHNESS_LOOT_BOX = 30
+
+/** Ability numbers by eidolon: the in-game Lv6/Lv7 (Basic ATK), Lv10/Lv12 lines, and Fribbels' Lv11 for the Elation Skill. */
+export function silverWolfLv999Scalings(eidolon: number) {
+  const e3 = eidolon >= 3 // Skill +2, Basic ATK +1, Elation Skill +1
+  const e5 = eidolon >= 5 // Ultimate +2, Talent +2, Elation Skill +1
+  return {
+    basic: e3 ? 1.1 : 1.0,
+    enhancedBounces: e3 ? 2.64 : 2.4,
+    enhancedFinal: e3 ? 1.1 : 1.0,
+    skill: e3 ? 1.76 : 1.6,
+    lootBox: e5 ? 0.99 : 0.9,
+    talent: e5 ? 0.44 : 0.4,
+    honkai: e3 && e5 ? 0.99 : e3 || e5 ? 0.945 : 0.9,
+  }
+}
+
+/** The Enhanced Basic ATK's factor for Hidden MMR held: +15% per 60, at most 2 times (as Fribbels computes it). */
+export const mmrDamageFactor = (mmr: number): number => 1 + MMR_DMG_STEP * Math.min(MMR_DMG_MAX_STACKS, Math.floor(mmr / MMR_DMG_PER))
+
+/** True Ending Unlocked: Hidden MMR for the Punchline taken into account by an Elation Skill. */
+export const trueEndingMmr = (punchline: number): number => (punchline >= 2 * TRUE_ENDING_STEP ? 40 : punchline >= TRUE_ENDING_STEP ? 20 : 0)
+
+/**
+ * The Zone's Top Loot Box chance in expected value: the exact distribution of k, the number of triggers since the last reset (the chance
+ * is then 0.2^k). `draw` is one Skill Point consumed (or a fraction `weight` of one): it returns the chance that it triggered a box.
+ */
+export class LootBoxOdds {
+  private dist = new Map<number, number>([[0, 1]])
+
+  reset(): void {
+    this.dist = new Map([[0, 1]])
+  }
+
+  /** The chance the next Skill Point consumed triggers a box. */
+  get chance(): number {
+    let p = 0
+    for (const [k, w] of this.dist) p += w * LOOT_BOX_NEXT_CHANCE ** k
+    return p
+  }
+
+  draw(weight = 1): number {
+    if (!(weight >= 0 && weight <= 1)) throw new Error(`LootBoxOdds.draw needs a weight in [0, 1], got ${weight}`)
+    const next = new Map<number, number>()
+    const add = (k: number, w: number) => {
+      if (w > 1e-15) next.set(k, (next.get(k) ?? 0) + w)
+    }
+    let p = 0
+    for (const [k, w] of this.dist) {
+      const c = LOOT_BOX_NEXT_CHANCE ** k
+      p += w * c
+      add(k + 1, w * c * weight)
+      add(k, w * (1 - c * weight))
+    }
+    this.dist = next
+    return p * weight
+  }
+}
+
+/** Hidden MMR is kept rounded to 1e-9, so that a sum of expected values that should be 120 is 120 for the thresholds. */
+const tidy = (x: number): number => Math.round(x * 1e9) / 1e9
+
+export const SilverWolfLv999: Kit = {
+  characterId: '1506',
+  path: 'Elation',
+  element: 'Imaginary',
+  maxEnergy: 0,
+  abilityVersions: [0],
+  levelsModelled: { abilities: [], majorTraces: [1, 2, 3] },
+
+  create(battle: Battle, self: Member): KitInstance {
+    const { timeline, party, elation } = battle
+    const { modifiers } = timeline
+    const me = self.key
+    const e = self.eidolon
+    const s = silverWolfLv999Scalings(e)
+    const lv = levelsOf(self)
+    const speedrun = lv.major(1)
+    const trueEnding = lv.major(2)
+    const secretLevel = lv.major(3)
+
+    let mmr = 0
+    let godmode = false
+    let enhancedLeft = 0
+    /** E2: Hidden MMR gained in the current Godmode (the amount held on entering included), and the extra turns given for it. */
+    let e2Gained = 0
+    let e2Given = 0
+    const odds = new LootBoxOdds()
+
+    const alive = () => !party.get(me).downed
+    const holdsCb = () => elation.holdsCertifiedBanger(me)
+
+    const e2Check = () => {
+      if (e < 2 || !godmode) return
+      const due = Math.floor(e2Gained / E2_MMR_STEP)
+      while (e2Given < due) {
+        e2Given += 1
+        enhancedLeft += 1
+        battle.grantExtraTurn(me)
+      }
+    }
+
+    const gainMmr = (n: number) => {
+      if (!(n > 0) || !alive()) return
+      const before = mmr
+      mmr = tidy(Math.min(MMR_CAP, mmr + n))
+      if (godmode) {
+        e2Gained = tidy(e2Gained + (mmr - before))
+        e2Check()
+      }
+    }
+
+    // Talent: Hidden MMR for every Punchline the team gains.
+    timeline.bus.on('punchlineChanged', (ev) => {
+      if (ev.reason === 'gain') gainMmr(ev.delta)
+    })
+
+    /** One Top Loot Box at `p` (its chance of having triggered): its damage, then the expected random effect. */
+    const lootBox = (p: number) => {
+      if (!(p > 1e-15)) return
+      const ids = battle.enemies.ids
+      const dealt = battle.attack({
+        attacker: me,
+        ability: 'UNIQUE',
+        parts: [{ shape: 'aoe', scaling: (s.lootBox / ids.length) * p, hit: 0, toughness: TOUGHNESS_LOOT_BOX * p }],
+      })
+      // Which effect, in expected value. At full Skill Points the game never draws Kaboom (ledger row 28: 0 of 26 boxes at 5 SP,
+      // 14 Sword / 12 Bean, alternating); below full, 1 in 3 each (12 boxes seen: 7 Kaboom, 3 Bean, 2 Sword; too few to fit).
+      const full = battle.skillPoints >= battle.skillPointCap - 1e-9
+      const share = full ? { sword: 1 / 2, kaboom: 0, bean: 1 / 2 } : { sword: 1 / BOX_EFFECTS, kaboom: 1 / BOX_EFFECTS, bean: 1 / BOX_EFFECTS }
+      // Big Flipping Sword: 20% of this box's damage as True DMG to the enemy with the highest HP.
+      const sword = dealt * SWORD_SHARE * share.sword
+      // On a stage the box itself can defeat the last enemies; with nobody standing the sword has no target.
+      if (sword > 0 && ids.length > 0) {
+        const target = battle.highestHpAmong(ids, { attacker: me, ability: 'UNIQUE', hit: 0 })
+        battle.dealFlatDamage({ attacker: me, enemy: target, amount: sword, kind: 'TRUE', label: 'BIG_FLIPPING_SWORD' })
+      }
+      // Kaboom Eggsplosion: 2 Skill Points. Funky Munch Bean: 3 Punchline.
+      if (share.kaboom > 0) battle.gainSkillPoints(p * KABOOM_SKILL_POINTS * share.kaboom, me)
+      elation.gainPunchline(p * FUNKY_PUNCHLINE * share.bean, me)
+    }
+
+    // The Zone: every Skill Point an ally consumes, while she is in Godmode and holds Certified Banger.
+    timeline.bus.on('skillPointsChanged', (ev) => {
+      if (!(ev.delta < 0) || !godmode || !alive() || !holdsCb()) return
+      let left = -ev.delta
+      while (left > 1e-9) {
+        const weight = Math.min(1, left)
+        left -= weight
+        lootBox(odds.draw(weight))
+      }
+    })
+
+    const exitGodmode = () => {
+      godmode = false
+      enhancedLeft = 0
+      e2Gained = 0
+      e2Given = 0
+      mmr = e >= 1 ? tidy(mmr * E1_RETAIN) : 0
+    }
+
+    const enhancedBasic = () => {
+      const n = battle.enemies.ids.length
+      const factor = mmrDamageFactor(mmr)
+      battle.performAction(me, 'alpha_wolf_instant', 'basic', () => {
+        const parts: HitPart[] = [
+          {
+            shape: 'bounce',
+            scaling: (s.enhancedBounces * factor) / ENHANCED_BOUNCES,
+            hits: ENHANCED_BOUNCES,
+            hit: 0,
+            toughness: TOUGHNESS_ENHANCED_BOUNCES / ENHANCED_BOUNCES,
+          },
+          { shape: 'aoe', scaling: (s.enhancedFinal * factor) / n, hit: 0, toughness: TOUGHNESS_ENHANCED_FINAL },
+        ]
+        if (holdsCb()) parts.push({ shape: 'aoe', scaling: s.talent, hit: 1 })
+        battle.attack({ attacker: me, ability: 'BASIC', parts })
+        for (let i = 0; i < ENHANCED_LOOT_BOXES; i++) lootBox(1)
+      })
+      enhancedLeft -= 1
+      if (enhancedLeft <= 0) exitGodmode()
+    }
+
+    // ---------------------------------------------------------------- Elation Skill
+    elation.registerElationSkill(me, {
+      get name() {
+        return godmode ? 'honkai_dmg_demo' : 'pro_gamer_move'
+      },
+      use: () => {
+        const taken = elation.punchlineTakenIntoAccount()
+        if (godmode) {
+          battle.attack({
+            attacker: me,
+            ability: 'ELATION_SKILL',
+            parts: [{ shape: 'bounce', scaling: s.honkai, hits: HONKAI_INSTANCES, hit: 0, toughness: TOUGHNESS_HONKAI_INSTANCE }],
+          })
+          odds.reset()
+        } else {
+          gainMmr(PRO_GAMER_MMR)
+        }
+        if (trueEnding) gainMmr(trueEndingMmr(taken))
+      },
+    })
+
+    return {
+      actions: {
+        basic: {
+          kind: 'basic',
+          canUse: () => true,
+          use: () => {
+            if (godmode) {
+              enhancedBasic()
+              return
+            }
+            battle.performAction(me, 'basic', 'basic', () => {
+              battle.gainSkillPoints(1)
+              const parts: HitPart[] = [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC }]
+              if (holdsCb()) parts.push({ shape: 'single', scaling: s.talent, hit: 1 })
+              battle.attack({ attacker: me, ability: 'BASIC', parts })
+            })
+          },
+        },
+
+        skill: {
+          kind: 'skill',
+          canUse: () => battle.skillPoints >= 1 - 1e-9,
+          use: () =>
+            battle.performAction(me, 'skill', 'skill', () => {
+              battle.spendSkillPoints(Math.min(1, battle.skillPoints), me)
+              elation.gainPunchline(SKILL_PUNCHLINE, me)
+              const parts: HitPart[] = [{ shape: 'aoe', scaling: s.skill, hit: 0, toughness: TOUGHNESS_SKILL }]
+              if (holdsCb()) parts.push({ shape: 'aoe', scaling: s.talent, hit: 1 })
+              battle.attack({ attacker: me, ability: 'SKILL', parts })
+            }),
+        },
+
+        ultimate: {
+          kind: 'ultimate',
+          canUse: () => !godmode && mmr >= MMR_FOR_ULT - 1e-9 && alive(),
+          use: () =>
+            battle.performAction(me, 'ultimate', 'ultimate', () => {
+              // The Ultimate costs 60 Hidden MMR, the overflow is kept (independent review 2026-12-04: AvatarConfig 1506
+              // SPNeed 60 and the Ultimate's "costs 60 energy", the energy-bar pattern of the Talent's "after reaching its
+              // maximum limit, it can overflow"; Acheron 1308 has the same SPNeed/"costs 9 energy" and does spend 9).
+              // IN-GAME CHECK: read Hidden MMR just before and just after the Ultimate.
+              mmr = Math.max(0, mmr - MMR_FOR_ULT)
+              godmode = true
+              enhancedLeft = ENHANCED_USES
+              odds.reset()
+              e2Gained = mmr
+              e2Given = 0
+              if (e >= 2) {
+                for (const m of modifiers.on(me)) if (!m.debuff && m.turnsLeft !== undefined) m.turnsLeft += 1
+              }
+              if (secretLevel) gainMmr(SECRET_LEVEL_MMR)
+              e2Check()
+              timeline.advance(me, 1)
+            }),
+        },
+      },
+
+      quantities: {
+        hidden_mmr: () => mmr,
+        godmode: () => godmode,
+        enhanced_basic_left: () => enhancedLeft,
+        loot_box_chance: () => (godmode ? odds.chance : 0),
+      },
+
+      attackerState: () => ({
+        characterConditionals: {
+          godmodePlayer: godmode,
+          certifiedBanger: holdsCb(),
+          punchlineStacks: elation.punchlineTakenIntoAccount(),
+          certifiedBangerStacks: elation.certifiedBanger(me),
+          hiddenMmr: mmr,
+          spdToElation: speedrun,
+          e1Vulnerability: e >= 1 && godmode,
+          e4PunchlineBoost: e >= 4,
+          // E6: "Elation DMG dealt during Enhanced Basic ATK merrymakes by 50%" — Godmode's Enhanced Basic only (review 2026-12-04).
+          // NOT MODELLED: the 3 boxes inside the Enhanced Basic (ability UNIQUE) don't get it.
+          e6Merrymake: e >= 6 && godmode,
+          e6ResPen: e >= 6,
+        },
+      }),
+
+      teammateState: (_attacker: Member): TeammateState => ({
+        characterConditionals: {
+          e1Vulnerability: e >= 1 && godmode && alive(),
+          e6ResPen: e >= 6,
+        },
+      }),
+
+      onBattleStart: ({ techniques }) => {
+        if (!techniques) return
+        // The Technique triggers the Top Loot Box "corresponding to Funky Munch Bean" (TextMap 17838810875921160486; review
+        // 2026-12-04): 3 Punchline, no Skill Points. Its damage is technique damage, not priced.
+        elation.gainPunchline(FUNKY_PUNCHLINE, me)
+      },
+    }
+  },
+}

@@ -40,7 +40,7 @@ npm install
 npm run setup
 ```
 
-For game text you also need the game data tables, `node tools/gamedata/fetch.mjs` (needs the GitHub CLI; the
+For game text you also need the game data tables, `node tools/gamedata/fetch.mjs` (plain HTTPS, no sign-in; the
 tables land in the git-ignored `.gamedata/`). Windows is fine; the maintainer uses Windows and PowerShell.
 
 Before you open a PR, all three must pass:

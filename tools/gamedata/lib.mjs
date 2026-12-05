@@ -1,14 +1,46 @@
 // Shared helpers for reading the game's data tables (DimbreathBot/TurnBasedGameData).
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 
 /** Where fetch.mjs puts the tables. Git-ignored. */
 export const DEFAULT_DIR = resolve(import.meta.dirname, '../../.gamedata')
 
+/** The datamine every gamedata script reads. */
+export const REPO = 'DimbreathBot/TurnBasedGameData'
+
+/**
+ * One file of the datamine at a commit (or branch), e.g. download('ExcelOutput/MazeBuff.json', '957e082...').
+ * Plain HTTPS from raw.githubusercontent.com: no GitHub CLI or sign-in needed. The only download path of the
+ * gamedata tools (fetch.mjs, lc-text.mjs).
+ */
+export async function download(path, ref) {
+  const url = `https://raw.githubusercontent.com/${REPO}/${ref}/${path.split('/').map(encodeURIComponent).join('/')}`
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`${path} @ ${ref}: HTTP ${res.status} (${url})`)
+  return Buffer.from(await res.arrayBuffer())
+}
+
+/** "<full sha> <first line of the commit message>" for a ref (GitHub's API without sign-in: 60 requests an hour). */
+export async function describeCommit(ref) {
+  const res = await fetch(`https://api.github.com/repos/${REPO}/commits/${ref}`, { headers: { Accept: 'application/vnd.github+json' } })
+  if (!res.ok) throw new Error(`commit ${ref}: HTTP ${res.status}`)
+  const c = await res.json()
+  return `${c.sha} ${c.commit.message.split('\n')[0]}`
+}
+
+/** Writes beside the target and renames over it, so a script reading the tables never sees half a file. */
+export function writeAtomic(file, bytes) {
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(`${file}.part`, bytes)
+  renameSync(`${file}.part`, file)
+}
+
+/** One table, `${dir}/${name}.json`. Text hashes are 64-bit, beyond what a JS number holds, so they stay strings. */
+export const readTable = (dir, name) =>
+  JSON.parse(readFileSync(`${dir}/${name}.json`, 'utf8').replace(/"Hash":\s*(\d+)/g, '"Hash":"$1"'))
+
 export function open(dir = DEFAULT_DIR) {
-  // Text hashes are 64-bit, beyond what a JS number holds, so keep them as strings.
-  const load = (name) =>
-    JSON.parse(readFileSync(`${dir}/${name}.json`, 'utf8').replace(/"Hash":\s*(\d+)/g, '"Hash":"$1"'))
+  const load = (name) => readTable(dir, name)
   const text = JSON.parse(readFileSync(`${dir}/TextMapEN.json`, 'utf8'))
   /** Text for a `{ Hash }` field, or for a string key such as "AvatarRankDesc_130801". */
   const t = (ref) => {

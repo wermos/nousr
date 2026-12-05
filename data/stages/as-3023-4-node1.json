@@ -1,0 +1,1426 @@
+{
+  "format": "nousr-stage",
+  "version": 1,
+  "id": "as-3023-4-node1",
+  "mode": "as",
+  "name": "Navigator's Netherveil - difficulty 4 node 1: The Long-Suffering Conductor",
+  "source": "DimbreathBot/TurnBasedGameData @ 957e082: StageConfig 420564, ChallengeBossMazeConfig 30234",
+  "generated_by": "tools/gamedata/stages/build-stages.mjs",
+  "level": 90,
+  "period": "as-2026-11-navigators-netherveil",
+  "period_dates": "2026-11-16 to 2026-12-28 (UTC+8, README)",
+  "cycles": {
+    "first": 150,
+    "later": 100,
+    "limit": null,
+    "limit_scope": "Apocalyptic Shadow uses an action-value timer (ScoringGroup 902 \"Remaining Action Value\", display Countdown): ConstValueChallengeCommon Strong_Challenge_Battle_MaxDelaySlice 200 (the HUD shows 2,000 AV; read as slices of 10 AV), used by StrongChallenge_Scoring_Ability_0002 (src/modes/apocalypticShadow.ts)."
+  },
+  "weakness_hint": [
+    "physical",
+    "fire",
+    "quantum",
+    "imaginary"
+  ],
+  "waves": [
+    {
+      "enemies": [
+        "the-long-suffering-conductor-501402404"
+      ]
+    }
+  ],
+  "enemies": {
+    "the-long-suffering-conductor-501402404": {
+      "id": "the-long-suffering-conductor-501402404",
+      "monster_id": 501402404,
+      "name": "The Long-Suffering Conductor",
+      "rank": "LittleBoss",
+      "level": 90,
+      "hp": 19357998,
+      "atk": 662.78,
+      "def": 1100,
+      "spd": 176.88,
+      "toughness": 1440,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "quantum",
+        "imaginary"
+      ],
+      "res": 0.6,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0,
+        "ice": 0.6,
+        "lightning": 0.6,
+        "wind": 0.6,
+        "quantum": 0,
+        "imaginary": 0
+      },
+      "control_res": 0.5,
+      "debuff_res": {
+        "ctrl": 0.5
+      },
+      "effect_res": 0.4,
+      "initial_delay_ratio": 0,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Soulmend Shears",
+          "target": "single",
+          "multiplier": 3,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "quantum",
+          "skill_id": 501402401,
+          "params": [
+            3,
+            0
+          ],
+          "text": "Deals minor Quantum DMG to one designated target."
+        },
+        {
+          "id": "skill03",
+          "name": "High-Temp Sterilization Mode",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "damage_type": "quantum",
+          "skill_id": 501402403,
+          "params": [
+            0.3,
+            2,
+            0.44,
+            0.1,
+            4,
+            0.22
+          ],
+          "text": "Enters the \"Steam Wash\" state, increasing DMG dealt by this unit, and gains a set number of \"Lasting Antibac\" stacks, reducing the DMG this unit receives. When all stacks of \"Lasting Antibac\" are removed, exits the \"Steam Wash\" state and receives massive DMG.",
+          "kind": "enhance",
+          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+        },
+        {
+          "id": "skill02",
+          "name": "Zero-Blind-Spot Cleanse",
+          "target": "aoe",
+          "multiplier": 3,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "quantum",
+          "skill_id": 501402402,
+          "params": [
+            3,
+            3
+          ],
+          "text": "Deals Quantum DMG to all targets and grants the target team Punchline."
+        },
+        {
+          "id": "skill04",
+          "name": "Potent Foam Soap",
+          "target": "aoe",
+          "multiplier": 1.5,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "quantum",
+          "skill_id": 501402404,
+          "params": [
+            1.5,
+            1,
+            0.02,
+            5,
+            2,
+            1
+          ],
+          "text": "Deals Quantum DMG to all targets and applies the \"Work Is Bliss!\" effect, while causing the target team to gain Punchline."
+        },
+        {
+          "id": "skill05",
+          "name": "Duty Prep in Progress...",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "damage_type": "quantum",
+          "skill_id": 501402405,
+          "params": [],
+          "text": "Enters the \"Raring to Go\" state and gains the \"Weakness Protected\" effect. Uses \"Saturation Cleaning!\" in the next action.",
+          "kind": "charging"
+        },
+        {
+          "id": "skill06",
+          "name": "Saturation Cleaning!",
+          "target": "aoe",
+          "multiplier": 5,
+          "energy": 15,
+          "tag": "AoE ATK",
+          "damage_type": "quantum",
+          "skill_id": 501402406,
+          "params": [
+            5,
+            8
+          ],
+          "text": "Deals massive Quantum DMG to all targets and grants the target team Punchline."
+        }
+      ],
+      "max_phase": 2,
+      "phases": [
+        {
+          "phase": 1,
+          "hp_ratio": 1,
+          "hp_ratio_source": "default (no PhaseMaxHPRatio)",
+          "opening": [
+            "skill01",
+            "skill03"
+          ],
+          "pattern": [
+            "skill01",
+            "skill02"
+          ]
+        },
+        {
+          "phase": 2,
+          "hp_ratio": 1.2,
+          "hp_ratio_source": "PhaseMaxHPRatio = PassiveSkill03 (MonsterSkillConfig 501402409) param 0",
+          "opening": [
+            "skill04",
+            "skill02"
+          ],
+          "pattern": [
+            "skill02",
+            "skill05",
+            "skill06",
+            "skill01",
+            "skill04",
+            "skill02"
+          ],
+          "enter": {
+            "trigger": "hp-zero",
+            "refill": true,
+            "dispel": true,
+            "kill_summons": false,
+            "action_delay": 0,
+            "ai_flag": 1,
+            "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_PhaseController_IF OnLimboWaitHeal -> Monster_W5_Pam_PassiveSkill_PhaseChange_Insert_IF -> GlobalTaskListTemplate Monster_ChangePhase"
+          }
+        }
+      ],
+      "interactions": [
+        {
+          "kind": "phase-summons",
+          "phases": [
+            {
+              "phase": 1,
+              "summons": [
+                {
+                  "key": "daybreak-squadron-blazeweaver-5013052",
+                  "delay": 1.2
+                },
+                {
+                  "key": "daybreak-squadron-cinderborne-5013072",
+                  "delay": 0.6
+                }
+              ]
+            },
+            {
+              "phase": 2,
+              "summons": [
+                {
+                  "key": "daybreak-squadron-blazeweaver-5013052",
+                  "delay": 1.2
+                },
+                {
+                  "key": "daybreak-squadron-cinderborne-5013072",
+                  "delay": 0.3
+                },
+                {
+                  "key": "daybreak-squadron-azurewing-5013042",
+                  "delay": 0.6
+                },
+                {
+                  "key": "daybreak-squadron-dawnlance-5013062",
+                  "delay": 0.9
+                }
+              ]
+            }
+          ],
+          "replace": true,
+          "enter_state": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_PassiveSkill02_Phase01_IF OnStart CreateBattleEvent 20057 (_SummonID01..04, PassiveSkill03_P3..P6_DelayRatio = PassiveSkill03[2..5]) + Modifier_BattleEventAbility_SummonMonster_IF (OnStack: TurnInsertAbility at once) -> BattleEventAbility_W5_Pam_SummonMonster_IF: SummonMonster _SummonID01 (DelayRatio P3) and _SummonID02 (P5) while AllDarkTeam < 4, then TurnInsertAbility Monster_W5_Ranger_00_Skill03_Insert_Phase01_IF on the CurrentRanger 1 member (Daybreak Will on the whole squad, Config/ConfigAbility/Monster/Monster_W5_Ranger_00_Ability_IF.json Skill03_Insert_Phase03_IF); Monster_W5_Pam_PassiveSkill_PhaseChange_Insert_IF: ForceKill + SetDieImmediately of every W5_Ranger_IF, then CreateBattleEvent 20057 + Modifier_BattleEventAbility_SummonMonster_Phase02_IF -> BattleEventAbility_W5_Pam_SummonMonster_Phase02_IF: _SummonID01 (P3), _02 (P4), _03 (P5), _04 (P6), the same insert",
+          "text": "Talent \"Scrubber's Mutiny\": \"At the start of each phase, the Venue Protocol Enforcer summons reinforcements\"; trait \"Peak Friendship\": \"When Daybreak Squadron is summoned, it immediately uses Daybreak Will to enter the Daybreak Forcefield state.\""
+        },
+        {
+          "kind": "immunity-from-summons",
+          "toughness_protection": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Ranger_00_Ability_IF.json: Skill03_Phase02_IF / Skill03_Insert_Phase03_IF add MMonster_W5_Ranger_00_Resistance_<Type>_IF_ForPam to the Pam_MainBoss (by CurrentRanger: 0 Quantum, 1 Fire, 2 Imaginary, 3 Physical): OnBeforeBeingHitAll of that Type ModifyDamageData ConstFinalDamage 0; OnStack (not broken) MMonster_W5_Ranger_00_Protect_Weakness_IF_ForPam (MuteBreak, StackWeakness Protected all Types; off while broken, back OnEndBreak); removed by the member's MMonster_W5_Ranger_00_Shield_IF OnDestroy, its DeathRattle, or its death (RemoveWhenCasterDead)",
+          "text": "Trait \"Peak Friendship\" / talent \"Innovative Bleach\": \"While Daybreak Squadron is in the Daybreak Forcefield state, the Boss Mirage gains a Damage Immunity effect of the same Type as that Daybreak Squadron member, and gains the Weakness Protected effect.\""
+        },
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "Alloy Pommy (an ally battle event, 20058, created with each squadron summon): 1 Charge per Punchline an ally gains, at PassiveSkill01[0] (80) it uses an Enhanced Basic ATK that removes 1 Lasting Antibac stack and reduces the Conductor's Toughness through Weakness Protected; it gets an extra turn when an ally defeats a Daybreak Squadron member",
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: BattleEventAbility_W5_Pam_SummonMonster_IF CreateBattleEvent 20058 (ModifyActionDelay PassiveSkill03_P5); Config/ConfigAbility/Monster/Monster_W5_PamPart_00_Ability.json; Config/ConfigAbility/Monster/Monster_W5_Ranger_00_Ability_IF.json MMonster_W5_Ranger_00_DeathRattle_IF (killer TeamLight -> MAvatar_W5_PamPart_ExtraAction_Mark)"
+        },
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "Steam Wash (Skill03, used again when its second HP bar starts): DMG dealt +Skill03[0] (30%), \"Lasting Antibac\" Modifier_Monster_W5_Pam_00_DefenceUp of Skill03[1] (2) layers x Skill03[2] (44%) on its first HP bar, Skill03[4] (4) x Skill03[5] (22%) on its second; only the Alloy Pommy removes layers; at 0 it ends and the Conductor takes massive DMG",
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_Skill03_Phase02_IF (Modifier_Monster_W5_Pam_00_Rage MDF_PropertyValue Skill03[0], _DefenceUp MaxLayer / MDF_PropertyValue per HP bar); Monster_W5_Pam_00_Ability.json Modifier_Monster_W5_Pam_00_DefenceUp"
+        }
+      ],
+      "traits": [
+        {
+          "marker": "MMonster_W5_Pam_00_IF_SkillEX01",
+          "name": "Steadfast Safeguard",
+          "gate": "HardLevel GreaterEqual 1 (this monster: 4)",
+          "active": true,
+          "applies": [
+            "mode: as.steadfast_safeguard (src/modes/apocalypticShadow.ts)",
+            "not modelled: SoftFrenzyController (the boss's DMG grows over time)"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_IF_SkillEX01; Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_PassiveSkill01_Phase01_IF OnStart: with this marker adds MMonster_W2_Cocolia_00_IF_SuperArmorController (SkillEX01[0..2]) and MMonster_W2_Cocolia_00_IF_SoftFrenzyController (SkillEX05[0..3]: start delay, interval, max layers, DMG per layer)"
+        },
+        {
+          "marker": "MMonster_W5_Pam_00_IF_SkillEX03",
+          "name": "Mountainous Poise",
+          "gate": "HardLevel GreaterEqual 3 (this monster: 4)",
+          "active": true,
+          "applies": [
+            "tally-state.count"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_IF_SkillEX03; Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: MMonster_W5_Pam_00_IF_SkillEX03 OnStack / OnListenCharacterCreate puts MMonster_W5_Pam_00_IF_SkillEX03_Mark on every W5_Ranger_IF (Daybreak Squadron); Config/ConfigAbility/Monster/Monster_W5_Ranger_00_Ability_IF.json: Skill03_Phase02_IF / Skill03_Insert_Phase03_IF give MMonster_W5_Ranger_00_Shield_IF MDF_MaxCharge = Skill03[3] with the mark, Skill03[0] without"
+        },
+        {
+          "marker": "MMonster_W5_Pam_00_IF_SkillEX04",
+          "name": "Indestructible",
+          "gate": "HardLevel GreaterEqual 4 (this monster: 4)",
+          "active": true,
+          "applies": [
+            "tally-state.dmg_reduction"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_IF_SkillEX04; Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json: Monster_W5_Pam_00_IF_SkillEX04 adds MMonster_W5_Pam_00_IF_SkillEX04 (MDF_AllDamageReduce = SkillEX04[0]); its OnListenModifierAdd of MMonster_W5_Ranger_00_Shield_IF on a W5_Ranger_IF adds MMonster_W5_Ranger_00_AllDamageReduce_IF (StackProperty AllDamageReduce MDF_AllDamageReduce), removed with the Shield"
+        }
+      ],
+      "opening": [
+        "skill01",
+        "skill03"
+      ],
+      "pattern": [
+        "skill01",
+        "skill02"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "phases": [
+          {
+            "phase": 1,
+            "opening": [
+              "skill01",
+              "skill03"
+            ],
+            "pattern": [
+              "skill01",
+              "skill02"
+            ],
+            "note": "walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill03 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=3: Skill01 | AIFlag=4: Skill02 (else Skill01 if ByIsContainModifier(ModifierName=OneMore))"
+          },
+          {
+            "phase": 2,
+            "opening": [
+              "skill04",
+              "skill02"
+            ],
+            "pattern": [
+              "skill02",
+              "skill05",
+              "skill06",
+              "skill01",
+              "skill04",
+              "skill02"
+            ],
+            "note": "walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill04 | AIFlag=2: Skill02 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=3: Skill02 | AIFlag=4: Skill05 (else Skill02 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=5: Skill06 | AIFlag=6: Skill01 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=7: Skill04 | AIFlag=8: Skill02"
+          }
+        ],
+        "notes": "Monster_W5_Pam_00_AI (AIStepper groups per phase). Phase 1: Skill01 -> Skill03 (High-Temp Sterilization: Steam Wash, DMG up + Lasting Antibac stacks that reduce DMG taken; removing every stack ends it and deals massive DMG to it) -> then Skill01, Skill02 (AoE 300%) alternating. Phase 2: Skill04 (Potent Foam Soap) -> Skill02 -> Skill02 -> Skill05 (Duty Prep: Charging + Weakness Protected) -> Skill06 (Saturation Cleaning! AoE 500%) -> Skill01 -> Skill04 -> Skill02 -> back to the 2nd Skill02. On an extra action (\"OneMore\") it uses Skill01/Skill02 and stays. Talent Scrubber's Mutiny: at each phase start the Venue Protocol Enforcer summons reinforcements for both sides (Daybreak Squadron for it; an \"Alloy Pommy\" for the player that charges 1 per Punchline and, at 80, uses an Enhanced Basic ATK removing 1 Lasting Antibac). Talent Innovative Bleach: while a Daybreak Squadron member is in Daybreak Forcefield the Conductor is immune to that member's Type and Weakness Protected. || Config/ConfigAI/Monster_W5_Pam_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs); phase 1 shown as the pattern, every phase in phases[]: walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill03 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=3: Skill01 | AIFlag=4: Skill02 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)). Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W5_Pam_00_AI.json"
+      },
+      "summons": [
+        "daybreak-squadron-blazeweaver-5013052",
+        "daybreak-squadron-cinderborne-5013072",
+        "daybreak-squadron-azurewing-5013042",
+        "daybreak-squadron-dawnlance-5013062"
+      ],
+      "mechanics": [
+        "boss-phases:2",
+        "steadfast-safeguard"
+      ],
+      "passives": [
+        {
+          "skill_id": 501402408,
+          "key": "PassiveSkill01",
+          "name": "Scrubber's Mutiny",
+          "params": [
+            80,
+            0,
+            0,
+            10
+          ],
+          "text": "At the start of each phase, the \"Venue Protocol Enforcer\" summons reinforcements for both sides. Each time an ally gains 1 Punchline, the ally's \"Alloy Pommy\" accumulates 1 Charge. Upon reaching 80 Charge, it can use Enhanced Basic ATK to remove 1 stack of the \"Lasting Antibac\" effect from \"The Long-Suffering Conductor\" and ignore the \"Weakness Protected\" effect to forcibly reduce Toughness. A maximum of 1 ally \"Alloy Pommy\" can exist, and it cannot be targeted by either side."
+        },
+        {
+          "skill_id": 501402409,
+          "key": "PassiveSkill03",
+          "name": "Innovative Bleach",
+          "params": [
+            1.2,
+            1.75,
+            1.2,
+            0.3,
+            0.6,
+            0.9
+          ],
+          "text": "While \"Daybreak Squadron\" is in the \"Daybreak Forcefield\" state, \"The Long-Suffering Conductor\" gains a \"Damage Immunity\" effect of the same Type as that \"Daybreak Squadron\" member, while also gaining the \"Weakness Protected\" effect. When any \"Daybreak Squadron\" member is defeated by an ally target, the target \"Alloy Pommy\" immediately gains 1 extra turn, during which it can use its Enhanced Basic ATK."
+        },
+        {
+          "skill_id": 501402411,
+          "key": "SkillEX01",
+          "params": [
+            0.5,
+            1,
+            1.5
+          ],
+          "text": "(text not found)"
+        },
+        {
+          "skill_id": 501402415,
+          "key": "SkillEX05",
+          "params": [
+            40,
+            20,
+            4,
+            0.1
+          ],
+          "text": "(text not found)"
+        },
+        {
+          "skill_id": 501402414,
+          "key": "SkillEX04",
+          "params": [
+            0.75
+          ],
+          "text": "(text not found)"
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 5014024 base x MonsterConfig 501402404 ratio x EliteGroup 92 x HardLevelGroup 1 Lv90. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum). MonsterConfig DynamicValues HardLevel 4 (difficulty tier the ability files read).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 501402404, MonsterTemplateConfig 5014024, EliteGroup 92, HardLevelGroup 1:90, MonsterSkillConfig 501402401/501402403/501402402/501402404/501402405/501402406/501402408/501402409/501402411/501402415/501402414",
+        "ratios": {
+          "template": {
+            "hp": 32550,
+            "atk": 18,
+            "def": 210,
+            "spd": 134,
+            "toughness": 1200
+          },
+          "monster": {
+            "hp": 1.142857,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1,
+            "toughness_value": 240
+          },
+          "eliteGroup": {
+            "id": 92,
+            "hp": 2.2,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 90,
+            "hp": 236.53471,
+            "atk": 36.821384,
+            "def": 5.238095,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W5_Pam_00_AI.json",
+        "phases": "Config/ConfigCharacter/Monster/Monster_W5_Pam_00_Config_IF.json, Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json, Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability.json"
+      }
+    },
+    "daybreak-squadron-blazeweaver-5013052": {
+      "id": "daybreak-squadron-blazeweaver-5013052",
+      "monster_id": 5013052,
+      "name": "Daybreak Squadron: Blazeweaver",
+      "rank": "Elite",
+      "level": 90,
+      "hp": 3145675,
+      "atk": 552.32,
+      "def": 1100,
+      "spd": 158.4,
+      "toughness": 480,
+      "weaknesses": [
+        "physical",
+        "quantum",
+        "imaginary"
+      ],
+      "res": 0.6,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0.8,
+        "ice": 0.6,
+        "lightning": 0.6,
+        "wind": 0.6,
+        "quantum": 0,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Daybreak Blade",
+          "target": "single",
+          "multiplier": 4,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "fire",
+          "skill_id": 501305201,
+          "params": [
+            4
+          ],
+          "text": "Deals Fire DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Daybreak Flywheel",
+          "target": "blast",
+          "multiplier": 6,
+          "energy": 5,
+          "tag": "Blast",
+          "damage_type": "fire",
+          "skill_id": 501305202,
+          "params": [
+            6,
+            3,
+            0.15,
+            60,
+            1
+          ],
+          "text": "Deals Fire DMG to one designated target and adjacent targets.",
+          "adjacent_multiplier": 3
+        },
+        {
+          "id": "skill03",
+          "name": "Daybreak Will",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 501305203,
+          "params": [
+            8,
+            1,
+            2,
+            16
+          ],
+          "text": "Applies \"Daybreak Forcefield\" to this unit and all other Daybreak Squadron members. While in this state, Daybreak Squadron is immune to DMG of its own Type and continuously uses \"Shadow Dance of the Daybreak Blade.\" It is also immune to Crowd Control debuffs, and its Toughness cannot be reduced. When Daybreak Squadron is in the \"Daybreak Forcefield\" state, it uses \"Daybreak Dispersal\" after being attacked a certain number of times. If an attack deals Elation DMG, that attack instead increases the tally by 2.",
+          "kind": "enhance"
+        },
+        {
+          "id": "skill04",
+          "name": "Shadow Dance of the Daybreak Blade",
+          "target": "single",
+          "multiplier": 8,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "fire",
+          "skill_id": 501305204,
+          "params": [
+            8
+          ],
+          "text": "Deals massive Fire DMG to one designated target."
+        },
+        {
+          "id": "skill05",
+          "name": "Daybreak Dispersal",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Others",
+          "skill_id": 501305205,
+          "params": [
+            0.3,
+            0.6,
+            2,
+            0.3
+          ],
+          "text": "Dispels \"Daybreak Forcefield,\" loses a certain amount of HP, and applies \"Disheartened\" to this unit, increasing DMG taken and reducing this unit's Fire RES.",
+          "kind": "others"
+        }
+      ],
+      "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "tally-state",
+          "immune": [
+            "fire"
+          ],
+          "toughness_protection": true,
+          "dmg_reduction": 0.75,
+          "count": 16,
+          "per_attack": 1,
+          "per_elation_attack": 2,
+          "entered_by": "skill03",
+          "enter_scope": "all",
+          "exit_hp_loss": 0.3,
+          "exit_action_gauge": 1,
+          "debuff_turns": 2,
+          "debuff_dmg_taken": 0.3,
+          "debuff_res_down": 0.6,
+          "state_pattern": [
+            "skill04"
+          ],
+          "exit_rotation": [
+            "skill01",
+            "skill02",
+            "skill02",
+            "skill03"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Ranger_00_Ability_IF.json: MMonster_W5_Ranger_00_Shield_IF (Daybreak Forcefield; flags MuteBreak, Endurance, MechanicShield): OnStack StackWeakness Protected AllType; OnBeforeBeingHitAll SwitchCaseByDynamicValue CurrentRanger -> own Type ConstFinalDamage 0, else AllDamageReduce while MMonster_W5_Ranger_00_AllDamageReduce_IF (Indestructible); OnBeforeBeingHit marks \"attacked\", OnAfterBeingAttackedEnd: CurrentChargeValue += MDF_HitCharge (Skill03[1]) or MDF_HitCharge_ElationDamage (Skill03[2]) when the attack had ElationDamage; at MaxChargeValue (Skill03[3] with MMonster_W5_Pam_00_IF_SkillEX03_Mark, else Skill03[0]) TurnInsertAbility Skill05_Insert_Phase01_IF (MonsterChangeState). Skill05_Insert_Phase02_IF (Daybreak Dispersal): RemoveModifier Shield, MMonster_W5_Ranger_00_Debuff_<Type>_IF LifeTime Skill05[2] (AllDamageTypeTakenRatio Skill05[0], <Type>ResistanceDelta -Skill05[1]; removed when the Shield comes back), LoseHPByRatio MaxHP x Skill05[3] Floor 1, SetActionDelay 1, AIFlag 1. Skill03_Phase01_IF: CurrentRanger 1 with teammates -> Skill03_Phase01_IF_CoopTrigger + Phase03 (Forcefield on every squad member not in it, not broken or controlled), else Phase02 (itself); Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json (AIFlag 5: Skill04 every turn; 1 -> Skill01, Skill02, Skill02, Skill03)",
+          "text": "Skill03 \"Daybreak Will\": \"immune to DMG of its own Type ... its Toughness cannot be reduced ... uses Daybreak Dispersal after being attacked a certain number of times. If an attack deals Elation DMG, that attack instead increases the tally by 2.\"; Skill05 \"Daybreak Dispersal\"; traits \"Mountainous Poise\" (more attacks needed) and \"Indestructible\" (DMG taken greatly reduced in the Forcefield)."
+        }
+      ],
+      "opening": [
+        "skill02",
+        "skill03"
+      ],
+      "pattern": [
+        "skill04"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "Daybreak Squadron (summoned by the Conductor, Monster_W5_Ranger_00_AI_IF, CustomValues AIFlag 3): Skill02 (Flywheel, blast) -> Skill03 (Daybreak Will: Forcefield on the squad; immune to own Type, no Toughness damage, CC immune) -> Skill04 (Shadow Dance 800%) every turn while in Forcefield; Skill05 (Daybreak Dispersal) ends it - the trigger is in its ability file (not decoded). || Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=3 (MonsterConfig CustomValues). Steps: AIFlag=3: Skill02 | AIFlag=4: Skill03 | AIFlag=5: Skill04. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json"
+      },
+      "mechanics": [
+        "voracity-corrosion-3"
+      ],
+      "passives": [],
+      "notes": "Stats = MonsterTemplateConfig 5013052 base x MonsterConfig 5013052 ratio x EliteGroup 92 x HardLevelGroup 1 Lv90. Summoned (by the-long-suffering-conductor-501402404); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5013052, MonsterTemplateConfig 5013052, EliteGroup 92, HardLevelGroup 1:90, MonsterSkillConfig 501305201/501305202/501305203/501305204/501305205",
+        "ratios": {
+          "template": {
+            "hp": 6045,
+            "atk": 15,
+            "def": 210,
+            "spd": 120,
+            "toughness": 480
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 92,
+            "hp": 2.2,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 90,
+            "hp": 236.53471,
+            "atk": 36.821384,
+            "def": 5.238095,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json"
+      },
+      "voracity_pattern": [
+        1,
+        0
+      ]
+    },
+    "daybreak-squadron-cinderborne-5013072": {
+      "id": "daybreak-squadron-cinderborne-5013072",
+      "monster_id": 5013072,
+      "name": "Daybreak Squadron: Cinderborne",
+      "rank": "Elite",
+      "level": 90,
+      "hp": 3145675,
+      "atk": 552.32,
+      "def": 1100,
+      "spd": 158.4,
+      "toughness": 480,
+      "weaknesses": [
+        "fire",
+        "quantum",
+        "imaginary"
+      ],
+      "res": 0.6,
+      "res_by_element": {
+        "physical": 0.8,
+        "fire": 0,
+        "ice": 0.6,
+        "lightning": 0.6,
+        "wind": 0.6,
+        "quantum": 0,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Daybreak Blade",
+          "target": "single",
+          "multiplier": 4,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "physical",
+          "skill_id": 501307201,
+          "params": [
+            4
+          ],
+          "text": "Deals Physical DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Daybreak Flywheel",
+          "target": "blast",
+          "multiplier": 6,
+          "energy": 5,
+          "tag": "Blast",
+          "damage_type": "physical",
+          "skill_id": 501307202,
+          "params": [
+            6,
+            3,
+            0.15,
+            60,
+            1
+          ],
+          "text": "Deals Physical DMG to one designated target and adjacent targets.",
+          "adjacent_multiplier": 3
+        },
+        {
+          "id": "skill03",
+          "name": "Daybreak Will",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 501307203,
+          "params": [
+            8,
+            1,
+            2,
+            16
+          ],
+          "text": "Applies \"Daybreak Forcefield\" to this unit. While in this state, Daybreak Squadron is immune to DMG of its own Type and continuously uses \"Shadow Dance of the Daybreak Blade.\" It is also immune to Crowd Control debuffs, and its Toughness cannot be reduced. When Daybreak Squadron is in the \"Daybreak Forcefield\" state, it uses \"Daybreak Dispersal\" after being attacked a certain number of times. If an attack deals Elation DMG, that attack instead increases the tally by 2.",
+          "kind": "enhance"
+        },
+        {
+          "id": "skill04",
+          "name": "Shadow Dance of the Daybreak Blade",
+          "target": "single",
+          "multiplier": 8,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "physical",
+          "skill_id": 501307204,
+          "params": [
+            8
+          ],
+          "text": "Deals massive Physical DMG to one designated target."
+        },
+        {
+          "id": "skill05",
+          "name": "Daybreak Dispersal",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Others",
+          "skill_id": 501307205,
+          "params": [
+            0.3,
+            0.6,
+            2,
+            0.3
+          ],
+          "text": "Dispels \"Daybreak Forcefield,\" loses a certain amount of HP, and applies \"Disheartened\" to this unit, increasing DMG taken and reducing this unit's Physical RES.",
+          "kind": "others"
+        }
+      ],
+      "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "tally-state",
+          "immune": [
+            "physical"
+          ],
+          "toughness_protection": true,
+          "dmg_reduction": 0.75,
+          "count": 16,
+          "per_attack": 1,
+          "per_elation_attack": 2,
+          "entered_by": "skill03",
+          "enter_scope": "self",
+          "exit_hp_loss": 0.3,
+          "exit_action_gauge": 1,
+          "debuff_turns": 2,
+          "debuff_dmg_taken": 0.3,
+          "debuff_res_down": 0.6,
+          "state_pattern": [
+            "skill04"
+          ],
+          "exit_rotation": [
+            "skill01",
+            "skill02",
+            "skill02",
+            "skill03"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Ranger_00_Ability_IF.json: MMonster_W5_Ranger_00_Shield_IF (Daybreak Forcefield; flags MuteBreak, Endurance, MechanicShield): OnStack StackWeakness Protected AllType; OnBeforeBeingHitAll SwitchCaseByDynamicValue CurrentRanger -> own Type ConstFinalDamage 0, else AllDamageReduce while MMonster_W5_Ranger_00_AllDamageReduce_IF (Indestructible); OnBeforeBeingHit marks \"attacked\", OnAfterBeingAttackedEnd: CurrentChargeValue += MDF_HitCharge (Skill03[1]) or MDF_HitCharge_ElationDamage (Skill03[2]) when the attack had ElationDamage; at MaxChargeValue (Skill03[3] with MMonster_W5_Pam_00_IF_SkillEX03_Mark, else Skill03[0]) TurnInsertAbility Skill05_Insert_Phase01_IF (MonsterChangeState). Skill05_Insert_Phase02_IF (Daybreak Dispersal): RemoveModifier Shield, MMonster_W5_Ranger_00_Debuff_<Type>_IF LifeTime Skill05[2] (AllDamageTypeTakenRatio Skill05[0], <Type>ResistanceDelta -Skill05[1]; removed when the Shield comes back), LoseHPByRatio MaxHP x Skill05[3] Floor 1, SetActionDelay 1, AIFlag 1. Skill03_Phase01_IF: CurrentRanger 1 with teammates -> Skill03_Phase01_IF_CoopTrigger + Phase03 (Forcefield on every squad member not in it, not broken or controlled), else Phase02 (itself); Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json (AIFlag 5: Skill04 every turn; 1 -> Skill01, Skill02, Skill02, Skill03)",
+          "text": "Skill03 \"Daybreak Will\": \"immune to DMG of its own Type ... its Toughness cannot be reduced ... uses Daybreak Dispersal after being attacked a certain number of times. If an attack deals Elation DMG, that attack instead increases the tally by 2.\"; Skill05 \"Daybreak Dispersal\"; traits \"Mountainous Poise\" (more attacks needed) and \"Indestructible\" (DMG taken greatly reduced in the Forcefield)."
+        }
+      ],
+      "opening": [
+        "skill02",
+        "skill03"
+      ],
+      "pattern": [
+        "skill04"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "As Blazeweaver (Daybreak Squadron). || Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=3 (MonsterConfig CustomValues). Steps: AIFlag=3: Skill02 | AIFlag=4: Skill03 | AIFlag=5: Skill04. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json"
+      },
+      "mechanics": [
+        "voracity-corrosion-3"
+      ],
+      "passives": [],
+      "notes": "Stats = MonsterTemplateConfig 5013072 base x MonsterConfig 5013072 ratio x EliteGroup 92 x HardLevelGroup 1 Lv90. Summoned (by the-long-suffering-conductor-501402404); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5013072, MonsterTemplateConfig 5013072, EliteGroup 92, HardLevelGroup 1:90, MonsterSkillConfig 501307201/501307202/501307203/501307204/501307205",
+        "ratios": {
+          "template": {
+            "hp": 6045,
+            "atk": 15,
+            "def": 210,
+            "spd": 120,
+            "toughness": 480
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 92,
+            "hp": 2.2,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 90,
+            "hp": 236.53471,
+            "atk": 36.821384,
+            "def": 5.238095,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json"
+      },
+      "voracity_pattern": [
+        0,
+        1
+      ]
+    },
+    "daybreak-squadron-azurewing-5013042": {
+      "id": "daybreak-squadron-azurewing-5013042",
+      "monster_id": 5013042,
+      "name": "Daybreak Squadron: Azurewing",
+      "rank": "Elite",
+      "level": 90,
+      "hp": 2661725,
+      "atk": 552.32,
+      "def": 1100,
+      "spd": 158.4,
+      "toughness": 480,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "imaginary"
+      ],
+      "res": 0.6,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0,
+        "ice": 0.6,
+        "lightning": 0.6,
+        "wind": 0.6,
+        "quantum": 0.8,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Daybreak Blade",
+          "target": "single",
+          "multiplier": 4,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "quantum",
+          "skill_id": 501304201,
+          "params": [
+            4
+          ],
+          "text": "Deals Quantum DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Daybreak Flywheel",
+          "target": "blast",
+          "multiplier": 5,
+          "energy": 5,
+          "tag": "Blast",
+          "damage_type": "quantum",
+          "skill_id": 501304202,
+          "params": [
+            5,
+            3,
+            0.15,
+            60,
+            1
+          ],
+          "text": "Deals Quantum DMG to one designated target and adjacent targets.",
+          "adjacent_multiplier": 3
+        },
+        {
+          "id": "skill03",
+          "name": "Daybreak Will",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 501304203,
+          "params": [
+            8,
+            1,
+            2,
+            16
+          ],
+          "text": "Applies \"Daybreak Forcefield\" to this unit. While in this state, Daybreak Squadron is immune to DMG of its own Type and continuously uses \"Shadow Dance of the Daybreak Blade.\" It is also immune to Crowd Control debuffs, and its Toughness cannot be reduced. When Daybreak Squadron is in the \"Daybreak Forcefield\" state, it uses \"Daybreak Dispersal\" after being attacked a certain number of times. If an attack deals Elation DMG, that attack instead increases the tally by 2.",
+          "kind": "enhance"
+        },
+        {
+          "id": "skill04",
+          "name": "Shadow Dance of the Daybreak Blade",
+          "target": "single",
+          "multiplier": 8,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "quantum",
+          "skill_id": 501304204,
+          "params": [
+            8
+          ],
+          "text": "Deals massive Quantum DMG to one designated target."
+        },
+        {
+          "id": "skill05",
+          "name": "Daybreak Dispersal",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Others",
+          "skill_id": 501304205,
+          "params": [
+            0.3,
+            0.6,
+            2,
+            0.3
+          ],
+          "text": "Dispels \"Daybreak Forcefield,\" loses a certain amount of HP, and applies \"Disheartened\" to this unit, increasing DMG taken and reducing this unit's Quantum RES.",
+          "kind": "others"
+        }
+      ],
+      "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "tally-state",
+          "immune": [
+            "quantum"
+          ],
+          "toughness_protection": true,
+          "dmg_reduction": 0.75,
+          "count": 16,
+          "per_attack": 1,
+          "per_elation_attack": 2,
+          "entered_by": "skill03",
+          "enter_scope": "self",
+          "exit_hp_loss": 0.3,
+          "exit_action_gauge": 1,
+          "debuff_turns": 2,
+          "debuff_dmg_taken": 0.3,
+          "debuff_res_down": 0.6,
+          "state_pattern": [
+            "skill04"
+          ],
+          "exit_rotation": [
+            "skill01",
+            "skill02",
+            "skill02",
+            "skill03"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Ranger_00_Ability_IF.json: MMonster_W5_Ranger_00_Shield_IF (Daybreak Forcefield; flags MuteBreak, Endurance, MechanicShield): OnStack StackWeakness Protected AllType; OnBeforeBeingHitAll SwitchCaseByDynamicValue CurrentRanger -> own Type ConstFinalDamage 0, else AllDamageReduce while MMonster_W5_Ranger_00_AllDamageReduce_IF (Indestructible); OnBeforeBeingHit marks \"attacked\", OnAfterBeingAttackedEnd: CurrentChargeValue += MDF_HitCharge (Skill03[1]) or MDF_HitCharge_ElationDamage (Skill03[2]) when the attack had ElationDamage; at MaxChargeValue (Skill03[3] with MMonster_W5_Pam_00_IF_SkillEX03_Mark, else Skill03[0]) TurnInsertAbility Skill05_Insert_Phase01_IF (MonsterChangeState). Skill05_Insert_Phase02_IF (Daybreak Dispersal): RemoveModifier Shield, MMonster_W5_Ranger_00_Debuff_<Type>_IF LifeTime Skill05[2] (AllDamageTypeTakenRatio Skill05[0], <Type>ResistanceDelta -Skill05[1]; removed when the Shield comes back), LoseHPByRatio MaxHP x Skill05[3] Floor 1, SetActionDelay 1, AIFlag 1. Skill03_Phase01_IF: CurrentRanger 1 with teammates -> Skill03_Phase01_IF_CoopTrigger + Phase03 (Forcefield on every squad member not in it, not broken or controlled), else Phase02 (itself); Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json (AIFlag 5: Skill04 every turn; 1 -> Skill01, Skill02, Skill02, Skill03)",
+          "text": "Skill03 \"Daybreak Will\": \"immune to DMG of its own Type ... its Toughness cannot be reduced ... uses Daybreak Dispersal after being attacked a certain number of times. If an attack deals Elation DMG, that attack instead increases the tally by 2.\"; Skill05 \"Daybreak Dispersal\"; traits \"Mountainous Poise\" (more attacks needed) and \"Indestructible\" (DMG taken greatly reduced in the Forcefield)."
+        }
+      ],
+      "opening": [
+        "skill02",
+        "skill03"
+      ],
+      "pattern": [
+        "skill04"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "As Blazeweaver (Daybreak Squadron). || Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=3 (MonsterConfig CustomValues). Steps: AIFlag=3: Skill02 | AIFlag=4: Skill03 | AIFlag=5: Skill04. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json"
+      },
+      "mechanics": [
+        "voracity-corrosion-3"
+      ],
+      "passives": [],
+      "notes": "Stats = MonsterTemplateConfig 5013042 base x MonsterConfig 5013042 ratio x EliteGroup 92 x HardLevelGroup 1 Lv90. Summoned (by the-long-suffering-conductor-501402404); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5013042, MonsterTemplateConfig 5013042, EliteGroup 92, HardLevelGroup 1:90, MonsterSkillConfig 501304201/501304202/501304203/501304204/501304205",
+        "ratios": {
+          "template": {
+            "hp": 5115,
+            "atk": 15,
+            "def": 210,
+            "spd": 120,
+            "toughness": 480
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 92,
+            "hp": 2.2,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 90,
+            "hp": 236.53471,
+            "atk": 36.821384,
+            "def": 5.238095,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json"
+      }
+    },
+    "daybreak-squadron-dawnlance-5013062": {
+      "id": "daybreak-squadron-dawnlance-5013062",
+      "monster_id": 5013062,
+      "name": "Daybreak Squadron: Dawnlance",
+      "rank": "Elite",
+      "level": 90,
+      "hp": 2661725,
+      "atk": 552.32,
+      "def": 1100,
+      "spd": 158.4,
+      "toughness": 480,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "quantum"
+      ],
+      "res": 0.6,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0,
+        "ice": 0.6,
+        "lightning": 0.6,
+        "wind": 0.6,
+        "quantum": 0,
+        "imaginary": 0.8
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Daybreak Blade",
+          "target": "single",
+          "multiplier": 4,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "imaginary",
+          "skill_id": 501306201,
+          "params": [
+            4
+          ],
+          "text": "Deals Imaginary DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Daybreak Flywheel",
+          "target": "blast",
+          "multiplier": 5,
+          "energy": 5,
+          "tag": "Blast",
+          "damage_type": "imaginary",
+          "skill_id": 501306202,
+          "params": [
+            5,
+            3,
+            0.15,
+            60,
+            1
+          ],
+          "text": "Deals Imaginary DMG to one designated target and adjacent targets.",
+          "adjacent_multiplier": 3
+        },
+        {
+          "id": "skill03",
+          "name": "Daybreak Will",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 501306203,
+          "params": [
+            8,
+            1,
+            2,
+            16
+          ],
+          "text": "Applies \"Daybreak Forcefield\" to this unit. While in this state, Daybreak Squadron is immune to DMG of its own Type and continuously uses \"Shadow Dance of the Daybreak Blade.\" It is also immune to Crowd Control debuffs, and its Toughness cannot be reduced. When Daybreak Squadron is in the \"Daybreak Forcefield\" state, it uses \"Daybreak Dispersal\" after being attacked a certain number of times. If an attack deals Elation DMG, that attack instead increases the tally by 2.",
+          "kind": "enhance"
+        },
+        {
+          "id": "skill04",
+          "name": "Shadow Dance of the Daybreak Blade",
+          "target": "single",
+          "multiplier": 8,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "imaginary",
+          "skill_id": 501306204,
+          "params": [
+            8
+          ],
+          "text": "Deals massive Imaginary DMG to one designated target."
+        },
+        {
+          "id": "skill05",
+          "name": "Daybreak Dispersal",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Others",
+          "skill_id": 501306205,
+          "params": [
+            0.3,
+            0.6,
+            2,
+            0.3
+          ],
+          "text": "Dispels \"Daybreak Forcefield,\" loses a certain amount of HP, and applies \"Disheartened\" to this unit, increasing DMG taken and reducing this unit's Imaginary RES.",
+          "kind": "others"
+        }
+      ],
+      "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "tally-state",
+          "immune": [
+            "imaginary"
+          ],
+          "toughness_protection": true,
+          "dmg_reduction": 0.75,
+          "count": 16,
+          "per_attack": 1,
+          "per_elation_attack": 2,
+          "entered_by": "skill03",
+          "enter_scope": "self",
+          "exit_hp_loss": 0.3,
+          "exit_action_gauge": 1,
+          "debuff_turns": 2,
+          "debuff_dmg_taken": 0.3,
+          "debuff_res_down": 0.6,
+          "state_pattern": [
+            "skill04"
+          ],
+          "exit_rotation": [
+            "skill01",
+            "skill02",
+            "skill02",
+            "skill03"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Ranger_00_Ability_IF.json: MMonster_W5_Ranger_00_Shield_IF (Daybreak Forcefield; flags MuteBreak, Endurance, MechanicShield): OnStack StackWeakness Protected AllType; OnBeforeBeingHitAll SwitchCaseByDynamicValue CurrentRanger -> own Type ConstFinalDamage 0, else AllDamageReduce while MMonster_W5_Ranger_00_AllDamageReduce_IF (Indestructible); OnBeforeBeingHit marks \"attacked\", OnAfterBeingAttackedEnd: CurrentChargeValue += MDF_HitCharge (Skill03[1]) or MDF_HitCharge_ElationDamage (Skill03[2]) when the attack had ElationDamage; at MaxChargeValue (Skill03[3] with MMonster_W5_Pam_00_IF_SkillEX03_Mark, else Skill03[0]) TurnInsertAbility Skill05_Insert_Phase01_IF (MonsterChangeState). Skill05_Insert_Phase02_IF (Daybreak Dispersal): RemoveModifier Shield, MMonster_W5_Ranger_00_Debuff_<Type>_IF LifeTime Skill05[2] (AllDamageTypeTakenRatio Skill05[0], <Type>ResistanceDelta -Skill05[1]; removed when the Shield comes back), LoseHPByRatio MaxHP x Skill05[3] Floor 1, SetActionDelay 1, AIFlag 1. Skill03_Phase01_IF: CurrentRanger 1 with teammates -> Skill03_Phase01_IF_CoopTrigger + Phase03 (Forcefield on every squad member not in it, not broken or controlled), else Phase02 (itself); Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json (AIFlag 5: Skill04 every turn; 1 -> Skill01, Skill02, Skill02, Skill03)",
+          "text": "Skill03 \"Daybreak Will\": \"immune to DMG of its own Type ... its Toughness cannot be reduced ... uses Daybreak Dispersal after being attacked a certain number of times. If an attack deals Elation DMG, that attack instead increases the tally by 2.\"; Skill05 \"Daybreak Dispersal\"; traits \"Mountainous Poise\" (more attacks needed) and \"Indestructible\" (DMG taken greatly reduced in the Forcefield)."
+        }
+      ],
+      "opening": [
+        "skill02",
+        "skill03"
+      ],
+      "pattern": [
+        "skill04"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "As Blazeweaver (Daybreak Squadron). Not in the stage's Voracity list. || Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=3 (MonsterConfig CustomValues). Steps: AIFlag=3: Skill02 | AIFlag=4: Skill03 | AIFlag=5: Skill04. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json"
+      },
+      "mechanics": [],
+      "passives": [],
+      "notes": "Stats = MonsterTemplateConfig 5013062 base x MonsterConfig 5013062 ratio x EliteGroup 92 x HardLevelGroup 1 Lv90. Summoned (by the-long-suffering-conductor-501402404); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5013062, MonsterTemplateConfig 5013062, EliteGroup 92, HardLevelGroup 1:90, MonsterSkillConfig 501306201/501306202/501306203/501306204/501306205",
+        "ratios": {
+          "template": {
+            "hp": 5115,
+            "atk": 15,
+            "def": 210,
+            "spd": 120,
+            "toughness": 480
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 92,
+            "hp": 2.2,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 90,
+            "hp": 236.53471,
+            "atk": 36.821384,
+            "def": 5.238095,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W5_Ranger_00_AI_IF.json"
+      }
+    }
+  },
+  "period_buff": {
+    "id": 3110018,
+    "name": "Ruinous Embers",
+    "params": [
+      0.25,
+      0.15
+    ],
+    "text": "When an enemy target with \"Steadfast Safeguard\" is Weakness Broken, dispels control debuffs for all ally targets and activates their Ultimates. / Increases Skill DMG taken by all enemy targets by 25% and increases Elation DMG taken by 15%.",
+    "source": "MazeBuff 3110018"
+  },
+  "as": {
+    "boss": "the-long-suffering-conductor-501402404",
+    "rules": [
+      "Game text (TextMapEN 7039255158974959772, Apocalyptic Shadow rules): an action-value timer is reduced after every action by either side. If the boss is defeated, score = 100% of the boss HP part plus points for the remaining action value; otherwise only the percentage of boss HP removed counts. Final score = node 1 + node 2.",
+      "Points per boss HP and per remaining action value: ConstValueChallengeCommon Strong_Challenge_Battle_MaxHPScore 2000 and _MaxDelaySliceScore 2000, applied by StrongChallenge_Scoring_Ability_0001/0002 (src/modes/apocalypticShadow.ts)."
+    ],
+    "steadfast_safeguard": {
+      "text": "Damage received by Silver Knight of Virtuous Gallantry is greatly reduced. However, after being Weakness Broken, its action is additionally delayed and it receives more DMG, as well as recovering all targets' Skill Points and activating all targets' Ultimates. (this boss's SkillEX01 has no text; text from the Silver Knight's SkillEX01, MonsterSkillConfig 302401322, which has the same params)",
+      "params": [
+        0.5,
+        1,
+        1.5
+      ],
+      "period_rule": "When an enemy target with \"Steadfast Safeguard\" is Weakness Broken, dispels control debuffs for all ally targets and activates their Ultimates. / Increases Skill DMG taken by all enemy targets by 25% and increases Elation DMG taken by 15%.",
+      "reading": "Boss trait SkillEX01 (same text and params [0.5, 1, 1.5] on all three bosses): DMG taken greatly reduced while Steadfast Safeguard holds; when Weakness Broken its action is delayed further, it takes more DMG, all allies recover Skill Points and their Ultimates are activated (this period: control debuffs on allies dispelled too). The params are [Common_Defence, WeaknessDMGUpRatio, BreakDelay] (the configs pass MDF_IF_BOSS_Common_Defence / _WeaknessDMGUpRatio / _BreakDelay = SkillEX01[0] / [1] / [2] to the SuperArmorController, e.g. Monster_W4_Pollux_00_Ability_IF SkillP01): 50% less DMG unbroken, DMG taken +100% while Broken (both in the in-game trait text, recording 2026.12.05 06.23.45.29), extra delay 150% on the break."
+    },
+    "phases": "Bosses have 2 phases. The `phases` of each boss (decoded by tools/gamedata/stages/phases.mjs from its character config and ability files) give the Max HP ratio, turn pattern and entry of every phase (HP 0 -> limbo -> Monster_ChangePhase: full HP of the new phase and a full toughness bar).",
+    "finality_axiom_choices": [
+      {
+        "id": 3111094,
+        "name": "Magic Time",
+        "params": [
+          0.1,
+          0.2,
+          0.3,
+          0.6
+        ],
+        "text": "At the start of battle, when there are 1/2/3/4 Elation character(s) in the team, increases the Elation of all allies by 10%/20%/30%/60%.",
+        "source": "MazeBuff 3111094"
+      },
+      {
+        "id": 3111095,
+        "name": "Empire of Wealth",
+        "params": [
+          0.2,
+          10
+        ],
+        "text": "When the character in position 1 in the lineup uses an Elation Skill, merrymakes by 20% and gains 10 Punchline.",
+        "source": "MazeBuff 3111095"
+      },
+      {
+        "id": 3111096,
+        "name": "Demon City's Collapse",
+        "params": [
+          0.5,
+          10
+        ],
+        "text": "Increases all ally characters' Skill DMG and Ultimate DMG dealt by 50%. When an Ultimate is used, gain 10 Punchline.",
+        "source": "MazeBuff 3111096"
+      }
+    ],
+    "finality_axiom_note": "ChallengeBossGroupExtra 3023 BuffList1: read as this node's choices (BuffList1/2/3 = node 1/2/3, inferred).",
+    "score_targets": [
+      {
+        "id": 3001,
+        "type": "TOTAL_SCORE",
+        "name": "Gain #1 points",
+        "value": 4000
+      },
+      {
+        "id": 3002,
+        "type": "TOTAL_SCORE",
+        "name": "Gain #1 points",
+        "value": 5200
+      },
+      {
+        "id": 3003,
+        "type": "TOTAL_SCORE",
+        "name": "Gain #1 points",
+        "value": 6600
+      }
+    ],
+    "scoring_group": 902,
+    "bosses_listed": "ChallengeBossMazeExtra 30234 MonsterID1/2/3 = [501402404,401403604,302401304] (the bosses of nodes 1, 2, 3)",
+    "group_maze_buff": {
+      "id": 3031001,
+      "name": "Word Shatter",
+      "params": [
+        0.6,
+        6
+      ],
+      "text": "When allies use their Ultimate to attack an enemy target, inflicts the target with Shatter, stacking up to 6 time(s). At the start of the target's turn or when the target is defeated, deals a set amount of DMG to the target and adjacent targets based on the number of Shatter stacks.",
+      "source": "MazeBuff 3031001",
+      "note": "ChallengeBossGroupConfig MazeBuffID; the stage itself binds MazeBuff 3110018 (StageConfig _BindingMazeBuff), which is period_buff. This one is probably a leftover (not used)."
+    }
+  },
+  "kill_energy": {
+    "value": 10,
+    "scaled_by_err": true,
+    "source": "Config/ConfigAbility/Avatar/Avatar_Common_Ability.json: Avatar_Common_PassiveSkill AddModifier Local_SPAdd MDF_AddValue 10; Local_SPAdd OnTriggerDeath ModifySPNew AddValue (Energy Regeneration Rate applies) on the character that landed the killing blow (memosprites: none)"
+  },
+  "voracity": {
+    "level": 3,
+    "params": {
+      "p1": 0.6,
+      "p2": 0.8,
+      "p3": 1,
+      "p4": 3,
+      "p5": 1.44
+    },
+    "param_meaning": {
+      "p1": "can only die once its suppressed (\"dirty\") Max HP is at least this fraction (it lives until Max HP is below 1 - p1)",
+      "p2": "revive: Max HP (BaseHP and HP bonuses) is multiplied by this, then healed to full - single-phase enemies",
+      "p3": "after the revive, each hit of d removes d + min(d x p3, HP_before x p3/(1+p3)); the extra part becomes suppressed Max HP - non-Elation damage",
+      "p4": "the same ratio for Elation damage",
+      "p5": "revive Max HP multiplier for multi-phase enemies (MaxMonsterPhase > 1)"
+    },
+    "enemies": [
+      {
+        "monster_id": 5013052,
+        "pattern": [
+          1,
+          0
+        ],
+        "id": "daybreak-squadron-blazeweaver-5013052"
+      },
+      {
+        "monster_id": 5013042,
+        "pattern": [],
+        "id": "daybreak-squadron-azurewing-5013042"
+      },
+      {
+        "monster_id": 5013072,
+        "pattern": [
+          0,
+          1
+        ],
+        "id": "daybreak-squadron-cinderborne-5013072"
+      }
+    ],
+    "pattern_meaning": "For summoned enemies: which summons get Voracity, in summon order, repeating ([1,0] = every other one). Inferred from the data shape; matches the community note \"every other summoned Pheasant\".",
+    "rules": [
+      "Decoded from Config/ConfigGlobalModifier/GlobalModifier_Common_Gluttony.json, modifier MCommon_Gluttony_LV3 (its MDF_Param1..5 are StageMonsterInvasionParam ParamList[0..4], per BattleEventAbility_ChallengePeakBattle.json ChallengePeakBattle_GluttonyAbility_LV3):",
+      "1. Its HP is locked (LockTargetHP) so the first killing blow does not kill it; it revives after the attack/action ends (OnAfterBeingAttackedEnd / OnListenAfterAction / its turn start): rest of that action's damage is wasted on the lock.",
+      "2. Revive: Max HP x p2 (x p5 for multi-phase enemies), healed to 100%.",
+      "3. After the revive, damage removes extra HP (ratio p3, Elation p4) and that extra part suppresses Max HP (DirtyHPRatio).",
+      "4. While suppression < p1, a further killing blow re-locks and heals it to full again after the action; once suppression >= p1 the lock is off and it dies normally.",
+      "5. Only in its last phase (ByCompareMonsterPhase == MaxMonsterPhase).",
+      "Not decoded: the lock threshold (MDF_LockHPRatio) and whether the heal in step 4 is capped at the suppressed Max HP (assumed: yes)."
+    ],
+    "ally_buff": {
+      "id": 3034013,
+      "name": "Aha's Big Help",
+      "params": [
+        300,
+        240,
+        600,
+        12,
+        0.3
+      ],
+      "text": "In stages affected by the Voracity Corrosion, increases all allies' ATK by 300, DEF by 240, Max HP by 600, SPD by 12, and CRIT DMG by 30%.",
+      "source": "MazeBuff 3034013"
+    },
+    "source": "DimbreathBot/TurnBasedGameData @ 957e082: StageInvasionConfig (StageID 420564), StageMonsterInvasionParam 3, StageInvasionBuff, MazeBuff 3034013, GlobalModifier_Common_Gluttony.json"
+  }
+}

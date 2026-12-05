@@ -1,0 +1,932 @@
+{
+  "format": "nousr-stage",
+  "version": 1,
+  "id": "moc-1037-12-node1",
+  "mode": "moc",
+  "name": "Echo of Darkness - floor 12 node 1: Harbinger of Death: Swarm Nightmare",
+  "source": "DimbreathBot/TurnBasedGameData @ 957e082: StageConfig 30127121, ChallengeMazeConfig 5612",
+  "generated_by": "tools/gamedata/stages/build-stages.mjs",
+  "level": 95,
+  "period": "moc-2026-12-echo-of-darkness",
+  "period_dates": "2026-12-14 to 2027-01-25 (UTC+8, README; next period)",
+  "cycles": {
+    "first": 150,
+    "later": 100,
+    "limit": 30,
+    "limit_scope": "floor 12 regular: 30 cycles shared by nodes 1 and 2 (ChallengeMazeConfig 5612 ChallengeCountDown). In Starward the same stage counts against the 45-cycle pool (see node 3).",
+    "targets": [
+      {
+        "id": 251,
+        "type": "ROUNDS_LEFT",
+        "name": "Win with at least <unbreak>#1[i]</unbreak> Cycle(s) left",
+        "value": 10
+      },
+      {
+        "id": 252,
+        "type": "ROUNDS_LEFT",
+        "name": "Win with at least <unbreak>#1[i]</unbreak> Cycle(s) left",
+        "value": 20
+      },
+      {
+        "id": 253,
+        "type": "DEAD_AVATAR",
+        "name": "No more than <unbreak>#1[i]</unbreak> downed character(s)",
+        "value": null
+      }
+    ]
+  },
+  "weakness_hint": [
+    "physical",
+    "fire"
+  ],
+  "waves": [
+    {
+      "enemies": [
+        "rocking-rebel-5013010",
+        "dark-sun-gryphon-4033030"
+      ]
+    },
+    {
+      "enemies": [
+        "harbinger-of-death-swarm-nightmare-3024030"
+      ]
+    }
+  ],
+  "enemies": {
+    "rocking-rebel-5013010": {
+      "id": "rocking-rebel-5013010",
+      "monster_id": 5013010,
+      "name": "Rocking Rebel",
+      "rank": "Elite",
+      "level": 95,
+      "hp": 4462237,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 174.24,
+      "toughness": 360,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "wind"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0,
+        "quantum": 0.2,
+        "imaginary": 0.2
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 0.25,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Sweep the Left!",
+          "target": "sweep",
+          "multiplier": 2.8,
+          "energy": 10,
+          "tag": "Sweep",
+          "damage_type": "imaginary",
+          "skill_id": 501301001,
+          "params": [
+            2.8
+          ],
+          "text": "Starting from the leftmost target, uses a sweeping attack on 3 consecutive targets, dealing minor Imaginary DMG.",
+          "targets": 3,
+          "nousr_fallback": {
+            "target": "blast",
+            "multiplier": 2.8,
+            "adjacent_multiplier": 2.8,
+            "note": "sweep hits 3 consecutive allies at the same multiplier"
+          }
+        },
+        {
+          "id": "skill02",
+          "name": "Sweep the Right!",
+          "target": "sweep",
+          "multiplier": 2.8,
+          "energy": 10,
+          "tag": "Sweep",
+          "damage_type": "imaginary",
+          "skill_id": 501301002,
+          "params": [
+            2.8
+          ],
+          "text": "Starting from the rightmost target, uses a sweeping attack on 3 consecutive targets, dealing minor Imaginary DMG.",
+          "targets": 3,
+          "nousr_fallback": {
+            "target": "blast",
+            "multiplier": 2.8,
+            "adjacent_multiplier": 2.8,
+            "note": "sweep hits 3 consecutive allies at the same multiplier"
+          }
+        },
+        {
+          "id": "skill03",
+          "name": "Performance Rehearsal",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "skill_id": 501301003,
+          "params": [
+            6,
+            10,
+            0.4,
+            2
+          ],
+          "text": "Enters Charging state. On its next action, uses \"Time to Rock!\" When Aha Instant triggers, immediately dispels the Charging state, grants the target team Punchline, and increases DMG taken by this unit.",
+          "kind": "charging"
+        },
+        {
+          "id": "skill04",
+          "name": "Time to Rock!",
+          "target": "aoe",
+          "multiplier": 5,
+          "energy": 20,
+          "tag": "AoE ATK",
+          "damage_type": "imaginary",
+          "skill_id": 501301004,
+          "params": [
+            5
+          ],
+          "text": "Deals massive Imaginary DMG to all targets."
+        },
+        {
+          "id": "skill05",
+          "name": "Get Hyped!",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 501301005,
+          "params": [
+            0.5,
+            0.5,
+            2,
+            1,
+            1,
+            0.1,
+            120,
+            10
+          ],
+          "text": "If this unit is not in \"Frenzied Rendition\" state, increases SPD of friendly units other than this unit. If this unit is in the \"Frenzied Rendition\" state, deals Imaginary DMG to friendly units other than this unit, with a chance to inflict the \"Revelry\" state to them, and grants the target team Punchline.",
+          "kind": "enhance"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01",
+        "skill03",
+        "skill04",
+        "skill02",
+        "skill05"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "Monster_W4_Claymore_02_AI: AIFlag 1 Sweep the Left (Skill01; Skill02 if the left slots are empty) -> 3 Performance Rehearsal (Skill03, Charging; if it holds OneMore it sweeps instead) -> 4 Time to Rock! (Skill04, AoE 500%) -> 2 Sweep the Right -> 5 Get Hyped! (Skill05: SPD up to other enemies; in Frenzied Rendition it instead damages them and gives the player Punchline) -> 1. Charging is cancelled when an Aha Instant triggers (gives Punchline, it takes more DMG): with the current period's cycle-start Aha turn, Time to Rock! is often cancelled.",
+        "source": "Config/ConfigAI/Monster_W4_Claymore_02_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "mechanics": [
+        "charge-cancel:aha-instant",
+        "buff-allies:spd"
+      ],
+      "passives": [
+        {
+          "skill_id": 501301006,
+          "key": "PassiveSkill01",
+          "name": "Music Madness",
+          "params": [],
+          "text": "When Aha Instant is activated, this unit gains the \"Frenzied Rendition\" state, making the effects of \"Get Hyped!\" more Elated."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 5013010 base x MonsterConfig 5013010 ratio x EliteGroup 166 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5013010, MonsterTemplateConfig 5013010, EliteGroup 166, HardLevelGroup 3:95, MonsterSkillConfig 501301001/501301002/501301003/501301004/501301005/501301006",
+        "ratios": {
+          "template": {
+            "hp": 1674,
+            "atk": 18,
+            "def": 210,
+            "spd": 132,
+            "toughness": 360
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 166,
+            "hp": 7.1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W4_Claymore_02_AI.json"
+      }
+    },
+    "dark-sun-gryphon-4033030": {
+      "id": "dark-sun-gryphon-4033030",
+      "monster_id": 4033030,
+      "name": "Dark Sun Gryphon",
+      "rank": "Elite",
+      "level": 95,
+      "hp": 3718531,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 190.08,
+      "toughness": 480,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "quantum"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0,
+        "imaginary": 0.2
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Blacklight Emission",
+          "target": "aoe",
+          "multiplier": 3,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "wind",
+          "skill_id": 403303001,
+          "params": [
+            3,
+            0.5,
+            0.2,
+            0,
+            0.5
+          ],
+          "text": "Deals Wind DMG to all targets. Converts a portion of the hit target's reduced HP to \"Corrosion.\""
+        },
+        {
+          "id": "skill02",
+          "name": "Icon of Evernight",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Summon",
+          "skill_id": 403303002,
+          "params": [
+            0.7,
+            0.8,
+            0.12
+          ],
+          "text": "Summons an \"Archer of the Dark Sun.\" When \"Archer of the Dark Sun\" is defeated, this unit will lose a portion of HP. \"Archers of the Dark Sun\" will not actively take action. After this unit attacks, all summoned \"Archers of the Dark Sun\" will perform one attack.",
+          "kind": "summon"
+        },
+        {
+          "id": "skill03",
+          "name": "Prophecy of the Eclipse",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "skill_id": 403303003,
+          "params": [],
+          "text": "Enters the \"The Dead Winds Cometh\" state. Uses \"Carol of Heat Death\" in the next action.",
+          "kind": "charging"
+        },
+        {
+          "id": "skill04",
+          "name": "Carol of Heat Death",
+          "target": "aoe",
+          "multiplier": 4.5,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "wind",
+          "skill_id": 403303004,
+          "params": [
+            4.5,
+            1
+          ],
+          "text": "Deals Wind DMG to all targets. The higher a target's \"Corrosion\" HP is, the higher the DMG dealt. All HP under the effect of \"Corrosion\" will also immediately be lost."
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01",
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "Config/ConfigAI/Monster_W4_Griffin_01_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start); stops at AIFlag=2 (decision does not change the flag). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill01 (else Skill01 if NOT ByIsContainModifier(ModifierName=OneMore) & ByCompareCharacterNumber(TargetType=AllTeammate CompareType=\"GreaterEqual\" CompareNumber=4); Skill02 if NOT ByIsContainModifier(ModifierName=OneMore) & NOT ByCompareCharacterNumber(TargetType=AllTeammate CompareType=\"GreaterEqual\" CompareNumber=4)). Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W4_Griffin_01_AI.json"
+      },
+      "summons": [
+        "archer-of-the-dark-sun-403205002"
+      ],
+      "mechanics": [
+        "summon:archer-of-the-dark-sun-403205002"
+      ],
+      "passives": [],
+      "notes": "Stats = MonsterTemplateConfig 4033030 base x MonsterConfig 4033030 ratio x EliteGroup 166 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 4033030, MonsterTemplateConfig 4033030, EliteGroup 166, HardLevelGroup 3:95, MonsterSkillConfig 403303001/403303002/403303003/403303004",
+        "ratios": {
+          "template": {
+            "hp": 1395,
+            "atk": 18,
+            "def": 210,
+            "spd": 144,
+            "toughness": 480
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 166,
+            "hp": 7.1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W4_Griffin_01_AI.json"
+      }
+    },
+    "archer-of-the-dark-sun-403205002": {
+      "id": "archer-of-the-dark-sun-403205002",
+      "monster_id": 403205002,
+      "name": "Archer of the Dark Sun",
+      "rank": "MinionLv2",
+      "level": 95,
+      "hp": 743706,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 204.6,
+      "toughness": 90,
+      "weaknesses": [
+        "physical",
+        "ice",
+        "quantum"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0.2,
+        "ice": 0,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0,
+        "imaginary": 0.2
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Arrow of the Foul Tide",
+          "target": "aoe",
+          "multiplier": 2.5,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "physical",
+          "skill_id": 403205001,
+          "params": [
+            2.5
+          ],
+          "text": "Deals minor Physical DMG to all targets."
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "AISkillSequence [403205001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 403205002,
+          "key": "SkillP01",
+          "name": "Fated End",
+          "params": [
+            0.5,
+            0.2,
+            0,
+            0.5
+          ],
+          "text": "When this unit's attack deals DMG to any target, converts a portion of the hit target's reduced HP to \"Corrosion\"."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 4032050 base x MonsterConfig 403205002 ratio x EliteGroup 166 x HardLevelGroup 3 Lv95. Summoned (by dark-sun-gryphon-4033030); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 403205002, MonsterTemplateConfig 4032050, EliteGroup 166, HardLevelGroup 3:95, MonsterSkillConfig 403205001/403205002",
+        "ratios": {
+          "template": {
+            "hp": 279,
+            "atk": 18,
+            "def": 210,
+            "spd": 155,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 166,
+            "hp": 7.1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json"
+      }
+    },
+    "harbinger-of-death-swarm-nightmare-3024030": {
+      "id": "harbinger-of-death-swarm-nightmare-3024030",
+      "monster_id": 3024030,
+      "name": "Harbinger of Death: Swarm Nightmare",
+      "rank": "LittleBoss",
+      "level": 95,
+      "hp": 19832163,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 190.08,
+      "toughness": 600,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "wind"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0,
+        "quantum": 0.2,
+        "imaginary": 0.2
+      },
+      "control_res": 0.5,
+      "debuff_res": {
+        "ctrl": 0.5
+      },
+      "effect_res": 0.4,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Malignform Elytra",
+          "target": "single",
+          "multiplier": 2.4,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "fire",
+          "skill_id": 302403001,
+          "params": [
+            2.4,
+            0.3
+          ],
+          "text": "Deals minor Fire DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Rapacious Appendages",
+          "target": "blast",
+          "multiplier": 2.4,
+          "energy": 10,
+          "tag": "Blast",
+          "damage_type": "fire",
+          "skill_id": 302403002,
+          "params": [
+            2.4,
+            1.8,
+            0.3
+          ],
+          "text": "Deals minor Fire DMG to one designated target and any adjacent targets.",
+          "adjacent_multiplier": 1.8
+        },
+        {
+          "id": "skill03",
+          "name": "Encroach, Mangle, Sate",
+          "target": "single",
+          "multiplier": 3,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "fire",
+          "skill_id": 302403003,
+          "params": [
+            3,
+            0.4
+          ],
+          "text": "Deals Fire DMG to one designated target."
+        },
+        {
+          "id": "skill04",
+          "name": "Rend, Putrefy, Engorge",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Enhance",
+          "damage_type": "fire",
+          "skill_id": 302403004,
+          "params": [
+            0.5,
+            0.5,
+            2,
+            2
+          ],
+          "text": "Enters \"Gene Duplication\" state, increasing this unit's SPD. Summons \"Juvenile Sting\" and apply \"Rapid Evolution\" state to it. A target character and their summoned target can immediately take action and enter the \"Nemesis\" state, increasing their Break Effect. When targets not in the \"Nemesis\" state attack friendly units in the \"Rapid Evolution\" state, they cannot deal CRIT Hit effects.",
+          "kind": "enhance",
+          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+        },
+        {
+          "id": "skill05",
+          "name": "Primordial Tide, Swarm of Death",
+          "target": "aoe",
+          "multiplier": 3,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "fire",
+          "skill_id": 302403005,
+          "params": [
+            3,
+            0.5
+          ],
+          "text": "Deals massive Fire DMG to all targets."
+        },
+        {
+          "id": "skill06",
+          "name": "Primal Hunger",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Support",
+          "damage_type": "fire",
+          "skill_id": 302403006,
+          "params": [
+            20,
+            2
+          ],
+          "text": "Increases the SPD of \"Juvenile Sting\" summoned by this unit.",
+          "kind": "support",
+          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+        },
+        {
+          "id": "skill01pre",
+          "target": "single",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "fire",
+          "skill_id": 302403010,
+          "params": [],
+          "text": "(text not found)"
+        }
+      ],
+      "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "skill-summons",
+          "skill": "skill04",
+          "summons": [],
+          "replace": false,
+          "modelled": false,
+          "text": "summons on skill04 not run: juvenile-sting-8022012: DelayRatio not decoded ({\"IsDynamic\":true,\"PostfixExpr\":{\"OpCodes\":\"AQAR\",\"FixedValues\":[],\"DynamicHashes\":[1561188547]}}); Monster_W3_Sam_01_Skill04_Phase02: a SummonMonster behind ByAnd (a branch the generator does not evaluate)",
+          "source": "Config/ConfigAbility/Monster/Monster_W3_Sam_01_Ability.json: Monster_W3_Sam_01_Skill04_Phase02: SummonMonster  (tools/gamedata/stages/summons.mjs)"
+        }
+      ],
+      "opening": [
+        "skill01pre",
+        "skill04"
+      ],
+      "pattern": [
+        "skill03",
+        "skill06",
+        "skill01",
+        "skill02"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "Config/ConfigAI/Monster_W3_Sam_01_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01Pre | AIFlag=2: Skill04 | AIFlag=3: Skill03 | AIFlag=4: Skill06 | AIFlag=5: Skill01 | AIFlag=6: Skill02. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W3_Sam_01_AI.json"
+      },
+      "summons": [
+        "juvenile-sting-8022012"
+      ],
+      "mechanics": [
+        "summon:juvenile-sting-8022012"
+      ],
+      "passives": [
+        {
+          "skill_id": 302403007,
+          "key": "PassiveSkill01",
+          "name": "Whirling Carapace",
+          "params": [
+            0.01,
+            0.1,
+            0.15
+          ],
+          "text": "When \"Harbinger of Death: Swarm Nightmare\" is attacked, a portion of its reduced HP is converted into \"Corrosion.\" When \"Harbinger of Death: Swarm Nightmare\" uses \"Primordial Tide, Swarm of Death,\" it will recover HP equal to the corrosion amount."
+        },
+        {
+          "skill_id": 302403008,
+          "key": "PassiveSkill02",
+          "name": "Symbiosis, Swarm, Gnaw",
+          "params": [],
+          "text": "After entering the \"Gene Duplication\" state, the field enters Combustion. \"Gene Duplication\" is dispelled when all summoned \"Juvenile Sting\" are defeated. When \"Gene Duplication\" is dispelled, \"Harbinger of Death: Swarm Nightmare\" receives increased DMG, and dispels the \"Corrosion\" state."
+        },
+        {
+          "skill_id": 302403009,
+          "key": "PassiveSkill03",
+          "name": "Universal Blight, Howl of the Life Eater",
+          "params": [
+            1,
+            5,
+            0.75,
+            0.25
+          ],
+          "text": "After entering the \"Gene Duplication\" state, whenever this unit uses an attack, it additionally deals minor Fire DMG based on the number of \"Juvenile Sting\" remaining. When any \"Juvenile Sting\" uses an attack, \"Harbinger of Death: Swarm Nightmare\" gains a stack of \"Mortal Instinct.\" When \"Mortal Instinct\" reaches a certain number of stacks, \"Harbinger of Death: Swarm Nightmare\" will immediately take action, uses \"Primordial Tide, Swarm of Death\" and clear all \"Mortal Instinct\" stacks. \"Juvenile Sting\" will prioritize attacking ally characters in the \"Nemesis\" state."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 3024030 base x MonsterConfig 3024030 ratio x EliteGroup 166 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 3024030, MonsterTemplateConfig 3024030, EliteGroup 166, HardLevelGroup 3:95, MonsterSkillConfig 302403001/302403002/302403003/302403004/302403005/302403006/302403007/302403008/302403009/302403010",
+        "ratios": {
+          "template": {
+            "hp": 7440,
+            "atk": 18,
+            "def": 210,
+            "spd": 144,
+            "toughness": 600
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 166,
+            "hp": 7.1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W3_Sam_01_AI.json"
+      }
+    },
+    "juvenile-sting-8022012": {
+      "id": "juvenile-sting-8022012",
+      "monster_id": 8022012,
+      "name": "Juvenile Sting",
+      "rank": "MinionLv2",
+      "level": 95,
+      "hp": 1735314,
+      "atk": 625.51,
+      "def": 1150,
+      "spd": 174.24,
+      "toughness": 180,
+      "weaknesses": [
+        "quantum",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0.2,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Wingflap",
+          "target": "single",
+          "multiplier": 2,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "wind",
+          "skill_id": 802201201,
+          "params": [
+            2,
+            1,
+            0.5,
+            3,
+            5
+          ],
+          "text": "Deals minor Wind DMG to one designated ally target, with a high chance to inflict Wind Shear."
+        },
+        {
+          "id": "skill02",
+          "name": "Meiotic Division",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Summon",
+          "skill_id": 802201202,
+          "params": [],
+          "text": "Produces 1 spawn of itself. This effect can be triggered again after 2 turns.",
+          "kind": "summon"
+        },
+        {
+          "id": "skill03",
+          "target": "single",
+          "multiplier": 2,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "wind",
+          "skill_id": 802201203,
+          "params": [
+            2,
+            1,
+            0.08
+          ],
+          "text": "(text not found)"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "AISkillSequence [802201201] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
+      },
+      "summons": [
+        "juvenile-sting-8022012"
+      ],
+      "mechanics": [
+        "summon:juvenile-sting-8022012"
+      ],
+      "passives": [
+        {
+          "skill_id": 802201204,
+          "key": "PassiveSkill01",
+          "name": "Entomon Eulogy",
+          "params": [
+            0.15,
+            1,
+            0.1,
+            3,
+            10,
+            30
+          ],
+          "text": "When receiving a killing blow, deals Wind DMG to all friendly units, with a high chance to slightly increase their DMG received."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 8022012 base x MonsterConfig 8022012 ratio x EliteGroup 166 x HardLevelGroup 3 Lv95. Summoned (by harbinger-of-death-swarm-nightmare-3024030); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 8022012, MonsterTemplateConfig 8022012, EliteGroup 166, HardLevelGroup 3:95, MonsterSkillConfig 802201201/802201202/802201203/802201204",
+        "ratios": {
+          "template": {
+            "hp": 651,
+            "atk": 18,
+            "def": 210,
+            "spd": 132,
+            "toughness": 180
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 166,
+            "hp": 7.1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json"
+      }
+    }
+  },
+  "period_buff": {
+    "id": 3030150,
+    "name": "Memory Turbulence",
+    "params": [
+      0.5,
+      1,
+      15,
+      0.12,
+      0.02,
+      0.012
+    ],
+    "text": "Basic ATK DMG dealt by all ally targets increases by 50%. After an ally character uses Basic ATK, adds 1 Hit(s) Per Action to \"Memory Turbulence,\" up to 15 hit(s). / At the start of each Cycle, each hit of \"Memory Turbulence\" deals 1 instance of True DMG to one random enemy target.",
+    "source": "MazeBuff 3030150",
+    "battle_event": {
+      "id": 30150,
+      "abilities": [
+        "BattleEventAbility_Challenge_Month_50"
+      ],
+      "params": [
+        0.5,
+        1,
+        15,
+        0.12,
+        0.02,
+        0.012
+      ]
+    }
+  },
+  "kill_energy": {
+    "value": 10,
+    "scaled_by_err": true,
+    "source": "Config/ConfigAbility/Avatar/Avatar_Common_Ability.json: Avatar_Common_PassiveSkill AddModifier Local_SPAdd MDF_AddValue 10; Local_SPAdd OnTriggerDeath ModifySPNew AddValue (Energy Regeneration Rate applies) on the character that landed the killing blow (memosprites: none)"
+  }
+}

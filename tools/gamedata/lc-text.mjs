@@ -3,11 +3,10 @@
 //        node tools/gamedata/lc-text.mjs --set <setId> [dataDir]          e.g. 117 for Pioneer Diver of Dead Waters
 // A light cone prints its passive at every superimposition. A set prints its 2-piece and 4-piece text.
 // Needs EquipmentConfig, EquipmentSkillConfig, RelicSetConfig and RelicSetSkillConfig in .gamedata/. When one is
-// missing it is downloaded from the commit named in .gamedata/SOURCE.txt (needs `gh`, like fetch.mjs).
-import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+// missing it is downloaded from the commit named in .gamedata/SOURCE.txt (lib.mjs `download`, like fetch.mjs).
+import { existsSync, readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { DEFAULT_DIR, fill, open, v } from './lib.mjs'
+import { DEFAULT_DIR, download, fill, open, v, writeAtomic } from './lib.mjs'
 
 const USAGE = 'usage: node tools/gamedata/lc-text.mjs [--set] <id> [dataDir]'
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { set: { type: 'boolean', default: false } } })
@@ -16,22 +15,16 @@ if (!id) throw new Error(USAGE)
 const dir = positionals[1] ?? DEFAULT_DIR
 
 /** The tables this script reads, fetched at the same commit as the rest when they are not there yet. */
-function ensure(name) {
+async function ensure(name) {
   const file = `${dir}/${name}.json`
   if (existsSync(file)) return
   const ref = readFileSync(`${dir}/SOURCE.txt`, 'utf8').split(' ')[0]
   console.error(`${name}.json is not in ${dir}; downloading it from DimbreathBot/TurnBasedGameData at ${ref.slice(0, 10)}`)
-  const bytes = execFileSync(
-    'gh',
-    ['api', '-H', 'Accept: application/vnd.github.raw', `repos/DimbreathBot/TurnBasedGameData/contents/ExcelOutput/${name}.json?ref=${ref}`],
-    { maxBuffer: 256 * 1024 * 1024 },
-  )
-  writeFileSync(`${file}.part`, bytes)
-  renameSync(`${file}.part`, file)
+  writeAtomic(file, await download(`ExcelOutput/${name}.json`, ref))
 }
 
 const tables = values.set ? ['RelicSetConfig', 'RelicSetSkillConfig'] : ['EquipmentConfig', 'EquipmentSkillConfig']
-tables.forEach(ensure)
+for (const name of tables) await ensure(name)
 const { load, t } = open(dir)
 
 if (values.set) {

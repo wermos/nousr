@@ -4,7 +4,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js'
 import schema from '../../schema/enemy-profile.schema.json' with { type: 'json' }
 import { repoPath } from '../paths'
 
-export type AttackTarget = 'single' | 'blast' | 'aoe' | 'bounce'
+export type AttackTarget = 'single' | 'blast' | 'aoe' | 'bounce' | 'none'
 
 export interface EnemyAttack {
   id: string
@@ -17,6 +17,32 @@ export interface EnemyAttack {
   hits: number
   /** Energy an ally gains per hit received, before its Energy Regeneration Rate. */
   energy: number
+  /**
+   * Stages only (`target: 'none'` turns, src/stage/stage.ts): what the turn does instead of damage, as the stage file says ('summon',
+   * 'charge', 'enhance', ...). An enemy profile file cannot give `none` or a kind (its schema has neither).
+   */
+  kind?: string
+  /**
+   * Stages only (local fork, 2026-12-05, src/stage/stage.ts; the stage generator writes them from decoded skill parameters). Left out:
+   * none of it, so an enemy profile behaves exactly as before.
+   * - `mainMultiplier` (AoE): one ally, chosen by aggro share like a single-target hit, takes this multiple instead of `multiplier`
+   *   (the Judge of Oblivion's Hemotort Decapitation on the ally named by Name the Culprit).
+   * - `randomTargets` (AoE): the attack hits this many random allies; each standing ally is hit with chance min(1, N / allies).
+   * - `maxHpRatio` / `adjacentMaxHpRatio`: per hit, extra DMG of this share of the TARGET's Max HP (the game's
+   *   `DamageValue = _MaxHP x ratio, FinalFormulaType ByBaseDamage`, "Atrophy DMG"), mitigated like the ATK part (IN-GAME CHECK).
+   *   `maxHpRatioInState`: the same, only while the enemy is in its charge state (`ChargeState`, "Fragrance of Death").
+   * - `dot`: every ally the attack hits gets this DoT (one per `key`, not stacking, unremovable): at the start of each of its turns
+   *   it takes `multiplier` x the enemy's ATK x (1 + `hpScale` x its HP / Max HP), mitigated like a hit.
+   * - `delayRatio` (MonsterSkillConfig DelayRatio, datamine audit B8): used as the natural action of its turn, its next turn comes
+   *   after this many full action gauges instead of one (1.5: 50% later). Extra actions of the same turn do not change it.
+   */
+  mainMultiplier?: number
+  randomTargets?: number
+  maxHpRatio?: number
+  adjacentMaxHpRatio?: number
+  maxHpRatioInState?: number
+  dot?: { key: string, multiplier: number, hpScale: number }
+  delayRatio?: number
 }
 
 export interface EnemyProfile {

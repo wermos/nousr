@@ -596,6 +596,50 @@ describe('combatStats: the kernel\'s in-combat stats for a member', () => {
   })
 })
 
+describe('kernelHits: the kernel\'s hit list for an ability, public', () => {
+  /** BASIC has two hits; a marked enemy doubles them (the enemy's state is read). */
+  const twoHits: DamageKernel & { requests: DamageRequest[] } = {
+    requests: [],
+    actionDamage(request) {
+      this.requests.push(request)
+      const boost = request.attacker.characterConditionals?.targetMarked ? 2 : 1
+      return fakeResult({ BASIC: [{ damage: 1000 * boost, scaling: 1 }, { damage: 300 * boost, scaling: 0.5 }], HEAL: [{ damage: 77, output: 'HEAL' }] })
+    },
+  }
+
+  it('returns every hit of the ability, in the kernel\'s order, as copies, from the cache attack prices with', () => {
+    twoHits.requests.length = 0
+    const { b } = battle({ kernel: twoHits, enemyCount: 2 })
+    const hits = b.kernelHits('a', 'BASIC')
+    expect(hits).toEqual([{ damage: 1000, scaling: 1 }, { damage: 300, scaling: 0.5 }])
+    expect(b.kernelHits('a', 'HEAL')).toEqual([{ damage: 77, output: 'HEAL' }])
+    hits[0]!.damage = 1
+    hits.pop()
+    expect(b.kernelHits('a', 'BASIC')).toEqual([{ damage: 1000, scaling: 1 }, { damage: 300, scaling: 0.5 }])
+    b.attack({ attacker: 'a', ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 1 }] })
+    expect(twoHits.requests).toHaveLength(1)
+  })
+
+  it('is against the named enemy in its current state (default: the primary target)', () => {
+    const { b } = battle({ kernel: twoHits, enemyCount: 2 })
+    const [first, second] = b.enemies.ids
+    b.applyDebuff({ id: 'striker.mark', target: second!, source: 'a' })
+    expect(b.kernelHits('a', 'BASIC')[0]!.damage).toBe(first === b.primary ? 1000 : 2000)
+    expect(b.kernelHits('a', 'BASIC', second)[0]!.damage).toBe(2000)
+    expect(b.kernelHits('a', 'BASIC', first)[0]!.damage).toBe(1000)
+  })
+
+  it('stops with an error for an unknown ability, member or enemy, and when asked from a kit state', () => {
+    const { b } = battle({ kernel: twoHits })
+    expect(() => b.kernelHits('a', 'SKILL')).toThrow(/no ability "SKILL"/)
+    expect(() => b.kernelHits('nobody', 'BASIC')).toThrow(/No member/)
+    expect(() => b.kernelHits('a', 'BASIC', 'enemy99')).toThrow(/not an enemy/)
+    const looping: Kit = { ...Striker, create: (bt, self) => ({ ...Striker.create(bt, self), attackerState: () => ({ characterConditionals: { n: bt.kernelHits(self.key, 'BASIC').length } }) }) }
+    const loop = battle({ members: [{ ...striker('a'), kit: looping }], kernel: twoHits })
+    expect(() => loop.b.kernelHits('a', 'BASIC')).toThrow(/must not ask the kernel/)
+  })
+})
+
 describe('extra hits for teammates (K23)', () => {
   const hit = (id: string, multiple = 1): ExtraHit => ({ id, damageType: 'ADDITIONAL', scalingStat: 'ATK', multiple })
   const giving = (hits: ExtraHit[] | undefined): Kit => ({
@@ -654,6 +698,50 @@ describe('extra hits for teammates (K23)', () => {
   it('without an extra hit the kernel has no EXTRA ability: asking for it is the usual error', () => {
     const { b } = battle({ members: [striker('a'), striker('b', 90)], kernel: extraKernel() })
     expect(() => b.attack({ attacker: 'a', ability: 'EXTRA', parts: [{ shape: 'single', scaling: 1, hit: 0 }] })).toThrow(/no ability "EXTRA"/)
+  })
+
+  describe('an extra hit of another element than the attacker\'s is priced against the weakness to ITS element', () => {
+    /** EXTRA per 100%: 700, +300 when the request's enemy is weak. Records each request. */
+    const weakKernel = (requests: DamageRequest[]): DamageKernel => ({
+      actionDamage(request) {
+        requests.push(request)
+        const weak = request.enemy?.elementalWeak === true
+        return fakeResult({
+          BASIC: [{ damage: weak ? 1200 : 1000, scaling: 1 }],
+          ...(request.extraHits && { EXTRA: request.extraHits.map((h) => ({ damage: (weak ? 1000 : 700) * h.multiple, scaling: h.multiple })) }),
+        })
+      },
+    })
+    const elationHit = (id: string, element?: ExtraHit['element']): ExtraHit => ({ id, damageType: 'ELATION', multiple: 1, punchline: 10, ...(element && { element }) })
+    const price = (weaknesses: BattleSetup['weaknesses'], hits: ExtraHit[]) => {
+      const requests: DamageRequest[] = []
+      const { b } = battle({ members: [striker('a'), { ...striker('b', 90), kit: giving(hits) }], kernel: weakKernel(requests), weaknesses })
+      const prices = hits.map((h) => b.attack({ attacker: 'a', ability: 'EXTRA', parts: [{ shape: 'single', scaling: 1, hit: b.extraHitIndex('a', h.id), additional: true }] }))
+      const basic = b.attack({ attacker: 'a', ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0 }] })
+      return { prices, basic, requests, b }
+    }
+
+    it('the attacker (Fire) is weak and Ice is not: the Ice hit comes from a second request without the weakness', () => {
+      const { prices, basic, requests } = price(['Fire'], [elationHit('own'), elationHit('ice', 'Ice'), elationHit('fire', 'Fire')])
+      expect(prices).toEqual([1000, 700, 1000])
+      expect(basic).toBe(1200) // the attacker's own hits keep the attacker's weakness
+      expect(requests.map((r) => r.enemy?.elementalWeak)).toEqual([true, false])
+    })
+
+    it('the other way round (Ice weak, the attacker not): the Ice hit is priced weak', () => {
+      const { prices, basic, requests, b } = price(['Ice'], [elationHit('own'), elationHit('ice', 'Ice')])
+      expect(prices).toEqual([700, 1000])
+      expect(basic).toBe(1000)
+      expect(requests.map((r) => r.enemy?.elementalWeak)).toEqual([false, true])
+      // kernelHits reads the same merged answer.
+      expect(b.kernelHits('a', 'EXTRA').map((h) => h.damage)).toEqual([700, 1000])
+    })
+
+    it('weak to all, or no hit with another weakness: one request, as before', () => {
+      expect(price('all', [elationHit('ice', 'Ice')]).requests).toHaveLength(1)
+      expect(price(['Fire', 'Ice'], [elationHit('ice', 'Ice')]).requests).toHaveLength(1)
+      expect(price(['Fire'], [elationHit('own'), elationHit('fire', 'Fire')]).requests).toHaveLength(1)
+    })
   })
 
   it('extra hits are part of the request the cache keys on', () => {
@@ -779,5 +867,116 @@ describe('reaction damage in the action log (K35)', () => {
     const r = b.run()
     expect(r.unattributedDamage).toBeCloseTo(1000, 6)
     expect(r.actions.reduce((sum, x) => sum + x.damage, 0) + r.unattributedDamage).toBeCloseTo(r.totalDamage, 6)
+  })
+})
+
+describe('skill point cap and skillPointsChanged (Archer / Rin Tohsaka / Sparkle support)', () => {
+  it('raiseSkillPointCap lifts the limit; gains clamp to it and report the actual delta', () => {
+    const { b } = battle()
+    const seen: EngineEvents['skillPointsChanged'][] = []
+    b.timeline.bus.on('skillPointsChanged', (e) => seen.push(e))
+    expect(b.skillPointCap).toBe(5)
+    b.gainSkillPoints(5)
+    expect(b.skillPoints).toBe(5)
+    expect(seen.at(-1)).toMatchObject({ requested: 5, delta: 2, before: 3, after: 5 })
+    b.raiseSkillPointCap(2)
+    b.raiseSkillPointCap(2)
+    expect(b.skillPointCap).toBe(9)
+    b.gainSkillPoints(10)
+    expect(b.skillPoints).toBe(9)
+    expect(() => b.raiseSkillPointCap(-1)).toThrow()
+  })
+
+  it('spending emits a negative delta; `by` defaults to the actor of the action in progress', () => {
+    const { b } = battle()
+    const seen: EngineEvents['skillPointsChanged'][] = []
+    b.timeline.bus.on('skillPointsChanged', (e) => seen.push(e))
+    b.spendSkillPoints(2, 'someone')
+    expect(seen.at(-1)).toMatchObject({ by: 'someone', requested: -2, delta: -2, after: 1 })
+    b.performAction('a', 'skill', 'skill', () => b.spendSkillPoints(1))
+    expect(seen.at(-1)).toMatchObject({ by: 'a', delta: -1, after: 0 })
+    b.gainSkillPoints(1)
+    expect(seen.at(-1)?.by).toBeUndefined()
+  })
+})
+
+describe('a turn the kit keeps open (KitInstance.continuesTurn, Archer)', () => {
+  /** A kit whose Skill keeps its turn open while `open` is above 0; 'end' closes it. Counts turn starts and ends. */
+  const chainKit = (state: { open: number }): Kit => ({
+    characterId: 'chain',
+    path: 'Hunt',
+    element: 'Fire',
+    maxEnergy: 100,
+    create: (b, self) => ({
+      actions: {
+        basic: { kind: 'basic', canUse: () => true, use: () => b.performAction(self.key, 'basic', 'basic', () => b.gainSkillPoints(1)) },
+        skill: {
+          kind: 'skill',
+          canUse: () => b.skillPoints >= 1,
+          use: () =>
+            b.performAction(self.key, 'skill', 'skill', () => {
+              b.spendSkillPoints(1)
+              state.open -= 1
+            }),
+        },
+        end: { kind: 'skill', canUse: () => state.open > 0, use: () => { state.open = 0 } },
+        ultimate: {
+          kind: 'ultimate',
+          canUse: () => b.party.get(self.key).energy >= 100,
+          use: () => b.performAction(self.key, 'ultimate', 'ultimate', () => b.party.setEnergy(self.key, 0)),
+        },
+      },
+      attackerState: () => ({}),
+      teammateState: () => ({}),
+      continuesTurn: () => state.open > 0,
+    }),
+  })
+  const chainMember = (state: { open: number }): MemberSetup => ({ ...striker('a'), kit: chainKit(state) })
+
+  it('reads the policy again in the same turn until the kit lets it end, with no turn end between', () => {
+    const state = { open: 3 }
+    const { b } = battle({ members: [chainMember(state)], policy: [{ unit: 'a', use: 'skill', when: [] }], start: { energy: 0, skillPoints: 5, techniques: true } })
+    const ends: number[] = []
+    b.timeline.bus.on('turnEnd', (t) => { if (t.unit === 'a') ends.push(t.index) })
+    const actions = b.run().actions
+    // Turn 1: three Skills in one turn (open 3 -> 0), one turnEnd. Cycle 1 (150 AV, SPD 100) has one turn.
+    expect(actions.map((x) => x.action)).toEqual(['skill', 'skill', 'skill'])
+    expect(ends).toEqual([1])
+  })
+
+  it('the policy can end the turn early through a kit action, and the Ultimate window opens between the actions', () => {
+    const state = { open: 5 }
+    const { b } = battle({
+      members: [chainMember(state)],
+      start: { energy: 1, skillPoints: 5, techniques: true },
+      policy: [
+        { unit: 'a', use: 'ultimate', when: [{ what: 'team.skill_points', max: 4 }] },
+        { unit: 'a', use: 'end', when: [{ what: 'team.skill_points', max: 3 }] },
+        { unit: 'a', use: 'skill', when: [] },
+      ],
+    })
+    const actions = b.run().actions.map((x) => x.action)
+    // skill (5 -> 4), the Ultimate in the window between, skill (4 -> 3), then 'end' (no action logged).
+    expect(actions).toEqual(['skill', 'ultimate', 'skill'])
+    expect(state.open).toBe(0)
+  })
+
+  it('stops with an explanation that names the open turn when no rule applies mid-turn', () => {
+    const state = { open: 5 }
+    const { b } = battle({
+      members: [chainMember(state)],
+      start: { energy: 0, skillPoints: 5, techniques: true },
+      policy: [{ unit: 'a', use: 'skill', when: [{ what: 'team.skill_points', min: 4 }] }],
+    })
+    expect(() => b.run()).toThrow(/action 3 of the same turn: its kit keeps the turn open.*the kit's action that ends the turn/)
+  })
+
+  it('a kit that never lets the turn end is stopped by the guard', () => {
+    const forever: Kit = {
+      ...Striker,
+      create: (b, self) => ({ ...Striker.create(b, self), continuesTurn: () => true }),
+    }
+    const { b } = battle({ members: [{ ...striker('a'), kit: forever }] })
+    expect(() => b.run()).toThrow(/more than 50 actions in one turn/)
   })
 })

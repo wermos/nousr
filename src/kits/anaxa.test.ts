@@ -856,3 +856,16 @@ describe('Anaxa: other facts', () => {
     expect(q('disclosure')).toBe(0)
   })
 })
+
+describe('stages: enemies entering in a later wave (2026-12-04)', () => {
+  it('E2 and the Technique apply to the enemies of each new wave, as at the start of battle', () => {
+    const e2 = setup({ eidolon: 2, enemies: 3, weaknesses: ['Ice'], techniques: true, members: [anaxaMember(2), allyMember('a')] })
+    e2.start()
+    const before = e2.types('enemy2')
+    e2.battle.timeline.modifiers.remove('enemy2', 'anaxa.e2_res_down')
+    e2.battle.timeline.bus.emit('waveStarted', { wave: 2, enemies: ['enemy2'], at: 0 })
+    expect(e2.types('enemy2')).toBeGreaterThan(before)
+    expect(e2.battle.timeline.modifiers.get('enemy2', 'anaxa.e2_res_down')!.debuff).toBe(true)
+    expect(e2.types('enemy1')).toBe(before)
+  })
+})

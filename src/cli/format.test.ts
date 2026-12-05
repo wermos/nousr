@@ -183,3 +183,40 @@ describe('number formats', () => {
     expect(formatShare(0.88846)).toBe('88.8%')
   })
 })
+
+describe('a stage run (2026-12-04)', () => {
+  const stageRun = (team: string, cleared: boolean): ResultRun => run(team, 3, 1000, [600, 400], [500, 500], {
+    objectives: { no_downed: true, cleared, within_limit: cleared },
+    stage: {
+      id: 'moc-test', targeting: 'highest-hp', cleared, within_limit: cleared, cycle_limit: 30, overkill: 1234.4, big_help: true,
+      ...(cleared && { cleared_at: 345.67, clear_cycle: 4 }),
+      waves: [{ wave: 1, cleared_at: 120.2, cycle: 1 }, { wave: 2, ...(cleared && { cleared_at: 345.67, cycle: 4 }) }],
+      enemies: [
+        { id: 'enemy1', name: 'grunt', wave: 1, max_hp: 500, hp: 0, defeated_at: 120.2 },
+        { id: 'enemy2', name: 'boss', wave: 2, max_hp: 2000, hp: cleared ? 0 : 1500.2 },
+      ],
+    },
+    actions: [{ ...action(1, 100, 1, 'acheron', 'skill', 10, 3, 2), target: 'enemy2' }],
+  })
+  const STAGE: NousrResult = {
+    ...RESULT,
+    scenario: { ...RESULT.scenario, content: { name: 'Stage', battle: { cycles: 10 }, enemies: { stage: 'moc-test', targeting: 'highest-hp' } } },
+    runs: [stageRun('base', true), stageRun('other', false)],
+    comparison: { baseline: 'base', ratios: [{ team: 'other', enemy_count: 3, ratio: 1 }] },
+  }
+
+  it('is a valid result', () => {
+    expect(resultProblems(STAGE)).toEqual([])
+  })
+
+  it('names the stage in the header, adds the clear table and what is left, and the log shows each action’s target', () => {
+    const text = formatReport(STAGE, { logs: [{ team: 'base', enemyCount: 3 }] })
+    expect(text).toContain('stage moc-test, targeting highest-hp')
+    expect(text).toMatch(/Stage clear\s+cleared\s+cycles\s+AV\s+limit\s+wave 1\s+wave 2\s+downed\s+overkill/)
+    expect(text).toMatch(/ {2}base\s+yes\s+4\s+345\.7\s+30\s+C1 \/ 120 AV\s+C4 \/ 346 AV\s+0\s+1,234/)
+    expect(text).toMatch(/ {2}other\s+no\s+-\s+-\s+30\s+C1 \/ 120 AV\s+-\s+0/)
+    expect(text).toContain('other left: boss 1,500 / 2,000 HP')
+    expect(text).toMatch(/target\n.*enemy2 \(boss\)/)
+  })
+})
+

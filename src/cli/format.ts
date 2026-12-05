@@ -23,6 +23,7 @@ const enemies = (n: number): string => `${n} ${n === 1 ? 'enemy' : 'enemies'}`
  */
 export function formatReport(result: NousrResult, options: FormatOptions = {}): string {
   const blocks: string[] = [header(result), totals(result)]
+  if (result.runs.some((r) => r.stage !== undefined)) blocks.push(stageTable(result))
   for (const count of enemyCounts(result)) {
     for (const run of result.runs.filter((r) => r.enemy_count === count)) blocks.push(memberBlock(run))
   }
@@ -43,7 +44,7 @@ function header(result: NousrResult): string {
   const content = result.scenario.content as {
     name?: string
     battle?: { cycles?: number, period?: string | null, start?: { energy?: number, skill_points?: number, techniques?: boolean } }
-    enemies?: { profile?: string, weaknesses?: 'all' | string[] }
+    enemies?: { profile?: string, weaknesses?: 'all' | string[], stage?: string, targeting?: string }
   }
   const first = result.runs[0]!
   const start = content.battle?.start
@@ -54,8 +55,9 @@ function header(result: NousrResult): string {
     [
       `MoC, ${first.window.cycles} cycles (${first.window.action_value} AV)`,
       `period: ${content.battle?.period ?? 'none'}`,
-      content.enemies?.profile ?? 'unknown profile',
-      `weakness: ${Array.isArray(weaknesses) ? weaknesses.join(', ') : weaknesses}`,
+      ...(content.enemies?.stage !== undefined
+        ? [`stage ${content.enemies.stage}`, `targeting ${content.enemies.targeting ?? 'highest-hp'}`]
+        : [content.enemies?.profile ?? 'unknown profile', `weakness: ${Array.isArray(weaknesses) ? weaknesses.join(', ') : weaknesses}`]),
       `start ${Math.round((start?.energy ?? DEFAULT_START.energy) * 100)}% energy`,
       `${start?.skill_points ?? DEFAULT_START.skillPoints} SP`,
       `techniques ${(start?.techniques ?? DEFAULT_START.techniques) ? 'on' : 'off'}`,
@@ -92,6 +94,64 @@ function totals(result: NousrResult): string {
     groups.push(enemies(count).padStart(span))
   })
   return [groups.join(GAP), ...[head, ...body].map((row) => renderRow(row, widths, align))].join('\n')
+}
+
+// ---------------------------------------------------------------- stages
+
+/** One row per team: cleared or not, the cycle and action value it was cleared at, each wave's clear, downed allies, overkill. */
+function stageTable(result: NousrResult): string {
+  const runs = result.runs.filter((r) => r.stage !== undefined)
+  const waves = Math.max(...runs.map((r) => r.stage!.waves.length))
+  const head = ['Stage clear', 'cleared', 'cycles', 'AV', 'limit', ...Array.from({ length: waves }, (_, i) => `wave ${i + 1}`), 'downed', 'overkill']
+  const body = runs.map((r) => {
+    const s = r.stage!
+    return [
+      `  ${r.team}`,
+      s.cleared ? (s.within_limit ? 'yes' : 'over limit') : 'no',
+      s.clear_cycle === undefined ? '-' : String(s.clear_cycle),
+      s.cleared_at === undefined ? '-' : s.cleared_at.toFixed(1),
+      s.cycle_limit === undefined ? '-' : String(s.cycle_limit),
+      ...Array.from({ length: waves }, (_, i) => {
+        const w = s.waves[i]
+        return w?.cleared_at === undefined ? '-' : `C${w.cycle} / ${w.cleared_at.toFixed(0)} AV`
+      }),
+      String(r.downed.length),
+      formatInt(s.overkill),
+    ]
+  })
+  const widths = columnWidths([head, ...body])
+  const align: Align[] = ['l', 'l', 'r', 'r', 'r', ...Array.from({ length: waves }, () => 'r' as const), 'r', 'r']
+  const left = runs.flatMap((r) => r.stage!.cleared
+    ? []
+    : [`  ${r.team} left: ${r.stage!.enemies.filter((e) => e.hp > 0).map((e) => `${e.name} ${formatInt(e.hp)} / ${formatInt(e.max_hp)} HP`).join(', ')}`])
+  return [...[head, ...body].map((row) => renderRow(row, widths, align)), ...left, ...scoreLines(runs)].join('\n')
+}
+
+/** Pure Fiction / Apocalyptic Shadow: one row per team with the points, the stars at this node's pace, and each part. */
+function scoreLines(runs: ResultRun[]): string[] {
+  const scored = runs.filter((r) => r.stage!.score !== undefined)
+  if (scored.length === 0) return []
+  const first = scored[0]!.stage!.score!
+  const labels = first.parts.map((p) => p.label)
+  const head = ['Score', 'points', 'max', 'stars', ...labels]
+  const body = scored.map((r) => {
+    const s = r.stage!.score!
+    return [
+      `  ${r.team}`,
+      formatInt(s.points),
+      formatInt(s.max),
+      `${'*'.repeat(s.stars)}${'.'.repeat(3 - s.stars)}`,
+      ...labels.map((_, i) => {
+        const p = s.parts[i]
+        return p === undefined ? '-' : `${formatInt(p.points)}${p.detail !== undefined ? ` (${p.detail})` : ''}`
+      }),
+    ]
+  })
+  const widths = columnWidths([head, ...body])
+  const align: Align[] = ['l', 'r', 'r', 'l', ...labels.map(() => 'r' as const)]
+  const note = `  stars at this node's share of the targets: ${first.pace_thresholds.map(formatInt).join(' / ')} ` +
+    `(${first.targets.map(formatInt).join(' / ')} over ${first.nodes} nodes)`
+  return ['', ...[head, ...body].map((row) => renderRow(row, widths, align)), note]
 }
 
 // ---------------------------------------------------------------- per member
@@ -135,7 +195,9 @@ function actionLog(result: NousrResult, team: string, count: number): string {
   const title = `Action log: ${team}, ${enemies(count)}`
   if (!run) return `${title}\n  (no such run)`
   if (!run.actions) return `${title}\n  (this result has no action log)`
-  const head = ['#', 'AV', 'cycle', 'actor', 'action', 'kind', 'damage', 'SP']
+  const targets = run.actions.some((a) => a.target !== undefined)
+  const names = new Map((run.stage?.enemies ?? []).map((e) => [e.id, e.name]))
+  const head = ['#', 'AV', 'cycle', 'actor', 'action', 'kind', 'damage', 'SP', ...(targets ? ['target'] : [])]
   const body = run.actions.map((a) => [
     String(a.serial),
     a.at.toFixed(1),
@@ -145,9 +207,10 @@ function actionLog(result: NousrResult, team: string, count: number): string {
     a.kind,
     formatInt(a.damage),
     `${a.sp_before} -> ${a.sp_after}`,
+    ...(targets ? [a.target === undefined ? '' : `${a.target}${names.has(a.target) ? ` (${names.get(a.target)})` : ''}`] : []),
   ])
   const widths = columnWidths([head, ...body])
-  const align: Align[] = ['r', 'r', 'r', 'l', 'l', 'l', 'r', 'l']
+  const align: Align[] = ['r', 'r', 'r', 'l', 'l', 'l', 'r', 'l', 'l']
   return [title, ...[head, ...body].map((row) => renderRow(row, widths, align))].join('\n')
 }
 

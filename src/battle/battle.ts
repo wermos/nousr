@@ -1,4 +1,5 @@
 import type { PeriodModule } from '../periods/period'
+import type { ModeScore, StageModeInstance, StageModeSetup } from '../modes/mode'
 import type { EngineEvents, TurnInfo, UnitId } from '../engine/events'
 import type { EquipmentInstance, MemberEquipment } from '../equipment/equipment'
 import { attackerEquipmentState, createEquipment, teammateEquipmentState } from '../equipment/equipment'
@@ -7,11 +8,16 @@ import { CHANCE_EPSILON } from '../engine/modifiers'
 import { Timeline } from '../engine/timeline'
 import type { EnemyProfile } from '../enemy/profile'
 import type { CombatStats, DamageKernel, DamageRequest, DamageResult, ExtraHit, HitResult, InjectedBuff, KernelBuild, KernelTeammate, KernelUnit } from '../kernel/types'
+import { EXTRA_ABILITY } from '../kernel/types'
 import type { Kit, KitInstance } from '../kits/kit'
 import type { LevelView } from '../levels/levels'
 import type { RunWarning } from '../run/warnings'
 import type { Condition, Element, Rule } from '../scenario/types'
 import { BREAK_BASE_DELAY, ENTANGLEMENT_DELAY, Enemies, IMPRISONMENT_DELAY, IMPRISONMENT_SLOW } from './enemies'
+import type { EnemyReport, EnemySpec, TargetStrategy } from './enemies'
+import { type BigHelp, bigHelpInjectedBuffs } from '../stage/mechanics'
+import { Elation } from './elation'
+import { EnemyMechanics } from './enemyMechanics'
 import { BASE_AGGRO, Party, removeDownedFromTimeline } from './party'
 
 /**
@@ -21,7 +27,8 @@ import { BASE_AGGRO, Party, removeDownedFromTimeline } from './party'
  * - Between any two actions, and before the first turn, the Ultimate window opens: the policy is
  *   read top to bottom and the first 'ultimate' rule that applies is used, repeatedly, until none does.
  * - On an ally's turn, the first non-Ultimate rule for that ally that applies is used. If none
- *   applies the battle stops with an error (DESIGN.md, S4).
+ *   applies the battle stops with an error (DESIGN.md, S4). A kit whose `continuesTurn` says so keeps the turn open: the
+ *   Ultimate window opens and the policy is read again for the same turn (Archer's Circuit Connection).
  * - On an enemy's turn it uses the next attack in its pattern.
  *
  * Damage: a kit says which enemies an attack hits, which hit of the kernel's ability each part is
@@ -32,9 +39,19 @@ import { BASE_AGGRO, Party, removeDownedFromTimeline } from './party'
  * error. The primary target is the middle enemy (K3). A bounce is split evenly across the enemies.
  *
  * Enemy HP (K10): every hit lowers the hit enemy's current HP, which may go below 0.
+ *
+ * Stages (local fork, 2026-12-04; `BattleSetup.stage`, framework/endgame/stage-sim-spec.md): every enemy has its own profile,
+ * weaknesses and RES (the kernel is asked per enemy), enemies die at 0 HP and waves follow (`Enemies.settle`, run after every
+ * top-level action and after every turn; an enemy brought to 0 HP leaves the field at once and a bounce's later hits go to the others,
+ * see `attack` and DESIGN.md "Death"), the primary target follows `Targeting` (and a policy rule's `enemyTarget` for its own action), a
+ * part aimed at an enemy that has left is re-aimed at the primary, and the battle ends when the last wave is cleared or every
+ * character is downed. Enemy-profile battles are unchanged.
  */
 
 export const MAX_SKILL_POINTS = 5
+
+/** Guard on `KitInstance.continuesTurn`: more actions than this in one turn is a kit that never ends its turn. */
+export const MAX_ACTIONS_PER_TURN = 50
 
 /** The shared Imprisoned state (K24): a break's Imprisonment, Welt's Ultimate and technique all apply this one modifier. */
 export const IMPRISONED = 'status.imprisoned'
@@ -200,6 +217,75 @@ export interface MemospriteSpec {
   takeTurn(turn: TurnInfo): void
 }
 
+/**
+ * A battle-event unit: a unit on the action bar that is neither an ally nor an enemy and belongs to no member (Aha, the Elation
+ * path's, src/battle/elation.ts). No HP, no aggro, no policy: its module runs its turn. The Ultimate window opens before and after its
+ * turn as around any turn. It may be registered without a place on the timeline (`onTimeline: false`) and shown later
+ * (`Battle.showBattleEvent`); extra turns granted to it (`Battle.grantExtraTurn`) are taken either way.
+ */
+export interface BattleEventSpec {
+  /** Its unit id. Must not collide with a member, summon, memosprite or enemy: use a dotted id ('elation.aha'). */
+  id: UnitId
+  baseSpd: number
+  /** A live base SPD (`UnitInit.baseSpdFn`). */
+  baseSpdFn?: () => number
+  /** Put it on the timeline now (default true), with a full gauge. */
+  onTimeline?: boolean
+  takeTurn(turn: TurnInfo): void
+}
+
+/** A stage battle (`BattleSetup.stage`). */
+export interface StageBattleSetup {
+  id: string
+  /** The waves, in battle order; each enemy with its own profile, weaknesses and RES. */
+  waves: EnemySpec[][]
+  targeting: TargetStrategy
+  /** The mode's cycle limit for this stage, for `StageResult.withinLimit`. */
+  cycleLimit?: number
+  /** Aha's Big Help for every ally (the stage's values, `AHA_BIG_HELP_LV3`); left out, none. */
+  bigHelp?: BigHelp
+  /** The game mode's rules and score (Pure Fiction, Apocalyptic Shadow: src/modes); left out, a plain stage (MoC). */
+  mode?: StageModeSetup
+  /** Energy for a kill (the stage file's `kill_energy`); left out, `KILL_ENERGY`. */
+  killEnergy?: KillEnergy
+}
+
+/**
+ * Energy a character regenerates when its hit defeats an enemy (datamine audit 2026-12 B4). Game data:
+ * Config/ConfigAbility/Avatar/Avatar_Common_Ability.json `Avatar_Common_PassiveSkill` adds `Local_SPAdd` (MDF_AddValue 10) to every
+ * character; its OnTriggerDeath runs `ModifySPNew AddValue` (Energy Regeneration Rate applies) on the character that landed the
+ * killing blow. Memosprites have no `Local_SPAdd` (`Servant_Common_PassiveSkill`): their kills give nothing. A stage can change the
+ * amount (Pure Fiction: 5, `Local_SPAdd_Modify` of BattleEvent 31001), which the generator writes as `kill_energy`
+ * (tools/gamedata/stages/kill-energy.mjs).
+ */
+export interface KillEnergy {
+  value: number
+  scaledByErr: boolean
+}
+export const KILL_ENERGY: KillEnergy = { value: 10, scaledByErr: true }
+
+/** What a stage battle adds to the result. */
+export interface StageResult {
+  id: string
+  targeting: TargetStrategy
+  cleared: boolean
+  /** Action value when the last enemy was defeated. */
+  clearedAt?: number
+  /** The cycle the stage was cleared in (the in-game "cycles used"). */
+  clearCycle?: number
+  cycleLimit?: number
+  /** Cleared, and in a cycle no later than the limit (true when cleared and the stage has no limit). */
+  withinLimit: boolean
+  waves: { wave: number, clearedAt?: number, cycle?: number }[]
+  enemies: EnemyReport[]
+  /** Damage that landed on enemies already at 0 HP or below. */
+  overkill: number
+  /** Aha's Big Help was on. */
+  bigHelp: boolean
+  /** The mode's score (Pure Fiction, Apocalyptic Shadow), when the stage has a mode module. */
+  score?: ModeScore
+}
+
 export interface BattleSetup {
   members: MemberSetup[]
   policy: Rule[]
@@ -211,6 +297,12 @@ export interface BattleSetup {
   kernel: DamageKernel
   /** The MoC period module (src/periods) to attach after the kits are created; none when left out. */
   period?: PeriodModule
+  /**
+   * A real stage instead of `enemyCount` copies of `profile` (local fork). With it, `profile` and `enemyCount` are only
+   * echoed in the result, and `weaknesses` is what `Battle.weaknesses` returns (the run passes the stage's common weaknesses);
+   * every enemy's own list is `Battle.weaknessesOf`.
+   */
+  stage?: StageBattleSetup
 }
 
 /**
@@ -325,6 +417,8 @@ export interface BattleResult {
    */
   damageByAbility: Record<string, Record<string, number>>
   kernelCalls: number
+  /** A stage battle's clear time, waves and enemies (`BattleSetup.stage`); absent for an enemy-profile battle. */
+  stage?: StageResult
   /**
    * What the run says about its own numbers (K19). Today: an undecided "highest HP" tie that changed the
    * price of a hit (`Battle.highestHpAmong`), code `undecided-tie`. No team or enemy count is set here: the
@@ -346,6 +440,8 @@ interface TieRecord {
 
 interface ActionInProgress {
   serial: number
+  /** Who is acting (the `performAction` actor): the default `by` of skill point changes made inside it. */
+  actor: UnitId
   at: number
   cycle: number
   skillPointsBefore: number
@@ -364,10 +460,23 @@ export class Battle {
   readonly party: Party
   readonly enemies: Enemies
   readonly members: Member[]
-  /** The enemy that single-target and blast attacks aim at: the middle one. */
-  readonly primary: UnitId
+  /**
+   * The enemy that single-target and blast attacks aim at: the middle one for an enemy profile (K3); for a stage, `Targeting`
+   * (it changes as enemies die and waves come, and a policy rule's `enemyTarget` overrides it for its action).
+   */
+  get primary(): UnitId {
+    return this.enemies.primary
+  }
+
+  /** Team-wide buffs the battle itself adds to every kernel request (Aha's Big Help). Empty for an enemy-profile battle. */
+  private readonly fieldBuffs: InjectedBuff[] = []
+  /** The stage's game mode (Pure Fiction, Apocalyptic Shadow), created after the period; undefined otherwise. */
+  private mode: StageModeInstance | undefined
+  /** A stage's enemy-side mechanics (src/stage/interactions.ts) outside `Enemies`; none without any. */
+  private enemyMechanics: EnemyMechanics | undefined
 
   private skillPointCount: number
+  private skillPointLimit = MAX_SKILL_POINTS
   private actionSerial = 0
   private current: ActionInProgress | undefined
   /**
@@ -390,6 +499,12 @@ export class Battle {
   /** Cyrene's effect per ally (`cyreneEffect`, `setCyreneEffect`). */
   private readonly cyreneEffects = new Map<string, { active: boolean, source: string }>()
   private readonly memospriteMap = new Map<UnitId, MemospriteSpec>()
+  private readonly battleEvents = new Map<UnitId, BattleEventSpec>()
+  /**
+   * The Elation path's shared state (src/battle/elation.ts, docs/elation.md): Punchline, Aha, Elation Skills, Certified Banger.
+   * Created with the battle, before equipment and kits; it does nothing at all for a team that never gains Punchline.
+   */
+  readonly elation: Elation
   /** True while `kernelResult` is collecting the kits' and modules' state: the kernel must not be asked from there. */
   private collectingState = false
   /**
@@ -405,12 +520,16 @@ export class Battle {
     this.damageByCycle = new Array<number>(setup.cycles).fill(0)
 
     // Allies first, so an ally wins an action-value tie against an enemy.
+    // Aha's Big Help (stages with Voracity Corrosion): flat SPD, Max HP and DEF here; every stat also reaches the kernel as a
+    // team-wide injected buff (`fieldBuffs`), so the priced damage and `combatStats` see them.
+    const help = setup.stage?.bigHelp
+    if (help) this.fieldBuffs.push(...bigHelpInjectedBuffs(help))
     setup.members.forEach((m, index) => {
-      this.timeline.addUnit({ id: m.key, baseSpd: m.stats.baseSpd, spdFlat: m.stats.spdFlat ?? 0 })
+      this.timeline.addUnit({ id: m.key, baseSpd: m.stats.baseSpd, spdFlat: (m.stats.spdFlat ?? 0) + (help?.spd ?? 0) })
       this.party.add({
         id: m.key,
-        maxHp: m.stats.maxHp,
-        def: m.stats.def,
+        maxHp: m.stats.maxHp + (help?.hp ?? 0),
+        def: m.stats.def + (help?.def ?? 0),
         baseAggro: BASE_AGGRO[m.kit.path],
         position: index,
         maxEnergy: m.kit.maxEnergy,
@@ -420,9 +539,26 @@ export class Battle {
       this.damageByMember[m.key] = 0
       this.damageByAbility[m.key] = {}
     })
-    this.enemies = new Enemies(this.timeline, this.party, setup.profile, setup.enemyCount)
-    this.primary = this.enemies.ids[Math.floor(setup.enemyCount / 2)]!
+    this.enemies = setup.stage === undefined
+      ? new Enemies(this.timeline, this.party, setup.profile, setup.enemyCount)
+      : new Enemies(this.timeline, this.party, setup.profile, setup.enemyCount, { waves: setup.stage.waves, targeting: setup.stage.targeting })
     removeDownedFromTimeline(this.timeline)
+    // Memory of Chaos (a plain stage, no mode module): a new wave starts the action order and the cycle in progress over. Every
+    // unit's gauge is full again and the cycle ends one full cycle (150 AV in the first) after the wave appears; the cycle number
+    // does not change. Seen in game (recording 2026.12.04 21.56.14.24, MoC 12 Node 2; framework/validation/ledger.md row 41): at
+    // the wave change Silver Wolf LV.999 moved ahead of Yao Guang on the bar, and after the wave Yao Guang, Pearl, Aha and Sparxie
+    // each took two more turns before the bar's cycle marker, which only fits a fresh 150 AV. A wave change in a later cycle also
+    // gives a fresh 150 AV (recording 2026.12.04 20.54.45.18, 2:48, Archer team in cycle 2: Rin, SPD 143 and not advanced, took two
+    // turns before the marker; ledger row 48). Suspended units (Phainon's transformation) get full gauges too and keep them when
+    // they come back. Pure Fiction and Apocalyptic Shadow (mode modules) are left as they were.
+    if (setup.stage !== undefined && setup.stage.mode === undefined) {
+      this.timeline.bus.on('waveStarted', ({ enemies: added }) => {
+        this.timeline.resetGauges()
+        this.timeline.restartCycle()
+        // The new wave's enemies keep their own first-turn delay (InitialDelayRatio; datamine audit B7).
+        this.enemies.applyInitialDelay(added)
+      }, { priority: 1000 })
+    }
     this.timeline.bus.on('unitDowned', (e) => {
       this.downed.push(e.unit)
       this.downedAt.push({ member: e.unit, at: e.at, cycle: this.timeline.cycle })
@@ -431,10 +567,19 @@ export class Battle {
       // A memosprite leaves with its owner. IN-GAME CHECK: assumed, as for the summon.
       for (const memosprite of [...this.memospriteMap.values()]) if (memosprite.owner === e.unit) this.removeMemosprite(memosprite.id, 'ownerDowned')
     })
+    // Energy for a kill (`KillEnergy`): the character whose hit defeated the enemy, not a memosprite's hit, not a forced defeat.
+    if (setup.stage !== undefined) {
+      const kill = setup.stage.killEnergy ?? KILL_ENERGY
+      this.timeline.bus.on('enemyDefeated', ({ killer }) => {
+        if (killer === undefined || killer.memosprite || !this.party.has(killer.unit)) return
+        this.party.gainEnergy(killer.unit, kill.value, { fixed: !kill.scaledByErr })
+      })
+    }
     // A memosprite at 0 HP is removed, and it is not a downed character (the objective is about characters).
     // Low priority: other listeners (a kit's Newbud, a relic) see the defeated memosprite before it is taken off the field.
     this.timeline.bus.on('memospriteDefeated', (e) => this.removeMemosprite(e.unit, 'hp'), { priority: -100 })
 
+    this.elation = new Elation(this)
     // Kits are created last: they may look at the whole field and subscribe to events.
     this.members = setup.members.map((m, index) => ({
       ...m,
@@ -448,6 +593,10 @@ export class Battle {
     for (const member of this.members) member.instance = member.kit.create(this, member)
     // The period last: it may look at every kit and equipment module.
     setup.period?.create(this)
+    // The stage's game mode after the period (it may listen to the same events and adds its own battle events).
+    this.mode = setup.stage?.mode?.create(this)
+    // Enemy-side mechanics from the stage data (summon timers, super armor, ...), after the mode.
+    this.enemyMechanics = setup.stage !== undefined && EnemyMechanics.needed(this) ? new EnemyMechanics(this) : undefined
     this.checkPolicy()
   }
 
@@ -457,13 +606,52 @@ export class Battle {
     return this.skillPointCount
   }
 
-  gainSkillPoints(n: number): void {
-    this.skillPointCount = Math.min(MAX_SKILL_POINTS, this.skillPointCount + n)
+  /** The current skill point limit: MAX_SKILL_POINTS plus every `raiseSkillPointCap` (Archer, Rin Tohsaka, Sparkle). */
+  get skillPointCap(): number {
+    return this.skillPointLimit
   }
 
-  spendSkillPoints(n: number): void {
+  /** Raises the skill point limit for the rest of the battle (a kit's "increases the maximum Skill Points by n"). */
+  raiseSkillPointCap(by: number): void {
+    if (!(by >= 0)) throw new Error(`raiseSkillPointCap needs a non-negative amount, got ${by}`)
+    this.skillPointLimit += by
+  }
+
+  /**
+   * `by`: the unit that recovers them; left out, the actor of the action in progress (undefined outside one).
+   * Emits `skillPointsChanged` with the amount actually added (capped), also when that is 0.
+   */
+  gainSkillPoints(n: number, by?: UnitId): void {
+    const before = this.skillPointCount
+    this.skillPointCount = Math.min(this.skillPointLimit, this.skillPointCount + n)
+    this.timeline.bus.emit('skillPointsChanged', {
+      by: by ?? this.current?.actor, requested: n, delta: this.skillPointCount - before, before, after: this.skillPointCount,
+      at: this.timeline.now,
+    })
+  }
+
+  /**
+   * Skill Points consumed from `by`'s own offset resource instead of the team's pool ("Thrill ... can be used to offset Sparxie's Skill
+   * Point consumption. Consuming Thrill is considered as consuming Skill Points"). The pool does not change; `skillPointsChanged` is
+   * emitted with `delta: -n`, `offset: resource` and the pool as `before` / `after`, so every effect that counts consumed Skill
+   * Points (Tengoku@Livestream, Sparkle's Figment) counts these. The kit keeps the resource itself.
+   */
+  consumeSkillPointOffset(n: number, by: UnitId, resource: string): void {
+    if (!(n > 0)) throw new Error(`consumeSkillPointOffset needs a positive amount, got ${n}`)
+    this.timeline.bus.emit('skillPointsChanged', {
+      by, requested: -n, delta: -n, before: this.skillPointCount, after: this.skillPointCount, at: this.timeline.now, offset: resource,
+    })
+  }
+
+  /** `by` as for `gainSkillPoints`. Emits `skillPointsChanged` with a negative delta. */
+  spendSkillPoints(n: number, by?: UnitId): void {
     if (n > this.skillPointCount + 1e-9) throw new Error(`Tried to spend ${n} skill points with ${this.skillPointCount}`)
+    const before = this.skillPointCount
     this.skillPointCount = Math.max(0, this.skillPointCount - n)
+    this.timeline.bus.emit('skillPointsChanged', {
+      by: by ?? this.current?.actor, requested: -n, delta: this.skillPointCount - before, before, after: this.skillPointCount,
+      at: this.timeline.now,
+    })
   }
 
   /** Puts an untargetable summon on the timeline (see `SummonSpec`). */
@@ -489,6 +677,27 @@ export class Battle {
 
   isSummon(id: UnitId): boolean {
     return this.summonMap.has(id)
+  }
+
+  /** Registers a battle-event unit (see `BattleEventSpec`). */
+  addBattleEvent(spec: BattleEventSpec): void {
+    if (this.battleEvents.has(spec.id) || this.timeline.has(spec.id) || this.setup.members.some((m) => m.key === spec.id)) {
+      throw new Error(`Battle event ${spec.id}: that unit id is already in use`)
+    }
+    this.battleEvents.set(spec.id, spec)
+    if (spec.onTimeline ?? true) this.showBattleEvent(spec.id)
+  }
+
+  /** Puts a registered battle event on the timeline with a full gauge. One that is already there is left alone. */
+  showBattleEvent(id: UnitId): void {
+    const spec = this.battleEvents.get(id)
+    if (!spec) throw new Error(`${id} is not a battle event`)
+    if (this.timeline.has(id)) return
+    this.timeline.addUnit({ id, baseSpd: spec.baseSpd, ...(spec.baseSpdFn !== undefined && { baseSpdFn: spec.baseSpdFn }) })
+  }
+
+  isBattleEvent(id: UnitId): boolean {
+    return this.battleEvents.has(id)
   }
 
   /**
@@ -570,7 +779,9 @@ export class Battle {
    * way it acts. Several grants queue in order. A unit that has left the field by then does not take it.
    */
   grantExtraTurn(unit: UnitId): void {
-    if (!this.isAlly(unit) && !this.summonMap.has(unit)) throw new Error(`Extra turn for ${unit}: not an ally, memosprite or summon`)
+    if (!this.isAlly(unit) && !this.summonMap.has(unit) && !this.battleEvents.has(unit)) {
+      throw new Error(`Extra turn for ${unit}: not an ally, memosprite, summon or battle event`)
+    }
     this.timeline.grantExtraTurn(unit)
   }
 
@@ -579,9 +790,31 @@ export class Battle {
     return [...this.summonMap.values()].filter((s) => s.owner === owner).map((s) => s.id)
   }
 
-  /** The scenario's enemy weaknesses: 'all', or the list of elements every enemy is weak to. Read-only. */
+  /**
+   * The scenario's enemy weaknesses: 'all', or the list of elements every enemy is weak to. Read-only. For a stage, the
+   * elements EVERY enemy of the stage is weak to (the run passes that); one enemy's own list is `weaknessesOf`.
+   */
   get weaknesses(): 'all' | readonly Element[] {
     return this.setup.weaknesses
+  }
+
+  /** The elements `enemy` is weak to: its own list in a stage, the scenario's setting for an enemy profile. */
+  weaknessesOf(enemy: UnitId): 'all' | readonly Element[] {
+    if (!this.enemies.known(enemy)) return this.setup.weaknesses
+    // A stage enemy whose Weakness its mechanics set (`WeaknessFromSummons`: its own, plus what broken summons lend).
+    return this.enemyMechanics?.weaknessesOf(enemy) ?? this.enemies.specOf(enemy).weaknesses ?? this.setup.weaknesses
+  }
+
+  /** Whether `enemy` is weak to `element`. */
+  isWeakTo(enemy: UnitId, element: Element): boolean {
+    const w = this.weaknessesOf(enemy)
+    return w === 'all' || w.includes(element)
+  }
+
+  /** `enemy` when it is on the field, else the primary target (a part or price aimed at an enemy that was defeated). */
+  private onFieldOrPrimary(enemy: UnitId): UnitId {
+    // An enemy in limbo (fatal damage earlier in this action) keeps the part: its hits are wasted, as the game's single-target hits are.
+    return this.enemies.has(enemy) || this.enemies.inLimbo(enemy) || !this.enemies.known(enemy) ? enemy : this.primary
   }
 
   member(key: string): Member {
@@ -606,6 +839,7 @@ export class Battle {
   /** The enemies standing next to this one. */
   adjacentEnemies(enemy: UnitId): UnitId[] {
     const i = this.enemies.ids.indexOf(enemy)
+    if (i < 0 && this.enemies.known(enemy)) return []
     if (i < 0) throw new Error(`${enemy} is not an enemy`)
     return [this.enemies.ids[i - 1], this.enemies.ids[i + 1]].filter((x): x is UnitId => x !== undefined)
   }
@@ -637,6 +871,22 @@ export class Battle {
     const index = this.collectExtraHits(this.member(attacker), enemy).findIndex((hit) => hit.id === id)
     if (index < 0) throw new Error(`No extra hit "${id}" for ${attacker}: no teammate's teammateState gives it in the current state`)
     return index
+  }
+
+  /**
+   * Every hit of `attacker`'s `ability` as the kernel builds it now, against `enemy` (default: the primary target) in its current
+   * state: the list a part's `hit` indexes into (`HitPart.hit`), with each hit's damage, `scaling` and `output`. It reads the same
+   * cached kernel result `attack` prices with (the debuff states averaged, K22). For a kit that has to FIND a hit whose position
+   * depends on the state (Yao Guang's Great Boon, which Fribbels appends after the attacker's own hits and other teammates' hits),
+   * e.g. by reading the list with and without a switch of its own. Returns copies. Stops with an error when the kernel has no such
+   * ability for the attacker.
+   *
+   * Same recursion rule as `combatStats`: call it from actions and listeners, never from `attackerState` or `teammateState`.
+   */
+  kernelHits(attacker: string, ability: string, enemy: UnitId = this.primary): HitResult[] {
+    if (!this.enemies.known(enemy)) throw new Error(`Battle.kernelHits: ${enemy} is not an enemy on the field`)
+    enemy = this.onFieldOrPrimary(enemy)
+    return this.abilityHits(this.member(attacker), ability, enemy).map((hit) => ({ ...hit }))
   }
 
   /**
@@ -706,6 +956,7 @@ export class Battle {
     const outer = this.current
     const mine: ActionInProgress = {
       serial: ++this.actionSerial,
+      actor,
       at: this.timeline.now,
       cycle: this.timeline.cycle,
       skillPointsBefore: this.skillPointCount,
@@ -716,9 +967,16 @@ export class Battle {
       debuffMiss: new Map(),
     }
     const outerReaction = this.reactingTo
+    const target = this.enemies.mortal && this.enemies.ids.length > 0 ? this.primary : undefined
+    // Every action is its own advance group: allies it makes ready keep their order (timeline tie rule).
+    this.timeline.newAdvanceGroup()
     this.current = mine
     this.reactingTo = undefined
     try {
+      const startOwner = this.memospriteMap.get(actor)?.owner
+      // A new action (also one inside another: a memosprite's attack in its owner's Skill) picks a target that is still standing.
+      this.enemies.dropLimboTargets()
+      this.timeline.bus.emit('actionStarted', { actor, ...(startOwner !== undefined && { owner: startOwner }), action, kind, serial: mine.serial, at: mine.at })
       body()
     } finally {
       this.current = outer
@@ -750,6 +1008,7 @@ export class Battle {
       expectedEnemiesHit,
       debuffed: [...mine.debuffed],
       debuffChance,
+      ...(target !== undefined && { target }),
     }
     this.actionLog.push(event)
     // K35: damage the listeners book in reaction (Tribbie's Zone, a follow-up's own reactions) is credited to this action. A
@@ -761,6 +1020,8 @@ export class Battle {
     } finally {
       this.reactingTo = outerReaction
     }
+    // A stage: enemies at 0 HP leave (or revive) once a top-level action has fully resolved (`Enemies.settle`).
+    if (outer === undefined) this.enemies.settle()
   }
 
   /**
@@ -769,7 +1030,11 @@ export class Battle {
    * action's `debuffChance` for the enemy combines the action's applications as independent ones.
    */
   applyDebuff(spec: Omit<ModifierSpec, 'debuff'>): void {
-    if (!this.enemies.has(spec.target)) throw new Error(`${spec.target} is not an enemy`)
+    if (!this.enemies.has(spec.target)) {
+      // A defeated enemy (a stage): nothing to apply.
+      if (this.enemies.known(spec.target)) return
+      throw new Error(`${spec.target} is not an enemy`)
+    }
     const chance = spec.chance ?? 1
     if (chance <= CHANCE_EPSILON) return
     this.timeline.modifiers.apply({ ...spec, debuff: true })
@@ -793,7 +1058,10 @@ export class Battle {
     const first = options[0]
     if (first === undefined) throw new Error('applyRandomDebuff needs at least one option')
     if (options.some((o) => o.target !== first.target)) throw new Error('applyRandomDebuff: every option must be on the same enemy')
-    if (!this.enemies.has(first.target)) throw new Error(`${first.target} is not an enemy`)
+    if (!this.enemies.has(first.target)) {
+      if (this.enemies.known(first.target)) return
+      throw new Error(`${first.target} is not an enemy`)
+    }
     if (!(landing >= 0 && landing <= 1)) throw new Error(`applyRandomDebuff: landing must be in [0, 1], got ${landing}`)
     if (landing <= CHANCE_EPSILON) return
     for (const option of options) this.timeline.modifiers.apply({ ...option, debuff: true, chance: Math.min(1, optionChance) })
@@ -814,6 +1082,7 @@ export class Battle {
    * Imprison does; a Weakness Break's does not, see `weaknessBreak`).
    */
   imprison(enemy: UnitId, source: UnitId, delay: number, inflicted: boolean): void {
+    if (!this.enemies.has(enemy) && this.enemies.known(enemy)) return
     const spec = { id: IMPRISONED, target: enemy, source, spdPct: -IMPRISONMENT_SLOW, duration: { turns: 1, tick: 'turnEnd' } as const }
     if (inflicted) this.applyDebuff(spec)
     else this.timeline.modifiers.apply({ ...spec, debuff: true })
@@ -881,10 +1150,32 @@ export class Battle {
     return this.current?.serial
   }
 
-  /** Deals an attack's damage. Returns the total across all enemies. */
+  private bouncesLeftOfLastAttack: number[] = []
+
+  /**
+   * After `attack` in a stage: per bounce part of that attack, in order, the (expected) hits that found no enemy left standing (every
+   * enemy took fatal damage first). A kit whose text carries them over reads this (Silver Wolf LV.999); otherwise they are lost.
+   */
+  get bouncesLeft(): readonly number[] {
+    return this.bouncesLeftOfLastAttack
+  }
+
+  /**
+   * Deals an attack's damage. Returns the total across all enemies.
+   *
+   * In a stage, a bounce is shared out hit by hit among the enemies still standing (`shareBounces`, in expected value): an enemy
+   * that takes fatal damage leaves the field at once (`Enemies`, limbo), and the bounce's later hits land on the others. Game text:
+   * "bounce onto random enemies"; Silver Wolf LV.999 "When dealing fatal damage to all enemies on the field, this ability ends"
+   * (ledger row 45). With an enemy profile (enemies never die) a bounce is split evenly as before.
+   */
   attack(spec: AttackSpec): number {
     const attacker = this.member(spec.attacker)
-    const ids = this.enemies.ids
+    const ids = [...this.enemies.ids]
+    if (ids.length === 0 && !this.enemies.inLimbo(this.primary)) {
+      // A stage whose last wave is cleared: nothing left to hit.
+      this.timeline.bus.emit('attackResolved', { attacker: spec.attacker, ability: spec.ability, parts: spec.parts })
+      return 0
+    }
     /** Per enemy: the multiple each kernel hit is asked for, plain and with a debuff-state weight (`HitPart.worldWeight`). */
     interface Asked { plain: number, weighted: Array<{ scaling: number, weight: () => number }> }
     const multiples = new Map<UnitId, Map<number, Asked>>()
@@ -918,16 +1209,18 @@ export class Battle {
       randomGroups.set(key, group)
       group.perHit.set(enemy, (group.perHit.get(enemy) ?? 0) + random.chance)
     }
+    /** A stage's bounce parts, shared out after the other parts are known. */
+    const stageBounces: HitPart[] = []
     for (const part of spec.parts) {
       if (!Number.isInteger(part.hit) || part.hit < 0) {
         throw new Error(`${spec.attacker}'s ${spec.ability} attack names hit ${part.hit}: a hit is a position from 0`)
       }
       switch (part.shape) {
         case 'single':
-          add(part.target ?? this.primary, part.hit, part.scaling, part.random, part.worldWeight)
+          add(this.onFieldOrPrimary(part.target ?? this.primary), part.hit, part.scaling, part.random, part.worldWeight)
           break
         case 'blast': {
-          const target = part.target ?? this.primary
+          const target = this.onFieldOrPrimary(part.target ?? this.primary)
           add(target, part.hit, part.scaling, part.random, part.worldWeight)
           for (const neighbour of this.adjacentEnemies(target)) add(neighbour, part.hit, part.adjacent, part.random, part.worldWeight)
           break
@@ -936,6 +1229,11 @@ export class Battle {
           for (const enemy of ids) add(enemy, part.hit, part.scaling, undefined, part.worldWeight)
           break
         case 'bounce':
+          // A stage: shared out below among the enemies still standing (`shareBounces`).
+          if (this.enemies.mortal) {
+            stageBounces.push(part)
+            break
+          }
           // Each of the bounce's hits lands on a given enemy with probability 1 / enemies. One group per part.
           for (const enemy of ids) {
             add(
@@ -949,6 +1247,75 @@ export class Battle {
           break
       }
     }
+
+    // The kernel's answer per enemy, asked once per attack.
+    const pricing = new Map<UnitId, { worlds: KernelWorld[], result: DamageResult, hits: HitResult[] }>()
+    const priced = (enemy: UnitId) => {
+      let p = pricing.get(enemy)
+      if (p === undefined) {
+        const worlds = this.kernelWorlds(attacker, enemy)
+        const result = mixWorlds(worlds)
+        p = { worlds, result, hits: this.hitsOf(attacker, spec.ability, result) }
+        pricing.set(enemy, p)
+      }
+      return p
+    }
+    /** One enemy's damage and scaling for the multiples asked of each kernel hit. */
+    const priceAsked = (enemy: UnitId, byHit: ReadonlyMap<number, Asked>): { damage: number, scaling: number } => {
+      const { worlds, hits } = priced(enemy)
+      let scaling = 0
+      let damage = 0
+      for (const [index, asked] of byHit) {
+        if (asked.plain > 0) {
+          damage += this.damagePerUnitScaling(attacker, spec.ability, index, hits) * asked.plain
+          scaling += asked.plain
+        }
+        for (const { scaling: multiple, weight } of asked.weighted) {
+          // Priced state by state: the part's weight is read in each world, and so is the hit's own price there.
+          for (const world of worlds) {
+            const w = world.weight * this.readInWorld(world.present, weight)
+            if (!(w > 0)) continue
+            const worldHits = this.hitsOf(attacker, spec.ability, world.result)
+            damage += w * multiple * this.damagePerUnitScaling(attacker, spec.ability, index, worldHits)
+            scaling += w * multiple
+          }
+        }
+      }
+      return { damage, scaling }
+    }
+
+    /** A stage's bounce parts: the expected hits each enemy takes (`shareBounces`), per part. */
+    const bounceHits = new Map<HitPart, Map<UnitId, number>>()
+    this.bouncesLeftOfLastAttack = []
+    if (stageBounces.length > 0) {
+      // What each enemy can still take before it leaves the field, less what the attack's other parts deal it (read as landing
+      // first: an approximation of the order inside one attack).
+      const room = new Map<UnitId, number>()
+      for (const enemy of ids) {
+        const elation = stageBounces.some((p) => priced(enemy).hits[p.hit]?.elation === true) ? 1 : 0
+        const before = multiples.has(enemy) ? priceAsked(enemy, multiples.get(enemy)!).damage : 0
+        room.set(enemy, this.enemies.damageToFatal(enemy, elation) - before)
+      }
+      for (const part of stageBounces) {
+        if (part.shape !== 'bounce') continue
+        const perHit = new Map<UnitId, number>()
+        for (const enemy of ids) {
+          const one = new Map<number, Asked>([[part.hit, part.worldWeight === undefined
+            ? { plain: part.scaling, weighted: [] }
+            : { plain: 0, weighted: [{ scaling: part.scaling, weight: part.worldWeight }] }]])
+          perHit.set(enemy, priceAsked(enemy, one).damage)
+        }
+        const { hits: landed, left } = shareBounces(part.hits, ids, perHit, room)
+        bounceHits.set(part, landed)
+        this.bouncesLeftOfLastAttack.push(left)
+        const group = `bounce:${spec.parts.indexOf(part)}`
+        for (const [enemy, h] of landed) {
+          if (!(h > 0)) continue
+          add(enemy, part.hit, part.scaling * h, { hits: part.hits, chance: h / part.hits, group }, part.worldWeight)
+        }
+      }
+    }
+
     /** The probability that none of this attack's parts hit the enemy (K17). */
     const missChance = (enemy: UnitId): number => {
       if (certain.has(enemy)) return 0
@@ -960,43 +1327,33 @@ export class Battle {
       return miss
     }
 
-    const toughness = this.toughnessByEnemy(attacker, spec.parts)
+    const toughness = this.toughnessByEnemy(attacker, spec.parts, bounceHits)
 
     let total = 0
-    for (const enemy of ids) {
+    // The field, then any enemy in limbo a part still aims at (its damage is booked as wasted).
+    const booked = [...ids, ...[...multiples.keys(), ...toughness.keys()].filter((e, i, all) => !ids.includes(e) && all.indexOf(e) === i)]
+    for (const enemy of booked) {
       const byHit = multiples.get(enemy)
       const base = toughness.get(enemy)
       if (byHit === undefined && base === undefined) continue
       // The kernel's state for this enemy as it is when the attack lands: a hit that breaks the enemy is
       // priced as against an enemy that is not yet broken, like every other hit of the same attack.
-      const worlds = this.kernelWorlds(attacker, enemy)
-      const result = mixWorlds(worlds)
+      const { result } = priced(enemy)
       if (byHit !== undefined) {
-        const hits = this.hitsOf(attacker, spec.ability, result)
-        let scaling = 0
-        let damage = 0
-        for (const [index, asked] of byHit) {
-          if (asked.plain > 0) {
-            damage += this.damagePerUnitScaling(attacker, spec.ability, index, hits) * asked.plain
-            scaling += asked.plain
-          }
-          for (const { scaling: multiple, weight } of asked.weighted) {
-            // Priced state by state: the part's weight is read in each world, and so is the hit's own price there.
-            for (const world of worlds) {
-              const w = world.weight * this.readInWorld(world.present, weight)
-              if (!(w > 0)) continue
-              const worldHits = this.hitsOf(attacker, spec.ability, world.result)
-              damage += w * multiple * this.damagePerUnitScaling(attacker, spec.ability, index, worldHits)
-              scaling += w * multiple
-            }
-          }
-        }
+        const { hits } = priced(enemy)
+        const { damage, scaling } = priceAsked(enemy, byHit)
         total += damage
         if (this.current) {
           this.current.enemiesHit.add(enemy)
           this.current.miss.set(enemy, (this.current.miss.get(enemy) ?? 1) * missChance(enemy))
         }
-        this.recordDamage(attacker, enemy, spec.ability, scaling, damage, 1 - missChance(enemy))
+        // The Elation DMG share matters for Voracity Corrosion and for a barrier that Elation DMG is exempt from.
+        const enemySpec = this.enemies.specOf(enemy)
+        const elation = (enemySpec.corrosion === undefined && !(enemySpec.interactions ?? []).some((x) => x.kind === 'barrier')) || !(damage > 0)
+          ? 0
+          : this.elationShare(attacker, spec.ability, byHit, hits, damage)
+        const elationHit = [...byHit.keys()].some((i) => hits[i]?.elation === true)
+        this.recordDamage(attacker, enemy, spec.ability, scaling, damage, 1 - missChance(enemy), undefined, elation, elationHit)
       }
       if (base !== undefined && base > 0) {
         // Weakness Break Efficiency raises what the attack removes (K7). Toughness vulnerability is not modelled.
@@ -1013,24 +1370,25 @@ export class Battle {
    * A part removes toughness only from an enemy weak to the attacker's element, unless it ignores weakness;
    * with `weaknesses: 'all'` every element is a weakness (S5). An enemy no part touches has no entry.
    */
-  private toughnessByEnemy(attacker: Member, parts: readonly HitPart[]): Map<UnitId, number> {
+  private toughnessByEnemy(attacker: Member, parts: readonly HitPart[], bounceHits?: ReadonlyMap<HitPart, ReadonlyMap<UnitId, number>>): Map<UnitId, number> {
     const out = new Map<UnitId, number>()
-    const { weaknesses } = this.setup
     const ids = this.enemies.ids
+    let ignores = false
     const add = (enemy: UnitId, amount: number | undefined) => {
       if (amount === undefined) return
       if (!(amount >= 0)) throw new Error(`${attacker.key} has a part with negative toughness ${amount}`)
+      // Per enemy (a stage has its own list per enemy): only an enemy weak to the attacker's element, unless the part ignores it.
+      if (!ignores && !this.isWeakTo(enemy, attacker.kit.element)) return
       out.set(enemy, (out.get(enemy) ?? 0) + amount)
     }
     for (const part of parts) {
-      const weak = part.ignoresWeakness === true || weaknesses === 'all' || weaknesses.includes(attacker.kit.element)
-      if (!weak) continue
+      ignores = part.ignoresWeakness === true
       switch (part.shape) {
         case 'single':
-          add(part.target ?? this.primary, part.toughness)
+          add(this.onFieldOrPrimary(part.target ?? this.primary), part.toughness)
           break
         case 'blast': {
-          const target = part.target ?? this.primary
+          const target = this.onFieldOrPrimary(part.target ?? this.primary)
           add(target, part.toughness)
           for (const neighbour of this.adjacentEnemies(target)) add(neighbour, part.adjacentToughness)
           break
@@ -1038,9 +1396,13 @@ export class Battle {
         case 'aoe':
           for (const enemy of ids) add(enemy, part.toughness)
           break
-        case 'bounce':
-          for (const enemy of ids) add(enemy, part.toughness === undefined ? undefined : (part.toughness * part.hits) / ids.length)
+        case 'bounce': {
+          // A stage's bounce: the hits each enemy took (`shareBounces`); otherwise split evenly.
+          const landed = bounceHits?.get(part)
+          if (landed !== undefined) for (const [enemy, h] of landed) add(enemy, part.toughness === undefined ? undefined : part.toughness * h)
+          else for (const enemy of ids) add(enemy, part.toughness === undefined ? undefined : (part.toughness * part.hits) / ids.length)
           break
+        }
       }
     }
     return out
@@ -1055,8 +1417,10 @@ export class Battle {
     damage: number,
     chance: number,
     kind?: 'TRUE' | 'FLAT',
+    elationShare = 0,
+    elationHit = false,
   ): void {
-    this.enemies.takeDamage(enemy, damage)
+    this.enemies.takeDamage(enemy, damage, elationShare, { unit: attacker.key, memosprite: ability.startsWith('MEMO_') })
     this.damageByMember[attacker.key]! += damage
     const byAbility = this.damageByAbility[attacker.key]!
     byAbility[ability] = (byAbility[ability] ?? 0) + damage
@@ -1073,6 +1437,7 @@ export class Battle {
       damage,
       ...(kind !== undefined && { kind }),
       chance,
+      ...(elationHit && { elation: true as const }),
       at: this.timeline.now,
       cycle: this.timeline.cycle,
     })
@@ -1087,11 +1452,36 @@ export class Battle {
    */
   dealFlatDamage(spec: { attacker: string, enemy: UnitId, amount: number, kind: 'TRUE' | 'FLAT', label: string }): number {
     const attacker = this.member(spec.attacker)
-    if (!this.enemies.ids.includes(spec.enemy)) throw new Error(`dealFlatDamage: "${spec.enemy}" is not an enemy`)
+    if (!this.enemies.known(spec.enemy)) throw new Error(`dealFlatDamage: "${spec.enemy}" is not an enemy`)
+    // A defeated stage enemy: the amount goes nowhere.
+    if (!this.enemies.has(spec.enemy)) return 0
     if (!(spec.amount >= 0)) throw new Error(`dealFlatDamage: amount must not be negative, got ${spec.amount}`)
     if (spec.amount === 0) return 0
     this.recordDamage(attacker, spec.enemy, spec.label, 0, spec.amount, 1, spec.kind)
     return spec.amount
+  }
+
+  /**
+   * The share of one enemy's damage from an attack that is Elation DMG, for Voracity Corrosion (`CORROSION_RULES`): the parts priced
+   * from kernel hits Fribbels tags as Elation DMG (`HitResult.elation`: Elation Skills, Pearl's procs, Silver Wolf LV.999's Top Loot
+   * Box, ...). Weighted parts count at their plain multiple here.
+   */
+  private elationShare(
+    attacker: Member,
+    ability: string,
+    byHit: ReadonlyMap<number, { plain: number, weighted: Array<{ scaling: number, weight: () => number }> }>,
+    hits: readonly HitResult[],
+    damage: number,
+  ): number {
+    let elation = 0
+    let all = 0
+    for (const [index, asked] of byHit) {
+      const multiple = asked.plain + asked.weighted.reduce((sum, w) => sum + w.scaling, 0)
+      const price = this.damagePerUnitScaling(attacker, ability, index, hits) * multiple
+      all += price
+      if (hits[index]?.elation === true) elation += price
+    }
+    return all > 0 && damage > 0 ? Math.min(1, elation / all) : 0
   }
 
   /**
@@ -1182,8 +1572,14 @@ export class Battle {
    * When the primary is tied, or nothing is tied, the rule is decided and nothing is priced.
    */
   highestHpAmong(candidates: readonly UnitId[], pricing: HitPricing): UnitId {
-    if (candidates.length === 0) throw new Error('highestHpAmong needs at least one candidate')
     const standing = this.enemies.ids
+    // A stage: defeated enemies are not candidates; none left on the field (also an empty list: kits pass live field arrays
+    // that the same action's kills can empty), the primary.
+    if (this.enemies.mortal) {
+      candidates = candidates.filter((c) => this.enemies.has(c))
+      if (candidates.length === 0) return this.primary
+    }
+    if (candidates.length === 0) throw new Error('highestHpAmong needs at least one candidate')
     const ordered = [...candidates].sort((a, b) => standing.indexOf(a) - standing.indexOf(b))
     const hp = ordered.map((enemy) => this.enemies.hp(enemy))
     const top = Math.max(...hp)
@@ -1239,9 +1635,23 @@ export class Battle {
   // ---------------------------------------------------------------- running
 
   run(): BattleResult {
+    this.elation.onBattleStart()
     for (const member of this.members) member.instance.onBattleStart?.({ techniques: member.technique ?? this.setup.start.techniques })
+    this.enemies.settle()
     this.ultimateWindow()
-    this.timeline.run({ cycles: this.setup.cycles, takeTurn: (turn) => this.takeTurn(turn) })
+    const stage = this.setup.stage
+    this.timeline.run({
+      cycles: this.setup.cycles,
+      takeTurn: (turn) => {
+        this.takeTurn(turn)
+        this.enemies.settle()
+      },
+      // A stage ends when its last wave is cleared, or when no character is left standing.
+      // A mode may end it earlier (Pure Fiction's cycle limit, Apocalyptic Shadow's action-value timer).
+      ...(stage !== undefined && {
+        stop: () => this.enemies.cleared || this.members.every((m) => this.party.get(m.key).downed) || (this.mode?.stop?.() ?? false),
+      }),
+    })
     return {
       cycles: this.setup.cycles,
       enemyCount: this.setup.enemyCount,
@@ -1254,13 +1664,43 @@ export class Battle {
       downedAt: this.downedAt.map((d) => ({ ...d })),
       damageByAbility: Object.fromEntries(Object.entries(this.damageByAbility).map(([k, v]) => [k, { ...v }])),
       kernelCalls: this.kernelCalls,
+      ...(stage !== undefined && { stage: this.stageResult(stage) }),
       warnings: [...this.tieWarnings(), ...this.kitWarnings.values()],
+    }
+  }
+
+  private stageResult(stage: StageBattleSetup): StageResult {
+    const clear = this.enemies.clearTime
+    const clears = this.enemies.waveClearTimes
+    return {
+      id: stage.id,
+      targeting: stage.targeting,
+      cleared: clear !== undefined,
+      ...(clear !== undefined && { clearedAt: clear.at, clearCycle: clear.cycle }),
+      ...(stage.cycleLimit !== undefined && { cycleLimit: stage.cycleLimit }),
+      withinLimit: clear !== undefined && (stage.cycleLimit === undefined || clear.cycle <= stage.cycleLimit),
+      waves: stage.waves.map((_, i) => {
+        const done = clears.find((c) => c.wave === i + 1)
+        return { wave: i + 1, ...(done !== undefined && { clearedAt: done.at, cycle: done.cycle }) }
+      }),
+      enemies: this.enemies.report(),
+      overkill: this.enemies.overkill,
+      bigHelp: stage.bigHelp !== undefined,
+      ...(this.mode !== undefined && { score: this.mode.score() }),
     }
   }
 
   private takeTurn(turn: TurnInfo): void {
     if (this.enemies.has(turn.unit)) {
       this.enemies.takeTurn(turn)
+      this.ultimateWindow()
+      return
+    }
+    const event = this.battleEvents.get(turn.unit)
+    if (event) {
+      // Run by its module (Aha). Ultimates and extra turns asked for during it wait until it is over.
+      this.ultimateWindow()
+      event.takeTurn(turn)
       this.ultimateWindow()
       return
     }
@@ -1282,15 +1722,25 @@ export class Battle {
     }
     const member = this.member(turn.unit)
     this.ultimateWindow()
-    const rule = this.setup.policy.find((r) => r.unit === member.key && r.use !== 'ultimate' && this.applies(r))
-    if (!rule) {
-      throw new Error(
-        `No policy rule applies on ${member.key}'s turn ${turn.index} (AV ${turn.at.toFixed(1)}, cycle ${turn.cycle}, ` +
-          `${this.skillPointCount} skill points). Add an unconditional fallback such as a basic attack.`,
-      )
+    // A kit may keep its turn open after an action (`KitInstance.continuesTurn`, Archer's Circuit Connection): the policy is read
+    // again for the same turn, with the Ultimate window between, until the kit lets the turn end.
+    for (let taken = 0; ; taken++) {
+      if (taken >= MAX_ACTIONS_PER_TURN) {
+        throw new Error(`${member.key} took more than ${MAX_ACTIONS_PER_TURN} actions in one turn: its kit's continuesTurn never lets the turn end`)
+      }
+      const rule = this.setup.policy.find((r) => r.unit === member.key && r.use !== 'ultimate' && this.applies(r))
+      if (!rule) {
+        throw new Error(
+          `No policy rule applies on ${member.key}'s turn ${turn.index}${taken > 0 ? ` (action ${taken + 1} of the same turn: its kit keeps the turn open)` : ''} ` +
+            `(AV ${turn.at.toFixed(1)}, cycle ${turn.cycle}, ${this.skillPointCount} skill points). ` +
+            `Add an unconditional fallback such as a basic attack${taken > 0 ? ", or the kit's action that ends the turn" : ''}.`,
+        )
+      }
+      this.withRuleTarget(rule, () => member.instance.actions[rule.use]!.use(rule.target))
+      this.ultimateWindow()
+      if (this.party.get(member.key).downed || !this.timeline.has(member.key)) return
+      if (!(member.instance.continuesTurn?.() ?? false)) return
     }
-    member.instance.actions[rule.use]!.use(rule.target)
-    this.ultimateWindow()
   }
 
   private ultimateWindow(): void {
@@ -1298,7 +1748,25 @@ export class Battle {
       if (used > 100) throw new Error('More than 100 Ultimates in one window: an Ultimate is not using up its charge')
       const rule = this.setup.policy.find((r) => r.use === 'ultimate' && this.party.has(r.unit) && this.applies(r))
       if (!rule) return
-      this.member(rule.unit).instance.actions.ultimate!.use(rule.target)
+      this.withRuleTarget(rule, () => this.member(rule.unit).instance.actions.ultimate!.use(rule.target))
+    }
+  }
+
+  /**
+   * Runs a policy rule's action with its `enemyTarget` (a strategy or an enemy) as the primary target, when the rule has one and
+   * it names an enemy on the field (stages only; the default primary otherwise).
+   */
+  private withRuleTarget(rule: Rule, use: () => void): void {
+    const enemy = rule.enemyTarget === undefined ? undefined : this.enemies.resolveTarget(rule.enemyTarget)
+    if (enemy === undefined) {
+      use()
+      return
+    }
+    this.enemies.setPrimaryOverride(enemy)
+    try {
+      use()
+    } finally {
+      this.enemies.setPrimaryOverride(undefined)
     }
   }
 
@@ -1332,6 +1800,7 @@ export class Battle {
     const name = rest.join('.')
     if (owner === 'team' && name === 'skill_points') return () => this.skillPointCount
     if (owner === 'battle' && name === 'cycle') return () => this.timeline.cycle
+    if (owner === 'team' && name === 'punchline') return () => this.elation.punchline
     const member = this.members.find((m) => m.key === owner)
     if (member) {
       const own = member.instance.quantities?.[name]
@@ -1340,6 +1809,7 @@ export class Battle {
       if (name === 'energy') return () => combatant().energy
       if (name === 'hp_share') return () => combatant().hp / combatant().maxHp
       if (name === 'ultimate_ready') return () => member.instance.actions.ultimate?.canUse() ?? false
+      if (name === 'certified_banger') return () => this.elation.certifiedBanger(member.key)
     }
     throw new Error(`Unknown quantity "${path}" in a policy condition`)
   }
@@ -1352,6 +1822,12 @@ export class Battle {
       if (!member.instance.actions[rule.use]) {
         throw new Error(
           `policy[${i}]: ${rule.unit} has no action "${rule.use}" (it has: ${Object.keys(member.instance.actions).join(', ')})`,
+        )
+      }
+      if (rule.enemyTarget !== undefined && !this.enemies.isTargetName(rule.enemyTarget)) {
+        throw new Error(
+          `policy[${i}]: enemy_target "${rule.enemyTarget}" is not a targeting strategy (highest-hp, lowest-hp-first, lowest-max-hp-first), ` +
+            'an enemy unit id of this battle or a stage enemy key',
         )
       }
       for (const condition of rule.when) {
@@ -1448,8 +1924,12 @@ export class Battle {
       gear = attackerEquipmentState(attacker.equipmentInstances, enemy, attacker.key)
       // Injected buffs (K15a): the attacker's own, then each teammate's that are aimed at the team. A teammate's
       // 'self' buff changes only that teammate, so it does not reach the attacker's damage. Extra hits (K23) are the
-      // teammates' gifts to the attacker, merged in the same pass.
-      injectedBuffs.push(...(state.injectedBuffs ?? []))
+      // teammates' gifts to the attacker, merged in the same pass. Equipment modules' injected buffs follow the same rule as
+      // the kits': all of the attacker's own gear, and a teammate's gear only where aimed at the team (after that teammate's kit).
+      injectedBuffs.push(...(state.injectedBuffs ?? []), ...(gear.injectedBuffs ?? []), ...this.fieldBuffs)
+      // The stage mode's rules on this enemy (DMG taken, a Boss's DMG reduction): src/modes. Must not ask the kernel.
+      if (this.mode?.injectedBuffs) injectedBuffs.push(...this.mode.injectedBuffs(attacker.key, enemy))
+      if (this.enemyMechanics) injectedBuffs.push(...this.enemyMechanics.injectedBuffs(enemy, attacker.kit.element), ...this.enemyMechanics.attackerInjectedBuffs(attacker.key))
       teammates = this.members
         .filter((m) => m !== attacker)
         .map((m) => {
@@ -1457,6 +1937,7 @@ export class Battle {
           injectedBuffs.push(...(own.injectedBuffs ?? []).filter((b) => b.target === 'team'))
           extraHits.push(...(own.extraHits ?? []))
           const worn = teammateEquipmentState(m.equipmentInstances, attacker, enemy, m.key)
+          injectedBuffs.push(...(worn.injectedBuffs ?? []).filter((b) => b.target === 'team'))
           return {
             ...m.kernel.unit,
             ...(own.characterConditionals && { characterConditionals: own.characterConditionals }),
@@ -1470,7 +1951,24 @@ export class Battle {
       this.world = undefined
     }
     this.checkExtraHits(attacker, extraHits)
-    const { weaknesses, profile, enemyCount } = this.setup
+    const weakTo = (element: Element) => this.isWeakTo(enemy, element)
+    // The enemy's own numbers: in a stage its profile, its RES to the attacker's element and the number standing in its wave; for
+    // an enemy profile the profile and the scenario's count (unchanged requests, so unchanged results).
+    const spec = this.enemies.specOf(enemy)
+    const profile = spec.profile
+    const stage = this.setup.stage !== undefined
+    // FINAL_DMG_MULTIPLY (a separate DMG multiplier, src/kernel/types.ts) is applied here, after the kernel, to every damage hit:
+    // the kernel's own FINAL_DMG sum (kits add to it inside the kernel) cannot take a factor of its own.
+    const multiply = injectedBuffs.filter((b) => b.stat === 'FINAL_DMG_MULTIPLY').reduce((m, b) => m * (1 + b.value), 1)
+    const kernelBuffs = injectedBuffs.filter((b) => b.stat !== 'FINAL_DMG_MULTIPLY')
+    // An enemy immune to some elements now (`TallyState`, `ImmunityFromSummons`): hits of those elements deal nothing.
+    const immune = this.enemyMechanics?.immuneTo(enemy) ?? []
+    const scaled = (r: DamageResult): DamageResult => {
+      const out = multiply === 1 ? r : scaleDamage(r, multiply)
+      return immune.length === 0 ? out : withoutImmune(out, attacker.kit.element, extraHits, immune)
+    }
+    const count = stage ? Math.max(1, this.enemies.ids.length) : this.setup.enemyCount
+    const resistance = stage ? (spec.res?.[attacker.kit.element] ?? profile.res) : profile.res
     const request: DamageRequest = {
       attacker: {
         ...attacker.kernel.unit,
@@ -1480,17 +1978,40 @@ export class Battle {
       teammates,
       build: attacker.kernel.build,
       ...(gear.setConditionals && { setConditionals: gear.setConditionals }),
-      ...(injectedBuffs.length > 0 && { injectedBuffs }),
+      ...(kernelBuffs.length > 0 && { injectedBuffs: kernelBuffs }),
       ...(extraHits.length > 0 && { extraHits }),
       enemy: {
-        count: enemyCount,
+        count,
         level: profile.level,
         maxToughness: profile.toughness,
-        resistance: profile.res,
-        elementalWeak: weaknesses === 'all' || weaknesses.includes(attacker.kit.element),
+        resistance,
+        ...(spec.effectRes !== undefined && { effectResistance: spec.effectRes }),
+        elementalWeak: weakTo(attacker.kit.element),
         weaknessBroken: this.enemies.isBroken(enemy),
       },
     }
+    const result = this.askKernel(request)
+    // An extra hit of another element than the attacker's (Pearl's Ice Elation DMG on the Aesthetic Archetype's stats) is priced
+    // against the enemy's weakness to ITS element: the kernel has one weakness flag per request (the attacker's element's), so
+    // such hits are taken from a second request with the flag flipped (K23). Nothing else is read from that request.
+    const attackerWeak = weakTo(attacker.kit.element)
+    const crossed = extraHits.map((hit) => hit.element !== undefined && weakTo(hit.element) !== attackerWeak)
+    const own = result.hits[EXTRA_ABILITY]
+    if (!crossed.includes(true) || own === undefined) return scaled(result)
+    const other = this.askKernel({ ...request, enemy: { ...request.enemy, elementalWeak: !attackerWeak } }).hits[EXTRA_ABILITY]
+    if (other === undefined || other.length !== own.length) {
+      throw new Error(`The kernel returned different extra hit lists for ${attacker.key} with and without the enemy's weakness`)
+    }
+    const hits = own.map((hit, i) => (crossed[i] ? other[i]! : hit))
+    return scaled({
+      ...result,
+      hits: { ...result.hits, [EXTRA_ABILITY]: hits },
+      damage: { ...result.damage, [EXTRA_ABILITY]: hits.reduce((sum, hit) => sum + hit.damage, 0) },
+    })
+  }
+
+  /** The kernel's answer for one request, cached by request. */
+  private askKernel(request: DamageRequest): DamageResult {
     const key = JSON.stringify(request)
     let result = this.kernelCache.get(key)
     if (!result) {
@@ -1554,6 +2075,45 @@ export class Battle {
   }
 }
 
+/**
+ * Shares out `hits` random hits (a bounce) among `targets` in expected value, hit by hit: each hit lands on each enemy still standing
+ * with equal chance, and an enemy leaves once the damage it took reaches its `room` (what takes it off the field, from
+ * `Enemies.damageToFatal`, less what the attack's other parts deal it; Infinity = never). `perHit` is one hit's damage on each enemy.
+ * Mean-field: the expected damage is treated as certain, so an enemy leaves at the hit where its expected damage reaches its room.
+ * Returns the expected hits per enemy and the hits left when no enemy stands (`room` is lowered by what each enemy took).
+ */
+export function shareBounces(
+  hits: number,
+  targets: readonly UnitId[],
+  perHit: ReadonlyMap<UnitId, number>,
+  room: Map<UnitId, number>,
+): { hits: Map<UnitId, number>, left: number } {
+  const landed = new Map<UnitId, number>(targets.map((t) => [t, 0]))
+  let standing = targets.filter((t) => (room.get(t) ?? Infinity) > 1e-9)
+  let left = hits
+  // Each pass either uses up the hits or takes at least one enemy off (the guard only stops a float edge from looping).
+  for (let pass = 0; left > 1e-12 && standing.length > 0 && pass <= targets.length; pass++) {
+    const k = standing.length
+    // Hits (of all those still to come) until each standing enemy has taken its room: it gets 1 / k of them.
+    let first = Infinity
+    for (const t of standing) {
+      const d = perHit.get(t) ?? 0
+      const r = room.get(t) ?? Infinity
+      const until = d > 0 ? (r * k) / d : Infinity
+      if (until < first) first = until
+    }
+    const step = Math.min(left, first)
+    for (const t of standing) {
+      landed.set(t, landed.get(t)! + step / k)
+      const r = room.get(t) ?? Infinity
+      if (Number.isFinite(r)) room.set(t, r - ((perHit.get(t) ?? 0) * step) / k)
+    }
+    left -= step
+    standing = standing.filter((t) => (room.get(t) ?? Infinity) > 1e-9 * Math.max(1, perHit.get(t) ?? 0))
+  }
+  return { hits: landed, left: Math.max(0, left) }
+}
+
 /** One debuff state of an enemy: its probability, the uncertain modifiers present in it, and the kernel's answer for it. */
 interface KernelWorld {
   weight: number
@@ -1562,6 +2122,37 @@ interface KernelWorld {
 }
 
 /** The kernel's answer averaged over the states, one result per distinct kernel answer. */
+/** Every damage hit (not a heal, shield or buff) and every ability total times `factor` (FINAL_DMG_MULTIPLY). */
+/**
+ * A kernel answer against an enemy immune to `immune` (`EnemyMechanics.immuneTo`): every damage hit of one of those elements deals 0
+ * (the attacker's element, or an extra hit's own). The game's ModifyDamageData ConstFinalDamage 0 on hits of that Type.
+ */
+function withoutImmune(result: DamageResult, element: Element, extraHits: readonly ExtraHit[], immune: readonly Element[]): DamageResult {
+  const hits: Record<string, HitResult[]> = {}
+  const damage: Record<string, number> = { ...result.damage }
+  for (const [kind, list] of Object.entries(result.hits)) {
+    let lost = 0
+    hits[kind] = list.map((h, i) => {
+      const el = kind === EXTRA_ABILITY ? (extraHits[i]?.element ?? element) : element
+      if (h.output !== undefined || !immune.includes(el)) return h
+      lost += h.damage
+      return { ...h, damage: 0 }
+    })
+    if (lost > 0 && damage[kind] !== undefined) damage[kind] = Math.max(0, damage[kind]! - lost)
+  }
+  return { ...result, hits, damage }
+}
+
+function scaleDamage(result: DamageResult, factor: number): DamageResult {
+  const hits: Record<string, HitResult[]> = {}
+  const damage: Record<string, number> = {}
+  for (const [kind, list] of Object.entries(result.hits)) {
+    hits[kind] = list.map((h) => (h.output === undefined ? { ...h, damage: h.damage * factor } : h))
+  }
+  for (const [kind, total] of Object.entries(result.damage)) damage[kind] = total * factor
+  return { ...result, hits, damage }
+}
+
 function mixWorlds(worlds: readonly KernelWorld[]): DamageResult {
   if (worlds.length === 1) return worlds[0]!.result
   const byResult = new Map<DamageResult, number>()
@@ -1594,7 +2185,8 @@ function mixResults(parts: ReadonlyArray<readonly [DamageResult, number]>): Dama
       const d = mean((r) => r.hits[ability]?.[i]?.damage)!
       const scaling = mean((r) => r.hits[ability]?.[i]?.scaling)
       const output = parts.map(([r]) => r.hits[ability]?.[i]?.output).find((o) => o !== undefined)
-      return { damage: d, ...(output !== undefined && { output }), ...(scaling !== undefined && { scaling }) }
+      const elation = parts.some(([r]) => r.hits[ability]?.[i]?.elation === true)
+      return { damage: d, ...(output !== undefined && { output }), ...(scaling !== undefined && { scaling }), ...(elation && { elation: true as const }) }
     })
   }
   const stats = { ...parts[0]![0].stats }

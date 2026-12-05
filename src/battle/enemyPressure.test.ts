@@ -1,0 +1,288 @@
+import { describe, expect, it } from 'vitest'
+import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
+import { fakeResult } from '../kernel/testing'
+import type { DamageKernel, DamageRequest } from '../kernel/types'
+import type { Kit } from '../kits/kit'
+import type { ChargeState, EnemyInteraction } from '../stage/interactions'
+import { Battle } from './battle'
+import type { BattleSetup, MemberSetup } from './battle'
+import { type EnemySpec, LOCK_ON_SPD } from './enemies'
+
+// Enemy pressure (local fork, 2026-12-05, framework ledger row 48): an enemy's own order (extra actions, lock-ons, an action every
+// turn), what its attacks do to allies (Max-HP DMG, random targets, a main target, DoTs, Toughness lost to Shields), retaliation,
+// negative HP, a charge state's entry attack. Generic, from the stage data.
+
+const atk = (id: string, over: Partial<EnemyAttack> = {}): EnemyAttack => ({ id, target: 'single', multiplier: 0, adjacentMultiplier: 0, hits: 1, energy: 0, ...over })
+
+function profile(id: string, attacks: EnemyAttack[], over: Partial<EnemyProfile> = {}): EnemyProfile {
+  return { id, level: 95, atk: 100, spd: 100, hp: 1e9, toughness: 600, res: 0.2, controlRes: 0, attacks, pattern: attacks, ...over }
+}
+
+function boss(attacks: EnemyAttack[], over: Partial<EnemySpec> = {}, prof: Partial<EnemyProfile> = {}): EnemySpec {
+  return { profile: profile('boss', attacks, prof), name: 'boss', weaknesses: ['Fire'], rank: 'boss', ...over }
+}
+
+/** A Fire character: Basic, single target, 30 Toughness; with `hpCost` it first pays that much of its own HP. */
+const striker = (hpCost = 0): Kit => ({
+  characterId: 'striker',
+  path: 'Hunt',
+  element: 'Fire',
+  maxEnergy: 100,
+  create: (battle, self) => ({
+    actions: {
+      basic: {
+        kind: 'basic',
+        canUse: () => true,
+        use: () => battle.performAction(self.key, 'basic', 'basic', () => {
+          battle.gainSkillPoints(1)
+          if (hpCost > 0) battle.party.consumeHp(self.key, hpCost, self.key)
+          battle.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0, toughness: 30 }] })
+        }),
+      },
+      skill: { kind: 'skill', canUse: () => false, use: () => undefined },
+      ultimate: { kind: 'ultimate', canUse: () => false, use: () => undefined },
+    },
+    attackerState: () => ({}),
+    teammateState: () => ({}),
+  }),
+})
+
+/** 1,000 per Basic x (1 + FINAL_DMG) x (1 + FINAL_DMG_MULTIPLY); no Break DMG. Records each request's injected buffs. */
+const seen: DamageRequest[] = []
+const kernel: DamageKernel = {
+  actionDamage: (request: DamageRequest) => {
+    seen.push(request)
+    const sum = (stat: string) => (request.injectedBuffs ?? []).filter((b) => b.stat === stat).reduce((s, b) => s + b.value, 0)
+    const mult = (request.injectedBuffs ?? []).filter((b) => b.stat === 'FINAL_DMG_MULTIPLY').reduce((s, b) => s * (1 + b.value), 1)
+    return fakeResult({ BASIC: [{ damage: 1000 * (1 + sum('FINAL_DMG')) * mult, scaling: 1 }], BREAK: [{ damage: 0 }] })
+  },
+}
+
+/** An ally: 1,000 HP, no DEF (an enemy hit of x ATK takes 100x), SPD 100 (AV 100, 200, ...). */
+const ally = (key = 'a', hpCost = 0): MemberSetup => ({
+  key,
+  kit: striker(hpCost),
+  eidolon: 0,
+  affinitiveEidolon: false,
+  stats: { maxHp: 1000, def: 0, baseSpd: 100 },
+  kernel: {
+    unit: { characterId: 'striker', lightConeId: 'none', eidolon: 0, superimposition: 1 },
+    build: { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet: '', planarSphere: '', linkRope: '', substatRolls: {} },
+  },
+})
+
+function battle(enemy: EnemySpec, cycles: number, over: Partial<BattleSetup> = {}): { b: Battle, log: string[] } {
+  const members = over.members ?? [ally()]
+  const b = new Battle({
+    members,
+    policy: members.map((m) => ({ unit: m.key, use: 'basic', when: [] })),
+    profile: enemy.profile,
+    enemyCount: 1,
+    weaknesses: ['Fire'],
+    cycles,
+    start: { energy: 0, skillPoints: 3, techniques: false },
+    kernel,
+    stage: { id: 'pressure', waves: [[enemy]], targeting: 'highest-hp' },
+    ...over,
+  })
+  const log: string[] = []
+  b.timeline.bus.on('enemyAttack', (e) => log.push(`${Math.round(b.timeline.now * 10) / 10} ${e.attack}`))
+  return { b, log }
+}
+
+const hp = (b: Battle, key = 'a') => b.party.get(key).hp
+
+describe('the enemy\'s own order', () => {
+  it('extraTurns: after the attack it takes that many more actions at once, each the next step of its pattern', () => {
+    const [a, b2, c] = [atk('a'), atk('b'), atk('c')]
+    const { b, log } = battle(boss([a, b2, c], { extraTurns: { a: 2 } }), 2)
+    b.run()
+    expect(log).toEqual(['100 a', '100 b', '100 c', '200 a', '200 b', '200 c'])
+    const plain = battle(boss([a, b2, c]), 2)
+    plain.b.run()
+    expect(plain.log).toEqual(['100 a', '200 b'])
+  })
+
+  it('lockOn: one lock-on attack per turn (the action after it starts, then the first of each turn), SPD up meanwhile', () => {
+    const [g, s2, s5, t, saw] = [atk('glower'), atk('s2'), atk('s5'), atk('teeth'), atk('saw')]
+    const spec = boss([g, s2, s5], { extraTurns: { glower: 2 }, lockOn: { glower: { attacks: [t, t, saw], spdPct: 0.5 } } })
+    const { b, log } = battle(spec, 3)
+    const spd: number[] = []
+    b.timeline.bus.on('enemyAttack', () => spd.push(b.timeline.spd('enemy1')))
+    b.run()
+    // Turn 1 (AV 100): Glower, its first Teethgrind, then the pattern's next step. SPD 150 until the Saw: turns at 166.7 and 233.3,
+    // then back to SPD 100 (the next turn at 333.3).
+    expect(log).toEqual(['100 glower', '100 teeth', '100 s2', '166.7 teeth', '233.3 saw', '333.3 s5'])
+    expect(spd).toEqual([100, 150, 150, 150, 150, 100])
+    expect(b.timeline.modifiers.on('enemy1').some((m) => m.id === LOCK_ON_SPD)).toBe(false)
+  })
+
+  it('lockOn: a Weakness Break ends it (the attacks left are not used) and its SPD up', () => {
+    const [g, s2, s5, t, saw] = [atk('glower'), atk('s2'), atk('s5'), atk('teeth'), atk('saw')]
+    // Toughness 60: the ally's Basics at 100 and 200 break it after its Teethgrind turn at 166.7.
+    const spec = boss([g, s2, s5], { extraTurns: { glower: 2 }, lockOn: { glower: { attacks: [t, t, saw], spdPct: 0.5 } } }, { toughness: 60 })
+    const { b, log } = battle(spec, 4)
+    const lockedAtBreak: number[] = []
+    b.timeline.bus.on('weaknessBroken', () => lockedAtBreak.push(b.enemies.lockedAttacks('enemy1').length, b.timeline.spd('enemy1')), { priority: -1 })
+    b.run()
+    // The first break (the bar refills and it breaks again later in the run; only the first one meets a lock-on).
+    expect(lockedAtBreak.slice(0, 2)).toEqual([0, 100])
+    expect(log.slice(0, 4)).toEqual(['100 glower', '100 teeth', '100 s2', '166.7 teeth'])
+    expect(log.slice(4).map((l) => l.split(' ')[1])).not.toContain('saw')
+    expect(log[4]!.split(' ')[1]).toBe('s5')
+  })
+
+  it('perTurn: an extra action every turn after its own', () => {
+    const { b, log } = battle(boss([atk('x')], { perTurn: atk('y') }), 2)
+    b.run()
+    expect(log).toEqual(['100 x', '100 y', '200 x', '200 y'])
+  })
+})
+
+describe('what its attacks do', () => {
+  it('maxHpRatio: DMG of a share of the TARGET\'s Max HP, mitigated like the ATK part; maxHpRatioInState only in the charge state', () => {
+    const one = battle(boss([atk('hit', { multiplier: 1, maxHpRatio: 0.3 })]), 1)
+    one.b.run()
+    expect(hp(one.b)).toBeCloseTo(1000 - 100 - 300, 9)
+    // DEF 1,150 against a level-95 enemy: x(1 - 1150 / (1150 + 200 + 950)) = x0.5 on both parts.
+    const armored = battle(boss([atk('hit', { multiplier: 1, maxHpRatio: 0.3 })]), 1, { members: [{ ...ally(), stats: { maxHp: 1000, def: 1150, baseSpd: 100 } }] })
+    armored.b.run()
+    expect(hp(armored.b)).toBeCloseTo(1000 - 0.5 * 400, 9)
+    const off = battle(boss([atk('hit', { maxHpRatioInState: 0.15 })]), 1)
+    off.b.run()
+    expect(hp(off.b)).toBe(1000)
+    const on = battle(boss([atk('hit', { maxHpRatioInState: 0.15 })]), 1)
+    on.b.enemies.setStateProbe(() => true)
+    on.b.run()
+    expect(hp(on.b)).toBeCloseTo(850, 9)
+  })
+
+  it('randomTargets: each standing ally is hit with chance min(1, N / allies)', () => {
+    const two = { members: [ally('a'), ally('b')] }
+    const r1 = battle(boss([atk('rnd', { target: 'aoe', multiplier: 1, randomTargets: 1 })]), 1, two)
+    r1.b.run()
+    expect([hp(r1.b, 'a'), hp(r1.b, 'b')]).toEqual([950, 950])
+    const r3 = battle(boss([atk('rnd', { target: 'aoe', multiplier: 1, randomTargets: 3 })]), 1, two)
+    r3.b.run()
+    expect([hp(r3.b, 'a'), hp(r3.b, 'b')]).toEqual([900, 900])
+  })
+
+  it('mainMultiplier: one ally (by aggro share) takes the main multiple, the others the AoE one', () => {
+    const r = battle(boss([atk('decap', { target: 'aoe', multiplier: 1, mainMultiplier: 3 })]), 1, { members: [ally('a'), ally('b')] })
+    r.b.run()
+    // Equal aggro: 0.5 x 300 + 0.5 x 100 = 200 each.
+    expect([hp(r.b, 'a'), hp(r.b, 'b')]).toEqual([800, 800])
+    const solo = battle(boss([atk('decap', { target: 'aoe', multiplier: 1, mainMultiplier: 3 })]), 1)
+    solo.b.run()
+    expect(hp(solo.b)).toBe(700)
+  })
+
+  it('dot: lands with the hit, deals multiplier x ATK x (1 + hpScale x HP%) at the start of each of the ally\'s turns, does not stack', () => {
+    const r = battle(boss([atk('bite', { dot: { key: 'thirst', multiplier: 1, hpScale: 1 } })]), 3)
+    const turnStartHp: number[] = []
+    r.b.timeline.bus.on('turnStart', (t) => { if (t.unit === 'a') turnStartHp.push(hp(r.b)) }, { priority: -10 })
+    r.b.run()
+    // Hit at 100 (after the ally's turn); ticks at 200: 100 x (1 + 1) = 200; at 300: 100 x (1 + 0.8) = 180.
+    expect(turnStartHp).toEqual([1000, 800, 620])
+    expect(r.b.enemies.dotChance('a', 'thirst')).toBe(1)
+  })
+
+  it('dot: with a single-target hit on one of two allies, each holds it with chance 1/2; after two such hits 3/4 (expected value)', () => {
+    const r = battle(boss([atk('bite', { dot: { key: 'thirst', multiplier: 1, hpScale: 0 } })]), 1, { members: [ally('a'), ally('b')] })
+    r.b.run()
+    expect(r.b.enemies.dotChance('a', 'thirst')).toBeCloseTo(0.5, 12)
+    const twice = battle(boss([atk('bite', { dot: { key: 'thirst', multiplier: 1, hpScale: 0 } })]), 2, { members: [ally('a'), ally('b')] })
+    twice.b.run()
+    expect(twice.b.enemies.dotChance('a', 'thirst')).toBeCloseTo(0.75, 12)
+  })
+
+  it('shieldToughness: the attack on a shielded ally costs the enemy Toughness instead, never below 1 and never a break', () => {
+    const spec = () => boss([atk('teeth', { multiplier: 1 })], { shieldToughness: { teeth: 40 } }, { toughness: 60 })
+    const shielded = battle(spec(), 1)
+    shielded.b.party.setShield('a', 'test', 1e6)
+    shielded.b.run()
+    // The ally's Basic at 100 leaves 30; the Teethgrind on the Shield takes 40 -> held at 1.
+    expect(shielded.b.enemies.toughness('enemy1')).toBe(1)
+    expect(shielded.b.enemies.isBroken('enemy1')).toBe(false)
+    const bare = battle(spec(), 1)
+    bare.b.run()
+    expect(bare.b.enemies.toughness('enemy1')).toBe(30)
+  })
+})
+
+describe('retaliation, negative HP, a charge state\'s entry attack', () => {
+  const armL = (): EnemySpec => ({ profile: profile('armL', [atk('poke')], { spd: 1, toughness: 600 }), name: 'armL', weaknesses: ['Fire'], rank: 'minion' })
+  const guide = (interactions: EnemyInteraction[], attacks: EnemyAttack[] = [atk('idle')], prof: Partial<EnemyProfile> = {}): EnemySpec => ({
+    ...boss(attacks, { interactions, summons: [{ spec: armL(), count: 1 }] }, { spd: 1, ...prof }),
+  })
+  const linked: EnemyInteraction = { kind: 'linked-summons', summons: [{ key: 'armL', place: 'before' }], sharedHp: true }
+  const charging: ChargeState = { kind: 'charge-state', dmgReduction: 0, toughnessProtection: false, fill: 0.001, counter: 0.3, emptyHpLoss: 0, actionDelay: 0 }
+  const at = (target: string): Partial<BattleSetup> => ({ policy: [{ unit: 'a', use: 'basic', when: [], enemyTarget: target }] })
+
+  it('retaliation on linked summons: an attack on one costs the attacker the flat DMG while the holder charges; not a hit on itself', () => {
+    const ret: EnemyInteraction = { kind: 'retaliation', damage: 100, on: 'linked-summons', while: 'charging' }
+    const onArm = battle(guide([linked, charging, ret]), 1, at('armL'))
+    onArm.b.run()
+    expect(hp(onArm.b)).toBe(900)
+    const onBoss = battle(guide([linked, charging, ret]), 1, at('boss'))
+    onBoss.b.run()
+    expect(hp(onBoss.b)).toBe(1000)
+    // 'charging' needs the holder's charge state to be charging: without one, nothing.
+    const noCharge = battle(guide([linked, ret]), 1, at('armL'))
+    noCharge.b.run()
+    expect(hp(noCharge.b)).toBe(1000)
+    const always = battle(guide([linked, { ...ret, while: 'always' }]), 1, at('armL'))
+    always.b.run()
+    expect(hp(always.b)).toBe(900)
+  })
+
+  it('negative-hp: HP goes below 0 (to -100% Max HP) without a fall; -90% DMG (a separate multiplier) and -50% Break Efficiency; falls at the start of its 3rd turn below 0', () => {
+    const neg: EnemyInteraction = { kind: 'negative-hp', turns: 2, dmgDown: 0.9, breakDown: 0.5 }
+    const big = atk('big', { multiplier: 15 })
+    const r = battle(guide([neg], [big, atk('z1'), atk('z2'), atk('z3'), atk('z4')], { spd: 100 }), 5, at('boss'))
+    const downed: number[] = []
+    r.b.timeline.bus.on('unitDowned', (e) => downed.push(e.at))
+    const damage: number[] = []
+    r.b.timeline.bus.on('actionUsed', (a) => damage.push(Math.round(a.damage)))
+    r.b.run()
+    // 1,000 - 1,500 = -500 at AV 100; turns at 200 and 300 in Death Rattle (1,000 x 0.1 = 100 DMG each); down at 400.
+    expect(downed).toEqual([400])
+    expect(damage).toEqual([1000, 100, 100])
+    // The -90% is the battle's own multiplier after the kernel (the kernel never sees it); Break Efficiency goes to the kernel.
+    const buffs = seen.at(-1)!.injectedBuffs ?? []
+    expect(buffs.some((b) => b.stat === 'FINAL_DMG_MULTIPLY')).toBe(false)
+    expect(buffs).toContainEqual(expect.objectContaining({ stat: 'BREAK_EFFICIENCY', value: -0.5 }))
+  })
+
+  it('negative-hp: its -90% multiplies the enemy\'s own DMG reduction (x0.1 x 0.1), it does not add to it', () => {
+    const neg: EnemyInteraction = { kind: 'negative-hp', turns: 5, dmgDown: 0.9, breakDown: 0 }
+    const guard: ChargeState = { ...charging, dmgReduction: 0.9 }
+    const r = battle(guide([neg, guard], [atk('big', { multiplier: 15 })], { spd: 100 }), 2, at('boss'))
+    const damage: number[] = []
+    r.b.timeline.bus.on('actionUsed', (a) => damage.push(a.damage))
+    r.b.run()
+    expect(damage[0]).toBeCloseTo(100, 9)
+    expect(damage[1]).toBeCloseTo(10, 9)
+  })
+
+  it('negative-hp: the floor is -100% Max HP; without the interaction a unit falls at 0 as always', () => {
+    const neg: EnemyInteraction = { kind: 'negative-hp', turns: 2, dmgDown: 0.9, breakDown: 0 }
+    const r = battle(guide([neg], [atk('huge', { multiplier: 50 })], { spd: 100 }), 1, at('boss'))
+    r.b.run()
+    expect(hp(r.b)).toBe(-1000)
+    expect(r.b.party.get('a').downed).toBe(false)
+    const plain = battle(guide([], [atk('huge', { multiplier: 50 })], { spd: 100 }), 1, at('boss'))
+    plain.b.run()
+    expect(plain.b.party.get('a').downed).toBe(true)
+  })
+
+  it('charge-state enterAttack: entering the state it uses that attack at once', () => {
+    const enter: ChargeState = { ...charging, fill: 2, enterAttack: 'boom' }
+    // The ally pays 999 HP: the gauge fills (2 x 0.999), the state comes after the action and uses Boom (AoE 1 x ATK = 100).
+    const spec = guide([linked, enter], [atk('idle'), atk('boom', { target: 'aoe', multiplier: 1 })])
+    spec.profile = { ...spec.profile, pattern: [spec.profile.attacks[0]!] }
+    const r = battle(spec, 1, { members: [ally('a', 999)], ...at('boss') })
+    r.b.run()
+    expect(r.log).toEqual(['100 boom'])
+  })
+})

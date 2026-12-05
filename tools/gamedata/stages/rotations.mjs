@@ -1,0 +1,229 @@
+// Turn patterns read by hand from the monsters' AI files (Config/ConfigAI, see ai-outline.mjs / dump.mjs) and
+// skill text. Keyed by MonsterID. Everything not listed here gets the automatic walk of its AI (ai-rotation.mjs),
+// marked confidence "auto".
+//
+// confidence:
+//   decoded   the AI file is a plain state machine and the pattern is read straight from it. The starting state
+//             is assumed to be the first one (AIFlag 1), which the AI file does not set itself.
+//   inferred  read from the AI file, but parts depend on modifiers set by ability files we did not decode (lock-ons,
+//             extra actions, counters); those parts follow the skill text and are named in `notes`.
+//   partial   the pattern below is a usable approximation; the real behaviour has state the sim cannot see yet.
+//
+// Attack ids are the skills' SkillTriggerKey in lower case (Skill01 -> skill01).
+// `targets` overrides a skill's targeting where the skill tag does not say it (sweep, lock-on, distribute).
+// `extra_actions` {skill: [skills]}: after using `skill` the enemy immediately acts again with these (same turn).
+// `conditional` {skill: {else, when}}: the AI uses `else` instead of `skill` when the condition fails.
+// `extra_turns` {skill: n}: after `skill` the enemy takes n more actions at once, each the next of its order (merged over what
+//   extra-actions.mjs decodes from the ability files). `lock_on` {skill: {count, attack, last, spd_pct}}: using `skill` locks on;
+//   its next `count` actions are `attack` (the last one `last`), SPD +`spd_pct` meanwhile; a break or phase change ends it.
+// `shield_toughness` {skill: n}: that attack on a shielded ally costs the enemy n Toughness instead (not below 1).
+// `per_turn`: an extra action every turn after its own. Values here and in `attack_overrides` may be P(key, i): a skill parameter of
+//   the monster, resolved by the generator (build-stages.mjs), so every number stays a data value.
+
+const P = (key, i) => ({ param: [key, i] })
+
+export const ROTATIONS = {
+  // ---------------- MoC 1036 floor 12, node 3 (Starward) ----------------
+  4063010: {
+    // Ichor Memosprite: Winged Serpent
+    confidence: 'decoded',
+    pattern: ['skill02', 'skill03', 'skill04', 'skill01', 'skill03', 'skill04'],
+    notes:
+      'Monster_W4_Serpent_00_AI: AIFlag 1 Skill02 (Spew) -> 2 Skill03 (Menacing Warning, Charging + Whirl) -> 3 Skill04 (Vortex) -> 4 Skill01 (Whip) -> 5 Skill03 -> 6 Skill04 -> 1. In the two Charging steps, if it holds "OneMore" (an extra action) it uses Skill01 / Skill02 instead and stays on that step. Counter: Corkscrew Charge (talent) - while Whirl > 0, each enemy attack that hits it triggers Torque Counter (skill05, AoE 150% + Corrosion) and removes 1 Whirl, at most once per acting unit\'s turn; Whirl 0 dispels the Charging, so Vortex does not happen. Menacing Warning\'s param 5 is read as the Whirl stacks (inferred). Vortex params [3.5, 0.5, 0.2, 0.5, 2]: 350% base; the per-Whirl bonus and Corrosion conversion constants are not decoded.',
+    mechanics: ['counter:skill05-while-whirl', 'charge-cancel:whirl-stacks-5', 'corrosion-hp-conversion'],
+  },
+  2013020: {
+    // Aurumaton Spectral Envoy
+    confidence: 'decoded',
+    pattern: ['skill01', 'skill02', 'skill02', 'skill03'],
+    notes:
+      'Monster_W2_Valkyrie02_00_AI: counter 1 Skill01 (Adjudicate) -> 2 Skill02 (Subdue) -> 3 Skill02 -> 4 Skill03 (Revert Yin and Yang, AoE) -> 1. Priority override: when an ally has Strong Reverberation (Subdue/Revert inflict Reverberation; the next hit on that ally turns it into Strong Reverberation = cannot act), its next action is Heaven\'s Fall (skill04, 400% +extra) on that ally, or skill06 if the ally lost the state. Reverberation chance params: Subdue [3.6, 0.7, 2], Revert [3, 0.35, 2] (base chance 70% / 35%, 2 turns - inferred).',
+    mechanics: ['crowd-control:reverberation', 'conditional:skill04-on-strong-reverberation'],
+  },
+  4064010: {
+    // Ichor Memosprite: Judge of Oblivion (2 phases)
+    confidence: 'inferred',
+    pattern: ['skill03', 'skill02', 'skill02', 'skill05'],
+    // Hemotort Glower (Skill03_Phase02) adds MMonster_W4_Serpent_01_Charge01 with MaxLayer = Count = Skill03[2] (3) and SpeedAddedRatio
+    // Skill03[0]; Charge01 OnListenTurnBegin sets AttackFlag 1 (Teethgrind) while Count > 1 and 2 (Saw) at Count 1; each Teethgrind
+    // re-adds Charge01 (LayerAddWhenStack -1); Saw removes it; Charge01 OnBeingBreak RemoveSelfModifier. The AttackFlag decisions
+    // (score 1) beat the AIFlag ones (0.5). Game banner at 3:41 of recording 06.42.19.30: "Khaslana will receive 3 instance(s) of Single
+    // Target attacks. Having a Shield will reduce the attacker's Toughness."
+    lock_on: { skill03: { count: P('Skill03', 2), attack: 'skill01', last: 'skill04', spd_pct: P('Skill03', 0) } },
+    // Skill01_Phase01 / Skill04_Phase01: target with BehaviorFlag Shield -> _Phase03: the DMG still lands, then
+    // MMonster_W4_Serpent_01_Passive_StanceDamage MDF_StanceDamage = Skill01[1] / Skill04[1] -> DamageStance on itself (text: not below 1).
+    shield_toughness: { skill01: P('Skill01', 1), skill04: P('Skill04', 1) },
+    // Name the Culprit -> Hemotort Decapitation at once: recording 06.42.19.30 6:12-6:21 and 9:31-9:34 (the player's choice, then
+    // Decapitation, no ally action between). Not found in the data (Skill06: TurnInsertAction of the player's choice, delay cost
+    // Skill06[0] = 1): a footage reading, IN-GAME CHECK.
+    extra_turns: { skill06: 1 },
+    attack_overrides: {
+      skill07: {
+        multiplier: P('Skill07', 1),
+        main_target_multiplier: P('Skill07', 0),
+        note: 'Hemotort Decapitation params [14, 4.5, 0.5]: Skill07[0] to the ally chosen by Name the Culprit (the player\'s choice; read as by aggro share like a single-target hit), Skill07[1] to every other ally (mapping from the skill text, inferred). Hemotort Corruption from the DMG taken is not modelled.',
+      },
+    },
+    conditional: {
+      skill02: { else: 'skill05', when: 'its side has fewer than 5 units (AllTeamMember count < 5); otherwise it uses skill05 (Clamps) instead' },
+    },
+    phases: [
+      {
+        phase: 1,
+        pattern: ['skill03', 'skill02', 'skill02', 'skill05'],
+        note: 'AIFlag 1 Skill03 (Hemotort Glower: lock on, SPD up Skill03[0], OneMoreCount 2: extra-actions.mjs) -> extra action 1: the lock-on\'s Teethgrind -> extra action 2: AIFlag 2 Skill02 (summon 2 Pheasants) if its side has < 5 units, else Skill05 (Clamps AoE) -> next turns: Teethgrind, Saw (the lock-on) -> AIFlag 3 summon-or-Clamps -> 4 Skill05 -> 1. Recording 06.42.19.30 3:41-3:46: Glower, Teethgrind, Execution in Place in one turn, the Judge at the top of the bar throughout.',
+      },
+      {
+        phase: 2,
+        opening: ['skill05', 'skill02'],
+        pattern: ['skill06', 'skill07', 'skill03', 'skill02', 'skill02'],
+        note: 'Phase 2 (Phase_Flag 2; Monster_W4_Serpent_01_ChangePhase1 sets AIFlag 1): 1 Skill05 (Clamps) -> 2 Skill02 (summon) -> 3 Skill06 Name the Culprit (the first action of its turn holds OneMore: OneMorePerTurn; extra-actions.mjs) -> 4 Skill07 Hemotort Decapitation -> 5 Skill03 Glower (+2 extra actions: Teethgrind, AIFlag 6 summon-or-Clamps; then Teethgrind, Saw) -> 7 summon-or-Clamps -> 8 Name the Culprit -> 4 ... Recording 06.42.19.30: Name the Culprit 6:12, Decapitation 6:21, Glower + Teethgrind + Execution in Place 7:01-7:05, Name the Culprit 9:31, Decapitation 9:34, Glower + Teethgrind + Execution in Place 9:53-9:56. Not modelled: a break while Name the Culprit charges resets AIFlag to 1 (Charge02 OnBeingBreak); with Decapitation at once no ally acts between.',
+      },
+    ],
+    notes:
+      'Monster_W4_Serpent_01_AI. Summons "Ichor Memosprite: Pheasant" (4062010) with Execution in Place (Skill02_Phase02: two SummonMonster tasks = 2 Pheasants per use); each Pheasant eliminated reduces the Judge\'s Toughness. Teethgrind / Saw on a Shielded target reduce the Judge\'s own Toughness instead (not below 1). Talent Expedite Verdict [0.5, 2, 0.5, 0.2]: takes less DMG while not Broken, Break delays it further and deals Imaginary DMG to it, more DMG taken while Broken.',
+    mechanics: ['summon:ichor-memosprite-pheasant-4062010', 'boss-phases:2', 'dmg-reduction-unbroken', 'corrosion-hp-conversion'],
+  },
+  4062010: {
+    // Ichor Memosprite: Pheasant (summon)
+    confidence: 'inferred',
+    pattern: ['skill02', 'skill01'],
+    notes:
+      'Monster_W4_Turkey_00_AI: if it lacks the "Hemotort Resonance" power modifier it uses Skill02 (puts itself and every other Pheasant in Hemotort Resonance), otherwise Skill01 (Graze, 280%). How long Resonance lasts is in its ability file (not decoded): with one Resonance per Pheasant group the real pattern is Resonance once, then Graze every turn; [skill02, skill01] is the upper bound on Resonance turns.',
+  },
+
+  // ---------------- MoC 1036 floor 12, node 1 ----------------
+  5013010: {
+    // Rocking Rebel
+    confidence: 'decoded',
+    pattern: ['skill01', 'skill03', 'skill04', 'skill02', 'skill05'],
+    targets: { skill01: 'sweep', skill02: 'sweep' },
+    notes:
+      'Monster_W4_Claymore_02_AI: AIFlag 1 Sweep the Left (Skill01; Skill02 if the left slots are empty) -> 3 Performance Rehearsal (Skill03, Charging; if it holds OneMore it sweeps instead) -> 4 Time to Rock! (Skill04, AoE 500%) -> 2 Sweep the Right -> 5 Get Hyped! (Skill05: SPD up to other enemies; in Frenzied Rendition it instead damages them and gives the player Punchline) -> 1. Charging is cancelled when an Aha Instant triggers (gives Punchline, it takes more DMG): with the current period\'s cycle-start Aha turn, Time to Rock! is often cancelled.',
+    mechanics: ['charge-cancel:aha-instant', 'buff-allies:spd'],
+  },
+  800304016: {
+    // Decaying Shadow
+    confidence: 'decoded',
+    opening: ['skill01'],
+    pattern: ['skill02', 'skill03', 'skill05', 'skill04', 'skill03'],
+    attack_overrides: { skill04: { hits: 9, note: 'hits = Gauge Recollection stacks left: 9 minus the times it was attacked while Charging (9 is the upper bound)' } },
+    notes:
+      'Monster_XP_Elite02_01_AI: flag 0 Skill01 (Enhance, opening only) -> 1 Skill02 (300%) -> 3 Skill03 (500%) -> 4 Skill05 (Binding: Charging, 9 Gauge Recollection) -> 5 Skill04 (Liberation, bounce 225% per stack left; Skill06 = fails if 0 stacks) -> 6 Skill03 -> 1. Talent Fleeting Veil: takes slightly less Basic/Skill/Ult/FuA DMG (params [0.1, 0.2, 0.5]) and may Imprison.',
+    mechanics: ['charge:gauge-recollection-9', 'dmg-reduction:basic-skill-ult-fua'],
+  },
+  2034010: {
+    // Borisin Warhead: Hoolay
+    confidence: 'inferred',
+    pattern: ['skill01', 'skill02', 'skill01', 'skill03'],
+    phases: [
+      { phase: 1, pattern: ['skill01', 'skill02', 'skill01', 'skill03'], note: 'AIFlag 1-4.' },
+      { phase: 2, pattern: ['skill01', 'skill02', 'skill01', 'skill03'], note: 'Phase 2 restarts the same AIFlag 1-4 loop: Monster_W2_LycanKing_00_PassiveSkill_Insert (the phase change) sets AIFlag 1 (decoded 2026-12-05). The AIFlag 5-10 loop (skill04 Barrenness of Earth Gouged, skill02, skill01, skill02, skill01, skill03) is the Moon Rage loop, not phase 2: MMonster_W2_LycanKing_00_RageStatus / RageStatusPhase2 OnStack set AIFlag 5, OnDestroy sets 1 (moon-rage, not modelled).' },
+    ],
+    notes:
+      'Monster_W2_LycanKing_00_AI. Lupine Chase Calls Bloody Gleam (skill05, 500% + Terror Grip) fires when Irate stacks reach the threshold in Moon Rage (talent Moonhowl Lupus, params [8, 3, 180, 4, 0.25]); Irate drops by 1 per attack from the player. "Summon the Pack" is a separate Action Order unit that summons Sableclaw / Eclipse Wolftroopers on its turns (talent To My Howls the Pack Obeys).',
+    mechanics: ['summon:sableclaw-wolftrooper-203201003', 'summon:eclipse-wolftrooper-203202004', 'summon-timer:summon-the-pack', 'moon-rage', 'boss-phases:2'],
+  },
+  203201003: { confidence: 'decoded', pattern: ['skill01'], notes: 'AISkillSequence [203201001]: Massacre (blast) every turn.' },
+  203202004: { confidence: 'decoded', pattern: ['skill01'], notes: 'AISkillSequence [203202001]: Gnaw every turn.' },
+
+  // ---------------- MoC 1036 floor 12, node 2 ----------------
+  402302001: {
+    // Moonlit Pegasus
+    confidence: 'decoded',
+    pattern: ['skill01', 'skill03', 'skill04', 'skill01', 'skill02'],
+    targets: { skill02: 'sweep', skill04: 'multi:2' },
+    notes:
+      'Monster_W4_Unicorn_00_AI: 1 Skill01 -> 2 Skill03 (Double Waxing Moon: lock on 2 targets, Charging) -> 3 Skill04 (Sixfold Plenilune 450% to the 2 locked targets) -> 4 Skill01 -> 5 Skill02 (Triple Waning Moon, sweep 3 from the right) -> 1. Oronyx\'s Mark: passive effects (params [40, 1.5, 0.25] and [1.2, 1, 0.4, 1, 1.5]) have no text in TextMapEN.',
+    mechanics: ['mark:oronyx'],
+  },
+  402301001: {
+    // Noontide Gryphon
+    confidence: 'decoded',
+    pattern: ['skill01', 'skill02', 'skill01', 'skill03', 'skill04'],
+    targets: { skill02: 'sweep' },
+    notes:
+      'Monster_W4_Griffin_00_AI: 1 Skill01 -> 2 Skill02 (Heralding the Dawn: sweep 3 from the left + summons a Meteoric Eagle) -> 3 Skill01 -> 4 Skill03 (lock on 1 target, Charging) -> 5 Skill04 (Praise Aquila, blast 400%/300% on the locked target) -> 1.',
+    mechanics: ['summon:meteoric-eagle-402201001', 'mark:aquila'],
+  },
+  402201001: {
+    // Meteoric Eagle
+    confidence: 'inferred',
+    pattern: ['skill01'],
+    notes:
+      'Monster_W4_Harpy_00_AI: uses Skill02 (Stormride: an ally enemy acts immediately at the end of its turn) when the usage limit (12 action-delay) and a listen flag allow and some ally lacks the fast-action state; otherwise Skill01 (200%). Modelled as Skill01 every turn.',
+    mechanics: ['support:stormride-extra-action'],
+  },
+  5034010: {
+    // Blood of the Fallen God: Yabuli
+    confidence: 'partial',
+    pattern: ['skill01', 'skill02', 'skill03'],
+    phases: [
+      { phase: 1, pattern: [], note: 'Phase 1 ("ceremony"): its only decision uses Skill05, which is not in its SkillList: read as no attack; the Seed Germs act.' },
+      { phase: 2, pattern: ['skill01', 'skill02', 'skill03'], note: 'AIFlag 1 Skill01 (Skill02 if every ally is transformed) -> 2 Skill02 (AoE 180%) -> 3 Skill03 (devour a Seed Germ, if any; otherwise Skill02 on an extra action or Skill01) -> 1. Skill04 All Are Within Me (AoE 500%) fires when Eye of Voracity (+1 per action) reaches its threshold (talent param 40?).' },
+    ],
+    notes:
+      'Monster_W5_Fallen_00_AI. Lysisgenesis (an Action Order unit) summons Frenzied Beast\'s Seed Germs; defeating a Germ lowers Yabuli\'s HP. Blood-Brain Barrier: at an HP threshold, Toughness locked and DMG taken greatly reduced; Elation DMG removes it faster. Phase change decoded (phases.mjs): at 0 HP in phase 1 it enters phase 2 at 2x Max HP and uses All Are Within Me at once. The Blood-Brain Barrier thresholds (70% insert, HP lock 30%) and the Germ HP loss are in its ability file, not modelled.',
+    mechanics: ['summon:frenzied-beasts-seed-germ-503201002', 'summon-timer:lysisgenesis', 'boss-phases:2', 'barrier:blood-brain'],
+  },
+  // ---------------- Apocalyptic Shadow 3023, difficulty 4 + Starward ----------------
+  501402404: {
+    // The Long-Suffering Conductor (node 1 boss)
+    extend: true,
+    notes:
+      'Monster_W5_Pam_00_AI (AIStepper groups per phase). Phase 1: Skill01 -> Skill03 (High-Temp Sterilization: Steam Wash, DMG up + Lasting Antibac stacks that reduce DMG taken; removing every stack ends it and deals massive DMG to it) -> then Skill01, Skill02 (AoE 300%) alternating. Phase 2: Skill04 (Potent Foam Soap) -> Skill02 -> Skill02 -> Skill05 (Duty Prep: Charging + Weakness Protected) -> Skill06 (Saturation Cleaning! AoE 500%) -> Skill01 -> Skill04 -> Skill02 -> back to the 2nd Skill02. On an extra action ("OneMore") it uses Skill01/Skill02 and stays. Talent Scrubber\'s Mutiny: at each phase start the Venue Protocol Enforcer summons reinforcements for both sides (Daybreak Squadron for it; an "Alloy Pommy" for the player that charges 1 per Punchline and, at 80, uses an Enhanced Basic ATK removing 1 Lasting Antibac). Talent Innovative Bleach: while a Daybreak Squadron member is in Daybreak Forcefield the Conductor is immune to that member\'s Type and Weakness Protected.',
+    mechanics: ['boss-phases:2', 'steadfast-safeguard', 'state:steam-wash-lasting-antibac', 'ally-summon:alloy-pommy', 'immunity:daybreak-forcefield'],
+  },
+  5013052: { extend: true, notes: 'Daybreak Squadron (summoned by the Conductor, Monster_W5_Ranger_00_AI_IF, CustomValues AIFlag 3): Skill02 (Flywheel, blast) -> Skill03 (Daybreak Will: Forcefield on the squad; immune to own Type, no Toughness damage, CC immune) -> Skill04 (Shadow Dance 800%) every turn while in Forcefield; Skill05 (Daybreak Dispersal) ends it - the trigger is in its ability file (not decoded).', mechanics: ['state:daybreak-forcefield'] },
+  5013072: { extend: true, notes: 'As Blazeweaver (Daybreak Squadron).', mechanics: ['state:daybreak-forcefield'] },
+  5013042: { extend: true, notes: 'As Blazeweaver (Daybreak Squadron).', mechanics: ['state:daybreak-forcefield'] },
+  5013062: { extend: true, notes: 'As Blazeweaver (Daybreak Squadron). Not in the stage\'s Voracity list.', mechanics: ['state:daybreak-forcefield'] },
+  401403604: {
+    // Guide of Withering and Decay (node 2 boss)
+    extend: true,
+    targets: { skill02: 'distribute', skill03: 'aoe', skill05: 'aoe', skill06: 'aoe' },
+    // Its AI: "holds OneMore -> Skill01" and "no OneMore -> Skill03 / Skill02" (OneMorePerTurn from SkillP01). Recording 06.23.45.29
+    // 0:35-0:37: To Stay the Fallen (Skill01) then To Mourn the Departing (Skill03) in one turn. Read: Skill01 as an extra action
+    // every turn (in Fragrance of Death, Skill04 restoring a broken Arm instead is not modelled). IN-GAME CHECK.
+    per_turn: 'skill01',
+    // Atrophy DMG = the target's Max HP x a skill parameter (DamageValue {_MaxHP x SkillNN[i]}, FinalFormulaType ByBaseDamage).
+    // ThirstBlood (MMonster_W4_Pollux_00_IF_ThirstBlood, added by Skill01/02/03/05/06 to targets without it): DamagePercentage
+    // SkillP02[1] x (1 + HP% x SkillP02[0]) at the start of each of the target's turns (OnPhase1), unremovable, one at a time.
+    attack_overrides: {
+      skill01: { max_hp_ratio_in_state: P('Skill01', 1), dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
+      skill02: { max_hp_ratio_in_state: P('Skill02', 1), dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
+      // Skill03_Phase02: 3 random allies (Retarget AllLightTeam ByRandom MaxNumber 3), each 5 x 15% + 25% of Skill03[0] x Max HP.
+      skill03: { multiplier: 0, random_targets: 3, max_hp_ratio: P('Skill03', 0), dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
+      // Skill05_Phase02 (entering Fragrance of Death, charge-state enter_attack): 8 x 12.5% of Skill05[1] x Max HP to every ally.
+      skill05: { multiplier: 0, max_hp_ratio: P('Skill05', 1), dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
+      // Skill06_Phase02: 4 x 25% of Skill06[0] x Max HP to every ally (and fatal DMG to those in Death Rattle: not modelled).
+      skill06: { multiplier: 0, max_hp_ratio: P('Skill06', 0), dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
+    },
+    notes:
+      'Monster_W4_Pollux_00_IF_AI: in both phases it alternates Skill03 (To Mourn the Departing: Atrophy DMG to 3 random targets) and Skill02 (To Bury the Slumbered: 1200% distributed evenly over all allies); on an extra action ("OneMore", source not decoded) it uses Skill01 (400%), or Skill04 (restore a Broken Long Arm) if one is Broken. Phase 2 "Strengthen" group (after its Fragrance of Death state): AIFlag 3 adds Skill06 (Death Wishes For More Death: Atrophy AoE, kills targets in Death Rattle). Skill05 (To Die in Aromatic Pain) enters Fragrance of Death when "Desperate Bubble" (fed by allies losing HP) is full. Has no Weakness itself: Breaking a Long Arm of Sorrow adds that arm\'s Weakness to the other enemies until it recovers.',
+    mechanics: ['boss-phases:2', 'steadfast-safeguard', 'state:fragrance-of-death', 'dot:unremovable-atrophy', 'weakness-from-summons'],
+  },
+  302401304: {
+    // Silver Knight of Virtuous Gallantry (Starward boss)
+    confidence: 'partial',
+    pattern: ['skill11', 'skill14', 'skill14', 'skill01', 'skill14', 'skill01', 'skill01'],
+    conditional: { skill14: { else: 'skill11', when: '4 Speartip statues are on the field (otherwise it summons them with skill11)' } },
+    phases: [
+      { phase: 1, pattern: ['skill11', 'skill14', 'skill14', 'skill01', 'skill14', 'skill01', 'skill01'], note: 'Lance stance (SAIFlag group A): Skill11 Lance\'s Summon (4 Speartips) -> Skill14 Sweeping Lance (AoE 1000%) -> Skill14 or Skill11 -> Skill01 -> Skill14 or Skill11 -> Skill01 -> Skill01 or Skill16 (Soul Regained).' },
+      { phase: 1, stance: 'shield', pattern: ['skill12', 'skill15', 'skill02', 'skill05', 'skill02', 'skill05', 'skill01'], note: 'Shield stance (SAIFlag group B): Skill12 Shield\'s Summon -> Skill15 Shield\'s Retribution (Taunt) -> Skill02 -> Skill05 (AoE 450%) -> Skill02 -> Skill05 -> Skill01 or Skill16, then into the Lance stance. Which stance it starts in and when it switches (SAIFlag) is in its ability file (not decoded).' },
+      { phase: 2, pattern: ['skill11', 'skill14', 'skill14', 'skill01', 'skill14', 'skill01', 'skill01'], note: 'Phase 2 repeats the stance groups and adds Skill13 (Honored Multitudes), Skill09 (Strength of Honor: unselectable) -> Skill10 (Undeniable Fate, AoE 320% + 100% per Wreath stack).' },
+    ],
+    notes:
+      'Monster_W2_Argenti_00_AI_IF: two stance groups (keyed by SAIFlag) per phase. Statues: Speartip (AoE, explodes on the enemy side when killed), The Shield (shields itself), The Honored (Wreath stacks for Undeniable Fate). Soulfreed statues buff the team when killed (trait). Stellar Aegis: every other enemy unit on the field reduces DMG all enemies take and raises their DMG.',
+    mechanics: ['boss-phases:2', 'steadfast-safeguard', 'stances:lance-shield', 'summon-statues'],
+  },
+  401207604: { extend: true, notes: 'The Long Arms of Sorrow: Skill01 (300%) every turn; enhanced to Skill02 (blast + Atrophy) while the Guide is in Fragrance of Death. Breaking it lowers the Guide\'s Toughness.' },
+  401207704: { extend: true, notes: 'As the other Long Arms of Sorrow (other Weakness pair).' },
+
+  503201002: {
+    // Frenzied Beast's Seed Germ
+    confidence: 'inferred',
+    pattern: ['skill02', 'skill01'],
+    notes: 'Monster_W5_Witch_00_AI: alternates Skill02 (heal + DMG up for Yabuli) and Skill01 (200% + Decay); in phase 2 the return to Skill02 is random (50% / 70%). [skill02, skill01] is the expected alternation.',
+  },
+}

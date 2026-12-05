@@ -75,10 +75,14 @@ import type { Kit, KitInstance } from './kit'
  * per hit, or +1). docs/in-game-checks.md, check 32.
  *
  * Talent: 1 stack on each enemy at battle start, then 25 on the primary (K2: "a random enemy, prioritizing Elite" is the middle enemy). Both
- * count for Answer. Waves are not modelled (S6), so only the first wave. Stacks "transferred" when an enemy dies never happen (enemies
- * do not die).
+ * count for Answer. Stages (2026-12-04): each later wave's enemies get 1 stack as they enter, then 25 on an Elite-or-above one (the
+ * highest rank, nearest the start of the line; IN-GAME CHECK "random"); a defeated enemy's stacks are transferred to the
+ * highest-rank enemy left in its wave (most stacks first among equals, then standing order), capped at 42, NOT counted for Answer
+ * (IN-GAME CHECK: whether a transfer counts as inflicting, and whether stacks of a wave's last enemy carry into the next wave: here
+ * they are lost).
  *
- * Ultimate: Rearrangement is no change (every generic enemy is Elite-level, K30). ATK +80% for 3 of HER turns, applied before the hit
+ * Ultimate: Rearrangement: with an enemy profile no change (every generic enemy is Elite-level, K30). In a stage the stacks are
+ * re-dealt, the highest counts to the highest ranks (Elite and above before minions), standing order among equals. ATK +80% for 3 of HER turns, applied before the hit
  * (the text lists it first) and counted at the end of her turns, the immediate turn after the Ultimate being the first (the Ultimate is
  * cast between turns). Then: she acts at once (advance 100%), +1 Inspiration (max 4; E2 +1 more, also +1 when entering combat).
  * Multiple = 200% (+1% per Answer, Answer is kept: the text does not say the Ultimate spends it) (+ E6: 140% for 3+ enemies, 250% for 2, 400% for 1;
@@ -93,7 +97,7 @@ import type { Kit, KitInstance } from './kit'
  * on the enemy her Enhanced Skill would aim at), `interpretation_primary`, `interpretation_1`..`_5` (by standing position), `ult_buff`.
  *
  * NOT MODELLED
- * - Rearrangement of stacks to Elite-level targets, and transfer on death (see above).
+ * - (Rearrangement and the transfer on death are modelled for stage runs since 2026-12-04, see above.)
  * - The Technique's Simulated Universe part; its own Attack hit (no toughness-only hit in the engine).
  * - Loss of her traces' effects when she is downed: only the stack and energy reactions stop; CRIT DMG / SPD buffs stay.
  * - Stacks are not capped per random outcome (expected value), see above.
@@ -256,6 +260,29 @@ export const TheHerta: Kit = {
     }
     const aim = () => ids[ranking()[0]!]!
 
+    // ---- stages: ranks, waves, transfers (enemies die and waves follow only in a stage run)
+    const rankOf = (id: UnitId) => ({ boss: 2, elite: 1, minion: 0 })[battle.enemies.specOf(id).rank ?? 'elite']
+    /** The Ultimate's Rearrangement: the highest counts to the highest ranks. With every enemy of one rank, nothing moves. */
+    const rearrange = () => {
+      if (!battle.enemies.mortal) return
+      const counts = ids.map(stackOf).sort((a, b) => b - a)
+      const byRank = ids.map((id, i) => ({ id, i })).sort((a, b) => rankOf(b.id) - rankOf(a.id) || stackOf(b.id) - stackOf(a.id) || a.i - b.i)
+      byRank.forEach(({ id }, k) => stacks.set(id, counts[k]!))
+    }
+    timeline.bus.on('enemyDefeated', ({ enemy }) => {
+      const carried = stackOf(enemy)
+      stacks.delete(enemy)
+      if (!(carried > 0) || ids.length === 0) return
+      const to = ids.map((id, i) => ({ id, i })).sort((a, b) => rankOf(b.id) - rankOf(a.id) || stackOf(b.id) - stackOf(a.id) || a.i - b.i)[0]!.id
+      stacks.set(to, Math.min(STACK_CAP, stackOf(to) + carried))
+    })
+    timeline.bus.on('waveStarted', ({ enemies }) => {
+      if (downed()) return
+      for (const id of enemies) inflict(id, START_STACKS)
+      const elite = enemies.map((id, i) => ({ id, i })).sort((a, b) => rankOf(b.id) - rankOf(a.id) || a.i - b.i)[0]
+      if (elite) inflict(elite.id, WAVE_STACKS)
+    })
+
     /** N: the stacks the Enhanced Skill's bonus counts (E1: plus half of the most among the target and its neighbours). */
     const countedStacks = (target: UnitId) => {
       const own = stackOf(target)
@@ -322,7 +349,7 @@ export const TheHerta: Kit = {
       pending.delete(action.serial)
       if (attacks === undefined || !battle.isAlly(action.actor) || downed()) return
       const erudition = eruditionCount()
-      const distribution = reachedSetDistribution({ attacks, enemies: ids, primary: battle.primary })
+      const distribution = reachedSetDistribution({ attacks, enemies: ids, primary: battle.primary, gone: (id) => battle.enemies.known(id) && !battle.enemies.has(id) })
       const order = ranking()
       const attackerIsErudition = battle.isCharacter(action.actor) && battle.member(action.actor).kit.path === 'Erudition'
       const messageOn = !STACKS_NEED_TWO_ERUDITION || erudition >= 2
@@ -378,6 +405,7 @@ export const TheHerta: Kit = {
           use: () =>
             battle.performAction(me, 'ultimate', 'ultimate', () => {
               party.setEnergy(me, 0)
+              rearrange()
               modifiers.apply({ id: ULT_ATK_MODIFIER, target: me, source: me, duration: { turns: ULT_ATK_TURNS, tick: 'turnEnd' } })
               battle.attack({
                 attacker: me,
@@ -398,7 +426,11 @@ export const TheHerta: Kit = {
         interpretation_target: () => stackOf(aim()),
         interpretation_primary: () => stackOf(battle.primary),
         ult_buff: () => ultBuffUp(),
-        ...Object.fromEntries(ids.map((id, i) => [`interpretation_${i + 1}`, () => stackOf(id)])),
+        // By standing position on the field now (a stage's field changes: positions 1 to 5, 0 where nobody stands).
+        ...Object.fromEntries(Array.from({ length: battle.enemies.mortal ? 5 : ids.length }, (_, i) => [
+          `interpretation_${i + 1}`,
+          () => (ids[i] === undefined ? 0 : stackOf(ids[i]!)),
+        ])),
       },
 
       attackerState: () => {

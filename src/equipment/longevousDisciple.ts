@@ -75,9 +75,9 @@ export const LongevousDisciple: SetModule = {
       if (modifier.id === STACKS && modifier.target === me) dist = [1, 0, 0]
     })
 
-    timeline.bus.on('allyHit', ({ unit, attack, hits }) => {
+    timeline.bus.on('allyHit', ({ unit, enemy, attack, hits }) => {
       if (unit !== me || !(hits > 0)) return
-      const profileAttack = battle.enemies.profile.attacks.find((a) => a.id === attack)
+      const profileAttack = battle.enemies.profileOf(enemy).attacks.find((a) => a.id === attack)
       if (!profileAttack) throw new Error(`${NAME}: no enemy attack "${attack}" in the profile`)
       if (profileAttack.target === 'bounce') gain(profileAttack.hits, Math.min(1, hits / profileAttack.hits))
       else gain(1, Math.min(1, hits))

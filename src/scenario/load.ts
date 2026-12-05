@@ -1,11 +1,16 @@
-import { readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { resolveStageBuff, type StageBuffChoice } from '../modes/stageBuffs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { basename, dirname, resolve } from 'node:path'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import type { ErrorObject } from 'ajv'
 import schema from '../../schema/scenario.schema.json' with { type: 'json' }
 import { loadLevelTable } from '../levels/levels'
 import { resolveLevels } from '../levels/resolve'
 import { defaultKitOptions, resolveKitOptions } from './kitOptions'
+import { ELEMENTS, loadStage, StageError, stageEnemyCount, STAGE_DIR } from '../stage/stage'
+import type { Stage } from '../stage/stage'
+import { PERIODS } from '../periods/index'
+import { MODE_PERIODS } from '../modes/index'
 import type {
   AccountScan,
   Member,
@@ -43,17 +48,42 @@ export interface ParseOptions {
    * `account` is a path; `loadScenarioFile` supplies one that reads relative to the scenario file.
    */
   readAccount?: (path: string) => unknown
+  /** Where `enemies.stage` files are read from. Defaults to data/stages. */
+  stageDir?: string
 }
 
 const ajv = new Ajv2020({ allErrors: true, allowUnionTypes: true })
 const validateScenario = ajv.compile(schema)
 const validateScan = ajv.getSchema(`${schema.$id}#/$defs/scan_v4`)!
 
-/** Reads a scenario file from disk. An `account` path in it is read relative to that file. */
+/**
+ * The file an `account` path names, relative to `dir`. A `*` in the file name (not in the folders) picks the LAST match in
+ * name order: Reliquary Archiver names exports `archive_output-<timestamp>.json`, so `archive_output-*.json` follows the
+ * newest export, while a full name pins one (anchors that reproduce a recorded run keep the export of that day).
+ */
+export function resolveAccountPath(dir: string, accountPath: string): string {
+  const full = resolve(dir, accountPath)
+  const name = basename(full)
+  if (!name.includes('*')) return full
+  const folder = dirname(full)
+  const parts = name.split('*')
+  const head = parts[0] ?? '', tail = parts[parts.length - 1] ?? ''
+  const matches = (f: string): boolean => {
+    if (!f.startsWith(head) || !f.endsWith(tail) || f.length < head.length + tail.length) return false
+    let at = head.length
+    for (const mid of parts.slice(1, -1)) { const k = f.indexOf(mid, at); if (k < 0) return false; at = k + mid.length }
+    return at <= f.length - tail.length
+  }
+  const hits = readdirSync(folder).filter(matches).sort()
+  if (!hits.length) throw new Error(`account "${accountPath}": no file matches in ${folder}`)
+  return resolve(folder, hits[hits.length - 1]!)
+}
+
+/** Reads a scenario file from disk. An `account` path in it is read relative to that file (`resolveAccountPath`). */
 export function loadScenarioFile(path: string): Scenario {
   const file = resolve(path)
   return parseScenario(readJson(file), {
-    readAccount: (accountPath) => readJson(resolve(dirname(file), accountPath)),
+    readAccount: (accountPath) => readJson(resolveAccountPath(dirname(file), accountPath)),
   })
 }
 
@@ -81,6 +111,8 @@ export function parseScenario(input: unknown, options: ParseOptions = {}): Scena
     teams.push(resolveTeam(team, account, file.battle.start?.techniques ?? DEFAULT_START.techniques, problems))
   })
 
+  const enemies = resolveEnemies(file, options, problems)
+
   if (problems.length > 0) throw new ScenarioError(problems)
 
   return {
@@ -89,21 +121,69 @@ export function parseScenario(input: unknown, options: ParseOptions = {}): Scena
     battle: {
       mode: file.battle.mode,
       cycles: file.battle.cycles,
-      period: file.battle.period ?? null,
+      // A stage's own period applies when the scenario leaves battle.period out; an explicit null is none.
+      period: file.battle.period !== undefined ? file.battle.period : stagePeriod(enemies?.stage?.stage),
       start: {
         energy: file.battle.start?.energy ?? DEFAULT_START.energy,
         skillPoints: file.battle.start?.skill_points ?? DEFAULT_START.skillPoints,
         techniques: file.battle.start?.techniques ?? DEFAULT_START.techniques,
       },
     },
-    enemies: {
-      profile: file.enemies.profile,
-      counts: [...file.enemies.counts],
-      weaknesses: file.enemies.weaknesses ?? 'all',
-    },
+    enemies: enemies!,
     teams,
     ...(account !== undefined && { scanSource: account.source }),
   }
+}
+
+/**
+ * The scenario's enemies: an enemy profile with its counts, or a stage (loaded here). A stage's period applies when the scenario
+ * leaves `battle.period` out (an explicit null still means none).
+ */
+function resolveEnemies(file: ScenarioFile, options: ParseOptions, problems: string[]): Scenario['enemies'] | undefined {
+  const e = file.enemies
+  if (e.stage === undefined) {
+    if (e.targeting !== undefined || e.big_help !== undefined) problems.push('enemies.targeting and enemies.big_help apply to a stage only')
+    if (e.stage_buff !== undefined) problems.push('enemies.stage_buff applies to a Pure Fiction or Apocalyptic Shadow stage only')
+    return { profile: e.profile!, counts: [...e.counts!], weaknesses: e.weaknesses ?? 'all' }
+  }
+  let stage
+  try {
+    stage = loadStage(e.stage, options.stageDir ?? STAGE_DIR)
+  } catch (cause) {
+    if (cause instanceof StageError) problems.push(...cause.problems.map((p) => `enemies.stage "${e.stage}": ${p}`))
+    else problems.push(`enemies.stage "${e.stage}": ${(cause as Error).message}`)
+    return undefined
+  }
+  const all = Object.values(stage.enemies).filter((x) => stage.waves.some((w) => w.enemies.includes(x.key)))
+  const common = ELEMENTS.filter((el) => all.every((x) => x.weaknesses.includes(el)))
+  // Aha's Big Help is the ally buff of "stages affected by the Voracity Corrosion": any enemy of the stage, summons included
+  // (AS 3023 node 1: only the Conductor's Daybreak Squadron carries it; the node shows Corruption Level 3). IN-GAME CHECK AS7.
+  const corroded = Object.values(stage.enemies).some((x) => x.corrosion !== undefined)
+  let stageBuff: StageBuffChoice | undefined
+  if (e.stage_buff !== undefined) {
+    try {
+      stageBuff = resolveStageBuff(stage, e.stage_buff)
+    } catch (cause) {
+      problems.push(`enemies.stage_buff: ${(cause as Error).message}`)
+    }
+  }
+  return {
+    profile: stage.id,
+    counts: [stageEnemyCount(stage)],
+    weaknesses: common,
+    stage: { stage, targeting: e.targeting ?? 'highest-hp', bigHelp: e.big_help ?? corroded, ...(stageBuff !== undefined && { stageBuff }) },
+  }
+}
+
+/** A stage's period when the simulator has it; an unknown one is recorded as unmodelled on the stage (a run warning). */
+function stagePeriod(stage: Stage | undefined): string | null {
+  const id = stage?.period
+  if (stage === undefined || id === undefined || id === null) return null
+  if (PERIODS.has(id)) return id
+  // Pure Fiction / Apocalyptic Shadow periods are part of their mode module's rules (src/modes), not a period module.
+  if (MODE_PERIODS.has(id)) return null
+  stage.unmodelled.push(`the stage's period "${id}" has no period module: the battle runs with none`)
+  return null
 }
 
 function readJson(path: string): unknown {
@@ -183,6 +263,7 @@ function resolveTeam(team: TeamFile, account: AccountScan | undefined, defaultTe
       unit: rule.unit,
       use: rule.use,
       ...(rule.target !== undefined && { target: rule.target }),
+      ...(rule.enemy_target !== undefined && { enemyTarget: rule.enemy_target }),
       when: (rule.when ?? []).map(({ what, min, max, is }) => ({
         what,
         ...(min !== undefined && { min }),

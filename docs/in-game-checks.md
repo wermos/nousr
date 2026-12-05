@@ -232,3 +232,167 @@ grep -rn "IN-GAME CHECK" src --include=*.ts
 
 When you get to these, ask Claude to write Tier-1-style steps for whichever ones you want to do. It's better to do that
 when you're about to play than to write all of them now.
+
+## Elation (local fork, 2026-12-04)
+
+The Elation path's mechanic and Sparxie are modelled from the game text plus the HSR wiki for the numbers the text leaves out. Each
+reading below is marked `IN-GAME CHECK` in `src/battle/elation.ts`, `src/kits/sparxie.ts` or the equipment modules; the full list with
+what to look at is in [docs/elation.md](elation.md), "IN-GAME CHECKs". Biggest effect first:
+
+1. Sparxie's Engagement Farming gifts: how often "Straight Fire" comes up (the kit reads the data as 3 in a pool of 28 with a pity on
+   the 7th draw, about 11-14% per draw; even odds would be 50%). Count the gifts over a few livestreams of 10+ Engagement Farmings.
+2. Aha's SPD (80 + 1/5, 1/10, 1/20, 1/40 of the Elation characters' SPD, fastest first) and the 1 Punchline per Elation character
+   at battle start and after each Aha Instant.
+3. 20 Certified Banger per Elation character at battle start; Certified Banger's 2 turns counted at the holder's turn ends.
+4. Survival of the Fittest: the cycle-start Aha turn comes before anyone's turn, from the SECOND cycle on (seen 2026-12-05,
+   framework ledger row 41: none at the battle's start, "Aha Instant 20" right after the first cycle marker). The +5 for an
+   Ultimate comes before its hits: settled from the data (framework ledger 55), no check needed.
+5. Sparxie: Thrill spent before team Skill Points; the Ultimate's Punchline gained before its damage.
+6. Mushy Shroomy's Adventures: the applying Elation Skill already gets the +Vulnerability; 2 turns on the enemies' turns.
+7. Pearl (`src/kits/pearl.ts`), Elation DMG priced on another member's stats (K23 Elation extra hits, 2026-12-04): the Ultimate's
+   "after attacking, additionally deals 60% Ice Elation DMG ... calculated based on the Aesthetic Archetype's stats" (and E6's 240%)
+   is read as: only after an Imagenate for the 60% (E6's 240% after every Enhanced Basic ATK), on every enemy, with the Punchline
+   taken into account when it is dealt, credited to the Archetype. Check: with an Elation Archetype, Pearl's Enhanced Basic ATK on
+   3 enemies; count the Ice Elation numbers after her own hits (one per enemy, or one on the target) and note the Punchline shown.
+   Her Elation Skill's proc on an ally's next attack uses the Punchline taken into account when the proc is dealt.
+
+## Stages (local fork, 2026-12-04)
+
+Real stage runs (`enemies.stage`, DESIGN.md "Stages"). Each is implemented one way and marked `IN-GAME CHECK` in the code.
+
+- **Summons and the wave.** Read as: summons (the Judge of Oblivion's Pheasants) leave when their summoner is defeated and are not
+  needed to clear the wave. Check: in MoC 12 Node 3 wave 2, defeat the Judge while Pheasants stand; does the stage end?
+- **Summon count.** The Judge's Execution in Place is read as 2 Pheasants per use (`params[1]`). Check: count Pheasants after its
+  first summon.
+- **Voracity re-lock heal.** After the revive, a killing blow below 60% suppression heals the enemy to its suppressed Max HP (not full).
+  Check: the HP bar after the second "death" of the Winged Serpent (greyed part of the bar = suppressed).
+- **Which hits are Elation DMG for Voracity's 400%.** Read as the hits Fribbels tags ELATION (Elation Skills, Pearl's procs, Silver
+  Wolf LV.999's Top Loot Box). Check: a Top Loot Box on a revived Serpent: does the HP bar lose 4x or 2x the number shown?
+- **Phainon E1's ratio.** +1.5% per enemy defeated is read when the countdown starts (the Ultimate). Check: after 2+ kills, time
+  Khaslana's 8 turns (AV) against 10,000 / (ratio x 94).
+- **The Herta: transfer and waves.** A defeated enemy's Interpretation goes to the highest-rank enemy left in its wave and does not count
+  for Answer; stacks of a wave's last enemy are lost. Check: Answer before and after a kill; the new wave's stacks.
+- **Anaxa's Technique on later waves.** Read as applying to each wave's enemies as they enter (like E2). Check: the weakness icons on
+  wave 2 enemies after using his Technique.
+- **A MoC wave change resets the action order and the cycle (seen, 2026-12-05).** Recording 2026.12.04 21.56.14.24 (framework ledger
+  row 41): at the wave change every gauge is full again and the cycle in progress starts over (150 AV in the first cycle), its number
+  unchanged (`Battle`, `Timeline.resetGauges` / `restartCycle`). Still to check: a wave change in a LATER cycle (read as a fresh
+  100 AV); whether Pure Fiction / Apocalyptic Shadow do the same (not applied there).
+- **"Cycles Used" on the results screen = cycle boundaries crossed (seen, 2026-12-05).** The same recording ended in the second cycle
+  (after the bar's first cycle marker) and showed "Cycles Used: Cycle 1", 45 -> 44 remaining. So the game's "Cycle N" = NouSR's
+  `clear_cycle` N + 1 (NouSR numbers the first cycle 1).
+
+### Boss phases (2026-12-05; `phases` in the stage files, decoded by tools/gamedata/stages/phases.mjs)
+
+- **Phase-2 HP.** Read from the character config: Max HP x `PhaseMaxHPRatio` (1 unless given; Yabuli 2, the AS Conductor 1.2).
+  Yabuli's x2 is checked against recording 21.56.14.24 (4:30-5:30: 24% of the bar for 2.46M total damage, about 10.2M). Check for
+  others: the boss bar's % before and after a single-target hit of known size in phase 2.
+- **Acts at once.** Read as: after the change (`SetActionDelay` 0) the boss takes its next turn right away. Check: the action order
+  just after "Phase II" appears.
+- **Debuffs dispelled.** Read as: every debuff on the boss is removed by the change (`DispelStatus` on itself). Check: a DEF shred or
+  Implant on the boss before the change; is it still shown after?
+- **The Judge of Oblivion in phase 2.** Read literally from its AI: Clamps, summon, then Clamps every turn ("OneMore", which opens
+  Name the Culprit / Hemotort Decapitation, is only added by Glower, reached only after Decapitation). Check: does it ever use Name
+  the Culprit in phase 2? Also: are its Pheasants killed when phase 2 starts (`ForceKill`), and does Voracity revive it only after
+  phase 2's HP is gone (x1.44 of its Max HP)?
+- **Hoolay in phase 2.** Read as the same 4-turn loop restarting (its phase change sets AIFlag 1); the skill04 loop is Moon Rage.
+
+## Pure Fiction and Apocalyptic Shadow (local fork, 2026-12-05; src/modes)
+
+Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` and `src/modes/apocalypticShadow.ts`. Readings:
+
+- **PF wave ability.** `FantasticStory_Wave_Ability_0001` params read as [ATK +, Max HP +] (wave 3 of this period: Max HP x43). Check:
+  a wave-3 minion's or Gepard's HP bar against 43 x the data HP (Gepard 1,444,452 -> ~62.1M).
+- **PF Concordant Truce damage.** 15 Imaginary Elation hits at 350% per Aha Instant, priced as a level-80 Elation hit with no Elation
+  stat and no CRIT. Check: the damage numbers of one Concordant Truce hit on a known enemy with a known Punchline count.
+- **PF Surging Grit start.** Starts at once when Grit reaches 100 (the game inserts it after the action). "Each time Punchline is
+  gained" counts one gain event (+2 Grit). Check: Grit bar after one kill outside Surging Grit (+5 kill, +2 Punchline = +7?).
+- **AS timer size.** 2,000 action value (community calculator; not in the fetched data). Check: the timer at battle start.
+- **AS Steadfast Safeguard.** Params [0.5, 1, 1.5] read in the text's order: RES +50% (all types) until broken, +100% extra action
+  delay on break, DMG taken +150% while broken; on break all Energy and Skill Points filled. Check: one hit's damage on the Boss
+  before and after its break (same buffs).
+- **AS Boss phases.** Each phase has the full Max HP (the bar refills); the score's Boss HP is both phases. Check: the HP bar at the
+  phase change; the score after defeating phase 1 only.
+- **Stage buffs (Cacophony / Finality's Axiom, docs/stage-buffs.md).** Decoded from the ability configs into data/stage-buffs/effects.json.
+  Readings to check: (1) Empire of Wealth's 10 Punchline, gained as position 1's Elation Skill starts, count toward that same skill
+  (check: the skill's damage with and without the buff at a known Punchline count). (2) Delirium's Grit is +3 per enemy a Basic ATK /
+  Skill hits (BuffSimpleDesc) plus 2 for its 1 Punchline (check: the Grit bar after one Blast Skill hitting 3 enemies outside Surging Grit,
+  no kills: +9 +2 = +11). (3) Unstoppable Momentum's CRIT DMG / Break Efficiency apply to the Ultimate's own hits (added "before skill
+  use") and last 3 of the user's turns. (4) Demon City's Collapse's 10 Punchline come as the Ultimate starts (before its hits).
+  Not modelled: Innervation's heal at <= 1% HP.
+
+## Enemy mechanics (local fork, 2026-12-05; src/stage/interactions.ts, framework/endgame/data-report.md "Enemy mechanics")
+- **Yabuli, Seed Germ defeated:** the boss bar should drop 2% of the current phase's Max HP per Germ (phase 2: ~204k). Watch the % on one kill.
+- **Yabuli, Blood-Brain Barrier size:** 65% of the phase's Max HP; Elation DMG unreduced, other DMG x0.25 (read the barrier gauge % against one Elation-only hit). Its end: -35% Max HP (seen: 38% -> 3%). Whether Elation DMG gets more than "unreduced" against it (game text: "efficiency greatly increases").
+- **Yabuli, Homeostatic Imbalance:** SPD 66 / 40 (read as unscaled), first turn after a full gauge, removes 5% / 2.5% of the barrier plus 10% / 5% per Germ defeated (an undecoded extra term read as 0).
+- **Yabuli, Lysisgenesis:** SPD 132, acts at once, 2 Germs per turn; Germs are not needed to clear the wave.
+- **Judge of Oblivion, Expedite Verdict:** -50% DMG unbroken; on break +200% delay, self-damage 20% of Max HP (or less if its DEF/RES apply), +50% DMG taken while broken.
+- **Judge, Pheasant defeated:** -180 Toughness (60 on the bar) each, not while broken; a break this way: 25% delay, no Break DMG.
+- **A barrier-ending hit:** whether that same hit removes Toughness (the sim: yes).
+- **Guide of Withering and Decay (AS 3023 node 2), linked Arms (framework ledger 47):** both Long Arms stand from the start, L before and R
+  after the Guide, and a hit on an Arm lowers the GUIDE's bar (the HP shared group). Check: one single-target hit on an Arm while the Guide
+  charges; the boss bar drops by about that number. The Arms take 50% less DMG until the Guide is broken, then +100%.
+- **Guide, an Arm's break:** -210 Toughness (70 on the bar, through Toughness Protection) and -3% of the Guide's Max HP, after the action;
+  the Arm's Weakness (L: Wind / Imaginary, R: Ice / Quantum) is added to the Guide and the other Arm until that Arm recovers.
+- **Guide, the charge gauge ("Desperate Bubble"):** fills by 20% of each ally's HP lost as a share of that ally's Max HP (memosprites
+  included), so 5 Max HP bars in all. Full: "Fragrance of Death" after the action (its next turn 2 gauges away): the 90% DMG reduction and
+  Toughness Protection go; a counter of 30% of its Max HP that hits on it OR its Arms lower; at 0 (or a break in the state) it is Weakness
+  Broken (no Break DMG; Steadfast Safeguard's break effects apply) and loses 15% Max HP after the action; it charges again from 0 when the
+  break ends, without the protections until the next phase.
+- **Long-Suffering Conductor (AS node 1), Daybreak Squadron per phase (framework ledger 49):** at the battle start Blazeweaver (Fire) and
+  Cinderborne (Physical) appear already in "Daybreak Forcefield"; when the Conductor's second HP bar starts, any squad left is removed and
+  all four (+ Azurewing Quantum, Dawnlance Imaginary) appear, again in the Forcefield. Their first turns come after 1.2 / 0.6 (then 1.2 /
+  0.3 / 0.6 / 0.9) of a full gauge (read as their action gauge; check the action bar at the start).
+- **Conductor, immunity:** while a member is in its Forcefield the Conductor takes 0 DMG of that member's Type (check: a Quantum hit on the
+  Conductor in phase 2 before Azurewing's Forcefield breaks shows no number or "Immune") and its Toughness bar does not move.
+- **Daybreak Forcefield count:** 16 (Mountainous Poise; 8 without it); +1 per ATTACK that hits the member (not per hit; a multi-hit or AoE
+  counts once per member), +2 if that attack has Elation DMG; an attack of the member's own Type (0 DMG) still counts. Check: the counter
+  under the member's HP bar after one Basic ATK, one Skill and one Elation Skill. DoTs and Break DMG read as not counting.
+- **Daybreak Forcefield DMG:** own Type 0, others x0.25 (Indestructible, AllDamageReduce 75%). On Daybreak Dispersal: -30% of its Max HP,
+  +30% DMG taken and -60% own-Type RES for 2 of its turns, its next turn a full gauge away; it re-enters the Forcefield on its 4th turn
+  (Skill01, Skill02, Skill02, then Daybreak Will; Blazeweaver's puts every member out of it back in).
+
+## Enemy pressure (local fork, 2026-12-05; framework ledger 48, assumptions EP1-EP7)
+
+- **Extra actions (OneMore):** a monster whose passive adds `OneMorePerTurn` is read as holding `OneMore` on the first action of each
+  turn (seen: the Judge's Glower took 2 extra actions). Check on another boss with a "holds OneMore" branch: how many actions per turn.
+- **Judge, lock-on:** after Hemotort Glower its next actions are Teethgrind (same turn), Teethgrind (next turn), Saw (the turn after),
+  one per turn, at SPD +50% (Skill03[0]) until the Saw; a break ends it. Check the bar spacing of its two lock-on turns (~34 AV apart at
+  SPD 297, ~51 without the SPD up).
+- **Judge, shield:** each Teethgrind / Saw on a shielded ally removes 180 of its Toughness (60 on the bar), never below 1. Check the
+  Toughness bar after one Teethgrind on Khaslana's Shield (seen at 3:43: the bar dropped by about half).
+- **Judge, phase 2:** Name the Culprit, then Hemotort Decapitation at once (no ally turn between; seen twice), then Glower. Who takes the
+  1,400% hit is the player's choice; the sim spreads it by aggro.
+- **Guide, Atrophy DMG:** a share of the TARGET's Max HP (To Mourn the Departing 30% on 3 random allies; entering Fragrance of Death 120%
+  on all; the FoD extra hits 15%), read as mitigated by DEF and DMG reduction like an ATK hit. Check: one To Mourn the Departing number
+  on an ally of known DEF and Max HP (unmitigated would be exactly 30% of Max HP).
+- **Guide, ThirstBlood:** 80% ATK x (1 + HP%) at the start of each of the ally's turns, not removable, not stacking.
+- **Guide, an extra action every turn:** To Stay the Fallen (Skill01) and To Mourn the Departing / To Bury the Slumbered in one turn
+  (seen 0:35-0:37).
+- **Guide, Corrosive Retaliation:** while it charges, each attack that hits an Arm costs the attacker 600 (mitigated).
+- **HP Overload / Death Rattle:** an ally at 0 HP or below stays up with negative HP (the sim floors it at -100% Max HP: the real floor
+  is not in the data), deals 90% less DMG (a separate multiplier) and has -50% Break Efficiency; it falls at the start of its third turn
+  still below 0. Check: the lowest negative HP number shown, and how many turns an ally acts in Death Rattle.
+
+## Fatal damage and bounces (local fork, 2026-12-05; framework ledger 45, assumptions EN5)
+
+- A bounce that kills an add part-way: do the remaining bounces all land on the other enemies (engine: yes, shared hit by hit in expected value)? Cheap test: Silver Wolf LV.999 Enhanced Basic ATK (or Rin Tohsaka's Skill) on a boss plus one low-HP add; compare the boss's HP drop with and without the add.
+- Steadfast Safeguard: "50% less DMG" is read as RES +50% (the same on a Weakness hit). An off-Weakness hit on an AS boss before and after its break tells RES from a DMG reduction. The 150% break delay (SkillEX01[2]) is data only.
+
+## Datamine audit fixes (local fork, 2026-12-05; framework ledger 51-55, assumptions SG1 / KE1 / ID1 / ID2 / PR1 / SS1)
+
+1. **Enemy first turn (InitialDelayRatio).** The Noontide Gryphon (MoC 12 node 2 wave 1; PF node 3 wave 2), the Archlotus (PF node 3
+   wave 3) have 0.5 (first turn at half a gauge), the Rocking Rebel 0.25; Yabuli, the Conductor and the Illwish Lotus have none in the
+   data (read as 0: they act the moment they appear). Check on a recording: does the Gryphon act before Sparxie's first turn in MoC
+   node 2 wave 1 (~32 AV at its SPD), and does Yabuli act at once when wave 2 appears?
+2. **Skill DelayRatio.** After the Winged Serpent's Skill03 (1.5) or the Decaying Shadow's Skill05 (2), its next turn comes 1.5 / 2
+   gauges later (only the turn's own action counts, not extra actions).
+3. **Pure Fiction respawns** take their first turn after 0.3 of a gauge (BattleEvent 31001 param), not a full one.
+4. **Kill Energy**: 10 (x ERR) to the character whose hit defeats an enemy, 5 in Pure Fiction; a memosprite's kill gives none
+   (memosprites have no `Local_SPAdd` in the data). Check: a memosprite kill (Aglaea's Garmentmaker, Castorice's Pollux) and its
+   owner's Energy before / after.
+5. **Seed Germ SPD** 190.08 (MonsterConfig SpeedModifyValue +12 added to the template base before the 1.32 level scaling) or 186.24
+   (added after): its place on the action bar right after it appears next to a unit of known SPD.
+6. **Skill summons**: the Gryphon's Heralding the Dawn summons its 4 Eagles (first turns at 0.5 / 0.8 / 1.1 / 1.5 gauge) and sends
+   the earlier ones away; in Pure Fiction with a full field (5) none appear.
+

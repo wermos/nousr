@@ -5,7 +5,7 @@ import type { DamageKernel } from '../kernel/types'
 import type { Kit } from '../kits/kit'
 import { Battle } from './battle'
 import type { HitPart, MemberSetup } from './battle'
-import { distinctEnemiesHitDistribution, enemyHitChances, probabilityAtLeastEnemiesHit } from './hitProbability'
+import { distinctEnemiesHitDistribution, enemyHitChances, probabilityAtLeastEnemiesHit, reachedSetDistribution } from './hitProbability'
 import type { ActionHits } from './hitProbability'
 
 /** DESIGN.md K21: exact P(N or more distinct enemies hit) from an action's attacks, checked against hand sums. */
@@ -209,5 +209,14 @@ describe('agreement with actionUsed.hitChance for each enemy', () => {
       const { ids, primary, attacks } = compare(3, (e) => [randomBlasts(e, hits, 0.5)])
       expect(probabilityAtLeastEnemiesHit({ attacks, enemies: ids, primary }, 3), `${hits} hits`).toBeCloseTo(1 - 2 / 3 ** hits, 12)
     }
+  })
+})
+
+describe('a part aimed at an enemy that has left the field (a stage)', () => {
+  it('reaches nobody when the caller says the id is gone; without that it is still an error', () => {
+    const attacks: HitPart[][] = [[{ shape: 'single', scaling: 1, hit: 0, target: 'enemy9' }], [{ shape: 'single', scaling: 1, hit: 0 }]]
+    const dist = reachedSetDistribution({ attacks, enemies: ['enemy1', 'enemy2'], primary: 'enemy2', gone: (id) => id === 'enemy9' })
+    expect([...dist]).toEqual([[0b10, 1]])
+    expect(() => reachedSetDistribution({ attacks, enemies: ['enemy1', 'enemy2'], primary: 'enemy2' })).toThrow(/enemy9 is not one of the enemies/)
   })
 })

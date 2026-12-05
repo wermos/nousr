@@ -143,11 +143,35 @@
     "enemies": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["profile", "counts"],
+      "oneOf": [
+        { "required": ["profile", "counts"], "not": { "required": ["stage"] } },
+        { "required": ["stage"], "not": { "anyOf": [{ "required": ["profile"] }, { "required": ["counts"] }, { "required": ["weaknesses"] }] } }
+      ],
       "properties": {
         "profile": {
           "type": "string",
-          "description": "Id of an enemy profile. v1 ships one: \"generic-moc\"."
+          "description": "Id of an enemy profile (identical copies that never die, S6). v1 ships \"generic-moc\" and \"generic-moc-blast\". Give either profile and counts, or stage."
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+          "description": "Local fork (2026-12-04): id of a real stage in data/stages/<id>.json (format: framework/endgame/stage-sim-spec.md). Its waves, enemies (each with its own HP, weaknesses, RES and attacks) and cycle limit replace profile, counts and weaknesses; enemies die at 0 HP and the next wave follows. One run per team; its enemy count is the number of enemies the stage lists."
+        },
+        "targeting": {
+          "enum": ["highest-hp", "lowest-hp-first", "lowest-max-hp-first"],
+          "default": "highest-hp",
+          "description": "Stages only: how the primary target is chosen when the previous one is defeated or a wave starts (it is then kept until defeated). highest-hp: boss, then elite, then minion, then the highest current HP. lowest-hp-first: the lowest current HP. lowest-max-hp-first: the lowest Max HP (adds first). A policy rule's enemy_target overrides it for one action."
+        },
+        "big_help": {
+          "type": "boolean",
+          "description": "Stages only: Aha's Big Help Lv.3 (ATK +300, DEF +240, Max HP +600, SPD +12, CRIT DMG +30% for every ally). Default: on when any enemy of the stage has Voracity Corrosion, else off."
+        },
+        "stage_buff": {
+          "oneOf": [
+            { "type": "integer", "minimum": 1 },
+            { "type": "string", "minLength": 1 }
+          ],
+          "description": "Pure Fiction / Apocalyptic Shadow stages only (local fork, 2026-12-05): the node's player-chosen buff, a Cacophony (PF) or Finality's Axiom (AS), by MazeBuff id (e.g. 3111094) or name (e.g. \"Magic Time\"; case, spaces and punctuation ignored). It must be one the stage file lists (pf.grit.cacophony_choices / as.finality_axiom_choices). Left out: none. Rules: src/modes/pureFiction.ts, src/modes/finalityAxiom.ts."
         },
         "counts": {
           "type": "array",
@@ -386,7 +410,12 @@
         },
         "target": {
           "type": "string",
-          "description": "Who the action is aimed at, where the kit needs one: a member key for an ally-targeted action. Enemy-targeted actions always aim at the primary target."
+          "description": "Who the action is aimed at, where the kit needs one: a member key for an ally-targeted action. Enemy-targeted actions aim at the primary target (see enemy_target)."
+        },
+        "enemy_target": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stages only (enemies.stage): the primary target for this rule's action instead of the scenario's enemies.targeting. A strategy (\"highest-hp\", \"lowest-hp-first\", \"lowest-max-hp-first\"), evaluated when the action is used, or an enemy: its unit id (\"enemy3\": enemies are numbered across the stage in wave order) or its key in the stage file (the first such enemy on the field). When it names nothing on the field the scenario's targeting decides. Ignored for an enemy profile (the middle enemy, K3)."
         },
         "when": {
           "type": "array",

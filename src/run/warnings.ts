@@ -22,6 +22,12 @@ export type WarningCode =
   | 'levels-scan-missing'
   /** A battle reached a choice turn past the end of a kit option's list (K26; e.g. `demiurge_order`). */
   | 'kit-option-list-exhausted'
+  /** Part of the Elation path's mechanic the simulator does not model happened in the battle (docs/elation.md, e.g. "Let There Be Laughter"). */
+  | 'elation-not-modelled'
+  /** Something a stage file records that the engine does not model (a mechanic, Pure Fiction / Apocalyptic Shadow rules, ...). */
+  | 'stage-not-modelled'
+  /** A stage mechanic that is modelled from a community reading rather than game text (Voracity Corrosion, Aha's Big Help). */
+  | 'stage-mechanic-reading'
 
 export interface RunWarning {
   /** `'warning'`: the numbers may be off or a choice is undecided. `'info'`: for the reader only. */

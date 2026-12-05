@@ -1,0 +1,1937 @@
+{
+  "format": "nousr-stage",
+  "version": 1,
+  "id": "pf-2028-4-node3",
+  "mode": "pf",
+  "name": "Fiction Made Truth - Starward (node 3): Paramount Bliss Inverted: Illwish Archlotus",
+  "source": "DimbreathBot/TurnBasedGameData @ 957e082: StageConfig 30326043, StageInfiniteGroup 30326043, StageInfiniteWaveConfig, StageInfiniteMonsterGroup, ChallengeStoryMazeTierce 20285",
+  "generated_by": "tools/gamedata/stages/build-stages.mjs",
+  "level": 85,
+  "period": "pf-2026-11-fiction-made-truth",
+  "period_dates": "2026-11-30 to 2027-01-11 (UTC+8, README)",
+  "cycles": {
+    "first": 150,
+    "later": 100,
+    "limit": null,
+    "limit_scope": "not found in the tables for the Starward node (ChallengeStoryMazeTierce has no turn-limit field we can identify)"
+  },
+  "weakness_hint": [
+    "physical",
+    "imaginary"
+  ],
+  "waves": [
+    {
+      "enemies": [
+        "autonomous-wand-5012010",
+        "security-doggo-5012020",
+        "furbo-journalist-501211002",
+        "autonomous-wand-5012010",
+        "security-doggo-5012020"
+      ]
+    },
+    {
+      "enemies": [
+        "noontide-gryphon-402301002"
+      ]
+    },
+    {
+      "enemies": [
+        "paramount-bliss-inverted-illwish-archlotus-5024014"
+      ]
+    }
+  ],
+  "enemies": {
+    "fictional-ensemble-8003060": {
+      "id": "fictional-ensemble-8003060",
+      "monster_id": 8003060,
+      "name": "Fictional Ensemble",
+      "rank": "Elite",
+      "level": 85,
+      "hp": 87543,
+      "atk": 425.29,
+      "def": 1050,
+      "spd": 99.6,
+      "toughness": 0,
+      "weaknesses": [],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0.2,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0.2
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.1,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "target": "single",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "fire",
+          "skill_id": 800306001,
+          "params": [],
+          "text": "(text not found)"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "AISkillSequence [800306001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
+      },
+      "mechanics": [],
+      "passives": [],
+      "notes": "Stats = MonsterTemplateConfig 8003060 base x MonsterConfig 8003060 ratio x EliteGroup 57 x HardLevelGroup 1 Lv85. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 8003060, MonsterTemplateConfig 8003060, EliteGroup 57, HardLevelGroup 1:85, MonsterSkillConfig 800306001",
+        "ratios": {
+          "template": {
+            "hp": 465,
+            "atk": 18,
+            "def": 210,
+            "spd": 83
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 57,
+            "hp": 1,
+            "atk": 0.7,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 85,
+            "hp": 188.2636,
+            "atk": 33.752937,
+            "def": 5,
+            "spd": 1.2,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json"
+      }
+    },
+    "autonomous-wand-5012010": {
+      "id": "autonomous-wand-5012010",
+      "monster_id": 5012010,
+      "name": "Autonomous Wand",
+      "rank": "MinionLv2",
+      "level": 85,
+      "hp": 43771,
+      "atk": 425.29,
+      "def": 1050,
+      "spd": 172.8,
+      "toughness": 90,
+      "weaknesses": [
+        "physical",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0.2,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Crackle Shot",
+          "target": "single",
+          "multiplier": 2,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "quantum",
+          "skill_id": 501201001,
+          "params": [
+            2
+          ],
+          "text": "Deals Quantum DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Happiness Charm",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 501201002,
+          "params": [
+            0.5,
+            0.5,
+            0.25,
+            0.33,
+            0.33,
+            0.34
+          ],
+          "text": "Randomly triggers one of the following effects: Increases this unit's ATK, advances all friendly targets' actions, or has a high chance to inflict \"Strong Reverberation\" on all friendly units other than this unit.",
+          "delay_ratio": 0.5,
+          "kind": "enhance"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "Config/ConfigAI/Monster_W3_TV_03_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start); stops at AIFlag=1 (decision does not change the flag). Steps: AIFlag=1: Skill01. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W3_TV_03_AI.json"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 501201003,
+          "key": "SkillP01",
+          "name": "Magic of Smiles",
+          "params": [
+            3
+          ],
+          "text": "When this unit is attacked for the first time, the target team gains Punchline, and this unit uses \"Happiness Charm.\""
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 5012010 base x MonsterConfig 5012010 ratio x EliteGroup 57 x HardLevelGroup 1 Lv85. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5012010, MonsterTemplateConfig 5012010, EliteGroup 57, HardLevelGroup 1:85, MonsterSkillConfig 501201001/501201002/501201003",
+        "ratios": {
+          "template": {
+            "hp": 232.5,
+            "atk": 18,
+            "def": 210,
+            "spd": 144,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 57,
+            "hp": 1,
+            "atk": 0.7,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 85,
+            "hp": 188.2636,
+            "atk": 33.752937,
+            "def": 5,
+            "spd": 1.2,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W3_TV_03_AI.json"
+      }
+    },
+    "security-doggo-5012020": {
+      "id": "security-doggo-5012020",
+      "monster_id": 5012020,
+      "name": "Security Doggo",
+      "rank": "MinionLv2",
+      "level": 85,
+      "hp": 39394,
+      "atk": 425.29,
+      "def": 1050,
+      "spd": 172.8,
+      "toughness": 90,
+      "weaknesses": [
+        "ice",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0.2,
+        "ice": 0,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Arrest",
+          "target": "single",
+          "multiplier": 2.5,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "physical",
+          "skill_id": 501202001,
+          "params": [
+            2.5
+          ],
+          "text": "Deals Physical DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Guard",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Enhance",
+          "skill_id": 501202002,
+          "params": [
+            3
+          ],
+          "text": "Applies \"Fealty\" to one designated friendly unit. When a target with \"Fealty\" is attacked, the Security Doggo will transfer the DMG from this attack to itself and grants the target team Punchline.",
+          "kind": "enhance"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "Config/ConfigAI/Monster_W2_Beast01_05_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W2_Beast01_05_AI.json"
+      },
+      "mechanics": [
+        "voracity-corrosion-3"
+      ],
+      "passives": [],
+      "notes": "Stats = MonsterTemplateConfig 5012020 base x MonsterConfig 5012020 ratio x EliteGroup 57 x HardLevelGroup 1 Lv85. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5012020, MonsterTemplateConfig 5012020, EliteGroup 57, HardLevelGroup 1:85, MonsterSkillConfig 501202001/501202002",
+        "ratios": {
+          "template": {
+            "hp": 209.25,
+            "atk": 18,
+            "def": 210,
+            "spd": 144,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 57,
+            "hp": 1,
+            "atk": 0.7,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 85,
+            "hp": 188.2636,
+            "atk": 33.752937,
+            "def": 5,
+            "spd": 1.2,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W2_Beast01_05_AI.json"
+      },
+      "voracity_pattern": [
+        1,
+        0
+      ]
+    },
+    "furbo-journalist-501211002": {
+      "id": "furbo-journalist-501211002",
+      "monster_id": 501211002,
+      "name": "Furbo Journalist",
+      "rank": "MinionLv2",
+      "level": 85,
+      "hp": 105051,
+      "atk": 425.29,
+      "def": 1050,
+      "spd": 120,
+      "toughness": 120,
+      "weaknesses": [
+        "lightning",
+        "quantum",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0.2,
+        "ice": 0.2,
+        "lightning": 0,
+        "wind": 0.2,
+        "quantum": 0,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Capture",
+          "target": "single",
+          "multiplier": 2.8,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "imaginary",
+          "skill_id": 501211001,
+          "params": [
+            2.8
+          ],
+          "text": "Deals minor Imaginary DMG to one designated target."
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "AISkillSequence [501211001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 501211002,
+          "key": "PassiveSkillInitiate",
+          "name": "Ugly Close-Up",
+          "params": [
+            1,
+            0.3,
+            10,
+            5,
+            3,
+            0.5,
+            0.2,
+            0.1,
+            2
+          ],
+          "text": "When taking a killing blow, snaps a photo and receives a rating based on the DMG dealt by the killing blow that rewards Elation. Additionally, grants the target team Punchlines."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 5012110 base x MonsterConfig 501211002 ratio x EliteGroup 57 x HardLevelGroup 1 Lv85. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 501211002, MonsterTemplateConfig 5012110, EliteGroup 57, HardLevelGroup 1:85, MonsterSkillConfig 501211001/501211002",
+        "ratios": {
+          "template": {
+            "hp": 372,
+            "atk": 18,
+            "def": 210,
+            "spd": 100,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1.5,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1,
+            "toughness_value": 30
+          },
+          "eliteGroup": {
+            "id": 57,
+            "hp": 1,
+            "atk": 0.7,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 85,
+            "hp": 188.2636,
+            "atk": 33.752937,
+            "def": 5,
+            "spd": 1.2,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json"
+      }
+    },
+    "aggressive-reading-material-5012030": {
+      "id": "aggressive-reading-material-5012030",
+      "monster_id": 5012030,
+      "name": "Aggressive Reading Material",
+      "rank": "MinionLv2",
+      "level": 85,
+      "hp": 43771,
+      "atk": 425.29,
+      "def": 1050,
+      "spd": 120,
+      "toughness": 90,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "lightning"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0.2
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.2,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Read Or Die!",
+          "target": "single",
+          "multiplier": 2.5,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "physical",
+          "skill_id": 501203001,
+          "params": [
+            2.5
+          ],
+          "text": "Deals minor Physical DMG to one designated target."
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "AISkillSequence [501203001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 501203002,
+          "key": "SkillP01",
+          "name": "Curse of Knowledge",
+          "params": [
+            0.5,
+            0.5,
+            20
+          ],
+          "text": "At the start of combat, while in the \"Book-Smart\" state, DMG dealt increases and DMG taken decreases. After receiving Elation DMG or when the target team gains Punchline to a certain amount, the \"Book-Smart\" state is dispelled."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 5012030 base x MonsterConfig 5012030 ratio x EliteGroup 57 x HardLevelGroup 1 Lv85. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5012030, MonsterTemplateConfig 5012030, EliteGroup 57, HardLevelGroup 1:85, MonsterSkillConfig 501203001/501203002",
+        "ratios": {
+          "template": {
+            "hp": 232.5,
+            "atk": 18,
+            "def": 210,
+            "spd": 100,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 57,
+            "hp": 1,
+            "atk": 0.7,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 85,
+            "hp": 188.2636,
+            "atk": 33.752937,
+            "def": 5,
+            "spd": 1.2,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json"
+      }
+    },
+    "abundance-sprite-wooden-lupus-202205004": {
+      "id": "abundance-sprite-wooden-lupus-202205004",
+      "monster_id": 202205004,
+      "name": "Abundance Sprite: Wooden Lupus",
+      "rank": "MinionLv2",
+      "level": 85,
+      "hp": 35017,
+      "atk": 425.29,
+      "def": 1050,
+      "spd": 120,
+      "toughness": 90,
+      "weaknesses": [
+        "fire",
+        "wind",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.2,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Wolf Predation",
+          "target": "single",
+          "multiplier": 2,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "lightning",
+          "skill_id": 202205001,
+          "params": [
+            2,
+            1.5,
+            3
+          ],
+          "text": "Deals Lightning DMG to a single target, with a high chance to Shock the target."
+        },
+        {
+          "id": "skill02",
+          "name": "Rallying Howl",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Summon",
+          "skill_id": 202205002,
+          "params": [
+            0.8
+          ],
+          "text": "Summons 1 Shadow Jackhyena with the same Current HP as itself.",
+          "kind": "summon"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "AISkillSequence [202205001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
+      },
+      "summons": [
+        "shadow-jackhyena-2022051"
+      ],
+      "mechanics": [
+        "summon:shadow-jackhyena-2022051"
+      ],
+      "passives": [
+        {
+          "skill_id": 202205003,
+          "key": "SkillP01",
+          "params": [],
+          "text": "(text not found)"
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 2022050 base x MonsterConfig 202205004 ratio x EliteGroup 57 x HardLevelGroup 1 Lv85. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 202205004, MonsterTemplateConfig 2022050, EliteGroup 57, HardLevelGroup 1:85, MonsterSkillConfig 202205001/202205002/202205003",
+        "ratios": {
+          "template": {
+            "hp": 186,
+            "atk": 18,
+            "def": 210,
+            "spd": 100,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 57,
+            "hp": 1,
+            "atk": 0.7,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 85,
+            "hp": 188.2636,
+            "atk": 33.752937,
+            "def": 5,
+            "spd": 1.2,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json"
+      }
+    },
+    "shadow-jackhyena-2022051": {
+      "id": "shadow-jackhyena-2022051",
+      "monster_id": 2022051,
+      "name": "Shadow Jackhyena",
+      "rank": "MinionLv2",
+      "level": 85,
+      "hp": 35017,
+      "atk": 425.29,
+      "def": 1050,
+      "spd": 120,
+      "toughness": 60,
+      "weaknesses": [
+        "fire",
+        "wind",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.2,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Wolf Predation",
+          "target": "single",
+          "multiplier": 2,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "lightning",
+          "skill_id": 202205101,
+          "params": [
+            2,
+            1.5,
+            3
+          ],
+          "text": "Deals Lightning DMG to a single target, with a high chance to Shock the target."
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "AISkillSequence [202205101] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
+      },
+      "mechanics": [],
+      "passives": [],
+      "notes": "Stats = MonsterTemplateConfig 2022051 base x MonsterConfig 2022051 ratio x EliteGroup 57 x HardLevelGroup 1 Lv85. Summoned (by abundance-sprite-wooden-lupus-202205004); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 2022051, MonsterTemplateConfig 2022051, EliteGroup 57, HardLevelGroup 1:85, MonsterSkillConfig 202205101",
+        "ratios": {
+          "template": {
+            "hp": 186,
+            "atk": 18,
+            "def": 210,
+            "spd": 100,
+            "toughness": 60
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 57,
+            "hp": 1,
+            "atk": 0.7,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 85,
+            "hp": 188.2636,
+            "atk": 33.752937,
+            "def": 5,
+            "spd": 1.2,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json"
+      }
+    },
+    "noontide-gryphon-402301002": {
+      "id": "noontide-gryphon-402301002",
+      "monster_id": 402301002,
+      "name": "Noontide Gryphon",
+      "rank": "Elite",
+      "level": 85,
+      "hp": 1444453,
+      "atk": 425.29,
+      "def": 1050,
+      "spd": 144,
+      "toughness": 480,
+      "weaknesses": [
+        "physical",
+        "quantum",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0.2,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 0.5,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Through the Darkness",
+          "target": "single",
+          "multiplier": 3,
+          "energy": 5,
+          "tag": "Single Target",
+          "damage_type": "fire",
+          "skill_id": 402301001,
+          "params": [
+            3
+          ],
+          "text": "Deals minor Fire DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Heralding the Dawn",
+          "target": "sweep",
+          "multiplier": 2.6,
+          "energy": 10,
+          "tag": "Sweep",
+          "damage_type": "fire",
+          "skill_id": 402301002,
+          "params": [
+            2.6,
+            0.5,
+            0.8,
+            1.1,
+            1.5
+          ],
+          "text": "Deals minor Fire DMG to 3 consecutive targets, starting from the left side of the team, applies Aquila's Mark to targets hit, and also summons \"Meteoric Eagle.\"",
+          "targets": 3,
+          "nousr_fallback": {
+            "target": "blast",
+            "multiplier": 2.6,
+            "adjacent_multiplier": 2.6,
+            "note": "sweep hits 3 consecutive allies at the same multiplier"
+          }
+        },
+        {
+          "id": "skill03",
+          "name": "Light the Future",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "skill_id": 402301003,
+          "params": [],
+          "text": "Lock on to 1 target and enters the \"Light the Future\" state. \"Praise Aquila\" will be used with next action.",
+          "kind": "charging"
+        },
+        {
+          "id": "skill04",
+          "name": "Praise Aquila",
+          "target": "blast",
+          "multiplier": 4,
+          "energy": 20,
+          "tag": "Blast",
+          "damage_type": "fire",
+          "skill_id": 402301004,
+          "params": [
+            4,
+            3
+          ],
+          "text": "Deals Fire DMG to locked on targets and adjacent targets and applies \"Aquila's Mark\" to targets hit.",
+          "adjacent_multiplier": 3
+        }
+      ],
+      "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "skill-summons",
+          "skill": "skill02",
+          "summons": [
+            {
+              "key": "meteoric-eagle-4022010",
+              "delay": 0.5
+            },
+            {
+              "key": "meteoric-eagle-4022010",
+              "delay": 0.8
+            },
+            {
+              "key": "meteoric-eagle-4022010",
+              "delay": 1.1
+            },
+            {
+              "key": "meteoric-eagle-4022010",
+              "delay": 1.5
+            }
+          ],
+          "replace": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Griffin_00_Ability.json: Monster_W4_Griffin_00_Skill02_Phase02: SummonMonster meteoric-eagle-4022010 (SummonID01, delay Skill02[1]), meteoric-eagle-4022010 (SummonID02, delay Skill02[2]), meteoric-eagle-4022010 (SummonID03, delay Skill02[3]), meteoric-eagle-4022010 (SummonID04, delay Skill02[4]); ForceKill CasterSummonedMinions first (the earlier ones leave) (tools/gamedata/stages/summons.mjs)"
+        }
+      ],
+      "pattern": [
+        "skill01",
+        "skill02",
+        "skill01",
+        "skill03",
+        "skill04"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "Config/ConfigAI/Monster_W4_Griffin_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill02 | AIFlag=3: Skill01 | AIFlag=4: Skill03 | AIFlag=5: Skill04. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W4_Griffin_00_AI.json"
+      },
+      "summons": [
+        "meteoric-eagle-4022010",
+        "meteoric-eagle-4022010",
+        "meteoric-eagle-4022010",
+        "meteoric-eagle-4022010"
+      ],
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 402301005,
+          "key": "PassiveSkill01",
+          "params": [
+            40,
+            1.5,
+            0.25
+          ],
+          "text": "(text not found)"
+        },
+        {
+          "skill_id": 402301006,
+          "key": "PassiveSkill02",
+          "params": [
+            1.2,
+            1,
+            0.4,
+            1,
+            1.5
+          ],
+          "text": "(text not found)"
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 4023010 base x MonsterConfig 402301002 ratio x EliteGroup 57 x HardLevelGroup 1 Lv85. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 402301002, MonsterTemplateConfig 4023010, EliteGroup 57, HardLevelGroup 1:85, MonsterSkillConfig 402301001/402301002/402301003/402301004/402301005/402301006",
+        "ratios": {
+          "template": {
+            "hp": 1209,
+            "atk": 18,
+            "def": 210,
+            "spd": 120,
+            "toughness": 480
+          },
+          "monster": {
+            "hp": 6.346154,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 57,
+            "hp": 1,
+            "atk": 0.7,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 85,
+            "hp": 188.2636,
+            "atk": 33.752937,
+            "def": 5,
+            "spd": 1.2,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W4_Griffin_00_AI.json"
+      }
+    },
+    "meteoric-eagle-4022010": {
+      "id": "meteoric-eagle-4022010",
+      "monster_id": 4022010,
+      "name": "Meteoric Eagle",
+      "rank": "MinionLv2",
+      "level": 85,
+      "hp": 52526,
+      "atk": 425.29,
+      "def": 1050,
+      "spd": 120,
+      "toughness": 90,
+      "weaknesses": [
+        "wind",
+        "quantum",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0.2,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0,
+        "quantum": 0,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Pierce the Night Sky",
+          "target": "single",
+          "multiplier": 2,
+          "energy": 5,
+          "tag": "Single Target",
+          "damage_type": "wind",
+          "skill_id": 402201001,
+          "params": [
+            2
+          ],
+          "text": "Deals minor Wind DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Shine Like Meteors",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Support",
+          "skill_id": 402201002,
+          "params": [],
+          "text": "Applies 1 stack of \"Stormride\" to one designated friendly unit. Units in the \"Stormride\" state will immediately take action at the end of their turn.",
+          "kind": "support"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "Config/ConfigAI/Monster_W4_Harpy_00_AI.json: no flag state machine; modelled as its first active skill every turn.",
+        "source": "Config/ConfigAI/Monster_W4_Harpy_00_AI.json"
+      },
+      "mechanics": [],
+      "passives": [],
+      "notes": "Stats = MonsterTemplateConfig 4022010 base x MonsterConfig 4022010 ratio x EliteGroup 57 x HardLevelGroup 1 Lv85. Summoned (by noontide-gryphon-402301002); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 4022010, MonsterTemplateConfig 4022010, EliteGroup 57, HardLevelGroup 1:85, MonsterSkillConfig 402201001/402201002",
+        "ratios": {
+          "template": {
+            "hp": 279,
+            "atk": 18,
+            "def": 210,
+            "spd": 100,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 57,
+            "hp": 1,
+            "atk": 0.7,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 85,
+            "hp": 188.2636,
+            "atk": 33.752937,
+            "def": 5,
+            "spd": 1.2,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W4_Harpy_00_AI.json"
+      }
+    },
+    "illwish-lotus-5022010": {
+      "id": "illwish-lotus-5022010",
+      "monster_id": 5022010,
+      "name": "Illwish Lotus",
+      "rank": "MinionLv2",
+      "level": 85,
+      "hp": 63031,
+      "atk": 425.29,
+      "def": 1050,
+      "spd": 180,
+      "toughness": 90,
+      "weaknesses": [
+        "fire",
+        "ice",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0,
+        "ice": 0,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.2,
+      "initial_delay_ratio": 0,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "First Bloom",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Support",
+          "skill_id": 502201001,
+          "params": [],
+          "text": "Grants 1 stack of \"Wicked Grin\" to \"Paramount Bliss Inverted: Illwish Archlotus.\"",
+          "kind": "support"
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "AISkillSequence [502201001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 502201003,
+          "key": "PassiveSkill01",
+          "name": "Fatal Mockery",
+          "params": [
+            5
+          ],
+          "text": "After receiving a killing blow, targets gain Punchline."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 5022010 base x MonsterConfig 5022010 ratio x EliteGroup 57 x HardLevelGroup 1 Lv85. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5022010, MonsterTemplateConfig 5022010, EliteGroup 57, HardLevelGroup 1:85, MonsterSkillConfig 502201001/502201003",
+        "ratios": {
+          "template": {
+            "hp": 334.8,
+            "atk": 18,
+            "def": 210,
+            "spd": 150,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 57,
+            "hp": 1,
+            "atk": 0.7,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 85,
+            "hp": 188.2636,
+            "atk": 33.752937,
+            "def": 5,
+            "spd": 1.2,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W5_RipperPart_00_AI.json"
+      }
+    },
+    "comediologist-8012040": {
+      "id": "comediologist-8012040",
+      "monster_id": 8012040,
+      "name": "Comediologist",
+      "rank": "MinionLv2",
+      "level": 85,
+      "hp": 52526,
+      "atk": 425.29,
+      "def": 1050,
+      "spd": 200.4,
+      "toughness": 90,
+      "weaknesses": [
+        "physical",
+        "fire",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0.2,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.2,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Punchline Analysis",
+          "target": "single",
+          "multiplier": 2,
+          "energy": 5,
+          "tag": "Single Target",
+          "damage_type": "quantum",
+          "skill_id": 801204001,
+          "params": [
+            2
+          ],
+          "text": "Deals minor Quantum DMG to one designated target."
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01"
+      ],
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "AISkillSequence [801204001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
+      },
+      "mechanics": [
+        "voracity-corrosion-3"
+      ],
+      "passives": [
+        {
+          "skill_id": 801204002,
+          "key": "PassiveSkill01",
+          "name": "Curtain Call",
+          "params": [
+            1.5
+          ],
+          "text": "Upon receiving fatal DMG, applies \"Tragic Core\" to targets."
+        },
+        {
+          "skill_id": 801204003,
+          "key": "Skill01Multi",
+          "name": "Comedian Ensemble",
+          "params": [],
+          "text": "Adds \"Comedian Ensemble\" to the Action Order. Every time \"Comedian Ensemble\" takes action, all \"Comediologists\" will launch an attack simultaneously."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 8012040 base x MonsterConfig 8012040 ratio x EliteGroup 57 x HardLevelGroup 1 Lv85. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 8012040, MonsterTemplateConfig 8012040, EliteGroup 57, HardLevelGroup 1:85, MonsterSkillConfig 801204001/801204002/801204003",
+        "ratios": {
+          "template": {
+            "hp": 279,
+            "atk": 18,
+            "def": 210,
+            "spd": 167,
+            "toughness": 90
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 57,
+            "hp": 1,
+            "atk": 0.7,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 85,
+            "hp": 188.2636,
+            "atk": 33.752937,
+            "def": 5,
+            "spd": 1.2,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json"
+      },
+      "voracity_pattern": [
+        1,
+        0
+      ]
+    },
+    "paramount-bliss-inverted-illwish-archlotus-5024014": {
+      "id": "paramount-bliss-inverted-illwish-archlotus-5024014",
+      "monster_id": 5024014,
+      "name": "Paramount Bliss Inverted: Illwish Archlotus",
+      "rank": "LittleBoss",
+      "level": 85,
+      "hp": 1444452,
+      "atk": 425.29,
+      "def": 1050,
+      "spd": 172.8,
+      "toughness": 600,
+      "weaknesses": [
+        "physical",
+        "lightning",
+        "imaginary"
+      ],
+      "res": 0.4,
+      "res_by_element": {
+        "physical": 0,
+        "fire": 0.4,
+        "ice": 0.4,
+        "lightning": 0,
+        "wind": 0.4,
+        "quantum": 0.4,
+        "imaginary": 0
+      },
+      "control_res": 0.5,
+      "debuff_res": {
+        "ctrl": 0.5
+      },
+      "effect_res": 0.4,
+      "initial_delay_ratio": 0.5,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Rift Pistil",
+          "target": "single",
+          "multiplier": 4,
+          "energy": 15,
+          "tag": "Single Target",
+          "damage_type": "lightning",
+          "skill_id": 502401401,
+          "params": [
+            4
+          ],
+          "text": "Deals Lightning DMG to one designated target."
+        },
+        {
+          "id": "skill03",
+          "name": "Siphon Woe",
+          "target": "aoe",
+          "multiplier": 0.2,
+          "energy": 10,
+          "tag": "AoE ATK",
+          "damage_type": "lightning",
+          "skill_id": 502401403,
+          "params": [
+            0.2,
+            0.005
+          ],
+          "text": "Drains the HP of all targets with the \"Happiness\" or \"Happiness Puppet\" effects and converts it into this unit's HP."
+        },
+        {
+          "id": "skill04",
+          "name": "Illwish Spray",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 10,
+          "tag": "Impair",
+          "damage_type": "lightning",
+          "skill_id": 502401404,
+          "params": [
+            2,
+            6,
+            3,
+            2,
+            2,
+            0.25,
+            0.75,
+            0.8,
+            2,
+            2
+          ],
+          "text": "Deals Lightning DMG to multiple random target characters and applies the \"Happiness\" effect. When \"Happiness\" reaches 6 stack(s) at the end of a turn, the target will be converted into a \"Happiness Puppet\". If \"Happiness\" is reduced to 0 stacks, it will be removed and replaced with the \"Inverted Severance\" effect.",
+          "kind": "impair",
+          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+        },
+        {
+          "id": "skill05",
+          "name": "Incipient Bloom",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "skill_id": 502401405,
+          "params": [],
+          "text": "Enters the Charging state. Uses \"Euphoric Embrace\" in the next turn.",
+          "kind": "charging"
+        },
+        {
+          "id": "skill06",
+          "name": "Euphoric Embrace",
+          "target": "aoe",
+          "multiplier": 6,
+          "energy": 20,
+          "tag": "AoE ATK",
+          "damage_type": "lightning",
+          "skill_id": 502401406,
+          "params": [
+            6,
+            1,
+            2,
+            2,
+            0.1,
+            10
+          ],
+          "text": "Deals massive Lightning DMG to all target characters. If this unit is in the \"Wicked Grin\" state, inflicts the \"Happiness Puppet\" state on all targets."
+        }
+      ],
+      "max_phase": 1,
+      "pattern": [
+        "skill01",
+        "skill04",
+        "skill01",
+        "skill05",
+        "skill06"
+      ],
+      "rotation": {
+        "confidence": "auto",
+        "notes": "Config/ConfigAI/Monster_W5_Ripper_00_AI_FantasticStory.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 (else Skill03 if ByCompareCharacterNumber(TargetType=AllLightTeam Predicate=ByAny(PredicateList=[ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Parasitism_FantasticStory), ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Flesh)]) CompareType=\"Greater\" CompareNumber=0)) | AIFlag=2: Skill04 | AIFlag=3: Skill01 (else Skill03 if ByCompareCharacterNumber(TargetType=AllLightTeam Predicate=ByAny(PredicateList=[ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Parasitism_FantasticStory), ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Flesh)]) CompareType=\"Greater\" CompareNumber=0)) | AIFlag=4: Skill05 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=5: Skill06. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "source": "Config/ConfigAI/Monster_W5_Ripper_00_AI_FantasticStory.json"
+      },
+      "summons": [
+        "illwish-lotus-5022010"
+      ],
+      "mechanics": [
+        "summon:illwish-lotus-5022010"
+      ],
+      "passives": [
+        {
+          "skill_id": 502401407,
+          "key": "PassiveSkill01",
+          "name": "Laughter's End",
+          "params": [
+            6,
+            0.2,
+            5,
+            0.1,
+            10,
+            2
+          ],
+          "text": "After a certain number of friendly units are defeated, triggers \"Laughter's End\" that increases the DMG taken by all friendly units and removes the \"Wicked Grin\" effect from \"Paramount Bliss Inverted: Illwish Archlotus.\""
+        },
+        {
+          "skill_id": 502401408,
+          "key": "PassiveSkill02",
+          "params": [
+            0.5,
+            3,
+            2,
+            0.5,
+            1.5,
+            9
+          ],
+          "text": "(text not found)"
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 5024014 base x MonsterConfig 5024014 ratio x EliteGroup 57 x HardLevelGroup 1 Lv85. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5024014, MonsterTemplateConfig 5024014, EliteGroup 57, HardLevelGroup 1:85, MonsterSkillConfig 502401401/502401403/502401404/502401405/502401406/502401407/502401408",
+        "ratios": {
+          "template": {
+            "hp": 7672.5,
+            "atk": 18,
+            "def": 210,
+            "spd": 144,
+            "toughness": 600
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 57,
+            "hp": 1,
+            "atk": 0.7,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 1,
+            "level": 85,
+            "hp": 188.2636,
+            "atk": 33.752937,
+            "def": 5,
+            "spd": 1.2,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_W5_Ripper_00_AI_FantasticStory.json"
+      }
+    }
+  },
+  "period_buff": {
+    "id": 3031220,
+    "params": [],
+    "text": "(text not found)",
+    "source": "MazeBuff 3031220"
+  },
+  "pf": {
+    "rules": [
+      "Game text (TextMapEN 4152100066188604, Pure Fiction rules): non-Boss enemies respawn after being defeated; each non-Boss defeated lowers the Boss's HP; defeating the Boss clears the wave. Enemies appear for a limited number of Cycles; points come from defeating enemies and from DMG dealt to the Boss. Final points = node 1 + node 2.",
+      "Ally Energy from defeating enemies is 50% of normal (same text).",
+      "Game text (TextMapEN 14880580620977389769): enemies continuously appear; points from defeating enemies or dealing DMG to the Boss; prioritise entering Surging Grit.",
+      "Grit (TextMapEN 4152100066188604 + 918543774425666898): defeating enemies gives a little Grit; the period's Grit mechanic gives a lot; full Grit -> Surging Grit for a set amount of action value, then back to Concordant Truce; kills during Surging Grit return part of the Grit (capped)."
+    ],
+    "waves": [
+      {
+        "wave": 1,
+        "infinite_wave_id": 303260431,
+        "monster_group_ids": [
+          303260431
+        ],
+        "elite_group": 57,
+        "spawn_queue": [
+          "fictional-ensemble-8003060",
+          "autonomous-wand-5012010",
+          "security-doggo-5012020",
+          "furbo-journalist-501211002",
+          "autonomous-wand-5012010",
+          "security-doggo-5012020",
+          "autonomous-wand-5012010",
+          "security-doggo-5012020",
+          "autonomous-wand-5012010",
+          "security-doggo-5012020",
+          "autonomous-wand-5012010",
+          "security-doggo-5012020",
+          "autonomous-wand-5012010",
+          "security-doggo-5012020",
+          "autonomous-wand-5012010",
+          "security-doggo-5012020",
+          "autonomous-wand-5012010",
+          "security-doggo-5012020",
+          "autonomous-wand-5012010",
+          "furbo-journalist-501211002",
+          "security-doggo-5012020",
+          "autonomous-wand-5012010",
+          "security-doggo-5012020",
+          "autonomous-wand-5012010",
+          "security-doggo-5012020",
+          "autonomous-wand-5012010",
+          "security-doggo-5012020",
+          "autonomous-wand-5012010",
+          "security-doggo-5012020",
+          "autonomous-wand-5012010"
+        ],
+        "max_on_field": 5,
+        "max_monster_count": 25,
+        "wave_ability": {
+          "name": "FantasticStory_Wave_Ability_0001",
+          "params": [
+            0,
+            6
+          ],
+          "note": "FantasticStory_Wave_Ability.json FantasticStory_Wave_Ability_0001: StackProperty AttackAddedRatio = #ADF_1 (params[0]) and HPAddedRatio = #ADF_2 (params[1]) on every enemy of the wave (DynamicHashes 462955996 / 59671469, named with the game's string hash): ATK x1, HP x7"
+        }
+      },
+      {
+        "wave": 2,
+        "infinite_wave_id": 303260432,
+        "monster_group_ids": [
+          303260432
+        ],
+        "elite_group": 57,
+        "spawn_queue": [
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "noontide-gryphon-402301002",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004",
+          "aggressive-reading-material-5012030",
+          "abundance-sprite-wooden-lupus-202205004"
+        ],
+        "max_on_field": 5,
+        "max_monster_count": 45,
+        "wave_ability": {
+          "name": "FantasticStory_Wave_Ability_0001",
+          "params": [
+            0.05,
+            12
+          ],
+          "note": "FantasticStory_Wave_Ability.json FantasticStory_Wave_Ability_0001: StackProperty AttackAddedRatio = #ADF_1 (params[0]) and HPAddedRatio = #ADF_2 (params[1]) on every enemy of the wave (DynamicHashes 462955996 / 59671469, named with the game's string hash): ATK x1.05, HP x13"
+        },
+        "boss_from_stage_config": "noontide-gryphon-402301002"
+      },
+      {
+        "wave": 3,
+        "infinite_wave_id": 303260433,
+        "monster_group_ids": [
+          303260433
+        ],
+        "elite_group": 57,
+        "spawn_queue": [
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "paramount-bliss-inverted-illwish-archlotus-5024014",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040",
+          "illwish-lotus-5022010",
+          "comediologist-8012040"
+        ],
+        "max_on_field": 5,
+        "max_monster_count": 45,
+        "wave_ability": {
+          "name": "FantasticStory_Wave_Ability_0001",
+          "params": [
+            0.12,
+            57
+          ],
+          "note": "FantasticStory_Wave_Ability.json FantasticStory_Wave_Ability_0001: StackProperty AttackAddedRatio = #ADF_1 (params[0]) and HPAddedRatio = #ADF_2 (params[1]) on every enemy of the wave (DynamicHashes 462955996 / 59671469, named with the game's string hash): ATK x1.12, HP x58"
+        },
+        "boss_from_stage_config": "paramount-bliss-inverted-illwish-archlotus-5024014"
+      }
+    ],
+    "grit": {
+      "concordant_truce_and_surging": [
+        {
+          "id": 3031222,
+          "name": "Punchline Acquisition",
+          "params": [
+            2
+          ],
+          "text": "Each time Punchline is gained, allies will additionally accumulate 2 Grit Value.",
+          "source": "MazeBuff 3031222"
+        },
+        {
+          "id": 3031223,
+          "name": "Concordant Truce",
+          "params": [
+            15,
+            3.5,
+            1
+          ],
+          "text": "This stage has a special Elation Skill. When entering Aha Instant, deals 15 instance(s) of Imaginary Elation DMG to a random enemy target. When an enemy target is defeated by any target, obtains 1 Punchline point(s).",
+          "source": "MazeBuff 3031223"
+        },
+        {
+          "id": 3031224,
+          "name": "Surging Grit",
+          "params": [
+            20,
+            0.5,
+            0.5,
+            40
+          ],
+          "text": "Upon entering \"Surging Grit,\" Aha immediately gains an extra turn where a fixed amount of 20 Punchline is taken into account. During this turn, Punchline is not consumed, and Elation Skill DMG dealt is 50% of the original DMG. During \"Surging Grit,\" DMG taken by enemy targets increases by 50%, and Aha Instant's SPD increases by 40.",
+          "source": "MazeBuff 3031224"
+        }
+      ],
+      "cacophony_choices": [
+        {
+          "id": 3031353,
+          "name": "Euphoria",
+          "params": [
+            0.3,
+            20,
+            0
+          ],
+          "text": "During \"Surging Grit,\" enemy targets take 30% more Elation DMG, and additionally increases Aha Instant's SPD by 20.",
+          "source": "MazeBuff 3031353"
+        },
+        {
+          "id": 3031354,
+          "name": "Delirium",
+          "params": [
+            0.5,
+            1,
+            3
+          ],
+          "text": "After an ally target uses their Basic ATK or Skill, gains 1 Punchline. During Surging Grit, the ally targets' DMG dealt increases by 50%.",
+          "source": "MazeBuff 3031354"
+        },
+        {
+          "id": 3031366,
+          "name": "Riddle Fanatic",
+          "params": [
+            0.5,
+            2,
+            3
+          ],
+          "text": "After an ally memosprite uses an attack, gains 2 Punchline. During Surging Grit, DMG dealt by ally memosprites increases by 50%.",
+          "source": "MazeBuff 3031366"
+        }
+      ],
+      "decoded": "Grit gauge, Grit per kill / per Punchline gain, Surging Grit (100 AV, DMG taken, Aha SPD, Grit returned) and the score (HPScore 8,000 for the Ensemble / 16,000 per rank >= 3 Boss, in steps of 1/400 HP; KillScore 0) are decoded from FantasticStory_BaseAbility_2210(_Insert/_EnterFever/_BaseAddOn), MazeBuff 3031221-3031224 and FantasticStoryHard_Scoring_Ability_0003 FixedValues: src/modes/pureFiction.ts header."
+    },
+    "score_targets": [
+      {
+        "id": 4001,
+        "type": "TOTAL_SCORE",
+        "name": "Gain #1 points",
+        "value": 60000
+      },
+      {
+        "id": 4002,
+        "type": "TOTAL_SCORE",
+        "name": "Gain #1 points",
+        "value": 75000
+      },
+      {
+        "id": 4003,
+        "type": "TOTAL_SCORE",
+        "name": "Gain #1 points",
+        "value": 90000
+      }
+    ],
+    "score_targets_special": [
+      {
+        "id": 4000,
+        "type": "TOTAL_SCORE",
+        "name": "Gain #1 points",
+        "value": 99000
+      }
+    ],
+    "clear_score": {
+      "value": 45000,
+      "note": "ChallengeStoryMazeTierce IDBJENCBJHM (obfuscated): read as the clear score (inferred)"
+    },
+    "battle_event": {
+      "id": 31001,
+      "abilities": [
+        "BattleEventAbility_SummonMonsterInfinite",
+        "Local_SPAdd_Modify"
+      ],
+      "params": [
+        0.3
+      ],
+      "respawn_delay_ratio": {
+        "value": 0.3,
+        "source": "Config/ConfigAbility/BattleEventAbility.json: BattleEventAbility_SummonMonsterInfinite_Insert SummonMonster DelayRatio = #BattleEvent[0] = BattleEventConfig 31001 ParamList[0]"
+      },
+      "note": "BattleEventAbility_SummonMonsterInfinite: the respawn controller (GlobalTaskListTemplate_InfiniteWave InfiniteWave_SummonMonster on each defeat -> its _Insert: the next unit of the queue, first turn after respawn_delay_ratio x a full gauge); Local_SPAdd_Modify: the kill Energy of this mode (kill_energy of this file)"
+    },
+    "scoring_group": 203
+  },
+  "kill_energy": {
+    "value": 5,
+    "scaled_by_err": true,
+    "source": "Config/ConfigAbility/Avatar/Avatar_Common_Ability.json: Avatar_Common_PassiveSkill AddModifier Local_SPAdd MDF_AddValue 10; Local_SPAdd OnTriggerDeath ModifySPNew AddValue (Energy Regeneration Rate applies) on the character that landed the killing blow (memosprites: none); this stage: BattleEvent 31001 binds Local_SPAdd_Modify (Config/ConfigAbility/BattleEvent/FantasticStoryHard_Scoring_Ability.json), which re-adds Local_SPAdd with MDF_AddValue 5 to every ally"
+  },
+  "voracity": {
+    "level": 3,
+    "params": {
+      "p1": 0.6,
+      "p2": 0.8,
+      "p3": 1,
+      "p4": 3,
+      "p5": 1.44
+    },
+    "param_meaning": {
+      "p1": "can only die once its suppressed (\"dirty\") Max HP is at least this fraction (it lives until Max HP is below 1 - p1)",
+      "p2": "revive: Max HP (BaseHP and HP bonuses) is multiplied by this, then healed to full - single-phase enemies",
+      "p3": "after the revive, each hit of d removes d + min(d x p3, HP_before x p3/(1+p3)); the extra part becomes suppressed Max HP - non-Elation damage",
+      "p4": "the same ratio for Elation damage",
+      "p5": "revive Max HP multiplier for multi-phase enemies (MaxMonsterPhase > 1)"
+    },
+    "enemies": [
+      {
+        "monster_id": 8012040,
+        "pattern": [
+          1,
+          0
+        ],
+        "id": "comediologist-8012040"
+      },
+      {
+        "monster_id": 5012020,
+        "pattern": [
+          1,
+          0
+        ],
+        "id": "security-doggo-5012020"
+      }
+    ],
+    "pattern_meaning": "For summoned enemies: which summons get Voracity, in summon order, repeating ([1,0] = every other one). Inferred from the data shape; matches the community note \"every other summoned Pheasant\".",
+    "rules": [
+      "Decoded from Config/ConfigGlobalModifier/GlobalModifier_Common_Gluttony.json, modifier MCommon_Gluttony_LV3 (its MDF_Param1..5 are StageMonsterInvasionParam ParamList[0..4], per BattleEventAbility_ChallengePeakBattle.json ChallengePeakBattle_GluttonyAbility_LV3):",
+      "1. Its HP is locked (LockTargetHP) so the first killing blow does not kill it; it revives after the attack/action ends (OnAfterBeingAttackedEnd / OnListenAfterAction / its turn start): rest of that action's damage is wasted on the lock.",
+      "2. Revive: Max HP x p2 (x p5 for multi-phase enemies), healed to 100%.",
+      "3. After the revive, damage removes extra HP (ratio p3, Elation p4) and that extra part suppresses Max HP (DirtyHPRatio).",
+      "4. While suppression < p1, a further killing blow re-locks and heals it to full again after the action; once suppression >= p1 the lock is off and it dies normally.",
+      "5. Only in its last phase (ByCompareMonsterPhase == MaxMonsterPhase).",
+      "Not decoded: the lock threshold (MDF_LockHPRatio) and whether the heal in step 4 is capped at the suppressed Max HP (assumed: yes)."
+    ],
+    "ally_buff": {
+      "id": 3034013,
+      "name": "Aha's Big Help",
+      "params": [
+        300,
+        240,
+        600,
+        12,
+        0.3
+      ],
+      "text": "In stages affected by the Voracity Corrosion, increases all allies' ATK by 300, DEF by 240, Max HP by 600, SPD by 12, and CRIT DMG by 30%.",
+      "source": "MazeBuff 3034013"
+    },
+    "source": "DimbreathBot/TurnBasedGameData @ 957e082: StageInvasionConfig (StageID 30326043), StageMonsterInvasionParam 3, StageInvasionBuff, MazeBuff 3034013, GlobalModifier_Common_Gluttony.json"
+  }
+}

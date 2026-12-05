@@ -45,20 +45,30 @@ describe('the period registry', () => {
 })
 
 describe('Survival of the Fittest', () => {
-  it('reports nothing for a team with no Elation-path member', () => {
+  it('changes nothing for a team with no Elation-path member: no Punchline, no Aha', () => {
     const paths: Kit['path'][] = ['Destruction', 'Hunt', 'Harmony', 'Nihility', 'Preservation', 'Abundance', 'Remembrance', 'Erudition']
-    expect(SurvivalOfTheFittest.check!(setup(paths).members)).toEqual([])
+    const idle: Kit['create'] = (battle, self) => ({
+      actions: { basic: { kind: 'basic', canUse: () => true, use: () => battle.performAction(self.key, 'basic', 'basic', () => {}) } },
+      attackerState: () => ({}),
+      teammateState: () => ({}),
+    })
+    const base = setup(paths)
+    const battle = new Battle({
+      ...base,
+      members: base.members.map((m) => ({ ...m, kit: { ...m.kit, create: idle } })),
+      policy: base.members.map((m) => ({ unit: m.key, use: 'basic', when: [] })),
+    })
+    const instants: unknown[] = []
+    battle.timeline.bus.on('ahaInstantStarted', (e) => instants.push(e))
+    const result = battle.run()
+    expect(instants).toEqual([])
+    expect(result.warnings).toEqual([])
+    expect(battle.elation.punchline).toBe(0)
+    expect(battle.timeline.has('elation.aha')).toBe(false)
   })
 
-  it('names every Elation-path member', () => {
-    const problems = SurvivalOfTheFittest.check!(setup(['Hunt', 'Elation', 'Elation']).members)
-    expect(problems).toHaveLength(2)
-    expect(problems[0]).toMatch(/^member "m1".*Elation's Punchlines and Aha are not modelled yet; this period would change the result$/)
-    expect(problems[1]).toMatch(/^member "m2"/)
-  })
-
-  it('a battle built directly with an Elation member throws when the period is attached; without one it is built', () => {
-    expect(() => new Battle(setup(['Hunt', 'Elation']))).toThrow(/member "m1".*not modelled yet/)
-    expect(() => new Battle(setup(['Hunt', 'Harmony']))).not.toThrow()
+  it('has no check any more: Elation-path members are modelled (src/battle/elation.ts; behaviour in elation.test.ts)', () => {
+    expect(SurvivalOfTheFittest.check).toBeUndefined()
+    expect(() => new Battle(setup(['Hunt', 'Elation']))).not.toThrow()
   })
 })

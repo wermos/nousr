@@ -383,7 +383,7 @@ describe('injected buffs: bad requests are errors that name the buff (K15a)', ()
       'DMG_PERCENT', 'CRIT_RATE', 'CRIT_DMG', 'RES_PEN', 'DEF_PEN', 'VULNERABILITY', 'TRUE_DMG', 'FINAL_DMG', 'BREAK_EFFECT',
       'EFFECT_HIT_RATE', 'ATK_PERCENT', 'HP_PERCENT', 'DEF_PERCENT', 'SPD_PERCENT', 'ATK', 'HP', 'DEF', 'SPD', 'UNCONVERTIBLE_ATK',
       'UNCONVERTIBLE_HP', 'UNCONVERTIBLE_DEF', 'UNCONVERTIBLE_SPD', 'UNCONVERTIBLE_CRIT_RATE', 'UNCONVERTIBLE_CRIT_DMG',
-      'UNCONVERTIBLE_BREAK_EFFECT', 'UNCONVERTIBLE_EFFECT_HIT_RATE',
+      'UNCONVERTIBLE_BREAK_EFFECT', 'UNCONVERTIBLE_EFFECT_HIT_RATE', 'ELATION', 'MERRYMAKING', 'BREAK_EFFICIENCY',
     ] as const
     const base = kernel.actionDamage(acheronRequest())
     for (const stat of stats) {
@@ -396,5 +396,14 @@ describe('injected buffs: bad requests are errors that name the buff (K15a)', ()
       const up = kernel.actionDamage({ ...acheronRequest(), injectedBuffs: [{ stat, value: 0.05, target: 'self' }] })
       expect(up.stats[key], stat).toBeGreaterThan(base.stats[key])
     }
+    // The stage-buff stats (local fork, 2026-12-05) reach the stats the kernel reports.
+    for (const [stat, key] of [['ELATION', 'elation'], ['MERRYMAKING', 'merrymaking'], ['BREAK_EFFICIENCY', 'breakEfficiency']] as const) {
+      const up = kernel.actionDamage({ ...acheronRequest(), injectedBuffs: [{ stat, value: 0.25, target: 'self' }] })
+      expect((up.stats[key] ?? 0) - (base.stats[key] ?? 0), stat).toBeCloseTo(0.25, 9)
+    }
+  })
+
+  it('FINAL_DMG_MULTIPLY is not sent to the kernel: the battle applies it after (an error names it)', () => {
+    expect(withBuff({ stat: 'FINAL_DMG_MULTIPLY', value: -0.9, target: 'self' })).toThrow(/applied by the battle after the kernel/)
   })
 })

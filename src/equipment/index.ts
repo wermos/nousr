@@ -38,6 +38,25 @@ import { MessengerTraversingHackerspace } from './messengerTraversingHackerspace
 import { WatchmakerMasterOfDreamMachinations } from './watchmakerMasterOfDreamMachinations'
 import { FleetOfTheAgeless } from './fleetOfTheAgeless'
 import { PanCosmicCommercialEnterprise } from './panCosmicCommercialEnterprise'
+import { TheFinaleOfALie } from './theFinaleOfALie'
+import { TengokuLivestream } from './tengokuLivestream'
+import { FlowingNightglow } from './flowingNightglow'
+import { SprightlyVonwacq } from './sprightlyVonwacq'
+import { TheWindSoaringValorous } from './windSoaringValorous'
+import { IntoTheUnreachableVeil } from './intoTheUnreachableVeil'
+import { IfTimeWereAFlower } from './ifTimeWereAFlower'
+import { MushyShroomysAdventures } from './mushyShroomysAdventures'
+import { EverGloriousMagicalGirl } from './everGloriousMagicalGirl'
+import { ThusBurnsTheDawn } from './thusBurnsTheDawn'
+import { AGroundedAscent } from './aGroundedAscent'
+import { WavestriderCaptain } from './wavestriderCaptain'
+import { ArcadiaOfWovenDreams } from './arcadiaOfWovenDreams'
+import { WelcomeToTheCosmicCity } from './welcomeToTheCosmicCity'
+import { PunklordeStageZero } from './punklordeStageZero'
+import { WhenSheDecidedToSee } from './whenSheDecidedToSee'
+import { DivinerOfDistantReach } from './divinerOfDistantReach'
+import { ColorsForTomorrow } from './colorsForTomorrow'
+import { DreamlitActor } from './dreamlitActor'
 
 export * from './equipment'
 export { AlongThePassingShore, DanceDanceDance, EternalCalculus, PioneerDiverOfDeadWaters, TodayIsAnotherPeacefulDay }
@@ -87,7 +106,9 @@ export const InertSalsotto = setWithoutBehaviour({
  * Every light cone and set the simulator can run. An item not listed here stops a scenario (see
  * `resolveEquipment`). Add an item only once its text has been read in game.
  */
-export const EQUIPMENT = createRegistry([AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
+export { TheFinaleOfALie, TengokuLivestream, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, MushyShroomysAdventures, EverGloriousMagicalGirl }
+
+export const EQUIPMENT = createRegistry([WhenSheDecidedToSee, DivinerOfDistantReach, ColorsForTomorrow, DreamlitActor, WelcomeToTheCosmicCity, PunklordeStageZero, ThusBurnsTheDawn, AGroundedAscent, WavestriderCaptain, ArcadiaOfWovenDreams, MushyShroomysAdventures, EverGloriousMagicalGirl, TheFinaleOfALie, TengokuLivestream, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
   GoodNightAndSleepWell, InTheNameOfTheWorld, TextureOfMemories,
   MemorysCurtainNeverFalls, PastAndFuture, TrendOfTheUniversalMarket,
   MakeFarewellsMoreBeautiful, TheStorysNextPage, ThisLoveForever, TheGreatCosmicEnterprise,

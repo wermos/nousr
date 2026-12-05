@@ -240,7 +240,7 @@
       "required": ["team", "enemy_count", "window", "total", "per_cycle", "by_member", "downed", "objectives"],
       "properties": {
         "team": { "$ref": "#/$defs/slug" },
-        "enemy_count": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "enemy_count": { "type": "integer", "minimum": 1, "description": "1 to 5 for an enemy profile; for a stage, the number of enemies the stage lists over all its waves." },
         "window": {
           "type": "object",
           "additionalProperties": false,
@@ -295,7 +295,105 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["no_downed"],
-          "properties": { "no_downed": { "type": "boolean" } }
+          "properties": {
+            "no_downed": { "type": "boolean" },
+            "cleared": { "type": "boolean", "description": "Stages only: every wave was cleared within the simulated cycles." },
+            "within_limit": { "type": "boolean", "description": "Stages only: cleared, in a cycle no later than the stage's cycle limit." }
+          }
+        },
+        "stage": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Stages only (local fork, 2026-12-04): how the stage went.",
+          "required": ["id", "targeting", "cleared", "within_limit", "waves", "enemies", "overkill", "big_help"],
+          "properties": {
+            "id": { "type": "string" },
+            "targeting": { "enum": ["highest-hp", "lowest-hp-first", "lowest-max-hp-first"] },
+            "cleared": { "type": "boolean" },
+            "cleared_at": { "type": "number", "description": "Action value when the last enemy was defeated." },
+            "clear_cycle": { "type": "integer", "minimum": 1, "description": "The cycle it was cleared in (cycles used)." },
+            "cycle_limit": { "type": "number" },
+            "within_limit": { "type": "boolean" },
+            "waves": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["wave"],
+                "properties": {
+                  "wave": { "type": "integer", "minimum": 1 },
+                  "cleared_at": { "type": "number" },
+                  "cycle": { "type": "integer", "minimum": 1 }
+                }
+              }
+            },
+            "enemies": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "name", "wave", "max_hp", "hp"],
+                "properties": {
+                  "id": { "type": "string" },
+                  "name": { "type": "string" },
+                  "wave": { "type": "integer", "minimum": 1 },
+                  "max_hp": { "type": "number" },
+                  "hp": { "type": "number" },
+                  "defeated_at": { "type": "number" },
+                  "revived_at": { "type": "number", "description": "Voracity Corrosion: when it first revived." },
+                  "relocks": { "type": "integer", "minimum": 0, "description": "Voracity Corrosion: times it was healed back up by a re-lock after its revive." },
+                  "summoner": { "type": "string", "description": "A summoned enemy: the unit id of its summoner." },
+                  "phase": { "type": "integer", "minimum": 2, "description": "Apocalyptic Shadow Boss: the phase it reached (each phase at full HP)." }
+                }
+              }
+            },
+            "overkill": { "type": "number", "minimum": 0 },
+            "big_help": { "type": "boolean" },
+            "score": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Pure Fiction / Apocalyptic Shadow (local fork, 2026-12-05; src/modes): the node's points as the game scores them.",
+              "required": ["mode", "points", "max", "stars", "pace_thresholds", "targets", "nodes", "parts"],
+              "properties": {
+                "mode": { "enum": ["moc", "pf", "as"] },
+                "points": { "type": "number", "minimum": 0 },
+                "max": { "type": "number", "minimum": 0 },
+                "stars": { "type": "integer", "minimum": 0, "maximum": 3, "description": "Stars at this node's share of the targets." },
+                "pace_thresholds": { "type": "array", "items": { "type": "number" }, "description": "Each target divided by the number of nodes." },
+                "targets": { "type": "array", "items": { "type": "number" }, "description": "The game's targets for the total of all nodes." },
+                "nodes": { "type": "integer", "minimum": 1 },
+                "parts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["label", "points", "max"],
+                    "properties": {
+                      "label": { "type": "string" },
+                      "points": { "type": "number" },
+                      "max": { "type": "number" },
+                      "detail": { "type": "string" }
+                    }
+                  }
+                },
+                "stats": { "type": "object", "additionalProperties": { "type": "number" } },
+                "prismatic": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["target", "pace", "reached"],
+                  "description": "Starward's Prismatic Star target (total of the 3 nodes), this node's share, and whether the node reached it.",
+                  "properties": { "target": { "type": "number" }, "pace": { "type": "number" }, "reached": { "type": "boolean" } }
+                },
+                "buff": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["id", "name"],
+                  "description": "The player-chosen buff the node ran with (enemies.stage_buff): Cacophony or Finality's Axiom.",
+                  "properties": { "id": { "type": "integer" }, "name": { "type": "string" } }
+                }
+              }
+            }
+          }
         },
         "actions": {
           "type": "array",
@@ -321,7 +419,8 @@
             "basic": { "type": "integer", "minimum": 0 },
             "skill": { "type": "integer", "minimum": 0 },
             "ultimate": { "type": "integer", "minimum": 0 },
-            "follow_up": { "type": "integer", "minimum": 0 }
+            "follow_up": { "type": "integer", "minimum": 0 },
+            "elation_skill": { "type": "integer", "minimum": 0, "description": "Elation Skills used in Aha Instants (docs/elation.md). Present only for a member that used one." }
           }
         },
         "by_ability": {
@@ -343,16 +442,17 @@
         "actor": { "type": "string", "description": "Member key, or a memosprite's unit id." },
         "owner": { "type": "string", "description": "Set when the actor is a memosprite: the member it belongs to." },
         "action": { "type": "string" },
-        "kind": { "enum": ["basic", "skill", "ultimate", "follow_up"] },
+        "kind": { "enum": ["basic", "skill", "ultimate", "follow_up", "elation_skill"] },
         "damage": { "$ref": "#/$defs/damage" },
-        "sp_before": { "type": "integer", "minimum": 0 },
-        "sp_after": { "type": "integer", "minimum": 0 },
+        "sp_before": { "type": "number", "minimum": 0, "description": "An expected value: fractional when a random effect recovers Skill Points (Sparxie's Engagement Farming gifts)." },
+        "sp_after": { "type": "number", "minimum": 0 },
         "expected_enemies_hit": { "type": "number", "minimum": 0 },
         "debuffed": {
           "type": "object",
           "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 },
           "description": "Enemy id to the chance at least one debuff landed on it during the action (K22)."
-        }
+        },
+        "target": { "type": "string", "description": "Stages only: the enemy (unit id) that was the primary target when the action started." }
       }
     },
 
@@ -371,7 +471,7 @@
             "required": ["team", "enemy_count", "ratio"],
             "properties": {
               "team": { "$ref": "#/$defs/slug" },
-              "enemy_count": { "type": "integer", "minimum": 1, "maximum": 5 },
+              "enemy_count": { "type": "integer", "minimum": 1, "description": "1 to 5 for an enemy profile; for a stage, the number of enemies the stage lists over all its waves." },
               "ratio": { "type": ["number", "null"], "description": "team total / baseline total; null when the baseline total is 0." }
             }
           }
@@ -394,12 +494,15 @@
             "kit-option-default-used",
             "kit-option-list-exhausted",
             "levels-not-modelled",
-            "levels-scan-missing"
+            "levels-scan-missing",
+            "elation-not-modelled",
+            "stage-not-modelled",
+            "stage-mechanic-reading"
           ]
         },
         "message": { "type": "string" },
         "team": { "$ref": "#/$defs/slug" },
-        "enemy_count": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "enemy_count": { "type": "integer", "minimum": 1, "description": "1 to 5 for an enemy profile; for a stage, the number of enemies the stage lists over all its waves." },
         "member": { "$ref": "#/$defs/slug" }
       }
     }

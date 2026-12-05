@@ -1,0 +1,109 @@
+{
+  "format": "nousr-stage-buff-effects",
+  "version": 1,
+  "notes": "What each stage ability bound by a Cacophony / Finality's Axiom MazeBuff does (MazeBuff InBattleBindingKey; the options and their ParamLists are generated into options.json by tools/gamedata/stage-buffs.mjs). Hand-decoded from the ability configs (DimbreathBot/TurnBasedGameData @ 957e082, fetched into .gamedata-stages/Config/ConfigAbility/BattleEvent/) into the effect primitives of src/modes/stageEffects.ts (docs/stage-buffs.md lists them). \"$n\" is the option's parameter #n (ParamList[n-1]), \"-$n\" its negative. Effects run in the order listed. A binding is reused across periods with new parameters, so a new period usually needs no new entry here.",
+  "abilities": {
+    "FantasticStory_PlusAbility_2211": {
+      "summary": "Euphoria: during Surging Grit enemies take +$1 Elation DMG and Aha's SPD +$2.",
+      "decoded_from": "FantasticStoryHard_Ability_6.json: FantasticStory_PlusAbility_2211 sets DV_FantasticStory_PlusAbility_2211 = 1 and ADF_1..3 = #1..#3; Modifier_FantasticStory_BaseAbility_2210_aura (Surging Grit) halos plus1_sub on every enemy (OnBeforeBeingHitAll, attack type ElationDamage: Defender_AllDamageTypeTakenRatio + ADF_1) and plus1_sub2 on @Elation_BE (SpeedDelta + ADF_2). ADF_3 (Grit per Skill Point spent, Modifier_..._Plus1AddOn) is never attached: _2210_sub's OnStack adds Plus2-5AddOn only (and #3 is 0).",
+      "effects": [
+        { "type": "buff", "stat": "VULNERABILITY", "value": "$1", "damage_types": ["ELATION"], "while": "surging-grit" },
+        { "type": "aha-spd", "value": "$2", "while": "surging-grit" }
+      ]
+    },
+    "FantasticStory_PlusAbility_2212": {
+      "summary": "Delirium: during Surging Grit allies' DMG +$1; after each Basic ATK or Skill, $2 Punchline; outside Surging Grit, +$3 Grit per enemy a Basic ATK or Skill hits.",
+      "decoded_from": "FantasticStoryHard_Ability_6.json: aura halo plus2_sub on @AllLightTeamWithAllLightTeamUnselectable.RemoveBattleEvent (AllDamageTypeAddedRatio + ADF_1, a DMG Boost); Modifier_..._Plus2AddOn (added by _2210_sub when the flag is 1) halos Plus2AddOn_Sub (OnAfterAttack, skill type Normal or Skill, not in Surging Grit: CountSum + ADF_3 x SetDynamicValueByAttackTargetCount; simple text TextMapEN 14981052974383246244) and plus2_sub2 (OnAfterSkillUse, Normal or Skill: Punchline + ADF_2, at any time). OnAfterAttack is listed before OnAfterSkillUse: the Grit comes first.",
+      "effects": [
+        { "type": "buff", "stat": "DMG_PERCENT", "value": "$1", "while": "surging-grit" },
+        { "type": "grit", "per_enemy_hit": "$3", "on": { "event": "action-end", "kinds": ["basic", "skill"], "attack": true }, "while": "not-surging-grit" },
+        { "type": "punchline", "amount": "$2", "on": { "event": "action-end", "kinds": ["basic", "skill"] } }
+      ]
+    },
+    "FantasticStory_PlusAbility_2215": {
+      "summary": "Riddle Fanatic: during Surging Grit memosprites' DMG +$1; after each memosprite attack, $2 Punchline; outside Surging Grit, +$3 Grit per enemy it hits.",
+      "decoded_from": "FantasticStoryHard_Ability_6.json: aura halo plus5_sub on @AllLightTeamWithAllLightTeamUnselectable.GetServant (AllDamageTypeAddedRatio + ADF_1); Modifier_..._Plus5AddOn halos Plus5AddOn_Servant on the memosprites: OnAfterAttack, not in Surging Grit: CountSum + ADF_3 x attack target count (simple text TextMapEN 907214280689703296); then, at any time, Punchline + ADF_2.",
+      "effects": [
+        { "type": "buff", "stat": "DMG_PERCENT", "value": "$1", "who": "memosprites", "while": "surging-grit" },
+        { "type": "grit", "per_enemy_hit": "$3", "on": { "event": "action-end", "who": "memosprite", "attack": true }, "while": "not-surging-grit" },
+        { "type": "punchline", "amount": "$2", "on": { "event": "action-end", "who": "memosprite", "attack": true } }
+      ]
+    },
+    "StrongChallengeEX_Talent_StageAbility_094": {
+      "summary": "Magic Time: every ally's Elation +$1 / $2 / $3 / $4 for 1 / 2 / 3 / 4+ Elation-path characters at battle start.",
+      "decoded_from": "StrongChallengeEX_Talent_Ability.json: MStrongChallengeEX_Talent_StageAbility_LE_094 OnEnterBattle: SetDynamicValueByCountOfBaseType (@AllLightTeam.RemoveServant, BaseTypeList Elation) -> ElationTypeCount; >= 4 / 3 / 2 / 1 adds PLY_094 with #4 / #3 / #2 / #1 to @AllLightTeamWithAllLightTeamUnselectable (and OnListenCharacterCreate to allies created later); PLY_094 StackProperty ElationDamageAddedRatioBase (the Elation stat).",
+      "effects": [
+        { "type": "buff", "stat": "ELATION", "value": { "by_elation_count": ["$1", "$2", "$3", "$4"] } }
+      ]
+    },
+    "StrongChallengeEX_Talent_StageAbility_095": {
+      "summary": "Empire of Wealth: the lineup's first character, using an Elation Skill, merrymakes +$1 during it and gains $2 Punchline as it starts.",
+      "decoded_from": "StrongChallengeEX_Talent_Ability.json: LE_095 OnEnterBattle adds NO1_095 to @LightTeamLeftWithoutServant; NO1_095 OnBeforeSkillUse (SkillType Elation): adds NO1_095_Boost (StackProperty ElationDamageExtraAddedRatio = #1, i.e. Merrymake) and gains #2 Punchline (task JDOLDFECMPL, the Punchline gain); OnAfterSkillUse removes the Boost. IN-GAME CHECK: the Punchline counts toward that same Elation Skill (a natural Aha Instant prices on the live pool).",
+      "effects": [
+        { "type": "punchline", "amount": "$2", "on": { "event": "elation-skill-start", "who": "position1" } },
+        { "type": "buff", "stat": "MERRYMAKING", "value": "$1", "who": "position1", "while": "own-elation-skill" }
+      ]
+    },
+    "StrongChallengeEX_Talent_StageAbility_096": {
+      "summary": "Demon City's Collapse: Skill and Ultimate DMG +$1 (DMG Boost) for every ally character; $2 Punchline when an Ultimate is used.",
+      "decoded_from": "StrongChallengeEX_Talent_Ability.json: LE_096 OnListenCharacterCreate (TeamLight, EntityTypeMask Avatar) adds PLY_096: OnBeforeHitAll, attack types BPSkill / Ultra: Attacker_AllDamageTypeAddedRatio + #1; OnBeforeSkillUse, SkillType Ultra: Punchline + #2. Memosprites do not get it; their hits are MEMO-tagged, not Skill / Ultimate, so 'all' prices the same.",
+      "effects": [
+        { "type": "buff", "stat": "DMG_PERCENT", "value": "$1", "damage_types": ["SKILL", "ULT"] },
+        { "type": "punchline", "amount": "$2", "on": { "event": "action-start", "kinds": ["ultimate"], "who": "character" } }
+      ]
+    },
+    "StrongChallengeEX_Talent_StageAbility_065": {
+      "summary": "Unstoppable Force: memosprites' DMG ignores $1 DEF.",
+      "decoded_from": "StrongChallengeEX_Talent_Ability.json: LE_065 OnListenCharacterCreate (TeamLight, EntityTypeMask Servant) adds SVT_065: OnBeforeHitAll, Defender_DefenceAddedRatio = -1 x #1 (postfix: push 1, negate, x #1).",
+      "effects": [
+        { "type": "buff", "stat": "DEF_PEN", "value": "$1", "who": "memosprites" }
+      ]
+    },
+    "StrongChallengeEX_Talent_StageAbility_066": {
+      "summary": "Innervation: Skill DMG +$1 (DMG Boost) for every ally; an ally at <= $2 HP at its turn start heals $3 of its Max HP.",
+      "decoded_from": "StrongChallengeEX_Talent_Ability.json: LE_066 adds PLY_066 to every TeamLight unit: OnBeforeHitAll, attack type BPSkill: Attacker_AllDamageTypeAddedRatio + #1; OnPhase1 (turn start): CurrentHP / MaxHP <= #2 -> HealHP HealByTargetMaxHP #3.",
+      "effects": [
+        { "type": "buff", "stat": "DMG_PERCENT", "value": "$1", "damage_types": ["SKILL"] },
+        { "type": "unmodelled", "text": "Innervation's heal (an ally at or below 1% HP at its turn start restores 15% Max HP) is not modelled" }
+      ]
+    },
+    "StrongChallengeEX_Talent_StageAbility_067": {
+      "summary": "Unstoppable Momentum: when a character uses its Ultimate, its CRIT DMG +$2 and Weakness Break Efficiency +$1 for $3 turns (from before the Ultimate, so its own hits count).",
+      "decoded_from": "StrongChallengeEX_Talent_Ability.json: LE_067 adds PLY_067 to every TeamLight unit: OnBeforeSkillUse, SkillType Ultra: AddModifier TGT_067 on itself, LifeTime #3 (ReplaceByCaster), CriticalDamageBase + #2 and StanceBreakAddedRatio + #1.",
+      "effects": [
+        {
+          "type": "timed-buff",
+          "on": { "event": "action-start", "kinds": ["ultimate"], "who": "character" },
+          "turns": "$3",
+          "buffs": [
+            { "stat": "CRIT_DMG", "value": "$2" },
+            { "stat": "BREAK_EFFICIENCY", "value": "$1" }
+          ]
+        }
+      ]
+    },
+    "StrongChallengeEX_Talent_StageAbility_092": {
+      "summary": "Land of Fertility: Skill and Ultimate DMG +$1 (DMG Boost) for every ally, another +$2 for the lineup's first character.",
+      "decoded_from": "StrongChallengeEX_Talent_Ability.json: LE_092 adds PLY_092 to every TeamLight unit (OnBeforeHit, BPSkill / Ultra: Attacker_AllDamageTypeAddedRatio + #1) and NO1_092 to @LightTeamLeftWithoutServant (the same with #2).",
+      "effects": [
+        { "type": "buff", "stat": "DMG_PERCENT", "value": "$1", "damage_types": ["SKILL", "ULT"] },
+        { "type": "buff", "stat": "DMG_PERCENT", "value": "$2", "damage_types": ["SKILL", "ULT"], "who": "position1" }
+      ]
+    },
+    "StrongChallengeEX_Talent_StageAbility_093": {
+      "summary": "Literary Brilliance: every enemy's Wind and Lightning RES -$1.",
+      "decoded_from": "StrongChallengeEX_Talent_Ability.json: LE_093 OnListenCharacterCreate (TeamDark) adds EMY_093: StackProperty WindResistanceDelta and ThunderResistanceDelta = 0 - #1.",
+      "effects": [
+        { "type": "enemy-res", "elements": ["Wind", "Lightning"], "value": "-$1" }
+      ]
+    },
+    "StrongChallengeEX_Talent_StageAbility_089": {
+      "summary": "Beaming Bliss: enemies take +$1 Elation DMG; with an Elation-path character in the team, every ally's Weakness Break Efficiency +$2.",
+      "decoded_from": "StrongChallengeEX_Talent_Ability.json: LE_089 adds EMY_089 to @AllDarkTeam and @AllDarkTeamUnselectable (OnBeforeBeingHitAll, attack type ElationDamage: Defender_AllDamageTypeTakenRatio + #1); on a TeamLight unit's creation, Retarget (ByAvatarBaseType Elation, MaxNumber 1) -> PLY_089 on @AllLightTeamWithAllLightTeamUnselectable: StanceBreakAddedRatio + #2.",
+      "effects": [
+        { "type": "buff", "stat": "VULNERABILITY", "value": "$1", "damage_types": ["ELATION"] },
+        { "type": "buff", "stat": "BREAK_EFFICIENCY", "value": "$2", "if": { "team_has_path": "Elation" } }
+      ]
+    }
+  }
+}

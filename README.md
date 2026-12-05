@@ -88,7 +88,7 @@ npm run test:fribbels -- src/lib/simulations/tests/statSim   # run some of Fribb
 - `src/kits` holds the character kits: 14 of the roster in DESIGN.md's "Scope (v1 roster)" (all but Pela and Jiaoqiu).
   `src/equipment` holds their light cones and relic sets.
 - `tools/gamedata` reads the game's own data tables: `fetch.mjs` downloads them into `.gamedata/`
-  (git-ignored, about 110 MB, needs the GitHub CLI), `moc-enemies.mjs` prints the enemy and aggro numbers
+  (git-ignored, about 110 MB, plain HTTPS; `--stages` / `--extra` for the stage tools), `moc-enemies.mjs` prints the enemy and aggro numbers
   DESIGN.md cites, and `kit-text.mjs <characterId>` prints a character's in-game kit text.
 - `src/scenario` loads a scenario: it checks the file against that schema, then resolves each member's
   eidolon, light cone and relics against the account scan. `src/run` turns it into battles, `src/result` writes the

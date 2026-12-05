@@ -92,15 +92,33 @@ describe('advance and delay', () => {
     ])
   })
 
-  it('after consecutive 100% advances the last unit advanced acts first', () => {
+  // In game (ledger row 23): Robin's Ultimate advanced Archer/Rin/Sparkle 100%; they acted in their order on the bar before it
+  // (Rin, Sparkle, Archer with lineup Archer-Rin-Sparkle; Sparkle, Rin, Archer with lineup Sparkle-Rin-Archer).
+  it('units made ready by one ability keep their previous order, whatever order it advances them in', () => {
     const t = new Timeline()
-    t.addUnit({ id: 'a', baseSpd: 100 })
-    t.addUnit({ id: 'b', baseSpd: 100 })
-    t.addUnit({ id: 'c', baseSpd: 100 })
-    t.advance('a', 1)
-    t.advance('c', 1)
-    t.advance('b', 1)
-    expect(t.order().map((o) => o.unit)).toEqual(['b', 'c', 'a'])
+    t.addUnit({ id: 'archer', baseSpd: 100 })
+    t.addUnit({ id: 'rin', baseSpd: 100 })
+    t.addUnit({ id: 'sparkle', baseSpd: 100 })
+    t.advance('rin', 0.64) // 36 AV left
+    t.advance('sparkle', 0.54) // 46 AV left
+    t.advance('archer', 0.29) // 71 AV left
+    t.newAdvanceGroup() // Robin's Ultimate
+    for (const id of ['archer', 'rin', 'sparkle']) t.advance(id, 1) // lineup order
+    expect(t.order().map((o) => o.unit)).toEqual(['rin', 'sparkle', 'archer'])
+  })
+
+  // In game (ledger row 20): Sparkle's Skill made Archer ready; her Ultimate (Dance! Dance! Dance!) then pushed Fu Xuan to 0 and
+  // pushed Archer again; Archer acted first.
+  it('a unit made ready by an earlier ability stays ahead, also when a later one advances it again', () => {
+    const t = new Timeline()
+    t.addUnit({ id: 'archer', baseSpd: 100 })
+    t.addUnit({ id: 'fuxuan', baseSpd: 100 })
+    t.advance('fuxuan', 0.9) // 10 AV left
+    t.newAdvanceGroup() // Sparkle's Skill
+    t.advance('archer', 1)
+    t.newAdvanceGroup() // Sparkle's Ultimate: Dance! Dance! Dance! advances everyone 24%
+    for (const id of ['archer', 'fuxuan']) t.advance(id, 0.24)
+    expect(t.order().map((o) => o.unit)).toEqual(['archer', 'fuxuan'])
   })
 
   it('an advanced unit goes before one that reached 0 by waiting', () => {

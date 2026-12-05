@@ -1,0 +1,537 @@
+import { describe, expect, it } from 'vitest'
+import { Battle } from '../battle/battle'
+import type { MemberSetup } from '../battle/battle'
+import type { Path } from '../battle/party'
+import type { EngineEvents, TurnInfo } from '../engine'
+import { loadEnemyProfile } from '../enemy/profile'
+import { fakeResult } from '../kernel/testing'
+import type { DamageKernel, DamageRequest, HitResult } from '../kernel/types'
+import { LevelView } from '../levels/levels'
+import type { Kit } from './kit'
+import { LOOT_BOX_NEXT_CHANCE, LootBoxOdds, mmrDamageFactor, SilverWolfLv999, silverWolfLv999Scalings, trueEndingMmr } from './silverWolfLv999'
+
+const profile = loadEnemyProfile('generic-moc')
+const noBuild = { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet: '', planarSphere: '', linkRope: '', substatRolls: {} }
+const SW = '1506'
+
+/**
+ * Prices per 100% of each of her hits, so every price shows the switch it was given (n = enemies):
+ * - BASIC hit 0: plain 1,000 per 100%; with `godmodePlayer` an Elation hit of (2.4 + 1.0) / n x factor(`hiddenMmr`), 500 + CB per 100%.
+ *   BASIC hit 1 (only with `certifiedBanger`): 100 + CB per 100%, at 0.4.
+ * - SKILL hit 0: 2,000 per 100% at 1.6; hit 1 as BASIC hit 1.
+ * - ELATION_SKILL hit 0 (only with `godmodePlayer`): 0.9 x 6 / n, 300 + `punchlineStacks` per 100%.
+ * - UNIQUE hit 0: 0.9 / n, 700 + CB per 100%.
+ * Other attackers: BASIC 1,000, SKILL 1,000, ELATION_SKILL 100.
+ */
+function makeKernel(requests: DamageRequest[] = []): DamageKernel {
+  return {
+    actionDamage(request) {
+      requests.push(request)
+      const c = request.attacker.characterConditionals ?? {}
+      if (request.attacker.characterId !== SW) {
+        return fakeResult({ BASIC: [{ damage: 1000, scaling: 1 }], SKILL: [{ damage: 1000, scaling: 1 }], ELATION_SKILL: [{ damage: 100, scaling: 1 }], BREAK: [{ damage: 0 }] })
+      }
+      const s = silverWolfLv999Scalings(request.attacker.eidolon)
+      const n = request.enemy?.count ?? 1
+      const cb = Number(c.certifiedBangerStacks ?? 0)
+      const p = Number(c.punchlineStacks ?? 0)
+      const godmode = c.godmodePlayer === true
+      const talent: HitResult[] = c.certifiedBanger === true ? [{ damage: (100 + cb) * s.talent, scaling: s.talent }] : []
+      const enhanced = ((s.enhancedBounces + s.enhancedFinal) / n) * mmrDamageFactor(Number(c.hiddenMmr ?? 0))
+      const basic: HitResult = godmode ? { damage: (500 + cb) * enhanced, scaling: enhanced } : { damage: 1000 * s.basic, scaling: s.basic }
+      const honkai = (s.honkai * 6) / n
+      return fakeResult({
+        BASIC: [basic, ...talent],
+        SKILL: [{ damage: 2000 * s.skill, scaling: s.skill }, ...talent],
+        ELATION_SKILL: godmode ? [{ damage: (300 + p) * honkai, scaling: honkai }] : [],
+        UNIQUE: [{ damage: ((700 + cb) * s.lootBox) / n, scaling: s.lootBox / n }],
+        BREAK: [{ damage: 0 }],
+      })
+    },
+  }
+}
+
+/** A teammate: Basic ATK, a Skill that costs 1 Skill Point, and an Elation Skill when it is on the Elation path. */
+const makeAlly = (path: Path): Kit => ({
+  characterId: 'ally',
+  path,
+  element: 'Ice',
+  maxEnergy: 0,
+  create: (battle, self) => {
+    if (path === 'Elation') battle.elation.registerElationSkill(self.key, { use: () => {} })
+    return {
+      actions: {
+        basic: { kind: 'basic', canUse: () => true, use: () => battle.performAction(self.key, 'basic', 'basic', () => battle.gainSkillPoints(1)) },
+        skill: {
+          kind: 'skill',
+          canUse: () => battle.skillPoints >= 1,
+          use: () => battle.performAction(self.key, 'skill', 'skill', () => battle.spendSkillPoints(1)),
+        },
+        thrill: { kind: 'skill', canUse: () => true, use: () => battle.consumeSkillPointOffset(1, self.key, 'thrill') },
+      },
+      attackerState: () => ({}),
+      teammateState: () => ({}),
+    }
+  },
+})
+
+const sw = (eidolon = 0, levels?: LevelView): MemberSetup => ({
+  key: 'sw',
+  kit: SilverWolfLv999,
+  eidolon,
+  affinitiveEidolon: false,
+  ...(levels && { levels }),
+  stats: { maxHp: 1e9, def: 1000, baseSpd: 100 },
+  kernel: { unit: { characterId: SW, lightConeId: '23057', eidolon, superimposition: 1 }, build: noBuild },
+})
+const ally = (key: string, path: Path = 'Harmony'): MemberSetup => ({
+  key,
+  kit: makeAlly(path),
+  eidolon: 0,
+  affinitiveEidolon: false,
+  stats: { maxHp: 1e9, def: 1000, baseSpd: 90 },
+  kernel: { unit: { characterId: key, lightConeId: 'x', eidolon: 0, superimposition: 1 }, build: noBuild },
+})
+
+function setup(options: { eidolon?: number, enemies?: number, skillPoints?: number, techniques?: boolean, levels?: LevelView, allies?: MemberSetup[] } = {}) {
+  const requests: DamageRequest[] = []
+  const members = [sw(options.eidolon ?? 0, options.levels), ...(options.allies ?? [ally('a')])]
+  const battle = new Battle({
+    members,
+    policy: members.map((m) => ({ unit: m.key, use: 'basic' as const, when: [] })),
+    profile,
+    enemyCount: options.enemies ?? 1,
+    weaknesses: 'all',
+    cycles: 1,
+    start: { energy: 0, skillPoints: options.skillPoints ?? 5, techniques: options.techniques ?? false },
+    kernel: makeKernel(requests),
+  })
+  const dealt: EngineEvents['damageDealt'][] = []
+  battle.timeline.bus.on('damageDealt', (d) => dealt.push(d))
+  const self = battle.member('sw').instance
+  const q = (name: string) => self.quantities![name]!()
+  const mmr = () => q('hidden_mmr') as number
+  /** Gives her Hidden MMR through Punchline gained from someone else, then takes the Punchline away again. */
+  const give = (n: number) => {
+    battle.elation.gainPunchline(n, 'test')
+    battle.elation.losePunchline(n, 'test')
+  }
+  return { battle, requests, dealt, act: self.actions, self, q, mmr, give, allyAct: (key = 'a') => battle.member(key).instance.actions }
+}
+
+const total = (dealt: EngineEvents['damageDealt'][], ability?: string) =>
+  dealt.filter((d) => ability === undefined || d.ability === ability).reduce((sum, d) => sum + d.damage, 0)
+const close = (a: number, b: number) => expect(a).toBeCloseTo(b, 9)
+const step = (battle: Battle) => battle.timeline.step((turn) => (battle as unknown as { takeTurn: (t: TurnInfo) => void }).takeTurn(turn))
+const offTraces = (...off: (1 | 2 | 3)[]) =>
+  new LevelView(undefined, { abilities: {}, majorTraces: [1, 2, 3].map((n) => !off.includes(n as 1 | 2 | 3)), minorTraces: [], source: 'scenario', abilityVersion: 0 }, 0)
+
+describe('numbers', () => {
+  it('ability multiples by eidolon (Lv10 / Lv12, Basic ATK Lv6 / Lv7, Elation Skill Lv10 / 11 / 12)', () => {
+    expect(silverWolfLv999Scalings(0)).toEqual({ basic: 1, enhancedBounces: 2.4, enhancedFinal: 1, skill: 1.6, lootBox: 0.9, talent: 0.4, honkai: 0.9 })
+    expect(silverWolfLv999Scalings(3)).toMatchObject({ basic: 1.1, enhancedBounces: 2.64, enhancedFinal: 1.1, skill: 1.76, lootBox: 0.9, talent: 0.4, honkai: 0.945 })
+    expect(silverWolfLv999Scalings(5)).toMatchObject({ lootBox: 0.99, talent: 0.44, honkai: 0.99 })
+  })
+
+  it('the Enhanced Basic ATK factor: +15% per 60 Hidden MMR, at most 2 times; True Ending: 20 at 20, 40 at 40', () => {
+    expect([0, 59.9, 60, 119, 120, 300].map(mmrDamageFactor)).toEqual([1, 1, 1.15, 1.15, 1.3, 1.3])
+    expect([0, 19.9, 20, 39, 40, 100].map(trueEndingMmr)).toEqual([0, 0, 20, 20, 40, 40])
+  })
+})
+
+describe('the Top Loot Box chance (expected value)', () => {
+  /** Brute force: every sequence of triggers over `n` Skill Points. */
+  const brute = (n: number): number[] => {
+    const out = new Array<number>(n).fill(0)
+    const walk = (i: number, chance: number, w: number) => {
+      if (i === n) return
+      out[i]! += w * chance
+      walk(i + 1, chance * LOOT_BOX_NEXT_CHANCE, w * chance)
+      walk(i + 1, chance, w * (1 - chance))
+    }
+    walk(0, 1, 1)
+    return out
+  }
+
+  it('starts at 100%, then 20% of the current chance after each trigger: matches a brute-force enumeration', () => {
+    const odds = new LootBoxOdds()
+    const exact = Array.from({ length: 10 }, () => odds.draw())
+    expect(exact[0]).toBe(1)
+    close(exact[1]!, 0.2)
+    close(exact[2]!, 0.8 * 0.2 + 0.2 * 0.04)
+    brute(10).forEach((p, i) => close(exact[i]!, p))
+  })
+
+  it('reset goes back to 100%; a half Skill Point is half a draw', () => {
+    const odds = new LootBoxOdds()
+    odds.draw()
+    odds.draw()
+    odds.reset()
+    expect(odds.chance).toBe(1)
+    close(odds.draw(0.5), 0.5)
+    // Half the time it triggered (chance 0.2 next), half not (chance 1 next).
+    close(odds.chance, 0.5 * 0.2 + 0.5)
+  })
+})
+
+describe('Hidden MMR (Talent)', () => {
+  it('every Punchline the team gains, from anyone, is Hidden MMR; losing or consuming Punchline takes none away; at most 300', () => {
+    const { battle, mmr } = setup()
+    battle.elation.onBattleStart() // 1 Punchline per Elation character: 1
+    expect(mmr()).toBe(1)
+    battle.elation.gainPunchline(7, 'a')
+    expect(mmr()).toBe(8)
+    battle.elation.losePunchline(5, 'a')
+    expect(mmr()).toBe(8)
+    battle.elation.gainPunchline(500, 'a')
+    expect(mmr()).toBe(300)
+  })
+
+  it('is passed to the kernel as `hiddenMmr`', () => {
+    const { act, requests, give } = setup()
+    give(42)
+    act.basic!.use()
+    expect(requests.at(-1)!.attacker.characterConditionals).toMatchObject({ hiddenMmr: 42, godmodePlayer: false })
+  })
+})
+
+describe('Basic ATK and Skill', () => {
+  it('Basic ATK: +1 Skill Point, 100% ATK to one enemy, toughness 30; no Talent hit without Certified Banger', () => {
+    const { battle, act, dealt } = setup({ skillPoints: 3 })
+    act.basic!.use()
+    close(total(dealt), 1000)
+    expect(battle.skillPoints).toBe(4)
+    expect(battle.enemies.toughness(battle.primary)).toBe(profile.toughness - 30)
+  })
+
+  it('Basic ATK with Certified Banger: + 40% Elation DMG to the target, priced with her Certified Banger', () => {
+    const { battle, act, dealt } = setup({ enemies: 3 })
+    battle.elation.onBattleStart() // 20 Certified Banger
+    act.basic!.use()
+    close(total(dealt, 'BASIC'), 1000 + (100 + 20) * 0.4)
+    expect(dealt.every((d) => d.enemy === battle.primary)).toBe(true)
+  })
+
+  it('Skill: -1 Skill Point, +5 Punchline (so +5 Hidden MMR) before its damage, 160% to all, toughness 30 each, Talent 40% to all', () => {
+    const { battle, act, dealt, requests, mmr } = setup({ enemies: 3, skillPoints: 3 })
+    battle.elation.onBattleStart()
+    act.skill!.use()
+    expect(battle.skillPoints).toBe(2)
+    close(battle.elation.punchline, 1 + 5) // battle start: 1 per Elation character (only her)
+    expect(mmr()).toBe(1 + 5)
+    expect(requests.at(-1)!.attacker.characterConditionals).toMatchObject({ hiddenMmr: 6 })
+    close(total(dealt, 'SKILL'), 3 * (2000 * 1.6 + (100 + 20) * 0.4))
+    for (const enemy of battle.enemies.ids) expect(battle.enemies.toughness(enemy)).toBe(profile.toughness - 30)
+  })
+
+  it('Skill needs a Skill Point', () => {
+    const { act } = setup({ skillPoints: 0 })
+    expect(act.skill!.canUse()).toBe(false)
+  })
+})
+
+describe('Ultimate and Godmode Player', () => {
+  it('needs 60 Hidden MMR; enters Godmode, advances her 100%, +20 Hidden MMR (Secret Level Maxed); spends 60 Hidden MMR (review 2026-12-04)', () => {
+    const { battle, act, q, mmr, give } = setup()
+    give(59)
+    expect(act.ultimate!.canUse()).toBe(false)
+    give(1)
+    expect(act.ultimate!.canUse()).toBe(true)
+    act.ultimate!.use()
+    expect(q('godmode')).toBe(true)
+    expect(q('enhanced_basic_left')).toBe(3)
+    expect(mmr()).toBe(20) // 60 - 60 + 20
+    expect(battle.timeline.gauge('sw')).toBe(0)
+    expect(act.ultimate!.canUse(), 'no Ultimate in Godmode').toBe(false)
+  })
+
+  it('Secret Level Maxed is a trace: off, no +20', () => {
+    const { act, mmr, give } = setup({ levels: offTraces(3) })
+    give(60)
+    act.ultimate!.use()
+    expect(mmr()).toBe(0) // the Ultimate's cost; no Secret Level Maxed
+  })
+
+  it('Enhanced Basic ATK on 3 enemies: no Skill Point, 240% bounces + 100% Final Hit as Elation DMG x the Hidden MMR factor, Talent to all, 3 boxes', () => {
+    const { battle, act, dealt, requests, mmr, give } = setup({ enemies: 3, skillPoints: 2 })
+    battle.elation.onBattleStart() // 20 CB, Hidden MMR 1
+    give(159) // 160
+    act.ultimate!.use() // 160 - 60 + 20 = 120: factor 1.3
+    expect(mmr()).toBe(120)
+    const before = dealt.length
+    act.basic!.use()
+    const mine = dealt.slice(before)
+    const request = requests.find((r) => r.attacker.characterConditionals?.godmodePlayer === true)!
+    expect(request.attacker.characterConditionals).toMatchObject({ hiddenMmr: 120, certifiedBanger: true, certifiedBangerStacks: 20 })
+    // Bounces 2.4 x 1.3 spread over 3 enemies, Final Hit 1.0 x 1.3 / 3 to each: per enemy 3.4 x 1.3 / 3 at 520 per 100%.
+    close(total(mine, 'BASIC'), 3 * (520 * ((3.4 * 1.3) / 3) + 120 * 0.4))
+    // 3 boxes of 0.9 / 3 to each enemy at 720 per 100%.
+    const box = 720 * 0.9
+    close(total(mine, 'UNIQUE'), 3 * box)
+    // Big Flipping Sword: 1 in 3 of 20% of each box, as True DMG on one enemy.
+    close(total(mine.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), 3 * (box * 0.2) / 3)
+    // No +1 Skill Point; Kaboom Eggsplosion 1 in 3 of 2 per box.
+    close(battle.skillPoints, 2 + 3 * (2 / 3))
+    // Funky Munch Bean: 1 in 3 of 3 Punchline per box: 3 Punchline, 3 Hidden MMR.
+    close(mmr(), 123)
+    // Toughness: 30 spread by the bounces (10 each on 3 enemies), 30 from the Final Hit, 30 per box.
+    for (const enemy of battle.enemies.ids) close(battle.enemies.toughness(enemy), profile.toughness - 10 - 30 - 90)
+    expect(q(battle, 'enhanced_basic_left')).toBe(2)
+  })
+
+  // In game (ledger row 28): at full Skill Points, 0 Kaboom in 26 boxes (14 Sword, 12 Bean, alternating).
+  it('at full Skill Points a box never draws Kaboom: Sword and Funky Munch Bean are 1 in 2 each', () => {
+    const { battle, act, dealt, mmr, give } = setup({ enemies: 3, skillPoints: 5 })
+    battle.elation.onBattleStart() // 20 CB, Hidden MMR 1
+    give(159) // 160
+    act.ultimate!.use() // 120
+    const before = dealt.length
+    act.basic!.use()
+    const mine = dealt.slice(before)
+    const box = 720 * 0.9
+    close(total(mine.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), 3 * (box * 0.2) / 2)
+    expect(battle.skillPoints).toBe(5)
+    close(mmr(), 120 + 3 * (3 / 2))
+  })
+
+  it('exits after 3 Enhanced Basic ATKs and clears Hidden MMR; the next Basic ATK is plain again', () => {
+    const { act, q: quantity, mmr, give, requests } = setup()
+    give(60)
+    act.ultimate!.use()
+    act.basic!.use()
+    act.basic!.use()
+    expect(quantity('godmode')).toBe(true)
+    act.basic!.use()
+    expect(quantity('godmode')).toBe(false)
+    expect(mmr()).toBe(0)
+    act.basic!.use()
+    expect(requests.at(-1)!.attacker.characterConditionals).toMatchObject({ godmodePlayer: false })
+  })
+
+  it('E1: 20% of Hidden MMR is kept on exit; enemies in the Zone take +20% DMG for the whole team (only in Godmode)', () => {
+    const { battle, act, mmr, give } = setup({ eidolon: 1 })
+    const self = battle.member('sw').instance
+    expect(self.teammateState(battle.member('a'), battle.primary).characterConditionals).toMatchObject({ e1Vulnerability: false })
+    give(140)
+    act.ultimate!.use() // 140 - 60 + 20 = 100
+    expect(self.teammateState(battle.member('a'), battle.primary).characterConditionals).toMatchObject({ e1Vulnerability: true })
+    expect(self.attackerState(battle.primary).characterConditionals).toMatchObject({ e1Vulnerability: true })
+    act.basic!.use()
+    act.basic!.use()
+    act.basic!.use() // at full Skill Points each box is +1.5 expected Punchline (no Kaboom): 100 + 9 x 1.5 = 113.5
+    close(mmr(), 113.5 * 0.2)
+    expect(self.teammateState(battle.member('a'), battle.primary).characterConditionals).toMatchObject({ e1Vulnerability: false })
+  })
+
+  it('E0: no Zone vulnerability, no E4 / E6 switches', () => {
+    const { battle, act, give } = setup()
+    give(60)
+    act.ultimate!.use()
+    const self = battle.member('sw').instance
+    expect(self.teammateState(battle.member('a'), battle.primary).characterConditionals).toEqual({ e1Vulnerability: false, e6ResPen: false })
+    expect(self.attackerState(battle.primary).characterConditionals).toMatchObject({ e4PunchlineBoost: false, e6Merrymake: false, e6ResPen: false })
+  })
+
+  it('E4 and E6 switches', () => {
+    const { battle } = setup({ eidolon: 6 })
+    const self = battle.member('sw').instance
+    // E6 Merrymake only during the Enhanced Basic ATK, i.e. in Godmode (review 2026-12-04).
+    expect(self.attackerState(battle.primary).characterConditionals).toMatchObject({ e4PunchlineBoost: true, e6Merrymake: false, e6ResPen: true })
+    expect(self.teammateState(battle.member('a'), battle.primary).characterConditionals).toMatchObject({ e6ResPen: true })
+  })
+
+  it('E2: entering Godmode extends her buffs by 1 turn; each 120 Hidden MMR gained in it (entry amount included) is an extra turn and a use', () => {
+    const { battle, act, q: quantity, give } = setup({ eidolon: 2 })
+    battle.timeline.modifiers.apply({ id: 'buff', target: 'sw', source: 'a', duration: { turns: 2, tick: 'turnEnd' } })
+    battle.timeline.modifiers.apply({ id: 'debuff', target: 'sw', source: 'a', debuff: true, duration: { turns: 2, tick: 'turnEnd' } })
+    give(150)
+    act.ultimate!.use() // 150 - 60 + 20 = 110 gained
+    expect(battle.timeline.modifiers.get('sw', 'buff')!.turnsLeft).toBe(3)
+    expect(battle.timeline.modifiers.get('sw', 'debuff')!.turnsLeft).toBe(2)
+    expect(quantity('enhanced_basic_left')).toBe(3)
+    expect(battle.timeline.pendingExtraTurns()).toEqual([])
+    give(9) // 119
+    expect(battle.timeline.pendingExtraTurns()).toEqual([])
+    give(1) // 120
+    expect(quantity('enhanced_basic_left')).toBe(4)
+    expect(battle.timeline.pendingExtraTurns()).toEqual(['sw'])
+    give(119) // 239: no second
+    expect(battle.timeline.pendingExtraTurns()).toEqual(['sw'])
+    give(1) // 240
+    expect(battle.timeline.pendingExtraTurns()).toEqual(['sw', 'sw'])
+  })
+
+  it('below E2: no extension, no extra turn', () => {
+    const { battle, act, q: quantity, give } = setup({ eidolon: 1 })
+    battle.timeline.modifiers.apply({ id: 'buff', target: 'sw', source: 'a', duration: { turns: 2, tick: 'turnEnd' } })
+    give(200)
+    act.ultimate!.use()
+    expect(battle.timeline.modifiers.get('sw', 'buff')!.turnsLeft).toBe(2)
+    expect(quantity('enhanced_basic_left')).toBe(3)
+    expect(battle.timeline.pendingExtraTurns()).toEqual([])
+  })
+})
+
+describe('the Zone (Top Loot Box per Skill Point an ally consumes)', () => {
+  it('in Godmode with Certified Banger: the 1st Skill Point triggers a box for sure, the 2nd at 20%, ...', () => {
+    const { battle, act, allyAct, dealt, give, q: quantity } = setup({ enemies: 2, skillPoints: 5 })
+    battle.elation.onBattleStart() // 20 CB
+    give(60)
+    act.ultimate!.use()
+    const box = (700 + 20) * 0.9 // over 2 enemies, 0.45 each at 720
+    allyAct().skill!.use()
+    close(total(dealt, 'UNIQUE'), box)
+    expect(quantity('loot_box_chance')).toBeCloseTo(0.2, 12)
+    allyAct().skill!.use()
+    close(total(dealt, 'UNIQUE'), box * 1.2)
+    close(total(dealt.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), (box * 1.2 * 0.2) / 3)
+  })
+
+  it("Sparxie's Thrill (an offset, considered as consuming Skill Points) counts", () => {
+    const { battle, act, allyAct, dealt, give } = setup()
+    battle.elation.onBattleStart()
+    give(60)
+    act.ultimate!.use()
+    allyAct().thrill!.use()
+    close(total(dealt, 'UNIQUE'), (700 + 20) * 0.9)
+  })
+
+  it('her own Skill in Godmode counts (IN-GAME CHECK)', () => {
+    const { battle, act, dealt, give } = setup()
+    battle.elation.onBattleStart()
+    give(60)
+    act.ultimate!.use()
+    act.skill!.use()
+    close(total(dealt, 'UNIQUE'), (700 + 20) * 0.9)
+  })
+
+  it('nothing outside Godmode, or without Certified Banger', () => {
+    const outside = setup()
+    outside.battle.elation.onBattleStart()
+    outside.allyAct().skill!.use()
+    expect(total(outside.dealt, 'UNIQUE')).toBe(0)
+
+    const noCb = setup()
+    noCb.give(60)
+    noCb.act.ultimate!.use()
+    noCb.allyAct().skill!.use()
+    expect(total(noCb.dealt, 'UNIQUE')).toBe(0)
+  })
+
+  it('a new Ultimate starts the chance at 100% again', () => {
+    const { battle, act, allyAct, give, q: quantity } = setup()
+    battle.elation.onBattleStart()
+    give(60)
+    act.ultimate!.use()
+    allyAct().skill!.use()
+    expect(quantity('loot_box_chance')).toBeCloseTo(0.2, 12)
+    act.basic!.use()
+    act.basic!.use()
+    act.basic!.use()
+    expect(quantity('loot_box_chance')).toBe(0)
+    give(60)
+    act.ultimate!.use()
+    expect(quantity('loot_box_chance')).toBe(1)
+  })
+})
+
+describe('Elation Skill', () => {
+  /** One Aha Instant with a fixed Punchline amount. */
+  const instant = (battle: Battle, fixed: number) => {
+    battle.elation.grantAhaExtraTurn({ fixedPunchline: fixed, source: 'test' })
+    step(battle)
+  }
+
+  // After every Aha action the team gains 1 Punchline per Elation character (here 1: she is the only one), so 1 more Hidden MMR.
+  it('Pro-Gamer Move: +15 Hidden MMR, no damage; True Ending: +20 at 20 Punchline taken into account, +40 at 40', () => {
+    for (const [fixed, gained] of [[10, 15], [19, 15], [20, 35], [39, 35], [40, 55]] as const) {
+      const { battle, mmr, dealt } = setup()
+      battle.elation.gainPunchline(1, 'test')
+      const start = mmr()
+      instant(battle, fixed)
+      expect(mmr() - start).toBe(gained + 1)
+      expect(total(dealt)).toBe(0)
+    }
+  })
+
+  it('True Ending Unlocked is a trace: off, only the 15', () => {
+    const { battle, mmr } = setup({ levels: offTraces(2) })
+    battle.elation.gainPunchline(1, 'test')
+    instant(battle, 40)
+    expect(mmr()).toBe(1 + 15 + 1)
+  })
+
+  it('Honkai-DMG Demo in Godmode: 6 x 90% Elation DMG on random enemies, priced with the Punchline taken into account; resets the box chance', () => {
+    const { battle, act, allyAct, dealt, give, q: quantity, mmr } = setup({ enemies: 3 })
+    battle.elation.onBattleStart()
+    give(60)
+    act.ultimate!.use()
+    allyAct().skill!.use()
+    expect(quantity('loot_box_chance')).toBeCloseTo(0.2, 12)
+    const before = mmr()
+    instant(battle, 30)
+    // 6 x 0.9 over 3 enemies, at 330 per 100%.
+    close(total(dealt, 'ELATION_SKILL'), 6 * 0.9 * 330)
+    expect(quantity('loot_box_chance')).toBe(1)
+    expect(mmr() - before, 'no Pro-Gamer Move in Godmode; True Ending +20; Aha refill +1').toBe(21)
+  })
+})
+
+describe('Technique and traces', () => {
+  it('Technique: the Funky Munch Bean box at battle start gives 3 Punchline and no Skill Point (its damage is not priced)', () => {
+    const { battle, dealt, mmr } = setup({ techniques: true, skillPoints: 3 })
+    battle.member('sw').instance.onBattleStart!({ techniques: true })
+    close(battle.skillPoints, 3)
+    close(battle.elation.punchline, 3)
+    close(mmr(), 3)
+    expect(total(dealt)).toBe(0)
+  })
+
+  it('False Ending Speedrun is the `spdToElation` switch, off with the trace', () => {
+    const on = setup()
+    expect(on.self.attackerState(on.battle.primary).characterConditionals).toMatchObject({ spdToElation: true })
+    const off = setup({ levels: offTraces(1) })
+    expect(off.self.attackerState(off.battle.primary).characterConditionals).toMatchObject({ spdToElation: false })
+  })
+})
+
+function q(battle: Battle, name: string) {
+  return battle.member('sw').instance.quantities![name]!()
+}
+
+describe('a whole battle', () => {
+  it('runs with the suggested policy: Ultimate when ready, Enhanced Basic ATK in Godmode, Skill otherwise; Godmode comes and goes', () => {
+    const requests: DamageRequest[] = []
+    const members = [sw(), ally('a', 'Elation')]
+    const battle = new Battle({
+      members,
+      policy: [
+        { unit: 'sw', use: 'ultimate', when: [] },
+        { unit: 'sw', use: 'basic', when: [{ what: 'sw.godmode', is: true }] },
+        { unit: 'sw', use: 'skill', when: [{ what: 'team.skill_points', min: 1 }] },
+        { unit: 'sw', use: 'basic', when: [] },
+        { unit: 'a', use: 'skill', when: [{ what: 'team.skill_points', min: 1 }] },
+        { unit: 'a', use: 'basic', when: [] },
+      ],
+      profile,
+      enemyCount: 3,
+      weaknesses: 'all',
+      cycles: 8,
+      start: { energy: 0.5, skillPoints: 3, techniques: true },
+      kernel: makeKernel(requests),
+    })
+    const used: string[] = []
+    battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.actor === 'sw') used.push(a.action)
+    })
+    const result = battle.run()
+    expect(result.totalDamage).toBeGreaterThan(0)
+    expect(used.filter((a) => a === 'ultimate').length).toBeGreaterThanOrEqual(2)
+    expect(used.filter((a) => a === 'alpha_wolf_instant').length).toBeGreaterThanOrEqual(3)
+    expect(used).toContain('honkai_dmg_demo')
+    expect(used).toContain('pro_gamer_move')
+    // Every Ultimate is followed by her own action next (advanced 100%) and the Enhanced Basic ATKs come in threes.
+    const i = used.indexOf('ultimate')
+    expect(used.slice(i + 1).find((a) => a !== 'honkai_dmg_demo')).toBe('alpha_wolf_instant')
+  })
+})

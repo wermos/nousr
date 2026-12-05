@@ -21,7 +21,8 @@ function statLine(monsterId, stage) {
   const eg = elite.get(stage.EliteGroup)
   const hl = hard.get(`${stage.HardLevelGroup}:${stage.Level}`)
   if (!m || !tp || !eg || !hl) return undefined
-  const stat = (name) => v(tp[`${name}Base`]) * v(m[`${name}ModifyRatio`]) * v(eg[`${name}Ratio`]) * v(hl[`${name}Ratio`])
+  // MonsterConfig's flat Stance/SpeedModifyValue modify the template base before the scaling (stages/data.mjs enemyStats, audit A2).
+  const stat = (name) => (v(tp[`${name}Base`]) * v(m[`${name}ModifyRatio`]) + (v(m[`${name}ModifyValue`]) ?? 0)) * v(eg[`${name}Ratio`]) * v(hl[`${name}Ratio`])
   return {
     name: t(m.MonsterName),
     rank: tp.Rank,
