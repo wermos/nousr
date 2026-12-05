@@ -11,8 +11,8 @@ const resolve = (character: string, given: Record<string, unknown>, self = chara
 }
 
 describe('kit-option schemas', () => {
-  it('exist for Castorice, Cyrene and Pearl', () => {
-    expect([...KIT_OPTION_SCHEMAS.keys()].sort()).toEqual(['1407', '1415', '1503'])
+  it('exist for The Herta, Castorice, Cyrene and Pearl', () => {
+    expect([...KIT_OPTION_SCHEMAS.keys()].sort()).toEqual(['1401', '1407', '1415', '1503'])
   })
 
   it.each([...KIT_OPTION_SCHEMAS.entries()])('%s: every option has a finite domain and a default (searchable by an optimizer)', (_, schema) => {

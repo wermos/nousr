@@ -218,7 +218,21 @@ export function theHertaSkillPlan(args: {
   return { instances, tail }
 }
 
-export const TheHerta: Kit = {
+/** Kit options (schema/kit-options/1401.schema.json). */
+export interface TheHertaOptions {
+  /**
+   * Whom her Enhanced Skill aims at. 'most-stacks' (default, K30): the enemy with the most Interpretation, ties nearest the middle.
+   * 'boss': the highest-rank enemy standing (boss > elite > minion), then the most Interpretation, then K30's tie rule. A play
+   * choice (user, 2026-12-06: the optimizer searches it per node, like Pearl's Technique target).
+   */
+  aim?: 'most-stacks' | 'boss'
+}
+
+export const TheHerta: Kit = makeTheHerta()
+
+export function makeTheHerta(options: TheHertaOptions = {}): Kit {
+  const aimRule = options.aim ?? 'most-stacks'
+  return {
   characterId: '1401',
   path: 'Erudition',
   element: 'Ice',
@@ -269,7 +283,9 @@ export const TheHerta: Kit = {
           return Math.abs(a - primary) - Math.abs(b - primary) || a - b
         })
     }
-    const aim = () => ids[ranking()[0]!]!
+    const aim = () => aimRule === 'boss'
+      ? ids[ranking((i) => rankOf(ids[i]!) * 1000 + stackOf(ids[i]!))[0]!]!
+      : ids[ranking()[0]!]!
 
     // ---- stages: ranks, waves, transfers (enemies die and waves follow only in a stage run)
     const rankOf = (id: UnitId) => ({ boss: 2, elite: 1, minion: 0 })[battle.enemies.specOf(id).rank ?? 'elite']
@@ -486,5 +502,5 @@ export const TheHerta: Kit = {
       },
     }
   },
+  }
 }
-

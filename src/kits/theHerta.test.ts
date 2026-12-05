@@ -8,7 +8,7 @@ import type { DamageKernel, DamageRequest } from '../kernel/types'
 import type { Path } from '../battle/party'
 import type { Rule } from '../scenario/types'
 import type { Kit } from './kit'
-import { E4_MODIFIER, TECHNIQUE_MODIFIER, TheHerta, theHertaScalings, theHertaUltMultiple, ULT_ATK_MODIFIER } from './theHerta'
+import { E4_MODIFIER, makeTheHerta, TECHNIQUE_MODIFIER, TheHerta, theHertaScalings, theHertaUltMultiple, ULT_ATK_MODIFIER } from './theHerta'
 
 const profile = loadEnemyProfile('generic-moc')
 const noBuild = { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet: '', planarSphere: '', linkRope: '', substatRolls: {} }
@@ -924,3 +924,36 @@ describe('Message From Beyond the Veil as her ability config runs it (PointB2_Li
     expect(stacksOf(s, 3)).toEqual([5, 42, 2])
   })
 })
+
+describe('kit option aim (user 2026-12-06: the optimizer searches it per node)', () => {
+  const enemy = (name: string, hp: number, rank: 'minion' | 'elite' | 'boss') => ({
+    profile: { ...profile, id: name, hp }, name, weaknesses: ['Ice' as const], rank,
+  })
+  /** A minion and a boss; an Erudition helper's Basic ATKs pile Interpretation on the minion until it out-stacks the boss. */
+  const run = (aim?: 'most-stacks' | 'boss') => {
+    const helper = helperMember('h', 'Erudition', { m: 'edge1' })
+    const s = setup({
+      enemyCount: 2,
+      members: [{ ...hertaMember(0), kit: aim ? makeTheHerta({ aim }) : TheHerta }, helper],
+      stage: { id: 'test', targeting: 'highest-hp', waves: [[enemy('minion', 5e9, 'minion'), enemy('boss', 5e9, 'boss')]] },
+    })
+    s.start()
+    for (let i = 0; i < 40; i++) s.act('basic', 'h')
+    const [minion, boss] = stacksOf(s, 2)
+    expect(minion!).toBeGreaterThan(boss!)
+    return { s, minion: minion!, boss: boss! }
+  }
+
+  it('default and most-stacks aim at the enemy with the most Interpretation (the minion here)', () => {
+    for (const aim of [undefined, 'most-stacks'] as const) {
+      const { s, minion } = run(aim)
+      expect(s.q('interpretation_target')).toBe(minion)
+    }
+  })
+
+  it('boss aims at the highest-rank enemy even with fewer stacks', () => {
+    const { s, boss } = run('boss')
+    expect(s.q('interpretation_target')).toBe(boss)
+  })
+})
+

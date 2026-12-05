@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:nousr:kit-options:1401",
+  "title": "NouSR kit options: The Herta (1401)",
+  "description": "A scenario member's kit_options for The Herta (DESIGN.md K25). Every option has a finite domain, so an optimizer can enumerate it from this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "aim": {
+      "type": "string",
+      "enum": ["most-stacks", "boss"],
+      "default": "most-stacks",
+      "description": "Whom her Enhanced Skill aims at. most-stacks (K30): the enemy with the most Interpretation, ties nearest the middle enemy. boss: the highest-rank enemy standing (boss > elite > minion), then the most Interpretation. A play choice the optimizer searches per node (user, 2026-12-06)."
+    },
+    "notes": { "type": "string" }
+  }
+}

@@ -9,7 +9,7 @@ import { JingYuan } from './jingYuan'
 import { RobinSummeretto } from './robinSummeretto'
 import { SilverWolf } from './silverWolf'
 import { Sunday } from './sunday'
-import { TheHerta } from './theHerta'
+import { makeTheHerta, TheHerta } from './theHerta'
 import { Welt } from './welt'
 import type { Kit } from './kit'
 import type { KitOptions } from '../scenario/kitOptions'
@@ -76,7 +76,11 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     },
     // Reviewed 2026-11-15. Readings awaiting an in-game check are marked IN-GAME CHECK. Anaxa counts weakness types in his
     // kit (K28); The Herta aims her Enhanced Skill at the most Interpretation (K30).
-    { name: 'The Herta', kit: TheHerta },
+    {
+      name: 'The Herta',
+      kit: TheHerta,
+      configure: (o: KitOptions) => makeTheHerta({ ...(o.aim !== undefined && { aim: o.aim as 'most-stacks' | 'boss' }) }),
+    },
     { name: 'Anaxa', kit: Anaxa },
     // Local fork (HSR framework), 2026-12-04. Sparkle (buffed, v1): independent review done, one defect fixed.
     { name: 'Sparkle', kit: Sparkle },
@@ -100,7 +104,7 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
       kit: Pearl,
       configure: (o: KitOptions) => makePearl({ ...(o.technique_target !== undefined && { techniqueTarget: o.technique_target as string }) }),
     },
-    // Herta (1013, 4-star Erudition): local fork 2026-12-06; Talent on the generic enemyHpChanged hook. Independent review pending.
+    // Herta (1013, 4-star Erudition): local fork 2026-12-06; Talent on the generic enemyHpChanged hook. Reviewed (framework/validation/review-herta-1013.md; fixes ledger 58).
     { name: 'Herta', kit: Herta },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
