@@ -23,7 +23,7 @@ import { resetConditionalState } from '../../../vendor/hsr-optimizer/src/lib/opt
 import { simulateBuild } from '../../../vendor/hsr-optimizer/src/lib/simulations/simulateBuild'
 import { runStatSimulations } from '../../../vendor/hsr-optimizer/src/lib/simulations/statSimulation'
 import { type Simulation, StatSimTypes } from '../../../vendor/hsr-optimizer/src/lib/simulations/statSimulationTypes'
-import { generateFullDefaultForm } from '../../../vendor/hsr-optimizer/src/lib/simulations/utils/benchmarkForm'
+import { generateFullDefaultForm, generateTeammateForm } from '../../../vendor/hsr-optimizer/src/lib/simulations/utils/benchmarkForm'
 import { useScoringStore } from '../../../vendor/hsr-optimizer/src/lib/stores/scoring/scoringStore'
 import { getGameMetadata } from '../../../vendor/hsr-optimizer/src/lib/state/gameMetadata'
 import { Metadata } from '../../../vendor/hsr-optimizer/src/lib/state/metadataInitializer'
@@ -128,6 +128,10 @@ export class FribbelsKernel implements ScenarioKernel {
     }
 
     const form = unitForm(request.attacker, false)
+    // The battle reads only the default actions (one per ability kind): Fribbels' benchmark rotation is not built, nor the combo
+    // drawer's displayed set lists, which only its UI reads (local Fribbels patches F2, F3: PATCHES.md).
+    form.skipRotationActions = true
+    form.skipDisplayState = true
     request.teammates.forEach((teammate, i) => {
       form[TEAMMATE_SLOTS[i]!] = teammateForm(teammate)
     })
@@ -653,14 +657,18 @@ function unitForm(unit: KernelUnit, asTeammate: boolean): Form {
   if (!(unit.characterId in metadata.characters)) throw new Error(`Unknown character id "${unit.characterId}"`)
   if (!(unit.lightConeId in metadata.lightCones)) throw new Error(`Unknown light cone id "${unit.lightConeId}"`)
 
-  const form = generateFullDefaultForm(
-    unit.characterId as CharacterId,
-    unit.lightConeId as LightConeId,
-    unit.eidolon,
-    unit.superimposition,
-    asTeammate,
-    unit.ex ?? 0,
-  )
+  // A teammate slot is a `Teammate` (ids, levels, conditionals), not a whole form: Fribbels' generateTeammateForm gives those fields
+  // the values generateFullDefaultForm(..., teammate = true) gives them (local Fribbels patch F6: PATCHES.md).
+  const form = asTeammate
+    ? generateTeammateForm(unit.characterId as CharacterId, unit.lightConeId as LightConeId, unit.eidolon, unit.superimposition, unit.ex ?? 0) as Form
+    : generateFullDefaultForm(
+      unit.characterId as CharacterId,
+      unit.lightConeId as LightConeId,
+      unit.eidolon,
+      unit.superimposition,
+      asTeammate,
+      unit.ex ?? 0,
+    )
   const role = asTeammate ? 'teammate' : 'attacker'
   overlay(form.characterConditionals, unit.characterConditionals, `character ${unit.characterId} as ${role}`)
   // A light cone's passive works only for a wearer of its Path, and Fribbels' form then has no light cone conditionals at all. The
