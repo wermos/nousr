@@ -121,6 +121,41 @@ describe('advance and delay', () => {
     expect(t.order().map((o) => o.unit)).toEqual(['archer', 'fuxuan'])
   })
 
+  // In game (framework ledger 80, J1 attempt 2): Robin's Ultimate made Rin and Archer ready (Rin ahead); Sparkle's Skill on Archer,
+  // already at 0, then moved him in front of Rin.
+  it('an advance on a unit already at 0 puts it in front of the other ready units', () => {
+    const t = new Timeline()
+    t.addUnit({ id: 'archer', baseSpd: 100 })
+    t.addUnit({ id: 'rin', baseSpd: 100 })
+    t.addUnit({ id: 'robin', baseSpd: 100 })
+    t.advance('rin', 0.6) // 40 AV left
+    t.advance('archer', 0.3) // 70 AV left
+    t.newAdvanceGroup() // Robin's Ultimate
+    for (const id of ['archer', 'rin']) t.advance(id, 1)
+    expect(t.order().map((o) => o.unit).slice(0, 2)).toEqual(['rin', 'archer'])
+    t.newAdvanceGroup() // Sparkle's Skill on Archer
+    t.advance('archer', 0.5)
+    expect(t.order().map((o) => o.unit).slice(0, 2)).toEqual(['archer', 'rin'])
+    // A later such advance on Rin puts her back in front.
+    t.newAdvanceGroup()
+    t.advance('rin', 0.5)
+    expect(t.order().map((o) => o.unit).slice(0, 2)).toEqual(['rin', 'archer'])
+    // A 0% advance changes nothing.
+    t.advance('archer', 0)
+    expect(t.order().map((o) => o.unit).slice(0, 2)).toEqual(['rin', 'archer'])
+  })
+
+  it('an advance on the unit whose turn is starting is wasted and does not put it in front later', () => {
+    const t2 = new Timeline()
+    t2.addUnit({ id: 'b', baseSpd: 100 })
+    t2.addUnit({ id: 'a', baseSpd: 100 })
+    t2.bus.on('turnStart', (turn) => {
+      if (turn.unit === 'a' && turn.index === 1) t2.advance('a', 0.5)
+    })
+    const turns2 = turnsOf(t2.run({ cycles: 2, takeTurn: () => {} }))
+    expect(turns2.slice(0, 4).map((s) => s.unit)).toEqual(['b', 'a', 'b', 'a'])
+  })
+
   it('an advanced unit goes before one that reached 0 by waiting', () => {
     const t = new Timeline()
     t.addUnit({ id: 'first', baseSpd: 100 })
