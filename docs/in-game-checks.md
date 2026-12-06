@@ -460,7 +460,7 @@ Kits `src/kits/theHerta.ts` and `src/kits/phainon.ts`. Their ability configs (`A
 5. **Teammates while Khaslana fights (PH-B).** A teammate's action-bar position before the Ultimate and right after the final hit.
    Read: the same (the gauges are frozen while they depart).
 
-## Dan Heng • Permansor Terrae's Technique (local fork, 2026-12-06; framework ledger 63, assumptions DH-T1 to DH-T3)
+## Dan Heng • Permansor Terrae's Technique (local fork, 2026-12-06; framework ledger 64, assumptions DH-T1 to DH-T3)
 
 Kit `src/kits/danHengPT.ts`, kit option `technique_bondmate`. The ability config (`Avatar_DanHengPT_00_Ability.json`, datamine
 957e082) settles who gets the free Skill (the overworld leader), that it costs no Skill Point and that it gives the Skill's energy.
