@@ -404,27 +404,39 @@ describe('Enhanced Basic ATK (Deep Learning)', () => {
 
 describe('Elation Skill', () => {
   it('each ally gets a proc for its next attack (40% with 4 Elation characters); Pearl\'s is ELATION_SKILL hit 0 after her next attack', () => {
-    const { battle, act, dealt, q } = setup({ elation: 3, enemies: 1 })
+    const { battle, act, dealt, requests, q } = setup({ elation: 3, enemies: 1 })
     battle.elation.gainPunchline(10)
+    battle.elation.grantCertifiedBanger('a1', 30)
+    battle.elation.grantCertifiedBanger('pearl', 17)
+    // Each proc's attacker's Certified Banger at the moment it is dealt.
+    const cbAt = new Map<string, number>()
+    battle.timeline.bus.on('damageDealt', (d) => {
+      if (d.ability === 'EXTRA') cbAt.set(d.attacker, battle.elation.certifiedBanger(d.attacker))
+    })
     ahaNow(battle)
     // Pearl's Elation Skill itself deals nothing; the allies' Elation Skills come after it in the same Instant and are attacks.
     expect(q('proc_pending')).toBe(true)
-    // Each ally's proc: an Elation extra hit on its own stats and element (not Ice), with the 10 Punchline of the Instant, on the
-    // primary target: 0.4 x (10,000 + 100 x 10 + 5,000 weak) each.
+    // Each ally's proc: an Elation extra hit on its own stats and element (not Ice), priced with ITS OWN Certified Banger (config:
+    // not the Instant's 10 Punchline), on the enemy its attack hit: 0.4 x (10,000 + 100 x CB + 5,000 weak) each.
+    const asked = requests.flatMap((r) => r.extraHits ?? []).filter((h) => h.id === procHitId('pearl'))
+    expect(asked.map((h) => (h.damageType === 'ELATION' ? h.punchline : undefined))).toContain(30)
     for (const key of ['a1', 'a2', 'a3']) {
       const own = dealt.filter((d) => d.ability === 'EXTRA' && d.attacker === key)
       expect(own.map((d) => d.enemy)).toEqual([battle.primary])
-      close(own[0]!.damage, 0.4 * 16_000)
+      close(own[0]!.damage, 0.4 * (15_000 + 100 * cbAt.get(key)!))
     }
+    close(dealt.filter((d) => d.ability === 'EXTRA' && d.attacker === 'a1')[0]!.damage, 0.4 * (15_000 + 100 * 30))
     expect(battle.party.get('pearl').energy).toBe(5)
     const before = total(dealt, 'ELATION_SKILL', 'pearl')
     expect(before).toBe(0)
+    const pearlCb = battle.elation.certifiedBanger('pearl')
+    expect(pearlCb).not.toBe(battle.elation.punchlineTakenIntoAccount())
     act.basic!.use()
-    // Pool after the Instant: 4 (one per Elation character). 0.4 x (100 + 4).
-    close(total(dealt, 'ELATION_SKILL', 'pearl'), 0.4 * (100 + 4))
+    // Her own proc: ELATION_SKILL hit 0 with `punchlineStacks` = her Certified Banger while it is dealt. 0.4 x (100 + CB).
+    close(total(dealt, 'ELATION_SKILL', 'pearl'), 0.4 * (100 + pearlCb))
     expect(q('proc_pending')).toBe(false)
     act.basic!.use()
-    close(total(dealt, 'ELATION_SKILL', 'pearl'), 0.4 * (100 + 4))
+    close(total(dealt, 'ELATION_SKILL', 'pearl'), 0.4 * (100 + pearlCb))
   })
 
   it('tiers 10% / 15% / 20% by Elation characters; E4 doubles (21% at E3+ levels -> 42%)', () => {
@@ -432,9 +444,9 @@ describe('Elation Skill', () => {
       const { battle, act, dealt } = setup({ elation, eidolon })
       battle.elation.gainPunchline(5)
       ahaNow(battle)
+      const cb = battle.elation.certifiedBanger('pearl')
       act.basic!.use()
-      const p = battle.elation.punchline
-      close(total(dealt, 'ELATION_SKILL', 'pearl'), multiple * (100 + p))
+      close(total(dealt, 'ELATION_SKILL', 'pearl'), multiple * (100 + cb))
     }
   })
 
@@ -448,13 +460,39 @@ describe('Elation Skill', () => {
     battle.member('n1').instance.actions.ultimate!.use()
     expect(proc()).toBe(0)
     battle.member('n1').instance.actions.basic!.use()
-    // 10% (1 Elation character), the pool refilled to 1 after the Instant: 0.1 x (10,000 + 100 + 5,000).
-    close(proc(), 0.1 * 15_100)
+    // 10% (1 Elation character), priced with n1's Certified Banger (a non-Elation ally holds none): 0.1 x (10,000 + 0 + 5,000).
+    expect(battle.elation.certifiedBanger('n1')).toBe(0)
+    close(proc(), 0.1 * 15_000)
     expect(requests.filter((r) => r.extraHits !== undefined).flatMap((r) => r.extraHits!)).toContainEqual(
-      { id: procHitId('pearl'), damageType: 'ELATION', multiple: 1, punchline: 1 },
+      { id: procHitId('pearl'), damageType: 'ELATION', multiple: 1, punchline: 0 },
     )
     battle.member('n1').instance.actions.basic!.use()
-    close(proc(), 0.1 * 15_100)
+    close(proc(), 0.1 * 15_000)
+  })
+
+  it("the proc hits every standing enemy the attack hit (AttackTargetList.GetAliveOnly), each at the attack's hit chance", () => {
+    // n1's Basic is single target: the proc hits that one enemy.
+    const one = setup({ other: 1, enemies: 3 })
+    one.battle.elation.gainPunchline(5)
+    ahaNow(one.battle)
+    one.battle.member('n1').instance.actions.basic!.use()
+    expect(one.dealt.filter((d) => d.ability === 'EXTRA' && d.attacker === 'n1').map((d) => d.enemy)).toEqual([one.battle.primary])
+    // An attack on every enemy: the proc hits all three.
+    const all = setup({ other: 1, enemies: 3 })
+    all.battle.elation.gainPunchline(5)
+    ahaNow(all.battle)
+    all.battle.performAction('n1', 'sweep', 'skill', () => all.battle.attack({ attacker: 'n1', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1, hit: 0 }] }))
+    const procs = all.dealt.filter((d) => d.ability === 'EXTRA' && d.attacker === 'n1')
+    expect(new Set(procs.map((d) => d.enemy))).toEqual(new Set(all.battle.enemies.ids))
+    for (const d of procs) close(d.damage, 0.1 * 15_000)
+    // A bounce of 2 hits on 3 enemies: each enemy at its chance 1 - (2/3)^2 = 5/9.
+    const bounce = setup({ other: 1, enemies: 3 })
+    bounce.battle.elation.gainPunchline(5)
+    ahaNow(bounce.battle)
+    bounce.battle.performAction('n1', 'zap', 'skill', () => bounce.battle.attack({ attacker: 'n1', ability: 'BASIC', parts: [{ shape: 'bounce', scaling: 1, hits: 2, hit: 0 }] }))
+    const bprocs = bounce.dealt.filter((d) => d.ability === 'EXTRA' && d.attacker === 'n1')
+    expect(bprocs).toHaveLength(3)
+    for (const d of bprocs) close(d.damage, (5 / 9) * 0.1 * 15_000)
   })
 })
 
@@ -587,8 +625,9 @@ describe('levels below the maximum (K15)', () => {
     battle.elation.gainPunchline(6)
     ahaNow(battle)
     const before = total(dealt, 'ELATION_SKILL', 'pearl')
+    const cb = battle.elation.certifiedBanger('pearl')
     act.basic!.use()
-    close(total(dealt, 'ELATION_SKILL', 'pearl') - before, 0.35 * (100 + battle.elation.punchline))
+    close(total(dealt, 'ELATION_SKILL', 'pearl') - before, 0.35 * (100 + cb))
   })
 })
 

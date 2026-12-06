@@ -168,15 +168,16 @@ describe('her actions, priced as Fribbels prices them', () => {
     closeTo(at(40) / at(0), 1 + 200 / 280)
   })
 
-  it('her own Elation Skill proc: ELATION_SKILL hit 0, 15% with 2 Elation characters, with the Punchline at her next attack', () => {
+  it('her own Elation Skill proc: ELATION_SKILL hit 0, 15% with 2 Elation characters, priced with her Certified Banger', () => {
     const { battle, act, spy, dealt, aha } = setup()
     battle.elation.onBattleStart()
     battle.elation.gainPunchline(28) // 30
     aha()
     expect(sum(dealt, 'ELATION_SKILL')).toBe(0)
+    const cb = battle.elation.certifiedBanger('pearl')
+    expect(cb).not.toBe(battle.elation.punchlineTakenIntoAccount())
     act.basic!.use()
-    const p = battle.elation.punchline
-    const request = spy.last((r) => r.attacker.characterConditionals?.punchlineStacks === p)
+    const request = spy.last((r) => r.attacker.characterConditionals?.punchlineStacks === cb)
     const expected = kernel.actionDamage(request)
     expect(expected.hits.ELATION_SKILL![0]!.scaling).toBeCloseTo(0.15, 12)
     closeTo(sum(dealt, 'ELATION_SKILL'), expected.hits.ELATION_SKILL![0]!.damage)
@@ -217,15 +218,22 @@ describe('Elation DMG on another member\'s stats, priced as Fribbels prices it',
     const { battle, spy, dealt, aha } = setup()
     battle.elation.onBattleStart()
     battle.elation.gainPunchline(28) // 30
+    let cb = -1
+    battle.timeline.bus.on('damageDealt', (d) => {
+      if (d.ability === 'EXTRA' && d.attacker === 'sparxie') cb = battle.elation.certifiedBanger('sparxie')
+    })
     aha()
     const proc = dealt.filter((d) => d.ability === 'EXTRA' && d.attacker === 'sparxie')
     expect(proc).toHaveLength(1)
     const request = spy.last((r) => r.extraHits !== undefined, '1501')
-    expect(request.extraHits).toEqual([{ id: 'pearl.elation_proc', damageType: 'ELATION', multiple: 1, punchline: 30 }])
+    // Priced with Sparxie's own Certified Banger (config, ledger 75), not the Instant's 30 Punchline.
+    expect(cb).toBeGreaterThan(0)
+    expect(cb).not.toBe(30)
+    expect(request.extraHits).toEqual([{ id: 'pearl.elation_proc', damageType: 'ELATION', multiple: 1, punchline: cb }])
     // The battle's number is the kernel's EXTRA hit x 15% ...
     closeTo(proc[0]!.damage, 0.15 * kernel.actionDamage(request).hits.EXTRA![0]!.damage)
-    // ... and Fribbels' own proc for the same state.
-    closeTo(proc[0]!.damage, 0.15 * fribbelsProcPerUnit(request, 30))
+    // ... and Fribbels' own proc for the same state, at that count.
+    closeTo(proc[0]!.damage, 0.15 * fribbelsProcPerUnit(request, cb))
     expect(battle.run().warnings.filter((w) => w.code === 'elation-not-modelled')).toEqual([])
   })
 

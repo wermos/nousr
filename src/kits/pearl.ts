@@ -34,12 +34,17 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   Repellency to offset 60% of that DMG". Allies at 50% HP or lower take 30% less DMG (26.25% at talent Lv8, 33% at E5).
  * - Elation Skill (Dissolve Reason into Elation), used in every Aha Instant: +5 energy. Every ally's next attack additionally deals
  *   Elation DMG of its own Type to the attack target: 10% / 15% / 20% / 40% with 1 / 2 / 3 / 4+ Elation characters (read when the
- *   skill is used). Pearl's own: ELATION_SKILL hit 0 (Fribbels prices her Elation Skill as exactly this hit, on her stats, with
- *   `punchlineStacks`), dealt after her next attack, to the primary target, with the Punchline taken into account then.
+ *   skill is used). The proc's targets and count, from the config (`Avatar_Pearl_00_Ability.json`, modifier
+ *   `MAvatar_Pearl_00_Skill04_Buff`: OnAfterAttack -> `DamageByAttackProperty` on `AttackTargetList.GetAliveOnly`, `ByElationDamage`,
+ *   `IsIndirect`, the owner's damage type, then removed): EVERY enemy the attack hit that is still standing (each at its hit chance),
+ *   priced with the attacker's own Certified Banger as the Punchline count, like every Elation hit outside an Elation Skill (framework
+ *   ledger 75: K3 recording, the proc on the Conductor 46,859 vs 46,921 priced with Yao Guang's 133 Certified Banger; 28,905 with the
+ *   Instant's 40 Punchline). Pearl's own: ELATION_SKILL hit 0 (Fribbels prices her Elation Skill as exactly this hit, on her stats,
+ *   with `punchlineStacks`, set to her Certified Banger while it is dealt), after her next attack.
  *   Each other ally's: an Elation extra hit (K23, `ExtraHit` 'ELATION') her `teammateState` gives that ally while the proc is being
- *   dealt, priced on the ALLY's stats, its own element, with the Punchline taken into account then; dealt by that ally (ability EXTRA,
- *   an Additional part, so it is not itself an attack) after its next attack, to the primary target. This is Fribbels' own proc hit
- *   (Pearl.ts `actionModifiers`: the same builder), moved from the ally's next Elation Skill to its next attack (text).
+ *   dealt, priced on the ALLY's stats, its own element; dealt by that ally (ability EXTRA, an Additional part, so it is not itself an
+ *   attack) after its next attack. This is Fribbels' own proc hit (Pearl.ts `actionModifiers`: the same builder), moved from the
+ *   ally's next Elation Skill to its next attack (text), on the attack's targets and with the attacker's Certified Banger (config).
  * - Technique (Recast Masterwork in Nacre): with her technique on, 20 Certified Banger and Deep Learning with 2 Charge at battle start
  *   on the "currently active character". NouSR has no overworld leader: the kit option `technique_target` (a member key;
  *   schema/kit-options/1503.schema.json) names it; without it the kit picks the first other Elation character in party order (else
@@ -93,7 +98,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Repellency offsets 60% of the DMG after the ally's other reductions and before its shields; Pearl herself is covered.
  * - The low-HP reduction reads current HP when the attack is planned; it holds while Pearl is on the field.
  * - The Elation Skill's tier is read when the skill is used; a second Elation Skill before an ally's attack replaces its pending proc.
- * - "Next attack" = the ally's next action that hits an enemy (an attacking Elation Skill counts); the proc goes to the primary target.
+ * - "Next attack" = the ally's next action that hits an enemy (an attacking Elation Skill counts).
  * - The Imagenate 15% Elation DMG hits all enemies (the attack's own targets; the text names none).
  * - The Ultimate's extra turn comes on top of the 30% advance (the text gives both for 4+ Elation characters).
  * - The extra turn's 60 Punchline is a gain: it counts in `accumulatedPunchline` (Ever-Glorious Magical Girl, Silver Wolf LV.999's
@@ -104,7 +109,6 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - The Archetype's 60% (and E6's 240%): only after an Imagenate for the 60% (the text's "And after attacking" follows the Imagenate
  *   sentence); on every enemy (the text names no target); with the Punchline taken into account when it is dealt (the text names no
  *   count: not a Certified Banger hit); dealt after the Enhanced Basic ATK's own hits; credited to the Archetype (whose stats price it).
- * - An ally's proc uses the Punchline taken into account when it is dealt (as Fribbels' proc reads Pearl's `punchlineStacks`).
  *
  * NOT MODELLED:
  * - Dispels (Sensory Latitude; allies are never debuffed in NouSR). Effect RES has no effect in NouSR.
@@ -230,6 +234,8 @@ export function makePearl(options: PearlOptions = {}): Kit {
       let sensoryBudget = SENSORY_BUDGET
       /** Pending Elation Skill procs: member -> Elation multiple. */
       const procs = new Map<string, number>()
+      /** True while Pearl's own proc is priced: her `punchlineStacks` is then her Certified Banger (config, header). */
+      let pricingOwnProc = false
       /** The Elation extra hit being dealt now, and to whom `teammateState` gives it (`dealElation`). */
       let dealing: { unit: string, hit: ExtraElationHit } | undefined
       /** Archetypes owed the Ultimate's extra turn, in grant order; the one in progress. */
@@ -365,12 +371,27 @@ export function makePearl(options: PearlOptions = {}): Kit {
         const multiple = procs.get(actor)
         if (multiple === undefined || !ATTACK_KINDS.has(action.kind) || !(action.expectedEnemiesHit > 0)) return
         procs.delete(actor)
+        // `AttackTargetList.GetAliveOnly`: every enemy the attack hit that still stands, each at the chance the attack hit it.
+        const targets = action.enemiesHit.filter((x) => battle.enemies.has(x)).map((x) => ({ x, chance: action.hitChance[x] ?? 0 })).filter((t) => t.chance > 0)
+        if (targets.length === 0) return
         if (actor === me) {
-          battle.attack({ attacker: me, ability: 'ELATION_SKILL', parts: [{ shape: 'single', scaling: multiple, hit: 0, additional: true }] })
+          pricingOwnProc = true
+          try {
+            battle.attack({ attacker: me, ability: 'ELATION_SKILL', parts: targets.map((t) => ({ shape: 'single', target: t.x, scaling: multiple * t.chance, hit: 0, additional: true })) })
+          } finally {
+            pricingOwnProc = false
+          }
         } else if (onField(actor)) {
-          // "Additionally deal Elation DMG of their corresponding Type to the attack target": the ally's own element and stats.
-          const hit: ExtraElationHit = { id: procHitId(me), damageType: 'ELATION', multiple: 1, punchline: elation.punchlineTakenIntoAccount() }
-          dealElation(actor, hit, multiple, 'single')
+          // "Additionally deal Elation DMG of their corresponding Type to the attack target": the ally's own element, stats and
+          // Certified Banger (header).
+          const hit: ExtraElationHit = { id: procHitId(me), damageType: 'ELATION', multiple: 1, punchline: elation.certifiedBanger(actor) }
+          dealing = { unit: actor, hit }
+          try {
+            const index = battle.extraHitIndex(actor, hit.id)
+            battle.attack({ attacker: actor, ability: EXTRA_ABILITY, parts: targets.map((t) => ({ shape: 'single', target: t.x, scaling: multiple * t.chance, hit: index, additional: true })) })
+          } finally {
+            dealing = undefined
+          }
         }
       })
 
@@ -513,7 +534,7 @@ export function makePearl(options: PearlOptions = {}): Kit {
             deepLearning: dlActive(),
             certifiedBanger: holdsCb(),
             certifiedBangerStacks: cb,
-            punchlineStacks: elation.punchlineTakenIntoAccount(),
+            punchlineStacks: pricingOwnProc ? elation.certifiedBanger(me) : elation.punchlineTakenIntoAccount(),
             lowestHpTargetHeal: false,
             traceDefToElation: panoptic,
             traceElationToHealing: panoptic,
