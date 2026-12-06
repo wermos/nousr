@@ -459,3 +459,16 @@ Kits `src/kits/theHerta.ts` and `src/kits/phainon.ts`. Their ability configs (`A
    AV at E1). If the last gap is one enemy slot shorter, the spacing is 1/8, not 1/7.
 5. **Teammates while Khaslana fights (PH-B).** A teammate's action-bar position before the Ultimate and right after the final hit.
    Read: the same (the gauges are frozen while they depart).
+
+## Dan Heng • Permansor Terrae's Technique (local fork, 2026-12-06; framework ledger 63, assumptions DH-T1 to DH-T3)
+
+Kit `src/kits/danHengPT.ts`, kit option `technique_bondmate`. The ability config (`Avatar_DanHengPT_00_Ability.json`, datamine
+957e082) settles who gets the free Skill (the overworld leader), that it costs no Skill Point and that it gives the Skill's energy.
+Use his Technique, switch to the damage dealer, enter the fight:
+
+1. **Bondmate and energy at the start (DH-T1).** Before the first turn: the leader has the Bondmate mark, every ally has his Shield,
+   his energy is the start energy + 30 x his ERR, and the Skill Points are unchanged.
+2. **The Souldragon's first action (DH-T2).** Read: about 60.6 AV after the start (10000 / 165), earlier by 15% of a gauge per attack of
+   the Bondmate before it; it does not wait for his first turn.
+3. **Order at battle entry (DH-T3).** With Yao Guang's Technique too, which comes first (her Zone or his Shield)? And can an Ultimate be
+   cast before his Skill? NouSR: his Skill runs after every battle-start effect, before the first Ultimate window.

@@ -474,6 +474,24 @@ describe('the Ultimate and the transformation (E1)', () => {
     expect(seen).toEqual(['enemy1:start:true', 'enemy2:start:true', 'enemy3:start:true', 'ph:start:false', 'ph:acted:true', 'a:start:false'])
   })
 
+  it('an Ultimate in the window before the turn\'s action does not count as the turn\'s action', () => {
+    const t = setup(1)
+    charge(t, 12)
+    let before: boolean | undefined
+    let after: boolean | undefined
+    t.battle.timeline.bus.on('turnStart', (turn) => {
+      if (turn.unit !== 'a' || before !== undefined) return
+      t.battle.member('a').instance.actions.ultimate!.use() // a's own Ultimate before its Basic ATK (as Dan Heng PT's at a Souldragon turn)
+      before = t.ph.actions.ultimate!.canUse()
+    })
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.actor === 'a' && a.kind === 'basic' && after === undefined) after = t.ph.actions.ultimate!.canUse()
+    })
+    t.battle.run()
+    expect(before).toBe(false)
+    expect(after).toBe(true)
+  })
+
   it('cast in an ally character\'s turn, every buff on that character lasts 1 turn longer', () => {
     const t = setup(1, {
       policy: [

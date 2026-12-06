@@ -6,7 +6,8 @@ import { loadEnemyProfile } from '../enemy/profile'
 import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest } from '../kernel/types'
 import type { Rule } from '../scenario/types'
-import { DanHengPT, danHengPTScalings, shieldAmount, SOULDRAGON_SPD, TOUGHNESS_FOLLOW_UP } from './danHengPT'
+import { DanHengPT, danHengPTScalings, makeDanHengPT, shieldAmount, SOULDRAGON_SPD, TOUGHNESS_FOLLOW_UP } from './danHengPT'
+import { KITS, kitFor } from './index'
 import type { Kit } from './kit'
 
 const profile = loadEnemyProfile('generic-moc')
@@ -629,5 +630,97 @@ describe('Dan Heng PT: E1 and a Bondmate who changes after the Ultimate', () => 
     act.skill!.use('dps')
     expect(switchFor('dps')).toMatchObject({ bondmate: true, e1ResPen: true })
     expect(switchFor('sup')).toMatchObject({ bondmate: false, e1ResPen: false })
+  })
+})
+
+describe('Dan Heng PT: the Technique (Earthrend), a free Skill on the overworld leader at battle start', () => {
+  /** The state when the first turn of the battle starts (after every battle-start effect). */
+  const atFirstTurn = (s: ReturnType<typeof setup>) => {
+    let seen: { sp: number, energy: number, bondmate: boolean, dragon: boolean, shields: number[], bondmateOf: Record<string, unknown> } | undefined
+    const switchFor = (key: string) => s.battle.member('dhpt').instance.teammateState(s.battle.member(key), s.battle.primary).characterConditionals!
+    s.battle.timeline.bus.on('turnStart', () => {
+      seen ??= {
+        sp: s.battle.skillPoints,
+        energy: s.battle.party.get('dhpt').energy,
+        bondmate: s.read('has_bondmate') as boolean,
+        dragon: s.read('souldragon') as boolean,
+        shields: ['dhpt', 'dps', 'sup'].map((k) => s.battle.party.shield(k)),
+        bondmateOf: Object.fromEntries(['dps', 'sup'].map((k) => [k, switchFor(k)])),
+      }
+    })
+    const result = s.battle.run()
+    return { seen: seen!, result }
+  }
+  const on = { energy: 0, skillPoints: 5, techniques: true }
+
+  it('with techniques on: the Skill on the first other member, no Skill Point, 30 energy, Shields, Souldragon at AV 10000 / 165', () => {
+    const s = setup({ start: on })
+    const { seen, result } = atFirstTurn(s)
+    expect(seen.sp).toBe(5)
+    expect(seen.energy).toBe(30)
+    expect(seen.bondmate).toBe(true)
+    expect(seen.dragon).toBe(true)
+    expect(seen.shields).toEqual([1000, 1000, 1000])
+    expect(seen.bondmateOf.dps).toMatchObject({ bondmate: true, sourceAtk: ATK })
+    expect(seen.bondmateOf.sup).toMatchObject({ bondmate: false, sourceAtk: 0 })
+    // One action of his, his Skill at AV 0, before any turn, with no Skill Point spent.
+    expect(result.actions[0]).toMatchObject({ actor: 'dhpt', action: 'skill', kind: 'skill', at: 0, skillPointsBefore: 5, skillPointsAfter: 5 })
+    expect(result.actions.filter((a) => a.at === 0 && a.actor === 'dhpt')).toHaveLength(1)
+    // An inserted action does not use his turn: Sylvanity's 40% still puts it at 60 AV (100 SPD).
+    expect(s.turns.find((t) => t.unit === 'dhpt')!.at).toBeCloseTo(60, 9)
+    expect(s.turns.find((t) => t.unit === DRAGON)!.at).toBeCloseTo(10_000 / SOULDRAGON_SPD, 9)
+  })
+
+  it('is inserted after every member\'s battle-start effects (K37), even a teammate after him in party order', () => {
+    const seenAtStart: boolean[] = []
+    let probeBattle: Battle | undefined
+    const Probe: Kit = {
+      ...Ally,
+      create: (battle, self) => {
+        probeBattle = battle
+        return { ...Ally.create(battle, self), onBattleStart: () => void seenAtStart.push(battle.member('dhpt').instance.quantities!.has_bondmate!() as boolean) }
+      },
+    }
+    const s = setup({ start: on, members: [dhpt(), { ...ally('dps'), kit: Probe }, ally('sup')] })
+    const { seen } = atFirstTurn(s)
+    expect(seenAtStart).toEqual([false])
+    expect(seen.bondmate).toBe(true)
+    expect(() => probeBattle!.insertAtBattleStart(() => {})).toThrow(/already started/)
+  })
+
+  it('the default is the first other member in party order, wherever he stands', () => {
+    const s = setup({ start: on, eidolon: 4, members: [ally('sup'), dhpt(4), ally('dps')] })
+    s.battle.run()
+    expect(s.battle.party.damageTakenMultiplier('sup')).toBeCloseTo(0.8, 12)
+    expect(s.battle.party.damageTakenMultiplier('dps')).toBe(1)
+  })
+
+  it('technique_bondmate picks the member', () => {
+    const named = (key: string): MemberSetup => ({ ...dhpt(4), kit: makeDanHengPT({ techniqueBondmate: key }) })
+    const s = setup({ start: on, members: [named('sup'), ally('dps'), ally('sup')] })
+    const { seen } = atFirstTurn(s)
+    expect(seen.bondmateOf.sup).toMatchObject({ bondmate: true, sourceAtk: ATK })
+    expect(seen.bondmateOf.dps).toMatchObject({ bondmate: false })
+    expect(s.battle.party.damageTakenMultiplier('sup')).toBeCloseTo(0.8, 12)
+    expect(() => setup({ start: on, members: [named('dhpt'), ally('dps'), ally('sup')] }).battle.run()).toThrow(/cannot be himself/)
+    expect(() => setup({ start: on, members: [named('evernight'), ally('dps'), ally('sup')] }).battle.run()).toThrow(/not a member/)
+  })
+
+  it('through the registry: the scenario option configures the kit', () => {
+    const kit = kitFor('1414', KITS, { technique_bondmate: 'sup' })
+    const s = setup({ start: on, members: [{ ...dhpt(), kit }, ally('dps'), ally('sup')] })
+    expect(atFirstTurn(s).seen.bondmateOf.sup).toMatchObject({ bondmate: true })
+  })
+
+  it('with techniques off (the scenario\'s, or his own): no Skill, no Bondmate, no Souldragon, as before', () => {
+    for (const s of [
+      setup({ start: { ...on, techniques: false } }),
+      setup({ start: on, members: [{ ...dhpt(), technique: false }, ally('dps'), ally('sup')] }),
+    ]) {
+      const { seen, result } = atFirstTurn(s)
+      expect(seen).toMatchObject({ sp: 5, energy: 0, bondmate: false, dragon: false, shields: [0, 0, 0] })
+      expect(result.actions.filter((a) => a.actor === 'dhpt' && a.kind === 'skill')).toHaveLength(0)
+      expect(s.turns.find((t) => t.unit === 'dhpt')!.at).toBeCloseTo(60, 9)
+    }
   })
 })

@@ -3,7 +3,7 @@ import { Anaxa } from './anaxa'
 import { Castorice, makeCastorice } from './castorice'
 import { type AfterOrder, Cyrene, makeCyrene } from './cyrene'
 import { Hyacine } from './hyacine'
-import { DanHengPT } from './danHengPT'
+import { DanHengPT, makeDanHengPT } from './danHengPT'
 import { FuXuan } from './fuXuan'
 import { JingYuan } from './jingYuan'
 import { RobinSummeretto } from './robinSummeretto'
@@ -52,7 +52,12 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     // Reviewed 2026-11-14, then fixed in engine passes A and B. Readings awaiting an in-game check are marked IN-GAME CHECK.
     { name: 'Silver Wolf', kit: SilverWolf },
     { name: 'Welt', kit: Welt },
-    { name: 'Dan Heng • Permansor Terrae', kit: DanHengPT },
+    {
+      name: 'Dan Heng • Permansor Terrae',
+      kit: DanHengPT,
+      configure: (o: KitOptions) =>
+        makeDanHengPT({ ...(o.technique_bondmate !== undefined && { techniqueBondmate: o.technique_bondmate as string }) }),
+    },
     // Reviewed 2026-11-14/15, then fixed. Readings awaiting an in-game check are marked IN-GAME CHECK.
     { name: 'Sunday', kit: Sunday },
     { name: 'Fu Xuan', kit: FuXuan },

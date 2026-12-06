@@ -785,6 +785,20 @@ export class Battle {
     return [...this.memospriteMap.values()].filter((s) => s.owner === owner).map((s) => s.id)
   }
 
+  /** Inserted actions queued at battle entry (`insertAtBattleStart`); undefined once they have run. */
+  private battleStartInserts: Array<() => void> | undefined = []
+
+  /**
+   * Queues an action the game inserts when the battle is entered (K37: `TurnInsertAction` from an `OnEnterBattle` callback, e.g. Dan
+   * Heng • Permansor Terrae's Technique Skill). Call it from `onBattleStart`. The queued bodies run in queue order after every
+   * member's `onBattleStart` (so after every battle-start effect a kit models there) and before the first Ultimate window and the
+   * first turn; each body performs its own action (`performAction`). It is not a turn: no gauge, no turn events.
+   */
+  insertAtBattleStart(body: () => void): void {
+    if (this.battleStartInserts === undefined) throw new Error('insertAtBattleStart: the battle has already started (call it from onBattleStart)')
+    this.battleStartInserts.push(body)
+  }
+
   /**
    * Gives a unit (a member, a summon or a memosprite) an extra turn: taken right after the action in progress resolves, with
    * the Ultimate window around it like any turn, and without touching its gauge. For a memosprite with no SPD it is the only
@@ -1683,6 +1697,10 @@ export class Battle {
   run(): BattleResult {
     this.elation.onBattleStart()
     for (const member of this.members) member.instance.onBattleStart?.({ techniques: member.technique ?? this.setup.start.techniques })
+    // K37: actions inserted at battle entry, after every battle-start effect and before the first Ultimate window and turn.
+    const inserts = this.battleStartInserts ?? []
+    this.battleStartInserts = undefined
+    for (const body of inserts) body()
     this.enemies.settle()
     this.ultimateWindow()
     const stage = this.setup.stage
