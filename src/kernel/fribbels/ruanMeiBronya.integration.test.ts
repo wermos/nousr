@@ -29,7 +29,7 @@ import { FribbelsKernel } from './fribbelsKernel'
  *   ATK +15%, Battlefield DEF +20%).
  * - Overtone's Weakness Break Efficiency reaches the kernel's `breakEfficiency` (+50%) on Archer's request.
  * - Ruan Mei's Talent and Thanatoplum Break DMG are 120% / 50% of her own kernel BREAK number against that enemy.
- * - Bronya's Ultimate snapshot is her CRIT DMG before the Ultimate; But the Battle Isn't Over's `postSkillDmgBuff` is Fribbels' +30%.
+ * - Bronya's Ultimate snapshot is her basic (sheet) CRIT DMG, the kernel's `basicStats` (CriticalDamageBase); But the Battle Isn't Over's `postSkillDmgBuff` is Fribbels' +30%.
  */
 
 const archerBuild: KernelBuild = {
@@ -102,13 +102,14 @@ const ruanMei = (): MemberSetup => ({
   kernel: { unit: { characterId: '1303', lightConeId: '21025', eidolon: 0, superimposition: 5 }, build: ruanMeiBuild },
   equipment: { lightCone: PastAndFuture, sets: [{ module: ThiefOfShootingMeteor, pieces: 4 }, { module: LushakaTheSunkenSeas, pieces: 2 }] },
 })
+const BRONYA_UNIT = { characterId: '1101', lightConeId: '23003', eidolon: 3, superimposition: 1 }
 const bronya = (): MemberSetup => ({
   key: 'bronya',
   kit: Bronya,
   eidolon: 3,
   affinitiveEidolon: false,
-  stats: { maxHp: BIG, def: 1000, baseSpd: 99, effectRes: 0.2 },
-  kernel: { unit: { characterId: '1101', lightConeId: '23003', eidolon: 3, superimposition: 1 }, build: bronyaBuild },
+  stats: { maxHp: BIG, def: 1000, baseSpd: 99, effectRes: 0.2, critDmg: kernel.basicStats(BRONYA_UNIT, bronyaBuild).CD },
+  kernel: { unit: BRONYA_UNIT, build: bronyaBuild },
   equipment: { lightCone: ButTheBattleIsntOver, sets: [{ module: SacerdosRelivedOrdeal, pieces: 4 }, { module: BrokenKeel, pieces: 2 }] },
 })
 
@@ -200,14 +201,14 @@ describe('Bronya through the kernel', () => {
   it('Skill on Archer + Ultimate + Technique (E3): DMG +66% +10%, ATK +59.4% +15%, CRIT DMG 16.8% x hers + 21.6%, DEF +20%', () => {
     const { battle, spy, act } = setup(bronya(), generic.toughness, true)
     battle.member('bronya').instance.onBattleStart!({ techniques: true })
-    const cdBefore = battle.combatStats('bronya').CD
+    const sheetCd = kernel.basicStats(BRONYA_UNIT, bronyaBuild).CD
     act.skill!.use('archer')
     battle.party.setEnergy('bronya', 120)
     act.ultimate!.use()
     battle.member('archer').instance.actions.basic!.use()
     const request = spy.last('1015')
     const snap = entry(request, '1101').characterConditionals!.teammateCDValue as number
-    closeTo(snap, cdBefore)
+    closeTo(snap, sheetCd)
     expect(entry(request, '1101').characterConditionals).toEqual({
       teamDmgBuff: true, skillBuff: true, ultBuff: true, battleStartDefBuff: true, techniqueBuff: true, e2SkillSpdBuff: false, teammateCDValue: snap,
     })

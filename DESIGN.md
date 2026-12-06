@@ -93,6 +93,10 @@ Consequence of S6 to keep in mind: with an enemy profile, effects that trigger o
 - **Threshold effects on expected values.** "Energy full → Ult", stack thresholds and similar are evaluated on
   expected-value state. The average over real fights can differ (a threshold on an average is not the average
   of thresholds). If in-game results disagree, fix the model and log it here.
+- **Thanatoplum Rebloom on random-target hits uses a 50% threshold** (Ruan Mei, `REBLOOM_MIN_CHANCE` in `src/kits/ruanMei.ts`). The
+  config puts Rebloom on every enemy the attack hit; expected value cannot put it on part of an enemy, so it goes on an enemy whose
+  chance of having been hit (`actionUsed.hitChance`, for a bounce attack 1 - (1 - 1/M)^N) is 50% or more. Exact for single, blast and
+  AoE hits; matters only for bounce attackers in her Zone.
 - **Debuffs always land.** Effect Hit Rate keeps its stat value but never fails a roll.
 - **"Enemies hit" counts every enemy a random-target attack could reach.** Expected value spreads random hits
   over all enemies (K2), so an action's `enemiesHit` lists all of them, even when a few random hits would on
@@ -230,7 +234,7 @@ list, ordered by effect on results and with step-by-step procedures, is `docs/in
 | Cyrene | Do teammates' Ultimates (activated by the energy fill) come before or after Demiurge's extra turn? | **Settled by Smitty in game, 2026-11-15: before.** The Ultimate window runs to the end before the timeline gives the extra turn, and again before Demiurge's turn starts; no engine change was needed, a test pins it |
 | Castorice | Does Contained Dark Tide count overheal? | **Settled by Smitty in game, 2026-11-15: yes** (Newbud 47% to 63% from Hyacine's Ultimate on 3 full-HP allies); the full heal (`amount + overheal`) counts, still capped at 12% of max Newbud per ally per action |
 | Hyacine | Does her Ultimate heal use her Max HP before or after After Rain's buff? | **Settled by Smitty in game, 2026-11-15: before.** 4,946 Max HP, 34.5% Outgoing Healing, Lv10: +1,073 on allies, +1,288 on Little Ica. The Ultimate heals first, then starts After Rain |
-| Past and Future | "The next ally taking action": a character's turn start (not a summon such as Lightning-Lord, not a memosprite, not an Ultimate in the window)? Fribbels sends it to the memosprite for owners like Castorice | A character's turn start; summons and memosprites never get it |
+| Past and Future | "The next ally taking action": a character's turn start (not a summon such as Lightning-Lord, not a memosprite, not an Ultimate in the window)? Fribbels sends it to the memosprite for owners like Castorice | **Settled by the data (local fork, 2026-12-06, framework review EQ-1):** at the wearer's Skill end it goes at once to the ally first in the action order (`Ability21025` `ByIsTopActionDelayTarget`, `MaxNumber 1`), until that ally's next turn ends, so an Ultimate in the window gets it. Characters only here; whether a memosprite can be picked is still an IN-GAME CHECK. Same for But the Battle Isn't Over (`Ability23003`) |
 
 
 - **"Highest HP" tie-break** when the primary is not among the tied enemies: first in standing order (as
@@ -432,7 +436,8 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
 - **Recovery hold (2026-12-06, Ruan Mei's Thanatoplum Rebloom).** `Enemies.addRecoveryHold(rule)`: asked when a Weakness Broken enemy's
   turn comes and it would recover (not at a frozen turn, not at `resetToughness`); a rule that returns a delay keeps it broken, its turn
   passes without an action (`enemyTurnSkipped`, reason `break-extended`; durations on it tick, as at a frozen turn: IN-GAME CHECK) and its
-  next turn comes after that share of a gauge counted from 0. The rule does the rest of the effect (Break DMG). Tests:
+  next turn comes after that share of a gauge counted from 0. The rule does the rest of the effect (Break DMG); an enemy that Break DMG
+  defeats gets no hold, and an enemy taken to 0 HP at its own turn start leaves (or revives) before its turn (`Battle.takeTurn`). Tests:
   `src/battle/recoveryHold.test.ts`. Kits Ruan Mei (1303) and Bronya (1101) and their equipment: docs/in-game-checks.md.
 - **Not modelled (each a run warning, `stage-not-modelled`):** enemy mechanics other than the above (counters, crowd control on allies, damage reduction while
   unbroken outside the primitives above, HP-conversion "Corrosion", marks, heals by enemies, the Guide's Fragrance-of-Death variants;

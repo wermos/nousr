@@ -91,6 +91,7 @@ describe('Past and Future', () => {
   it("lands on the next ally to take action, only for that ally's turn", () => {
     const { battle, told, skill } = setup()
     skill('dps')
+    expect(told('dps')).toBe(true)
     const seen: Array<{ unit: string, dps: unknown, sup: unknown, sunday: unknown }> = []
     battle.timeline.bus.on('turnStart', (t) => {
       if (t.unit === 'sunday' || t.unit === 'dps' || t.unit === 'sup') seen.push({ unit: t.unit, dps: told('dps'), sup: told('sup'), sunday: told('sunday') })
@@ -113,6 +114,34 @@ describe('Past and Future', () => {
     // dps (90 SPD) acts before sup (80 SPD): it gets the buff, and sup, the Skill's target, does not.
     expect(seen[0]).toEqual({ unit: 'dps', dps: true, sup: false })
     expect(seen.find((t) => t.unit === 'sup')).toEqual({ unit: 'sup', dps: false, sup: false })
+  })
+
+  it('lands at once when the Skill resolves (an Ultimate in the window gets it), on the ally first in the order then (config: ByIsTopActionDelayTarget)', () => {
+    const { battle, told, skill } = setup({ supPath: 'Harmony' })
+    skill('sup')
+    // Not advanced, sup (80) is behind dps (90): dps is first in the order and holds the boost before its turn starts.
+    expect(told('dps')).toBe(true)
+    expect(told('sup')).toBe(false)
+    // The order changes before anyone acts: sup now takes the next turn, but the boost stays on dps (picked at the Skill's end).
+    battle.timeline.advance('sup', 1)
+    const seen: Array<{ unit: string, dps: boolean, sup: boolean }> = []
+    battle.timeline.bus.on('turnStart', (t) => {
+      if (t.unit === 'dps' || t.unit === 'sup') seen.push({ unit: t.unit, dps: told('dps'), sup: told('sup') })
+    })
+    battle.run()
+    expect(seen[0]).toEqual({ unit: 'sup', dps: true, sup: false })
+    expect(seen.find((t) => t.unit === 'dps')).toEqual({ unit: 'dps', dps: true, sup: false })
+    // Gone after dps's turn.
+    expect(seen.filter((t) => t.unit === 'dps')[1]).toEqual({ unit: 'dps', dps: false, sup: false })
+  })
+
+  it('passes over a memosprite first in the order (characters only: the IN-GAME CHECK reading)', () => {
+    const { battle, told, skill } = setup({ supPath: 'Harmony' })
+    battle.addMemosprite({ id: 'dps.m', owner: 'dps', name: 'x', maxHp: 100, baseAggro: 4, baseSpd: 500, gauge: 0, takeTurn: () => undefined })
+    expect(battle.timeline.order()[0]!.unit).toBe('dps.m')
+    skill('sup')
+    expect(battle.timeline.modifiers.has('dps.m', 'lightcone.21025.dmg:sunday')).toBe(false)
+    expect(told('dps')).toBe(true)
   })
 
   it('does not reach the wearer, and a second Skill before anyone acts does not stack', () => {

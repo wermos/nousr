@@ -18,8 +18,8 @@ import type { EquipmentInstance, SetModule, SetPieces } from './equipment'
  * `source` is the wearer and whose `target` is an ally character other than the wearer is recorded against that action's serial
  * (`Battle.actionSerialInProgress`). When the wearer's own Skill or Ultimate resolves (`actionUsed`, `actor` the wearer, `kind` 'skill'
  * or 'ultimate', same serial), the recorded ally is the ability target and gains one stack. What this excludes:
- * - buffs the wearer gives outside its Skill or Ultimate (Basic ATK, follow-ups, the start of battle, turn-start passives such as
- *   Past and Future's, buffs given from an `actionUsed` listener such as Memory's Curtain Never Falls'): their serial is not the
+ * - buffs the wearer gives outside its Skill or Ultimate (Basic ATK, follow-ups, the start of battle, turn-start passives, buffs
+ *   given from an `actionUsed` listener such as Memory's Curtain Never Falls' and Past and Future's): their serial is not the
  *   wearer's Skill or Ultimate, or there is none;
  * - buffs on memosprites and summons (Sunday's Skill advances the target's memosprites; only a character can be "the ability
  *   target" here) and debuffs on enemies: the target is not an ally character;

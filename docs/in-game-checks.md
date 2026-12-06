@@ -551,9 +551,11 @@ these readings; the IDs are the reviews' (framework `validation/review-inherited
 Kits `src/kits/ruanMei.ts` and `src/kits/bronya.ts` (game text + their decoded ability configs, `Avatar_RuanMei_00_Ability.json` /
 `Avatar_Bronya_00_Ability.json`); Thanatoplum Rebloom runs on the engine's recovery hold (`Enemies.addRecoveryHold`). Settled by the
 data, not listed here: Ruan Mei's Technique is her Skill inserted at battle entry with its 30 energy (as Dan Heng PT's); Rebloom stays on
-an enemy after the Zone ends and goes when she is downed; the Talent's Break DMG scales with the enemy's max Toughness; Bronya's Skill on
-another ally sets its action delay to 0; her Ultimate reads her CRIT DMG at the cast and is added with `LifeStepImmediately`; E1's
-cooldown is a lifetime-1 modifier on her; the Technique is first-wave only.
+an enemy after the Zone ends and goes when she is downed; a break a mechanic ends (`resetToughness`) triggers Rebloom's Break DMG and
+removes it, with no delay (`OnEndBreak`); the Talent's SPD goes to memosprites too, also ones summoned later (`OnListenCharacterCreate`,
+`TeamLight`); the Talent's Break DMG scales with the enemy's max Toughness; Bronya's Skill on another ally sets its action delay to 0; her
+Ultimate reads her `CriticalDamageBase` at the cast and is added with `LifeStepImmediately`; E1's cooldown is a lifetime-1 modifier on
+her; the Technique is first-wave only (framework review 2026-12, RM-1 / RM-2 / BR-1).
 
 1. **Held turn (RM1).** When Rebloom keeps an enemy broken, NouSR runs the enemy's turn without an action (durations on the enemy tick,
    as at a frozen turn) and gives its next turn after (20% x her Break Effect + 10%) of a gauge counted from 0. Check: an enemy with a
@@ -563,14 +565,25 @@ cooldown is a lifetime-1 modifier on her; the Technique is first-wave only.
 3. **Random hits (RM3).** Rebloom goes on an enemy a random-target attack hit with a chance of 50% or more (expected value cannot put it
    on part of an enemy). Matters only for bounce attackers in the Zone.
 4. **Days Wane (RM4).** Its 5 energy (`ModifySPNew AddValue`) is scaled by Energy Regeneration Rate. Check: her energy at a turn start.
-5. **Talent SPD (RM5).** Goes to the other characters, not to memosprites.
-6. **Bronya's Ultimate CRIT DMG (BR1).** NouSR reads her in-battle CRIT DMG at the cast (team buffs such as Broken Keel's included); the
-   config reads her `CriticalDamageBase`, which may leave in-battle buffs out. Check: an ally's CRIT DMG before and after her Ultimate.
+5. **Talent SPD (RM5).** Settled by the config (framework review RM-1): memosprites get it too, at battle start and when summoned.
+   Note: Robin Summeretto's Songbirds take 180% of her buffed SPD as their base (that kit's own IN-GAME CHECK), so with Ruan Mei the
+   +10% counts in both; if the Songbirds' share reads Robin's unbuffed SPD, that kit changes, not this one.
+6. **Bronya's Ultimate CRIT DMG (BR1).** The config reads her `CriticalDamageBase` (framework review BR-1); NouSR reads it as her sheet
+   CRIT DMG without in-battle buffs (Fribbels' basic stats: base, traces, light cone, relics, always-on set parts such as a 2-piece's
+   CRIT DMG). Open: exactly what Base holds. Check: Bronya's character-screen CRIT DMG, then an ally's CRIT DMG before and after her
+   Ultimate, once alone and once with a teammate's CRIT DMG buff on Bronya at the cast (Broken Keel worn by an ally at 30% Effect RES):
+   the ally's gain should be 16.8% x the screen value + 21.6% both times.
 7. **LifeStepImmediately (BR2).** Cast during an ally's turn (after its action), that ally's turn counts as one of the 2. Check: her
    Ultimate right after Archer's action; how many of his turns keep the buff.
 8. **E2 timing (BR3).** The SPD +30% comes after the target's next action of any kind (its Ultimate included); on herself, right after
    that Skill.
 9. **Party DEF (BR4).** Battlefield's DEF +20% reaches the kernel (`battleStartDefBuff`) but not the party's DEF against enemy hits.
-10. **But the Battle Isn't Over (EQ1, EQ2).** The Skill Point on the 1st, 3rd, 5th... Ultimate (not the 2nd, 4th...), and Bronya's
-    all-ally Ultimate counts as "on an ally". Check: Skill Points after her first two Ultimates.
+10. **Past and Future / But the Battle Isn't Over: can a memosprite get the DMG boost?** Settled by the configs (`Ability21025` /
+    `Ability23003`, framework review EQ-1, 2026-12-06): at the wearer's Skill end the boost goes at once to the ally first in the action
+    order (`ByIsTopActionDelayTarget` over `AllTeammate`, wearer excluded, `MaxNumber 1`), lifetime 1, so an Ultimate that ally casts
+    before its turn gets it. Open: NouSR picks characters only; `AllTeammate` may include a memosprite on the order. Check: Sunday (or
+    Ruan Mei) with Past and Future, a memosprite owner (Castorice with Netherwing, Hyacine with Little Ica) whose memosprite is first in
+    the order at the Skill's end: does the memosprite's buff list show the light cone's DMG boost? Also settled by the config, no check
+    needed: the Skill Point comes on the 1st, 3rd, 5th... Ultimate on an ally (the cooldown ends at the wearer's next Ultimate of any
+    kind), and Bronya's all-ally Ultimate counts as "on an ally" (its targets are team members).
 11. **Thief of Shooting Meteor (EQ3).** The 4-piece's 3 energy is ERR-scaled and comes per enemy broken.

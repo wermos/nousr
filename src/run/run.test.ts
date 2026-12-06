@@ -136,7 +136,7 @@ describe('building a battle from a scenario', () => {
     const { scenario, options } = setup()
     const battle = buildBattleSetup(scenario, 'solo', 3, options)
     const member = battle.members[0]!
-    expect(member.stats).toEqual({ maxHp: 1_000_000, def: 1200, baseSpd: 101, spdFlat: 33.5, energyRegen: 0.194, effectRes: 0.35 })
+    expect(member.stats).toEqual({ maxHp: 1_000_000, def: 1200, baseSpd: 101, spdFlat: 33.5, energyRegen: 0.194, effectRes: 0.35, critDmg: 1 })
     expect(member.stats.baseSpd + member.stats.spdFlat!).toBe(BASIC.SPD)
   })
 

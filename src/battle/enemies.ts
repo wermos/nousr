@@ -795,6 +795,8 @@ export class Enemies {
     if (atTurnStart) {
       for (const rule of this.recoveryHolds) {
         const gauge = rule(enemy)
+        // The rule's own Break DMG may have defeated it: no hold on an enemy that is gone.
+        if (!this.has(enemy)) return
         if (gauge === undefined) continue
         if (!(gauge >= 0)) throw new Error(`A recovery hold on ${enemy} returned ${gauge}: the delay must be a share of a full gauge, 0 or more`)
         this.held.set(enemy, gauge)

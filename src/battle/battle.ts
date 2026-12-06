@@ -114,6 +114,11 @@ export interface MemberSetup {
     energyRegen?: number
     /** Basic (out-of-combat) Effect RES as a fraction, from the kernel's basic stats. For equipment modules (Broken Keel). */
     effectRes?: number
+    /**
+     * Basic (out-of-combat) CRIT DMG as a fraction (0.5 base + traces + light cone + relics + always-on set parts), from the kernel's
+     * basic stats. For a kit that reads the game's `CriticalDamageBase` (Bronya's Ultimate).
+     */
+    critDmg?: number
   }
   /** How the damage kernel knows this member. */
   kernel: { unit: KernelUnit, build: KernelBuild }
@@ -1763,8 +1768,11 @@ export class Battle {
   }
 
   private takeTurn(turn: TurnInfo): void {
-    if (this.enemies.has(turn.unit)) {
-      this.enemies.takeTurn(turn)
+    if (this.enemies.known(turn.unit)) {
+      // An enemy taken to 0 HP at its own turn start, outside any action (Thanatoplum Rebloom's Break DMG in a recovery hold), leaves
+      // or revives first (`Enemies.settle`); a defeated one takes no turn.
+      if (!this.enemies.has(turn.unit)) this.enemies.settle()
+      if (this.enemies.has(turn.unit)) this.enemies.takeTurn(turn)
       this.ultimateWindow()
       return
     }
