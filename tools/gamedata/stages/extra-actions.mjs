@@ -18,8 +18,10 @@
 // Winged Serpent's Charge) stops it too, and removing that modifier (OnDestroy adds it) restarts. A skill that adds a bare `OneMore`
 // to the caster (no count) gives 1. Confirmed 2026-12-07 on 24 holder turns in 3 recordings (ledger 74): every turn that starts holding
 // OneMorePerTurn has two actions (the Judge 12 of 12, Gepard, Hoolay, the Rebel, the Winged Serpent, the Spectral Envoy).
-// Not read: AI decisions on "holds OneMore" are not re-evaluated per action (the patterns come from rotations.mjs / ai-rotation.mjs
-// with the first-action branch resolved by hand where it matters: the Judge's Name the Culprit); removals behind conditions (the
+// Skills whose abilities the game inserts outside the monster's turns (a summon's insert, a teammate's skill, a state's end): the same
+// per-skill `stops` / `restarts` apply when the engine runs that event (2026-12-07, ledger 77: the Daybreak rangers' Skill03 inserts
+// at their summon remove it, the full tally's Skill05 re-adds it; src/battle/enemies.ts applySkillOneMore, a tally state's enteredBy /
+// exitedBy). AI decisions on "holds OneMore" are branch steps evaluated per action (ai-rotation.mjs). Not read: removals behind conditions (the
 // Spectral Envoy's Heaven's Fall watcher, Gepard's AICounter 5 watcher, Cocolia's AIFlag watcher) are not read: the holder default holds.
 // Evidence: recording 2026.12.07 01.11.22.49 (ledger 74): Hoolay (Monster_W2_LycanKing_00, holder from its battle-start passive) took
 // an "Extra Action" after every action of its own turn, each the next step of its pattern; the Rocking Rebel (Monster_W4_Claymore_02)

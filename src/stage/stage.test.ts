@@ -491,6 +491,10 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
       ],
     })
     expect(c.find((x) => x.kind === 'immunity-from-summons')).toMatchObject({ toughnessProtection: true })
+    // Its AI walk (auto) with branch steps: AIFlag 2 "holds OneMore: Soulmend Shears and stay, else ..." (K3: s01+s03, then s01+s02).
+    const boss = loadStage('as-3023-4-node1').enemies[conductor]!
+    expect(boss.phases![0]!.opening.map((a) => a.id)).toEqual(['skill01', 'first?skill01!:skill03'])
+    expect(boss.phases![0]!.pattern.map((a) => a.id)).toEqual(['skill01', 'first?skill01!:skill02'])
     const types: Record<string, string> = { 'daybreak-squadron-blazeweaver-5013052': 'Fire', 'daybreak-squadron-cinderborne-5013072': 'Physical', 'daybreak-squadron-azurewing-5013042': 'Quantum', 'daybreak-squadron-dawnlance-5013062': 'Imaginary' }
     for (const [key, type] of Object.entries(types)) {
       expect(of('as-3023-4-node1', key).find((x) => x.kind === 'tally-state'), key).toMatchObject({
