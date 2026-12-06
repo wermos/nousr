@@ -492,8 +492,6 @@ export class Battle {
   /** Damage booked with no action in progress and no `actionUsed` being answered (battle start, enemy turns). */
   private unattributed = 0
   private readonly kernelCache = new Map<string, DamageResult>()
-  /** One number per build object sent to the kernel (`askKernel`'s cache key). */
-  private readonly buildIds = new Map<KernelBuild, number>()
   private kernelCalls = 0
   private readonly damageByCycle: number[]
   private readonly damageByMember: Record<string, number> = {}
@@ -1947,9 +1945,11 @@ export class Battle {
    * that price to the same request are one entry. A single entry with `present` undefined means nothing is uncertain.
    */
   private kernelWorlds(attacker: Member, enemy: UnitId): KernelWorld[] {
-    const uncertain = [...this.timeline.modifiers.on(enemy), ...this.members.flatMap((m) => this.timeline.modifiers.on(m.key))].filter(
-      (m) => m.chance < 1,
-    )
+    // The enemy's modifiers, then each member's in member order (plain loops: this runs for every price, perf-2026-12.md).
+    const { modifiers } = this.timeline
+    const uncertain: Modifier[] = []
+    for (const m of modifiers.on(enemy)) if (m.chance < 1) uncertain.push(m)
+    for (const member of this.members) for (const m of modifiers.on(member.key)) if (m.chance < 1) uncertain.push(m)
     if (uncertain.length === 0) return [{ weight: 1, present: undefined, result: this.priceWorld(attacker, enemy, undefined) }]
     if (uncertain.length > MAX_UNCERTAIN_MODIFIERS) {
       throw new Error(
@@ -1998,6 +1998,7 @@ export class Battle {
     let gear: ReturnType<typeof attackerEquipmentState>
     const injectedBuffs: InjectedBuff[] = []
     const extraHits: ExtraHit[] = []
+    const teammateKeys: unknown[] = []
     let teammates: KernelTeammate[]
     try {
       state = attacker.instance.attackerState(enemy)
@@ -2018,6 +2019,8 @@ export class Battle {
           extraHits.push(...(own.extraHits ?? []))
           const worn = teammateEquipmentState(m.equipmentInstances, attacker, enemy, m.key)
           injectedBuffs.push(...(worn.injectedBuffs ?? []).filter((b) => b.target === 'team'))
+          // This teammate's part of the cache key (`askKernel`): what the request takes from its state, 0 where it takes the unit's own.
+          teammateKeys.push([m.key, own.characterConditionals || 0, worn.lightConeConditionals || 0, worn.teamRelicSet === undefined ? 0 : worn.teamRelicSet, worn.teamOrnamentSet === undefined ? 0 : worn.teamOrnamentSet])
           return {
             ...m.kernel.unit,
             ...(own.characterConditionals && { characterConditionals: own.characterConditionals }),
@@ -2056,6 +2059,8 @@ export class Battle {
     }
     const count = stage ? Math.max(1, this.enemies.ids.length) : this.setup.enemyCount
     const resistance = stage ? (spec.res?.[attacker.kit.element] ?? profile.res) : profile.res
+    // Read once: nothing changes the battle between here and the second request below (the kernel only answers).
+    const attackerWeak = weakTo(attacker.kit.element)
     const request: DamageRequest = {
       attacker: {
         ...attacker.kernel.unit,
@@ -2073,19 +2078,22 @@ export class Battle {
         maxToughness: profile.toughness,
         resistance,
         ...(spec.effectRes !== undefined && { effectResistance: spec.effectRes }),
-        elementalWeak: weakTo(attacker.kit.element),
+        elementalWeak: attackerWeak,
         weaknessBroken: this.enemies.isBroken(enemy),
       },
     }
-    const result = this.askKernel(request)
+    // The cache key without the enemy part (`askKernel`): everything else the request is built from, the members by key.
+    const keyHead = JSON.stringify([
+      attacker.key, state.characterConditionals || 0, gear.lightConeConditionals || 0, teammateKeys, gear.setConditionals || 0, kernelBuffs, extraHits,
+    ])
+    const result = this.askKernel(request, keyHead)
     // An extra hit of another element than the attacker's (Pearl's Ice Elation DMG on the Aesthetic Archetype's stats) is priced
     // against the enemy's weakness to ITS element: the kernel has one weakness flag per request (the attacker's element's), so
     // such hits are taken from a second request with the flag flipped (K23). Nothing else is read from that request.
-    const attackerWeak = weakTo(attacker.kit.element)
     const crossed = extraHits.map((hit) => hit.element !== undefined && weakTo(hit.element) !== attackerWeak)
     const own = result.hits[EXTRA_ABILITY]
     if (!crossed.includes(true) || own === undefined) return scaled(result)
-    const other = this.askKernel({ ...request, enemy: { ...request.enemy, elementalWeak: !attackerWeak } }).hits[EXTRA_ABILITY]
+    const other = this.askKernel({ ...request, enemy: { ...request.enemy, elementalWeak: !attackerWeak } }, keyHead).hits[EXTRA_ABILITY]
     if (other === undefined || other.length !== own.length) {
       throw new Error(`The kernel returned different extra hit lists for ${attacker.key} with and without the enemy's weakness`)
     }
@@ -2098,17 +2106,15 @@ export class Battle {
   }
 
   /**
-   * The kernel's answer for one request, cached by request. The key is the request's JSON with the build (half of the text, and
-   * the same object for every request of one member) replaced by a number per build object of this battle: equal keys still mean
-   * equal requests (local fork, 2026-12-06; framework/optimizer/perf-2026-12.md).
+   * The kernel's answer for one request, cached by request (local fork, 2026-12-06; framework/optimizer/perf-2026-12.md). The key
+   * is `keyHead` (`priceWorld`: the attacker's member key, the state-dependent parts of the attacker and of each teammate, the set
+   * conditionals, injected buffs and extra hits) followed by the enemy part's JSON. A member's `kernel.unit` and `kernel.build` are
+   * fixed for the battle (nothing writes them), so its key stands for them: equal keys mean equal requests, as with the request's
+   * full JSON the key used to be (2026-12-07: the static unit and build text was ~45% of every key, hashed on every price).
    */
-  private askKernel(request: DamageRequest): DamageResult {
-    let buildId = this.buildIds.get(request.build)
-    if (buildId === undefined) {
-      buildId = this.buildIds.size
-      this.buildIds.set(request.build, buildId)
-    }
-    const key = JSON.stringify({ ...request, build: buildId })
+  private askKernel(request: DamageRequest, keyHead: string): DamageResult {
+    // JSON values delimit themselves, so the concatenation is one-to-one.
+    const key = keyHead + JSON.stringify(request.enemy)
     let result = this.kernelCache.get(key)
     if (!result) {
       result = this.setup.kernel.actionDamage(request)
