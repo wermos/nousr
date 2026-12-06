@@ -11,8 +11,8 @@ const resolve = (character: string, given: Record<string, unknown>, self = chara
 }
 
 describe('kit-option schemas', () => {
-  it('exist for The Herta, Castorice, Cyrene and Pearl', () => {
-    expect([...KIT_OPTION_SCHEMAS.keys()].sort()).toEqual(['1401', '1407', '1415', '1503'])
+  it('exist for The Herta, Castorice, Dan Heng PT, Cyrene and Pearl', () => {
+    expect([...KIT_OPTION_SCHEMAS.keys()].sort()).toEqual(['1401', '1407', '1414', '1415', '1503'])
   })
 
   it.each([...KIT_OPTION_SCHEMAS.entries()])('%s: every option has a finite domain and a default (searchable by an optimizer)', (_, schema) => {
@@ -74,6 +74,17 @@ describe('resolving a member\'s kit options', () => {
     expect(resolve('1415', { demiurge_order: ['cyrene', 'attack'] }, 'someone-else').problems).toEqual([])
     const items = ((KIT_OPTION_SCHEMAS.get('1415')!.properties as Record<string, { items: Record<string, unknown> }>).demiurge_order!).items
     expect(items['x-nousr-domain']).toMatchObject({ member_keys: true, exclude_self: true })
+  })
+
+  it('Dan Heng PT: technique_bondmate is another member of the team, computed by the kit when left out', () => {
+    expect(defaultKitOptions('1414')).toEqual({})
+    expect(resolve('1414', { technique_bondmate: 'cyrene' }, 'dhpt')).toEqual({ options: { technique_bondmate: 'cyrene' }, problems: [] })
+    expect(resolve('1414', { technique_bondmate: 'acheron' }, 'dhpt').problems).toEqual([
+      'here: kit_options.technique_bondmate is "acheron", which is not a member key of this team',
+    ])
+    expect(resolve('1414', { technique_bondmate: 'dhpt' }, 'dhpt').problems).toEqual([
+      'here: kit_options.technique_bondmate is "dhpt", this member\'s own key, which this option does not allow (it must name another member of the team)',
+    ])
   })
 
   it('a character with no options schema takes none', () => {

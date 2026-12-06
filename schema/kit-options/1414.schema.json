@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:nousr:kit-options:1414",
+  "title": "NouSR kit options: Dan Heng • Permansor Terrae (1414)",
+  "description": "A scenario member's kit_options for Dan Heng • Permansor Terrae (DESIGN.md K25). Every option has a finite domain, so an optimizer can enumerate it from this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "technique_bondmate": {
+      "type": "string",
+      "x-nousr-domain": { "member_keys": true, "exclude_self": true },
+      "x-nousr-computed-default": "The first other member in party order (by NouSR's convention the main damage dealer).",
+      "description": "With his technique used: the member that is the Bondmate at battle start, i.e. the active character in the overworld when the battle starts (\"'Bondmate' transfers to the current active character\"). The Technique's free Skill (no Skill Point) goes to it. He cannot be it (his own Bondmate buffs are not modelled). Ignored with his technique off."
+    },
+    "notes": { "type": "string" }
+  }
+}

@@ -61,12 +61,32 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * Fribbels has `toughnessDmg` 10 on the Follow-Up, which is 30 here. The kit follows the text; both are pinned in the tests.
  * The Additional DMG removes none.
  *
+ * Technique (Earthrend), with his technique on (K31: the member's own `technique`, else `battle.start.techniques`): "gains
+ * 'Bondmate' ... When switching the active character, 'Bondmate' transfers to the current active character. At the start of the
+ * next battle, automatically uses Skill 1 time on the character with 'Bondmate' without consuming any Skill Points." The datamine
+ * says the same (Avatar_DanHengPT_00_Ability.json, SkillMazeInLevel at 957e082): on entering battle the Skill's Skill Point cost is
+ * multiplied (by 0) and the Skill is inserted as an auto-cast action (`TurnInsertAction`, `ControlSkill02`) on the ally carrying
+ * `StageAbility_MazeCommon_EnterBattle_MarkTeamLeader`, the overworld leader. The cast is the ordinary Skill (`Skill02_Phase02`,
+ * which also grants the Skill's energy, `ModifySPNew AddRatio 1`, and then restores the cost and removes the Maze modifier: once per
+ * battle). So the kit queues his Skill as an action inserted at battle entry (`Battle.insertAtBattleStart`, K37: after every member's
+ * `onBattleStart`, so after Sylvanity's 40% and the teammates' battle-start effects, before the first Ultimate window and turn). It
+ * is an action of his (`performAction`, kind 'skill', logged at AV 0), so equipment that reacts to his Skill sees it: no Skill Point
+ * (nothing that counts consumed Skill Points fires), the Skill's 30 energy (ERR-scaled), the Bondmate set (E4 with it), the
+ * Souldragon summoned with a full gauge, Empyreanity's snapshot of his ATK, and the Skill's Shield on every ally. It is not an attack
+ * of the Bondmate (no Sylvanity). An inserted action does not use his turn: his gauge is untouched.
+ * NouSR has no overworld leader, so the kit option `technique_bondmate` (a member key, not his own; schema/kit-options/1414.schema.json)
+ * names it. Default: the first other member in party order. The leader is whoever the player walks into the fight with, which for
+ * a DHPT team is the ally he is there to protect and buff, normally the main damage dealer; NouSR scenarios list that member first
+ * (examples/acheron-welt-vs-tribbie.scenario.json, and every DHPT scenario of the HSR framework), and their policies' own Bondmate
+ * rule names the same member. A scenario whose main
+ * damage dealer is not first should set the option (Pearl's `technique_target` is the same pattern).
+ * The Technique's Daze ("Dazed enemies will not actively attack ally targets", 10 seconds) is a map effect: it keeps roaming enemies
+ * from starting a fight in the overworld and has no in-battle effect (endgame enemies do not roam, and the datamine's battle hook is
+ * only the free Skill), so there is nothing to model.
+ *
  * NOT MODELLED:
- * - The Technique (Earthrend): it gives him the Bondmate role, passes it to the active character, and at the start of
- *   the next battle uses the Skill once at no cost. Who the Bondmate is at the start of the battle is a setting the
- *   scenario does not have, so the battle starts with no Bondmate and the first Skill sets it (it costs the Skill
- *   Point and the energy the Technique would have saved, and the Souldragon starts a Skill later). The Technique's
- *   Dazed enemies do not attack is not modelled either (enemies here are not dazed by anything).
+ * - The Technique with himself as the overworld leader (he would be his own Bondmate: see "The Bondmate being himself" below), so
+ *   `technique_bondmate` cannot name him.
  * - Cyrene's "Ode to Earth" beyond its DMG boost (see "Cyrene" below).
  * - The Bondmate being himself: the Skill stops with an error. His own Empyreanity, E1 and E6 buffs would need to come
  *   through his own attacker state, not the teammate path the kernel has.
@@ -82,7 +102,13 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * guess: his shield amounts, or a stat of the Bondmate's, AMBIGUOUS, ask Smitty), and the one-time advance of the Souldragon with an
  * enhanced action at 150% shield when the skill is used on him.
  *
- * IN-GAME CHECK notes mark the readings Smitty will check in game.
+ * IN-GAME CHECK notes mark the readings Smitty will check in game. The Technique's:
+ * - The Souldragon it summons has a full gauge at AV 0, so its first action is at 10000 / 165 = 60.6 AV (earlier with Sylvanity's
+ *   15% per Bondmate attack).
+ * - Its order against other actions inserted at battle entry (Yao Guang's Technique Skill, which NouSR runs inside her
+ *   `onBattleStart`, so before it) and against the leader's technique attack; and whether an Ultimate can be cast before it. NouSR:
+ *   after every battle-start effect, before the first Ultimate window. Equipment that acts on the bus's `battleStart` (Sprightly
+ *   Vonwacq's advance, When She Decided to See's energy) runs after it, which changes nothing in his Skill.
  */
 
 const MAX_ENERGY = 135
@@ -146,285 +172,321 @@ export function danHengPTScalings(eidolon: number) {
 
 export const shieldAmount = (formula: ShieldFormula, atk: number): number => formula.atkShare * atk + formula.flat
 
-export const DanHengPT: Kit = {
-  characterId: '1414',
-  path: 'Preservation',
-  element: 'Physical',
-  maxEnergy: MAX_ENERGY,
-  // Fribbels has no buffed version of him: only the original kit (K13).
-  abilityVersions: [0],
-  // Ability levels (K15, K15a): every ability. No major trace is modelled: a locked one warns.
-  levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent'], majorTraces: [] },
-
-  create(battle: Battle, self: Member): KitInstance {
-    const { timeline, party } = battle
-    const me = self.key
-    const e = self.eidolon
-    // Ability levels (K15, K15a): every multiple and shield formula below is the maximum level's, scaled by the table's ratio. Fribbels
-    // has no level-dependent buff for him (its Bondmate switches are traces and eidolons), so nothing is injected.
-    const lv = levelsOf(self)
-    const base = danHengPTScalings(e)
-    const shield = (f: ShieldFormula, kind: 'skill' | 'ult' | 'talent', skillId: string, share: number, flat: number): ShieldFormula => ({
-      atkShare: f.atkShare * lv.ratio(kind, skillId, share),
-      flat: f.flat * lv.ratio(kind, skillId, flat),
-    })
-    const s = {
-      ...base,
-      basic: base.basic * lv.ratio('basic', '141401', 0),
-      ult: base.ult * lv.ratio('ult', '141403', 0),
-      followUp: base.followUp * lv.ratio('ult', '141403', 1),
-      skillShield: shield(base.skillShield, 'skill', '141402', 0, 1),
-      ultShield: shield(base.ultShield, 'ult', '141403', 3, 4),
-      talentShield: shield(base.talentShield, 'talent', '141404', 0, 1),
-    }
-    const dragon: UnitId = `${me}.souldragon`
-    /** The Bondmate's extra Additional hit (K23): 1.0 x ATK, so the kernel's price is per 100% and the parts carry the text's multiples. */
-    const additionalHit: ExtraHit = { id: `${me}.bondmate_additional`, damageType: 'ADDITIONAL', scalingStat: 'ATK', multiple: 1 }
-
-    let bondmate: string | undefined
-    /** His ATK when the Skill designated the current Bondmate: the Bondmate's ATK buff is 15% of it. */
-    let sourceAtk = 0
-    let enhancedLeft = 0
-
-    const atk = () => battle.combatStats(me).ATK
-    const hasDragon = () => timeline.has(dragon)
-
-    /** The Bondmate is on the field: designated, and standing. */
-    const bondmateOnField = () => bondmate !== undefined && !party.get(bondmate).downed
-
-    // ---------------------------------------------------------------- shields
-
-    /**
-     * Adds a Shield to one ally on top of the one he holds from this kit, up to 300% of the Skill's own Shield at his
-     * current ATK, and renews the duration. IN-GAME CHECK: the shield is a number that only stacks to the cap; a new
-     * application renews the 3 turns of the whole stack, counted on the holder's turns and ending at the end of the
-     * third. The text does not say whose turns, or whether it ends at the start or the end of one.
-     */
-    const addShield = (ally: string, amount: number, cap: number) => {
-      if (party.get(ally).downed) return
-      // His own shield only: another source's (Texture of Memories) neither counts toward the cap nor is touched.
-      const current = party.shieldOf(ally, SHIELD_KEY)
-      party.setShield(ally, SHIELD_KEY, Math.max(current, Math.min(current + amount, cap)), me)
-      timeline.modifiers.apply({ id: SHIELD_MODIFIER, target: ally, source: me, duration: { turns: SHIELD_TURNS, tick: 'turnEnd' } })
-    }
-
-    const standingAllies = () => battle.members.map((m) => m.key).filter((key) => !party.get(key).downed)
-    const shieldCap = (currentAtk: number) => SHIELD_CAP_OF_SKILL * shieldAmount(s.skillShield, currentAtk)
-
-    /** `amount` to every standing ally. */
-    const shieldAll = (formula: ShieldFormula, currentAtk: number, factor = 1) => {
-      const amount = shieldAmount(formula, currentAtk) * factor
-      const cap = shieldCap(currentAtk)
-      for (const ally of standingAllies()) addShield(ally, amount, cap)
-    }
-
-    timeline.bus.on('modifierRemoved', ({ modifier }) => {
-      if (modifier.id === SHIELD_MODIFIER && party.has(modifier.target)) party.setShield(modifier.target, SHIELD_KEY, undefined)
-    })
-
-    // ---------------------------------------------------------------- Bondmate and Souldragon
-
-    const removeDragon = () => {
-      battle.removeSummon(dragon)
-      enhancedLeft = 0
-    }
-
-    /**
-     * Additional DMG the Bondmate deals because of this kit (K23): a bare attack of ability 'EXTRA' by the Bondmate, not an
-     * action of his, so nothing reacts to it as an ally attacking. Each part names the one extra hit `teammateState` gives
-     * him and carries the text's multiple of his ATK. Nothing happens without a Bondmate on the field.
-     */
-    const bondmateAdditional = (parts: Array<{ shape: 'aoe', scaling: number } | { shape: 'single', scaling: number, target: UnitId }>) => {
-      if (!bondmateOnField() || parts.length === 0) return
-      const who = bondmate!
-      const hit = battle.extraHitIndex(who, additionalHit.id)
-      battle.attack({
-        attacker: who,
-        ability: EXTRA_ABILITY,
-        parts: parts.map((part): HitPart => ({ ...part, hit, additional: true })),
-      })
-    }
-
-    /** One action of the Souldragon. Enhanced: the Follow-Up ATK, and the Bondmate's Additional DMG (K23). */
-    const dragonTurn = () => {
-      const enhanced = enhancedLeft > 0
-      const currentAtk = atk()
-      // IN-GAME CHECK: E2's "the Shield Effect provided in this instance becomes 200%" read as every shield of the
-      // enhanced action (the talent's and Sublimity's), and "the Additional DMG dealt by the Bondmate becomes 200%" as both
-      // of the enhanced action's Additional DMG (the Follow-Up's and Sublimity's).
-      const factor = enhanced && e >= 2 ? 2 : 1
-      battle.performAction(me, 'souldragon', 'followUp', () => {
-        if (enhanced) {
-          battle.attack({
-            attacker: me,
-            ability: 'FUA',
-            parts: [{ shape: 'aoe', scaling: s.followUp, hit: 0, toughness: TOUGHNESS_FOLLOW_UP }],
-          })
-          // The Follow-Up's Additional DMG: the same multiple of the Bondmate's ATK, to all enemies. Then Sublimity's one
-          // instance on the enemy whose HP is highest after that (IN-GAME CHECK: the order of the two).
-          bondmateAdditional([{ shape: 'aoe', scaling: s.followUp * factor }])
-          if (bondmateOnField()) {
-            const target = battle.highestHpAmong(battle.enemies.ids, { attacker: bondmate!, ability: EXTRA_ABILITY, hit: battle.extraHitIndex(bondmate!, additionalHit.id) })
-            bondmateAdditional([{ shape: 'single', target, scaling: SUBLIMITY_ADDITIONAL * factor }])
-          }
-        }
-        shieldAll(s.talentShield, currentAtk, factor)
-        // Sublimity: the ally whose Shield is lowest, the first in party order on a tie.
-        const lowest = standingAllies().reduce<string | undefined>(
-          (best, key) => (best === undefined || party.shield(key) < party.shield(best) - 1e-9 ? key : best),
-          undefined,
-        )
-        if (lowest !== undefined) addShield(lowest, shieldAmount(s.sublimityShield, currentAtk) * factor, shieldCap(currentAtk))
-      })
-      if (enhanced) enhancedLeft -= 1
-    }
-
-    const ensureDragon = () => {
-      if (hasDragon()) return
-      battle.addSummon({ id: dragon, owner: me, baseSpd: SOULDRAGON_SPD, takeTurn: dragonTurn })
-    }
-
-    /**
-     * IN-GAME CHECK: "summons Souldragon for them" when an ally becomes the Bondmate. Read as one Souldragon at a time:
-     * naming a new Bondmate moves it (keeping its gauge and its enhancement) and naming the same one changes nothing.
-     * The other reading, a new Souldragon with a full gauge each time, is not modelled.
-     */
-    const setBondmate = (key: string) => {
-      if (bondmate !== undefined) party.setDamageReduction(bondmate, E4_KEY, undefined)
-      bondmate = key
-      if (e >= 4) party.setDamageReduction(key, E4_KEY, E4_REDUCTION)
-      ensureDragon()
-    }
-
-    const clearBondmate = () => {
-      if (bondmate !== undefined && party.has(bondmate)) party.setDamageReduction(bondmate, E4_KEY, undefined)
-      bondmate = undefined
-      removeDragon()
-    }
-
-    timeline.bus.on('unitDowned', ({ unit }) => {
-      // The Souldragon disappears when he or the Bondmate is knocked down (the battle removes it with him).
-      if (unit === me || unit === bondmate) clearBondmate()
-    })
-
-    // Sylvanity: when the Bondmate uses an attack. IN-GAME CHECK: read as any action of the Bondmate that hit at least
-    // one enemy (Basic ATK, Skill, Ultimate or follow-up), once per action.
-    timeline.bus.on('actionUsed', (action) => {
-      if (bondmate === undefined || action.actor !== bondmate || action.enemiesHit.length === 0 || !(action.expectedEnemiesHit > 0)) return
-      party.gainEnergy(me, SYLVANITY_ENERGY)
-      if (hasDragon()) timeline.advance(dragon, SYLVANITY_ADVANCE)
-    })
-
-    // ---------------------------------------------------------------- the kit
-
-    return {
-      actions: {
-        basic: {
-          kind: 'basic',
-          canUse: () => true,
-          use: () =>
-            battle.performAction(me, 'basic', 'basic', () => {
-              battle.gainSkillPoints(1)
-              party.gainEnergy(me, BASIC_ENERGY)
-              battle.attack({
-                attacker: me,
-                ability: 'BASIC',
-                parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC }],
-              })
-            }),
-        },
-        skill: {
-          kind: 'skill',
-          canUse: () => battle.skillPoints >= 1,
-          use: (target) => {
-            if (target === undefined) throw new Error(`${me}'s Skill needs a target: the ally that becomes the Bondmate (the policy rule's "target")`)
-            if (!battle.isCharacter(target)) throw new Error(`${me}'s Skill target "${target}" is not an ally`)
-            if (target === me) {
-              throw new Error(`${me}'s Skill on himself (as the Bondmate) is not modelled: his own Bondmate buffs have no path through the kernel`)
-            }
-            if (party.get(target).downed) throw new Error(`${me}'s Skill target "${target}" is downed`)
-            battle.performAction(me, 'skill', 'skill', () => {
-              const currentAtk = atk()
-              battle.spendSkillPoints(1)
-              party.gainEnergy(me, SKILL_ENERGY)
-              setBondmate(target)
-              // Empyreanity: the Bondmate's ATK is raised by 15% of his ATK at this moment. IN-GAME CHECK: read as a
-              // snapshot taken when the Skill is used, lasting while the ally is the Bondmate (the text gives no duration).
-              sourceAtk = currentAtk
-              shieldAll(s.skillShield, currentAtk)
-            })
-          },
-        },
-        ultimate: {
-          kind: 'ultimate',
-          canUse: () => party.get(me).energy >= MAX_ENERGY,
-          use: () => {
-            battle.performAction(me, 'ultimate', 'ultimate', () => {
-              party.setEnergy(me, 0)
-              const currentAtk = atk()
-              battle.attack({
-                attacker: me,
-                ability: 'ULT',
-                parts: [{ shape: 'aoe', scaling: s.ult, hit: 0, toughness: TOUGHNESS_ULT }],
-              })
-              shieldAll(s.ultShield, currentAtk)
-              party.gainEnergy(me, ULT_ENERGY)
-              // E6: the Bondmate deals Additional DMG to all enemies. IN-GAME CHECK: after his Ultimate's own damage and before
-              // E1's RES PEN lands on the Bondmate (both trigger on the Ultimate; the text gives no order).
-              if (e >= 6) bondmateAdditional([{ shape: 'aoe', scaling: E6_ADDITIONAL }])
-              if (e >= 1) {
-                battle.gainSkillPoints(1)
-                // E1: on the Bondmate when the Ultimate is used. With no Bondmate there is nobody to give it to.
-                if (bondmate !== undefined && !party.get(bondmate).downed) {
-                  timeline.modifiers.apply({ id: E1_MODIFIER, target: bondmate, source: me, duration: { turns: E1_TURNS, tick: 'turnEnd' } })
-                }
-              }
-              if (hasDragon()) enhancedLeft = ENHANCED_ACTIONS + (e >= 2 ? E2_ENHANCED_ACTIONS : 0)
-            })
-            if (e >= 2 && hasDragon()) timeline.advance(dragon, E2_ADVANCE)
-          },
-        },
-      },
-
-      quantities: {
-        has_bondmate: () => bondmateOnField(),
-        souldragon: () => hasDragon(),
-        enhanced_actions: () => enhancedLeft,
-      },
-
-      // The Bondmate's buffs are on the Bondmate's attacks (teammateState). His own attacks get E6's Vulnerability,
-      // which Fribbels leaves out for him, but the text gives to every ally's damage.
-      attackerState: () => ({
-        ...(e >= 6 && bondmateOnField() && {
-          injectedBuffs: [{ stat: 'VULNERABILITY' as const, value: E6_VULNERABILITY, target: 'self' as const, label: 'Dan Heng PT E6 (own attacks)' }],
-        }),
-      }),
-
-      teammateState: (attacker: Member): TeammateState => {
-        const isBondmate = bondmateOnField() && attacker.key === bondmate
-        const e6 = e >= 6 && bondmateOnField()
-        return {
-          // K23: the Bondmate's Additional DMG is priced in the Bondmate's own request, at 1.0 x ATK per 100%.
-          ...(isBondmate && { extraHits: [additionalHit] }),
-          characterConditionals: {
-            bondmate: isBondmate,
-            sourceAtk: isBondmate ? sourceAtk : 0,
-            // Cyrene's "Ode to Earth" on him (Battle.cyreneEffect, off by default): the Bondmate's DMG boost (see the header).
-            cyreneSpecialEffect: isBondmate && battle.cyreneEffect(me).active,
-            e1ResPen: isBondmate && timeline.modifiers.has(attacker.key, E1_MODIFIER),
-            e4DmgReduction: isBondmate,
-            e6Buffs: isBondmate && e6,
-          },
-          ...(e6 && !isBondmate && {
-            injectedBuffs: [{ stat: 'VULNERABILITY' as const, value: E6_VULNERABILITY, target: 'team' as const, label: 'Dan Heng PT E6' }],
-          }),
-        }
-      },
-
-      onBattleStart: () => {
-        // Sylvanity: advances 40% when combat starts. The Technique is not modelled (see the header).
-        timeline.advance(me, START_ADVANCE)
-      },
-    }
-  },
+/** Kit options (schema/kit-options/1414.schema.json). */
+export interface DanHengPTOptions {
+  /**
+   * With his technique used: the member that is the Bondmate at battle start, i.e. the active character in the overworld when the
+   * battle starts (the Technique's free Skill goes to it). Never himself (not modelled). Undefined: the first other member in party
+   * order, by NouSR's convention the main damage dealer (see the header).
+   */
+  techniqueBondmate?: string
 }
+
+export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
+  return {
+    characterId: '1414',
+    path: 'Preservation',
+    element: 'Physical',
+    maxEnergy: MAX_ENERGY,
+    // Fribbels has no buffed version of him: only the original kit (K13).
+    abilityVersions: [0],
+    // Ability levels (K15, K15a): every ability. No major trace is modelled: a locked one warns.
+    levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent'], majorTraces: [] },
+
+    create(battle: Battle, self: Member): KitInstance {
+      const { timeline, party } = battle
+      const me = self.key
+      const e = self.eidolon
+      // Ability levels (K15, K15a): every multiple and shield formula below is the maximum level's, scaled by the table's ratio. Fribbels
+      // has no level-dependent buff for him (its Bondmate switches are traces and eidolons), so nothing is injected.
+      const lv = levelsOf(self)
+      const base = danHengPTScalings(e)
+      const shield = (f: ShieldFormula, kind: 'skill' | 'ult' | 'talent', skillId: string, share: number, flat: number): ShieldFormula => ({
+        atkShare: f.atkShare * lv.ratio(kind, skillId, share),
+        flat: f.flat * lv.ratio(kind, skillId, flat),
+      })
+      const s = {
+        ...base,
+        basic: base.basic * lv.ratio('basic', '141401', 0),
+        ult: base.ult * lv.ratio('ult', '141403', 0),
+        followUp: base.followUp * lv.ratio('ult', '141403', 1),
+        skillShield: shield(base.skillShield, 'skill', '141402', 0, 1),
+        ultShield: shield(base.ultShield, 'ult', '141403', 3, 4),
+        talentShield: shield(base.talentShield, 'talent', '141404', 0, 1),
+      }
+      const dragon: UnitId = `${me}.souldragon`
+      /** The Bondmate's extra Additional hit (K23): 1.0 x ATK, so the kernel's price is per 100% and the parts carry the text's multiples. */
+      const additionalHit: ExtraHit = { id: `${me}.bondmate_additional`, damageType: 'ADDITIONAL', scalingStat: 'ATK', multiple: 1 }
+
+      let bondmate: string | undefined
+      /** His ATK when the Skill designated the current Bondmate: the Bondmate's ATK buff is 15% of it. */
+      let sourceAtk = 0
+      let enhancedLeft = 0
+
+      const atk = () => battle.combatStats(me).ATK
+      const hasDragon = () => timeline.has(dragon)
+
+      /** The Bondmate is on the field: designated, and standing. */
+      const bondmateOnField = () => bondmate !== undefined && !party.get(bondmate).downed
+
+      // ---------------------------------------------------------------- shields
+
+      /**
+       * Adds a Shield to one ally on top of the one he holds from this kit, up to 300% of the Skill's own Shield at his
+       * current ATK, and renews the duration. IN-GAME CHECK: the shield is a number that only stacks to the cap; a new
+       * application renews the 3 turns of the whole stack, counted on the holder's turns and ending at the end of the
+       * third. The text does not say whose turns, or whether it ends at the start or the end of one.
+       */
+      const addShield = (ally: string, amount: number, cap: number) => {
+        if (party.get(ally).downed) return
+        // His own shield only: another source's (Texture of Memories) neither counts toward the cap nor is touched.
+        const current = party.shieldOf(ally, SHIELD_KEY)
+        party.setShield(ally, SHIELD_KEY, Math.max(current, Math.min(current + amount, cap)), me)
+        timeline.modifiers.apply({ id: SHIELD_MODIFIER, target: ally, source: me, duration: { turns: SHIELD_TURNS, tick: 'turnEnd' } })
+      }
+
+      const standingAllies = () => battle.members.map((m) => m.key).filter((key) => !party.get(key).downed)
+      const shieldCap = (currentAtk: number) => SHIELD_CAP_OF_SKILL * shieldAmount(s.skillShield, currentAtk)
+
+      /** `amount` to every standing ally. */
+      const shieldAll = (formula: ShieldFormula, currentAtk: number, factor = 1) => {
+        const amount = shieldAmount(formula, currentAtk) * factor
+        const cap = shieldCap(currentAtk)
+        for (const ally of standingAllies()) addShield(ally, amount, cap)
+      }
+
+      timeline.bus.on('modifierRemoved', ({ modifier }) => {
+        if (modifier.id === SHIELD_MODIFIER && party.has(modifier.target)) party.setShield(modifier.target, SHIELD_KEY, undefined)
+      })
+
+      // ---------------------------------------------------------------- Bondmate and Souldragon
+
+      const removeDragon = () => {
+        battle.removeSummon(dragon)
+        enhancedLeft = 0
+      }
+
+      /**
+       * Additional DMG the Bondmate deals because of this kit (K23): a bare attack of ability 'EXTRA' by the Bondmate, not an
+       * action of his, so nothing reacts to it as an ally attacking. Each part names the one extra hit `teammateState` gives
+       * him and carries the text's multiple of his ATK. Nothing happens without a Bondmate on the field.
+       */
+      const bondmateAdditional = (parts: Array<{ shape: 'aoe', scaling: number } | { shape: 'single', scaling: number, target: UnitId }>) => {
+        if (!bondmateOnField() || parts.length === 0) return
+        const who = bondmate!
+        const hit = battle.extraHitIndex(who, additionalHit.id)
+        battle.attack({
+          attacker: who,
+          ability: EXTRA_ABILITY,
+          parts: parts.map((part): HitPart => ({ ...part, hit, additional: true })),
+        })
+      }
+
+      /** One action of the Souldragon. Enhanced: the Follow-Up ATK, and the Bondmate's Additional DMG (K23). */
+      const dragonTurn = () => {
+        const enhanced = enhancedLeft > 0
+        const currentAtk = atk()
+        // IN-GAME CHECK: E2's "the Shield Effect provided in this instance becomes 200%" read as every shield of the
+        // enhanced action (the talent's and Sublimity's), and "the Additional DMG dealt by the Bondmate becomes 200%" as both
+        // of the enhanced action's Additional DMG (the Follow-Up's and Sublimity's).
+        const factor = enhanced && e >= 2 ? 2 : 1
+        battle.performAction(me, 'souldragon', 'followUp', () => {
+          if (enhanced) {
+            battle.attack({
+              attacker: me,
+              ability: 'FUA',
+              parts: [{ shape: 'aoe', scaling: s.followUp, hit: 0, toughness: TOUGHNESS_FOLLOW_UP }],
+            })
+            // The Follow-Up's Additional DMG: the same multiple of the Bondmate's ATK, to all enemies. Then Sublimity's one
+            // instance on the enemy whose HP is highest after that (IN-GAME CHECK: the order of the two).
+            bondmateAdditional([{ shape: 'aoe', scaling: s.followUp * factor }])
+            if (bondmateOnField()) {
+              const target = battle.highestHpAmong(battle.enemies.ids, { attacker: bondmate!, ability: EXTRA_ABILITY, hit: battle.extraHitIndex(bondmate!, additionalHit.id) })
+              bondmateAdditional([{ shape: 'single', target, scaling: SUBLIMITY_ADDITIONAL * factor }])
+            }
+          }
+          shieldAll(s.talentShield, currentAtk, factor)
+          // Sublimity: the ally whose Shield is lowest, the first in party order on a tie.
+          const lowest = standingAllies().reduce<string | undefined>(
+            (best, key) => (best === undefined || party.shield(key) < party.shield(best) - 1e-9 ? key : best),
+            undefined,
+          )
+          if (lowest !== undefined) addShield(lowest, shieldAmount(s.sublimityShield, currentAtk) * factor, shieldCap(currentAtk))
+        })
+        if (enhanced) enhancedLeft -= 1
+      }
+
+      const ensureDragon = () => {
+        if (hasDragon()) return
+        battle.addSummon({ id: dragon, owner: me, baseSpd: SOULDRAGON_SPD, takeTurn: dragonTurn })
+      }
+
+      /**
+       * IN-GAME CHECK: "summons Souldragon for them" when an ally becomes the Bondmate. Read as one Souldragon at a time:
+       * naming a new Bondmate moves it (keeping its gauge and its enhancement) and naming the same one changes nothing.
+       * The other reading, a new Souldragon with a full gauge each time, is not modelled.
+       */
+      const setBondmate = (key: string) => {
+        if (bondmate !== undefined) party.setDamageReduction(bondmate, E4_KEY, undefined)
+        bondmate = key
+        if (e >= 4) party.setDamageReduction(key, E4_KEY, E4_REDUCTION)
+        ensureDragon()
+      }
+
+      const clearBondmate = () => {
+        if (bondmate !== undefined && party.has(bondmate)) party.setDamageReduction(bondmate, E4_KEY, undefined)
+        bondmate = undefined
+        removeDragon()
+      }
+
+      timeline.bus.on('unitDowned', ({ unit }) => {
+        // The Souldragon disappears when he or the Bondmate is knocked down (the battle removes it with him).
+        if (unit === me || unit === bondmate) clearBondmate()
+      })
+
+      // Sylvanity: when the Bondmate uses an attack. IN-GAME CHECK: read as any action of the Bondmate that hit at least
+      // one enemy (Basic ATK, Skill, Ultimate or follow-up), once per action.
+      timeline.bus.on('actionUsed', (action) => {
+        if (bondmate === undefined || action.actor !== bondmate || action.enemiesHit.length === 0 || !(action.expectedEnemiesHit > 0)) return
+        party.gainEnergy(me, SYLVANITY_ENERGY)
+        if (hasDragon()) timeline.advance(dragon, SYLVANITY_ADVANCE)
+      })
+
+      /** The Skill on `target`, as one action of his. The Technique's at battle start costs no Skill Point (`paid` false). */
+      const useSkill = (target: string, paid: boolean) => {
+        battle.performAction(me, 'skill', 'skill', () => {
+          const currentAtk = atk()
+          if (paid) battle.spendSkillPoints(1)
+          party.gainEnergy(me, SKILL_ENERGY)
+          setBondmate(target)
+          // Empyreanity: the Bondmate's ATK is raised by 15% of his ATK at this moment. IN-GAME CHECK: read as a
+          // snapshot taken when the Skill is used, lasting while the ally is the Bondmate (the text gives no duration).
+          sourceAtk = currentAtk
+          shieldAll(s.skillShield, currentAtk)
+        })
+      }
+
+      /** The Technique's Bondmate (the overworld leader): `technique_bondmate`, else the first other member in party order. */
+      const techniqueBondmate = (): string | undefined => {
+        const named = options.techniqueBondmate
+        if (named === undefined) return battle.members.find((m) => m.key !== me && !party.get(m.key).downed)?.key
+        if (named === me) throw new Error(`${me}: technique_bondmate cannot be himself (his own Bondmate buffs are not modelled)`)
+        if (!battle.isCharacter(named)) throw new Error(`${me}: technique_bondmate "${named}" is not a member of the team`)
+        return named
+      }
+
+      // ---------------------------------------------------------------- the kit
+
+      return {
+        actions: {
+          basic: {
+            kind: 'basic',
+            canUse: () => true,
+            use: () =>
+              battle.performAction(me, 'basic', 'basic', () => {
+                battle.gainSkillPoints(1)
+                party.gainEnergy(me, BASIC_ENERGY)
+                battle.attack({
+                  attacker: me,
+                  ability: 'BASIC',
+                  parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC }],
+                })
+              }),
+          },
+          skill: {
+            kind: 'skill',
+            canUse: () => battle.skillPoints >= 1,
+            use: (target) => {
+              if (target === undefined) throw new Error(`${me}'s Skill needs a target: the ally that becomes the Bondmate (the policy rule's "target")`)
+              if (!battle.isCharacter(target)) throw new Error(`${me}'s Skill target "${target}" is not an ally`)
+              if (target === me) {
+                throw new Error(`${me}'s Skill on himself (as the Bondmate) is not modelled: his own Bondmate buffs have no path through the kernel`)
+              }
+              if (party.get(target).downed) throw new Error(`${me}'s Skill target "${target}" is downed`)
+              useSkill(target, true)
+            },
+          },
+          ultimate: {
+            kind: 'ultimate',
+            canUse: () => party.get(me).energy >= MAX_ENERGY,
+            use: () => {
+              battle.performAction(me, 'ultimate', 'ultimate', () => {
+                party.setEnergy(me, 0)
+                const currentAtk = atk()
+                battle.attack({
+                  attacker: me,
+                  ability: 'ULT',
+                  parts: [{ shape: 'aoe', scaling: s.ult, hit: 0, toughness: TOUGHNESS_ULT }],
+                })
+                shieldAll(s.ultShield, currentAtk)
+                party.gainEnergy(me, ULT_ENERGY)
+                // E6: the Bondmate deals Additional DMG to all enemies. IN-GAME CHECK: after his Ultimate's own damage and before
+                // E1's RES PEN lands on the Bondmate (both trigger on the Ultimate; the text gives no order).
+                if (e >= 6) bondmateAdditional([{ shape: 'aoe', scaling: E6_ADDITIONAL }])
+                if (e >= 1) {
+                  battle.gainSkillPoints(1)
+                  // E1: on the Bondmate when the Ultimate is used. With no Bondmate there is nobody to give it to.
+                  if (bondmate !== undefined && !party.get(bondmate).downed) {
+                    timeline.modifiers.apply({ id: E1_MODIFIER, target: bondmate, source: me, duration: { turns: E1_TURNS, tick: 'turnEnd' } })
+                  }
+                }
+                if (hasDragon()) enhancedLeft = ENHANCED_ACTIONS + (e >= 2 ? E2_ENHANCED_ACTIONS : 0)
+              })
+              if (e >= 2 && hasDragon()) timeline.advance(dragon, E2_ADVANCE)
+            },
+          },
+        },
+
+        quantities: {
+          has_bondmate: () => bondmateOnField(),
+          souldragon: () => hasDragon(),
+          enhanced_actions: () => enhancedLeft,
+        },
+
+        // The Bondmate's buffs are on the Bondmate's attacks (teammateState). His own attacks get E6's Vulnerability,
+        // which Fribbels leaves out for him, but the text gives to every ally's damage.
+        attackerState: () => ({
+          ...(e >= 6 && bondmateOnField() && {
+            injectedBuffs: [{ stat: 'VULNERABILITY' as const, value: E6_VULNERABILITY, target: 'self' as const, label: 'Dan Heng PT E6 (own attacks)' }],
+          }),
+        }),
+
+        teammateState: (attacker: Member): TeammateState => {
+          const isBondmate = bondmateOnField() && attacker.key === bondmate
+          const e6 = e >= 6 && bondmateOnField()
+          return {
+            // K23: the Bondmate's Additional DMG is priced in the Bondmate's own request, at 1.0 x ATK per 100%.
+            ...(isBondmate && { extraHits: [additionalHit] }),
+            characterConditionals: {
+              bondmate: isBondmate,
+              sourceAtk: isBondmate ? sourceAtk : 0,
+              // Cyrene's "Ode to Earth" on him (Battle.cyreneEffect, off by default): the Bondmate's DMG boost (see the header).
+              cyreneSpecialEffect: isBondmate && battle.cyreneEffect(me).active,
+              e1ResPen: isBondmate && timeline.modifiers.has(attacker.key, E1_MODIFIER),
+              e4DmgReduction: isBondmate,
+              e6Buffs: isBondmate && e6,
+            },
+            ...(e6 && !isBondmate && {
+              injectedBuffs: [{ stat: 'VULNERABILITY' as const, value: E6_VULNERABILITY, target: 'team' as const, label: 'Dan Heng PT E6' }],
+            }),
+          }
+        },
+
+        onBattleStart: ({ techniques }) => {
+          // Sylvanity: advances 40% when combat starts.
+          timeline.advance(me, START_ADVANCE)
+          // The Technique: his Skill on the overworld leader, without a Skill Point, inserted after every battle-start effect (K37;
+          // see the header). The leader is decided now, so a bad option fails before anything runs.
+          if (!techniques) return
+          const target = techniqueBondmate()
+          if (target === undefined) return
+          battle.insertAtBattleStart(() => {
+            if (!party.get(me).downed && !party.get(target).downed) useSkill(target, false)
+          })
+        },
+      }
+    },
+  }
+}
+
+export const DanHengPT: Kit = makeDanHengPT()

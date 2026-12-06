@@ -91,7 +91,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *
  * When the Ultimate can be used. The battle's Ultimate window comes before and after every turn's action. Casting the Ultimate in
  * the window before an ally's action would leave that ally to act during the transformation (the battle reads its policy next), so
- * the kit holds the Ultimate until the turn's unit has acted (any action of it or its owner), or until an enemy turn or a window
+ * the kit holds the Ultimate until the turn's unit has acted (any action of it or its owner but an Ultimate), or until an enemy turn or a window
  * outside any turn. So "the current turn ends" happens naturally: the turn's action is done.
  *
  * IN-GAME CHECK notes (not yet copied to docs/in-game-checks.md; the local fork keeps them in framework/validation/assumptions.md):
@@ -307,6 +307,9 @@ export const Phainon: Kit = {
       turnOwner = undefined
     })
     timeline.bus.on('actionUsed', (action) => {
+      // An Ultimate in the window before the action is not the turn's action: Dan Heng PT's Ultimate at his Souldragon's turn start
+      // would otherwise open the window, and the Souldragon would act after Phainon's Ultimate, while it has departed.
+      if (action.kind === 'ultimate') return
       if (turnOwner !== undefined && (battle.ownerOf(action.owner ?? action.actor) ?? action.actor) === turnOwner) turnActed = true
     })
     const windowOpen = () => timeline.activeTurn === undefined || turnOwner === undefined || turnActed
