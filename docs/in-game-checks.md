@@ -509,7 +509,7 @@ Punchline and the killer Elation +10%; below 100% A = 5 and +20%; else S = 10 an
    (Stacking Multiple). Not modelled: in the data a True DMG or "Pursued" hit does not change who counts as the killer (the previous
    hitter stays); NouSR takes the hit that brought it to 0 HP.
 
-## Inherited kits from their ability configs (local fork, 2026-12-06; framework ledger 69, reviews review-inherited-kits-a/b-2026-12)
+## Inherited kits from their ability configs (local fork, 2026-12-06; framework ledger 70, reviews review-inherited-kits-a/b-2026-12)
 
 Kits `anaxa.ts`, `tribbie.ts`, `hyacine.ts`, `danHengPT.ts`, `sunday.ts`, `fuXuan.ts`. The ability configs (datamine 957e082) changed
 these readings; the IDs are the reviews' (framework `validation/review-inherited-kits-{a,b}-2026-12.md`, steps in more detail there).
