@@ -433,6 +433,21 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   reads DEF_PEN: DEF factor 1 / (2 - reduction)); their Toughness goes only through a Weakness to the blast's Type (the Speartip test's
   knight is now Physical-weak). The killing action's DMG includes the hits booked in reaction to it (`Battle.creditedActionSerial`, K35)
   and a blast's own DMG when a blast kills. IN-GAME CHECKs: docs/in-game-checks.md "Enemy death passives" (DP1-DP6).
+- **Extra actions every turn, summon timers, Moon Rage (2026-12-07, framework ledger 74).** *OneMorePerTurn holders:* stage field
+  `one_more_per_turn` `{ extra, from_phase?, ends_turn?, stops?, restarts? }` (decoded for any monster by
+  `tools/gamedata/stages/extra-actions.mjs`; the per-turn default is its one constant `HOLDER_EXTRA_ACTIONS_PER_TURN`) ->
+  `EnemySpec.oneMorePerTurn`: every turn of a holder has `extra` more actions, each the next of its order; a skill's `extra_turns` n is SET
+  over it (the Judge's Glower: 3 actions); an `ends_turn` attack ends the turn's extra actions, a `stops` attack those of later turns too,
+  until a `restarts` attack (from its next turn). `Enemies.grantOneMorePerTurn` lets a mechanic give it (wolftroopers in Moon Rage). A hand
+  rotation that writes its turns (`per_turn`, OneMore chains) gets no `one_more_per_turn`. *Summon timers:* `summon-timer` gains `phases`
+  (per phase of its owner, slots of ONE summon of `keys` at `odds`, first turn after `delay`; the engine picks the kind behind its odds share
+  most, so 50/50 alternates), `field_below`, `acts_at_once`; decoded for any monster by `tools/gamedata/stages/summon-events.mjs`
+  (CreateBattleEvent -> its OnPhase1 insert -> SummonMonster / RandomConfig per phase). *Moon Rage:* interaction `rage-state` (see
+  src/stage/interactions.ts; hand-read structure, every number a skill parameter): the Nth enemy attack starts it after the action
+  (acts at once, SPD up by phase, its rage loop, its summons' extra action, its summon timer pushed back, a countdown battle event ends it),
+  an Irate counter (enemy attacks up, ally actions down) that launches its attack at the max and costs it Toughness at 0. Enemy attacks may
+  carry `ally_delay` (each ally hit is delayed that share of a gauge). Tests: `src/battle/enemyPressure.test.ts`, `rageState.test.ts`,
+  `enemyMechanics.test.ts`; IN-GAME CHECKs: docs/in-game-checks.md "Extra actions, summon timers and Moon Rage".
 - **Recovery hold (2026-12-06, Ruan Mei's Thanatoplum Rebloom).** `Enemies.addRecoveryHold(rule)`: asked when a Weakness Broken enemy's
   turn comes and it would recover (not at a frozen turn, not at `resetToughness`); a rule that returns a delay keeps it broken, its turn
   passes without an action (`enemyTurnSkipped`, reason `break-extended`; durations on it tick, as at a frozen turn: IN-GAME CHECK) and its

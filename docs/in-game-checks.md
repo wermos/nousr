@@ -602,7 +602,39 @@ her; the Technique is first-wave only (framework review 2026-12, RM-1 / RM-2 / B
 2. **Sweep side (DR2): settled (user, 2026-12-07).** The text's left / right are the enemy's: Rocking Rebel's opener ("Starting from
    the leftmost target") hits team slots 2, 3 and 4 (the user, and visible in the ledger 68 practice recording). So 'left' starts from
    the team's last slot; downed allies are skipped. Left: Sweep the Right (expected slots 1-3).
-3. **Extra action at Decaying Shadow's opener (DR3).** Its first skill (Enhance, `Monster_XP_Elite02_01_Skill01_Phase02`) adds the
-   `OneMore` modifier to itself without a `OneMoreCount`, which the stage generator does not decode, so the stage file has no extra
-   action there. If it does act again at once (a 300% single-target hit at about 44 AV, then its 500% hit on its next turn), the
-   death risk of MoC 1036 node 1 rises a lot. Check: the Shadow's first turn in node 1.
+3. **Extra action at Decaying Shadow's opener (DR3).** Settled (framework ledger 74): it attacked on its first turn (0:07.3, ~44 AV).
+   The generator now reads a bare `OneMore` a skill adds to the caster as 1 extra action (`extra_turns.skill01: 1`).
+
+## Extra actions, summon timers and Moon Rage (local fork, 2026-12-07; framework ledger 74; checks EA1-EA3, ST1-ST2, MR1-MR5)
+
+`one_more_per_turn` (tools/gamedata/stages/extra-actions.mjs), `summon-timer` with `phases` (tools/gamedata/stages/summon-events.mjs) and
+`rage-state` (tools/gamedata/stages/interactions.mjs, Hoolay) in the stage files; run by `src/battle/enemies.ts` and
+`src/battle/enemyMechanics.ts`. Settled by recordings: every monster that holds `OneMorePerTurn` at its turn start takes two actions
+that turn (24 holder turns in 3 videos, no exception); Hoolay's wolftroopers appear at once at the start of wave 2; Hoolay enters Moon
+Rage after the 6th enemy attack of the wave and later uses Lupine Chase.
+
+1. **Removals behind conditions (EA1).** Watchers that remove `OneMorePerTurn` only under a condition are not read (the holder keeps its
+   extra action): the Aurumaton Spectral Envoy's `RemoveOneMore` (Heaven's Fall), Gepard's (AICounter 5, never reached with the PF AI),
+   Cocolia's (AIFlag 3 / 5 / 6), the Guide's phase-2 one. Check: a Spectral Envoy or Cocolia turn with a single action.
+2. **First-action AI branches (EA2).** AI decisions on "holds OneMore" (= the turn's first action) are not re-evaluated per action:
+   patterns come from the rotation, with the first-action branch resolved by hand where it matters (the Judge's Name the Culprit). In the
+   steady cycles of the Rebel and the Winged Serpent the branch never comes up (their charge skill is always the second action). Check:
+   after a Weakness Break that resets an AI flag, the Winged Serpent's next turn.
+3. **Holders through a phase change or a modifier (EA3).** Yabuli holds it from phase 2 (its phase-change insert adds it); the Conductor and
+   King Pom-Pom from their phase-1 passive (read as all phases). Check: King Pom-Pom's turns in phase 2.
+4. **Summon timer kinds (ST1).** Summon the Pack picks Sableclaw or Eclipse at 50/50 (`RandomConfig`); NouSR alternates them (expected
+   value), and puts each summon at the end of the line (the game: first or last by Hoolay's side). Check: the kinds in a recording.
+5. **Summon timer in phase 2 (ST2).** Two wolftroopers per turn in phase 2, the second's first turn after 0.33 of a gauge (SkillP03[2]).
+   Yabuli's hand entry keeps its count of 2 with the Seed Germs' own InitialDelayRatio; the decoding gives 0.5 in phase 2 (not used).
+6. **What counts toward Moon Rage (MR1).** Every enemy attack (a skill that deals DMG) while Hoolay stands and no rage is on; the count
+   restarts after each rage and at Hoolay's phase change. Actions without DMG (Performance Rehearsal, a summon) do not count.
+7. **Irate (MR2).** +1 per enemy attack, +1 more for Hoolay's own (the game's OnAfterAttack and OnListenAfterAttack both fire for it),
+   -1 per ally action that attacks (one per action), only below the threshold 8. Lupine Chase sets it to 0 and does not count itself.
+   Check: the Irate number above Hoolay's bar through one rage.
+8. **Rage timing (MR3).** The rage starts after the 6th attack's action (NouSR: after the turn when it is a multi-action enemy turn); Hoolay
+   then acts at once. The countdown (BattleEvent 20009, SPD 105 x 1.32) ends it after one full gauge.
+9. **Wolftroopers in Moon Rage (MR4).** With Hoolay standing they take an extra action every turn (RageStatusEnhance adds OneMorePerTurn);
+   their Bleed (Sableclaw Massacre) and heal (Eclipse Gnaw) are not modelled (run warning).
+10. **Break in Moon Rage (MR5).** Hoolay's Weakness Break ends his own rage (SPD, the rage loop, Irate); the wolftroopers keep theirs until
+   the countdown. Barrenness of Earth Gouged (first action of the rage loop) is an AoE of 50% that delays every ally 20%; its effect on
+   Hoolay's own side is not modelled.

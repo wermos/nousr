@@ -133,7 +133,11 @@ describe('rage-state', () => {
     const { b, log } = run(boss([a, r1, chase], [a], [def]), 4, ally(200, true))
     const at: { now: number, irate: number, tough: number }[] = []
     b.timeline.bus.on('attackResolved', () => at.push({ now: b.timeline.now, irate: rageOf(b, 'enemy1')!.irate, tough: b.enemies.toughness('enemy1') }), { priority: -1 })
+    const atTurn = new Map<number, number>()
+    b.timeline.bus.on('turnStart', ({ unit }) => { if (unit === 'a') atTurn.set(Math.round(b.timeline.now), rageOf(b, 'enemy1')!.irate) })
     b.run()
+    // After the AV-250 action took it to 0: reset to 4 (the ally's AV-300 turn starts at 4).
+    expect(atTurn.get(300)).toBe(4)
     // Boss a at 100 -> rage, counter 3 (r1 at once at 100). Ally 150: 2, 200: 1, 250: 0 -> after it: 180 Toughness off, delayed 25%, counter 4.
     expect(at.filter((x) => x.now > 100).slice(0, 3).map((x) => x.irate)).toEqual([2, 1, 0])
     expect(rageOf(b, 'enemy1')!.irate).toBeLessThanOrEqual(4)
