@@ -31,11 +31,20 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   the Enhanced Elation Skill resets it. The kit carries the exact distribution of the number of triggers since the last reset
  *   (`LootBoxOdds`) and deals each consumption's expected box.
  * - Top Loot Box: 90% Imaginary Elation DMG (99% at E5) split evenly among all enemies, priced with her Certified Banger [UNIQUE 0,
- *   whose multiple Fribbels gives per enemy as 90% / enemies], toughness 30 each (the box abilities' 0/30/0); then one of three effects
- *   at random: in expected value 1 in 3 each, except at full Skill Points, where Kaboom is never drawn and Sword and Bean are 1 in 2
- *   each (seen in game: ledger row 28): "Big Flipping Sword", True DMG of 20% of this box's damage to
- *   the enemy with the highest HP (`Battle.highestHpAmong`, `dealFlatDamage`); "Kaboom Eggsplosion", 2 Skill Points; "Funky Munch
- *   Bean", 3 Punchline (so 3 Hidden MMR). Not an action of hers: the damage is booked where it happens.
+ *   whose multiple Fribbels gives per enemy as 90% / enemies], toughness 30 each (the box abilities' 0/30/0); then one of three effects:
+ *   "Big Flipping Sword", True DMG of 20% of this box's damage to the enemy with the highest HP (`Battle.highestHpAmong`,
+ *   `dealFlatDamage`); "Kaboom Eggsplosion", 2 Skill Points; "Funky Munch Bean", 3 Punchline (so 3 Hidden MMR). Not an action of hers:
+ *   the damage is booked where it happens. Which effect (`LootBoxDraw`, framework ledger 73): the template
+ *   `SilverWolf999_00_RollItemIndex` (`Avatar_SilverWolf999_00_Ability.json`; run by Zone boxes via `Avatar_SilverWolf999_00_Item_Insert`
+ *   and by the Enhanced Basic ATK's boxes via `SilverWolf999_00_Skill11_TriggerNextItemReady`) keeps battle-long weights `Item1Chance`
+ *   (Sword), `Item2Chance` (Kaboom), `Item3Chance` (Bean) (`Avatar_SilverWolf999_00_Config.json`, no initial value). Each roll multiplies
+ *   Kaboom's by 10 at Skill Points <= 1, 0.0009999999 at the cap, 0.1 at 4 or more (else 1), and Bean's by 10 at Hidden MMR < 60,
+ *   0.0009999999 at >= MaxSpecialSP + MaxExtraSpecialSP (300), 0.1 at >= 120 (else 1); draws with chance weight / sum (`RandomConfig`);
+ *   then the drawn item's weight x0.01 and the other two are set to 1. In game (I1 video, 36 boxes): no item twice in a row, no Kaboom at
+ *   full Skill Points, Kaboom 3 of 4 at 1 Skill Point. The kit carries the exact distribution of the three weights over the boxes so far
+ *   (a box that triggered with chance p updates it with weight p) and deals each box's expected effect. Skill Points and Hidden MMR
+ *   are the expected values at the box.
+ *   IN-GAME CHECK: the battle's first roll, with all three weights at 0, is read as a Sword (the first entry of `OddsList`); seen 1 of 1.
  * - Enhanced Basic ATK (Bonus Stage: alpha-Wolf Instant), in Godmode, policy action `basic`: no Skill Point. 240% ATK (264% at E3) in 100
  *   bounces on random enemies (toughness 30 in all, spread like the damage), 3 Top Loot Boxes, then a Final Hit of 100% (110% at E3)
  *   split evenly among all enemies (toughness 30 each). Its DMG is Elation DMG at the same multiples (Talent), and +15% per 60 Hidden
@@ -46,9 +55,10 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Enhanced Elation Skill (Honkai-DMG Demo), in Godmode: 6 instances of 90% Imaginary Elation DMG (94.5% / 99% with E3 / E3+E5) on
  *   random enemies, toughness 30 each, priced with the Punchline taken into account [ELATION_SKILL 0, `punchlineStacks`]; then the
  *   Top Loot Box chance goes back to 100%.
- * - Technique (This? Absolute Meta!): with her technique on, one Top Loot Box at battle start, with a fixed 99 Certified Banger. Its
- *   random effect is modelled in expected value (2/3 Skill Point, 1 Punchline); its damage (and the Sword's) is NOT MODELLED
- *   (NouSR prices no technique damage, DESIGN.md).
+ * - Technique (This? Absolute Meta!): with her technique on, one Top Loot Box at battle start, with a fixed 99 Certified Banger. It is
+ *   always a Funky Munch Bean, with no roll (`Avatar_SilverWolf999_00_MazeSkill_Insert` -> the box damage + `SilverWolf999_00_Item3_AfterBox`;
+ *   the I1 video: +3 Punchline, no Sword), so it leaves the roll's weights alone; its damage is NOT MODELLED (NouSR prices no technique
+ *   damage, DESIGN.md).
  *
  * Traces (B1 to B3 in the text's order)
  * - False Ending Speedrun (B1): Elation +50% at 160 SPD, +2% per SPD above, up to 100 above. Fribbels' `spdToElation` converts it.
@@ -83,8 +93,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - A new Ultimate (a new Zone) starts the Top Loot Box chance at 100% again; only Honkai-DMG Demo resets it inside one Zone.
  * - The 3 boxes of the Enhanced Basic ATK always trigger (no chance, no Certified Banger needed) and do not lower the Zone's chance.
  * - "Kaboom Eggsplosion" recovers its 2 Skill Points during the Enhanced Basic ATK too ("cannot recover Skill Points" read as its own +1).
- * - The three box effects are equally likely. The Enhanced Basic ATK's 3 boxes come after all bounces, before the Final Hit (order
- *   only matters through the boxes' Punchline / Hidden MMR).
+ * - The Enhanced Basic ATK's 3 boxes come after all bounces, before the Final Hit (order only matters through the boxes' Punchline /
+ *   Hidden MMR).
  *
  * KNOWN APPROXIMATIONS (DESIGN.md, "Known approximations"): Punchline is an expected value (Sparxie's gifts, the boxes), so Hidden MMR
  * is one too, and its thresholds (60 for the Ultimate, 60 / 120 for the Enhanced Basic ATK's bonus, 20 / 40 for True Ending, 120 for
@@ -108,13 +118,14 @@ const ENHANCED_USES = 3
 const ENHANCED_BOUNCES = 100
 const ENHANCED_LOOT_BOXES = 3
 const MMR_DMG_PER = 60
+/** The Hidden MMR step of the box roll's Bean factor (`SilverWolf999_00_RollItemIndex`; Skill11 param 5). */
+const BEAN_MMR_STEP = 60
 const MMR_DMG_STEP = 0.15
 const MMR_DMG_MAX_STACKS = 2
 const HONKAI_INSTANCES = 6
 
 /** After a Top Loot Box triggers, the next chance is this share of the current one. */
 export const LOOT_BOX_NEXT_CHANCE = 0.2
-const BOX_EFFECTS = 3
 const SWORD_SHARE = 0.2
 const KABOOM_SKILL_POINTS = 2
 const FUNKY_PUNCHLINE = 3
@@ -186,6 +197,62 @@ export class LootBoxOdds {
   }
 }
 
+/** The Top Loot Box effects, in `RandomConfig`'s `OddsList` order (Item1Chance, Item2Chance, Item3Chance). */
+export type LootBoxShares = { sword: number, kaboom: number, bean: number }
+
+/** `SilverWolf999_00_RollItemIndex`'s factor on Kaboom's weight at `sp` Skill Points (cap `cap`). */
+export function kaboomFactor(sp: number, cap: number): number {
+  if (sp <= 1 + 1e-9) return 10
+  if (sp >= cap - 1e-9) return 0.0009999999
+  return sp >= 4 - 1e-9 ? 0.1 : 1
+}
+
+/** Its factor on Funky Munch Bean's weight at `mmr` Hidden MMR (60 = Skill11 param 5; 300 = MaxSpecialSP + MaxExtraSpecialSP). */
+export function beanFactor(mmr: number): number {
+  if (mmr < BEAN_MMR_STEP - 1e-9) return 10
+  if (mmr >= MMR_CAP - 1e-9) return 0.0009999999
+  return mmr >= 2 * BEAN_MMR_STEP - 1e-9 ? 0.1 : 1
+}
+
+/**
+ * The Top Loot Box roll in expected value: the exact distribution of the three persistent weights (Sword, Kaboom, Bean), which start at
+ * 0. `draw(p, sp, cap, mmr)` is one box that triggered with chance `p`: it returns each effect's chance (times p) and updates the
+ * distribution (unchanged with chance 1 - p).
+ */
+export class LootBoxDraw {
+  private states: { w: [number, number, number], p: number }[] = [{ w: [0, 0, 0], p: 1 }]
+
+  draw(p: number, sp: number, cap: number, mmr: number): LootBoxShares {
+    if (!(p >= 0 && p <= 1 + 1e-12)) throw new Error(`LootBoxDraw.draw needs a chance in [0, 1], got ${p}`)
+    const next = new Map<string, { w: [number, number, number], p: number }>()
+    const add = (w: [number, number, number], q: number) => {
+      if (!(q > 1e-15)) return
+      const key = w.map((x) => x.toPrecision(12)).join(',')
+      const at = next.get(key)
+      if (at === undefined) next.set(key, { w, p: q })
+      else at.p += q
+    }
+    const out = [0, 0, 0]
+    const kf = kaboomFactor(sp, cap)
+    const bf = beanFactor(mmr)
+    for (const state of this.states) {
+      add(state.w, state.p * (1 - p))
+      const w: [number, number, number] = [state.w[0], state.w[1] * kf, state.w[2] * bf]
+      const sum = w[0] + w[1] + w[2]
+      // All weights 0 (the battle's first roll): read as the first entry, the Sword (IN-GAME CHECK in the header).
+      const chances = sum > 0 ? w.map((x) => x / sum) : [1, 0, 0]
+      for (let i = 0; i < 3; i++) {
+        const c = chances[i]!
+        if (!(c > 0)) continue
+        out[i]! += state.p * p * c
+        add(w.map((x, j) => (j === i ? x * 0.01 : 1)) as [number, number, number], state.p * p * c)
+      }
+    }
+    this.states = [...next.values()]
+    return { sword: out[0]!, kaboom: out[1]!, bean: out[2]! }
+  }
+}
+
 /** Hidden MMR is kept rounded to 1e-9, so that a sum of expected values that should be 120 is 120 for the thresholds. */
 const tidy = (x: number): number => Math.round(x * 1e9) / 1e9
 
@@ -215,6 +282,7 @@ export const SilverWolfLv999: Kit = {
     let e2Gained = 0
     let e2Given = 0
     const odds = new LootBoxOdds()
+    const roll = new LootBoxDraw()
 
     const alive = () => !party.get(me).downed
     const holdsCb = () => elation.holdsCertifiedBanger(me)
@@ -253,20 +321,18 @@ export const SilverWolfLv999: Kit = {
         ability: 'UNIQUE',
         parts: [{ shape: 'aoe', scaling: (s.lootBox / ids.length) * p, hit: 0, toughness: TOUGHNESS_LOOT_BOX * p }],
       })
-      // Which effect, in expected value. At full Skill Points the game never draws Kaboom (ledger row 28: 0 of 26 boxes at 5 SP,
-      // 14 Sword / 12 Bean, alternating); below full, 1 in 3 each (12 boxes seen: 7 Kaboom, 3 Bean, 2 Sword; too few to fit).
-      const full = battle.skillPoints >= battle.skillPointCap - 1e-9
-      const share = full ? { sword: 1 / 2, kaboom: 0, bean: 1 / 2 } : { sword: 1 / BOX_EFFECTS, kaboom: 1 / BOX_EFFECTS, bean: 1 / BOX_EFFECTS }
-      // Big Flipping Sword: 20% of this box's damage as True DMG to the enemy with the highest HP.
-      const sword = dealt * SWORD_SHARE * share.sword
+      // Which effect, in expected value (header: `LootBoxDraw`); the shares already carry the box's chance p.
+      const share = roll.draw(p, battle.skillPoints, battle.skillPointCap, mmr)
+      // Big Flipping Sword: 20% of this box's damage as True DMG to the enemy with the highest HP (`dealt` is already x p).
+      const sword = (dealt * SWORD_SHARE * share.sword) / p
       // On a stage the box itself can defeat the last enemies; with nobody standing the sword has no target.
       if (sword > 0 && ids.length > 0) {
         const target = battle.highestHpAmong(ids, { attacker: me, ability: 'UNIQUE', hit: 0 })
         battle.dealFlatDamage({ attacker: me, enemy: target, amount: sword, kind: 'TRUE', label: 'BIG_FLIPPING_SWORD' })
       }
       // Kaboom Eggsplosion: 2 Skill Points. Funky Munch Bean: 3 Punchline.
-      if (share.kaboom > 0) battle.gainSkillPoints(p * KABOOM_SKILL_POINTS * share.kaboom, me)
-      elation.gainPunchline(p * FUNKY_PUNCHLINE * share.bean, me)
+      if (share.kaboom > 0) battle.gainSkillPoints(KABOOM_SKILL_POINTS * share.kaboom, me)
+      if (share.bean > 0) elation.gainPunchline(FUNKY_PUNCHLINE * share.bean, me)
     }
 
     // The Zone: every Skill Point an ally consumes, while she is in Godmode and holds Certified Banger.

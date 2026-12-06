@@ -265,6 +265,11 @@ what to look at is in [docs/elation.md](elation.md), "IN-GAME CHECKs". Biggest e
    taken into account when it is dealt, credited to the Archetype. Check: with an Elation Archetype, Pearl's Enhanced Basic ATK on
    3 enemies; count the Ice Elation numbers after her own hits (one per enemy, or one on the target) and note the Punchline shown.
    Her Elation Skill's proc on an ally's next attack uses the Punchline taken into account when the proc is dealt.
+8. Silver Wolf LV.999's Top Loot Box effect (`LootBoxDraw` in `src/kits/silverWolfLv999.ts`): settled from her ability config
+   (`SilverWolf999_00_RollItemIndex`: weights by Skill Points and Hidden MMR, the item drawn x0.01, the others reset to 1; framework
+   ledger 73, checked on 36 boxes of a recording) and the Technique box is always a Funky Munch Bean. Left: the battle's first roll, with
+   all three weights at 0, is read as a Sword (the first `OddsList` entry); one first box seen, a Sword. Check: her first box in a few
+   battles (Technique off, so the first box is a rolled one).
 
 ## Stages (local fork, 2026-12-04)
 

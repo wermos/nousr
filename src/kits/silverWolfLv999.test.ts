@@ -8,7 +8,7 @@ import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest, HitResult } from '../kernel/types'
 import { LevelView } from '../levels/levels'
 import type { Kit } from './kit'
-import { LOOT_BOX_NEXT_CHANCE, LootBoxOdds, mmrDamageFactor, SilverWolfLv999, silverWolfLv999Scalings, trueEndingMmr } from './silverWolfLv999'
+import { beanFactor, kaboomFactor, LOOT_BOX_NEXT_CHANCE, LootBoxDraw, LootBoxOdds, mmrDamageFactor, SilverWolfLv999, silverWolfLv999Scalings, trueEndingMmr } from './silverWolfLv999'
 
 const profile = loadEnemyProfile('generic-moc')
 const noBuild = { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet: '', planarSphere: '', linkRope: '', substatRolls: {} }
@@ -174,6 +174,59 @@ describe('the Top Loot Box chance (expected value)', () => {
   })
 })
 
+describe('the Top Loot Box roll (SilverWolf999_00_RollItemIndex)', () => {
+  it('factors: Kaboom by Skill Points, Funky Munch Bean by Hidden MMR', () => {
+    expect([0, 1, 1.5, 2, 3, 3.9, 4, 4.5, 5].map((sp) => kaboomFactor(sp, 5))).toEqual([10, 10, 1, 1, 1, 1, 0.1, 0.1, 0.0009999999])
+    expect(kaboomFactor(5, 7)).toBe(0.1)
+    expect([0, 59, 60, 119, 120, 299, 300].map(beanFactor)).toEqual([10, 10, 1, 1, 0.1, 0.1, 0.0009999999])
+  })
+
+  it('the first roll (all weights 0) is a Sword; after it the Sword cannot come next', () => {
+    const roll = new LootBoxDraw()
+    expect(roll.draw(1, 3, 5, 80)).toEqual({ sword: 1, kaboom: 0, bean: 0 })
+    const second = roll.draw(1, 3, 5, 80)
+    expect(second.sword).toBe(0)
+    close(second.kaboom, 0.5)
+    close(second.bean, 0.5)
+  })
+
+  it('the item drawn is 100x less likely next time, the others reset to 1', () => {
+    const roll = new LootBoxDraw()
+    roll.draw(1, 3, 5, 80) // Sword: weights (0, 1, 1)
+    roll.draw(1, 0, 5, 80) // 0 Skill Points: Kaboom x10: (0, 10, 1): Kaboom 10/11 -> (1, 0.1, 1); Bean 1/11 -> (1, 1, 0.01)
+    const third = roll.draw(1, 3, 5, 80)
+    close(third.sword, (10 / 11) * (1 / 2.1) + (1 / 11) * (1 / 2.01))
+    close(third.kaboom, (10 / 11) * (0.1 / 2.1) + (1 / 11) * (1 / 2.01))
+    close(third.bean, (10 / 11) * (1 / 2.1) + (1 / 11) * (0.01 / 2.01))
+  })
+
+  it('the multiplied weight is what persists for the item drawn (x10, then x0.01)', () => {
+    const roll = new LootBoxDraw()
+    roll.draw(1, 3, 5, 30) // Sword: (0, 1, 1)
+    roll.draw(1, 3, 5, 30) // Hidden MMR 30: Bean x10: (0, 1, 10): Bean 10/11 -> (1, 1, 0.1); Kaboom 1/11 -> (1, 0.01, 1)
+    const third = roll.draw(1, 3, 5, 80) // Bean x1 now
+    close(third.bean, (10 / 11) * (0.1 / 2.1) + (1 / 11) * (1 / 2.01))
+  })
+
+  it('a box that triggered with chance p returns p x the shares and leaves the weights alone with chance 1 - p', () => {
+    const roll = new LootBoxDraw()
+    const first = roll.draw(0.25, 3, 5, 80)
+    expect(first).toEqual({ sword: 0.25, kaboom: 0, bean: 0 })
+    // Next box for sure: 0.75 still at the first roll (a Sword), 0.25 after a Sword (Kaboom / Bean half each).
+    const second = roll.draw(1, 3, 5, 80)
+    close(second.sword, 0.75)
+    close(second.kaboom, 0.125)
+    close(second.bean, 0.125)
+    expect(() => roll.draw(1.5, 3, 5, 80)).toThrow()
+  })
+
+  it('in game (ledger 73): with 4+ Skill Points and Hidden MMR >= 120, a run of boxes alternates Sword and Bean', () => {
+    const roll = new LootBoxDraw()
+    const shares = [1, 2, 3, 4, 5].map(() => roll.draw(1, 5, 5, 150))
+    expect(shares.map((x) => (x.sword > 0.85 ? 'S' : x.bean > 0.85 ? 'B' : '?')).join('')).toBe('SBSBS')
+  })
+})
+
 describe('Hidden MMR (Talent)', () => {
   it('every Punchline the team gains, from anyone, is Hidden MMR; losing or consuming Punchline takes none away; at most 300', () => {
     const { battle, mmr } = setup()
@@ -268,19 +321,28 @@ describe('Ultimate and Godmode Player', () => {
     // 3 boxes of 0.9 / 3 to each enemy at 720 per 100%.
     const box = 720 * 0.9
     close(total(mine, 'UNIQUE'), 3 * box)
-    // Big Flipping Sword: 1 in 3 of 20% of each box, as True DMG on one enemy.
-    close(total(mine.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), 3 * (box * 0.2) / 3)
-    // No +1 Skill Point; Kaboom Eggsplosion 1 in 3 of 2 per box.
-    close(battle.skillPoints, 2 + 3 * (2 / 3))
-    // Funky Munch Bean: 1 in 3 of 3 Punchline per box: 3 Punchline, 3 Hidden MMR.
-    close(mmr(), 123)
+    // The roll (LootBoxDraw), Hidden MMR 120 (Bean x0.1): box 1 is the first roll, a Sword. Box 2 at 2 Skill Points (Kaboom x1), weights
+    // (0, 1, 0.1): Kaboom 1/1.1, Bean 0.1/1.1. Box 3 at 2 + 2/1.1 = 3.8 Skill Points (Kaboom x1): after a Kaboom the weights are
+    // (1, 0.01, 1 x 0.1), after a Bean (1, 1, 0.001 x 0.1).
+    const afterK = 1 / 1.1
+    const afterB = 0.1 / 1.1
+    const sword = 1 + afterK * (1 / 1.11) + afterB * (1 / 2.0001)
+    const kaboom = afterK + afterK * (0.01 / 1.11) + afterB * (1 / 2.0001)
+    const bean = afterB + afterK * (0.1 / 1.11) + afterB * (0.0001 / 2.0001)
+    close(sword + kaboom + bean, 3)
+    // Big Flipping Sword: 20% of each box drawn as a Sword, as True DMG on one enemy.
+    close(total(mine.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), box * 0.2 * sword)
+    // No +1 Skill Point; Kaboom Eggsplosion 2 per Kaboom.
+    close(battle.skillPoints, 2 + 2 * kaboom)
+    // Funky Munch Bean: 3 Punchline per Bean, so 3 Hidden MMR.
+    close(mmr(), 120 + 3 * bean)
     // Toughness: 30 spread by the bounces (10 each on 3 enemies), 30 from the Final Hit, 30 per box.
     for (const enemy of battle.enemies.ids) close(battle.enemies.toughness(enemy), profile.toughness - 10 - 30 - 90)
     expect(q(battle, 'enhanced_basic_left')).toBe(2)
   })
 
-  // In game (ledger row 28): at full Skill Points, 0 Kaboom in 26 boxes (14 Sword, 12 Bean, alternating).
-  it('at full Skill Points a box never draws Kaboom: Sword and Funky Munch Bean are 1 in 2 each', () => {
+  // In game (ledger rows 28, 73): at full Skill Points, 0 Kaboom in 41 boxes, Sword and Bean alternating.
+  it('at full Skill Points a box all but never draws Kaboom, and Sword and Funky Munch Bean alternate', () => {
     const { battle, act, dealt, mmr, give } = setup({ enemies: 3, skillPoints: 5 })
     battle.elation.onBattleStart() // 20 CB, Hidden MMR 1
     give(159) // 160
@@ -289,9 +351,21 @@ describe('Ultimate and Godmode Player', () => {
     act.basic!.use()
     const mine = dealt.slice(before)
     const box = 720 * 0.9
-    close(total(mine.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), 3 * (box * 0.2) / 2)
-    expect(battle.skillPoints).toBe(5)
-    close(mmr(), 120 + 3 * (3 / 2))
+    // Box 1: the first roll, a Sword. Box 2: Kaboom x0.0009999999 (full), Bean x0.1 (Hidden MMR 120): weights (0, k, 0.1).
+    const k = 0.0009999999
+    const k2 = k / (k + 0.1)
+    const b2 = 0.1 / (k + 0.1)
+    // Box 3: after a Kaboom (1, k x 0.01 x k, 0.1), after a Bean (1, k, 0.001 x 0.1).
+    const a = [1, k * 0.01 * k, 0.1]
+    const b = [1, k, 0.0001]
+    const sa = a[0]! + a[1]! + a[2]!
+    const sb = b[0]! + b[1]! + b[2]!
+    const sword = 1 + k2 * (a[0]! / sa) + b2 * (b[0]! / sb)
+    const bean = b2 + k2 * (a[2]! / sa) + b2 * (b[2]! / sb)
+    close(total(mine.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), box * 0.2 * sword)
+    expect(sword).toBeGreaterThan(1.99) // Sword, Bean, Sword: no repeat, (almost) no Kaboom
+    close(battle.skillPoints, 5)
+    close(mmr(), 120 + 3 * bean)
   })
 
   it('exits after 3 Enhanced Basic ATKs and clears Hidden MMR; the next Basic ATK is plain again', () => {
@@ -316,10 +390,15 @@ describe('Ultimate and Godmode Player', () => {
     act.ultimate!.use() // 140 - 60 + 20 = 100
     expect(self.teammateState(battle.member('a'), battle.primary).characterConditionals).toMatchObject({ e1Vulnerability: true })
     expect(self.attackerState(battle.primary).characterConditionals).toMatchObject({ e1Vulnerability: true })
+    let gained = 0
+    battle.timeline.bus.on('punchlineChanged', (ev) => {
+      if (ev.reason === 'gain') gained += ev.delta
+    })
     act.basic!.use()
     act.basic!.use()
-    act.basic!.use() // at full Skill Points each box is +1.5 expected Punchline (no Kaboom): 100 + 9 x 1.5 = 113.5
-    close(mmr(), 113.5 * 0.2)
+    act.basic!.use() // Hidden MMR on exit: 100 + every Punchline gained in Godmode (the boxes' Beans)
+    expect(gained).toBeGreaterThan(0)
+    close(mmr(), (100 + gained) * 0.2)
     expect(self.teammateState(battle.member('a'), battle.primary).characterConditionals).toMatchObject({ e1Vulnerability: false })
   })
 
@@ -384,7 +463,16 @@ describe('the Zone (Top Loot Box per Skill Point an ally consumes)', () => {
     expect(quantity('loot_box_chance')).toBeCloseTo(0.2, 12)
     allyAct().skill!.use()
     close(total(dealt, 'UNIQUE'), box * 1.2)
-    close(total(dealt.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), (box * 1.2 * 0.2) / 3)
+    // Box 1 is the first roll, a Sword; box 2 (a Sword just drawn: weight 0 x 0.01) is a Kaboom or a Bean.
+    close(total(dealt.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), box * 0.2)
+    // 3rd Skill Point: chance 0.8 x 0.2 + 0.2 x 0.04 = 0.168. The roll before it: 0.8 still after the first Sword (0, 1, 1); box 2 (at
+    // 3 Skill Points, Hidden MMR < 60: Bean x10) drew Kaboom 0.2/11 -> (1, 0.01, 1) or Bean 0.2 x 10/11 -> (1, 1, 0.1). Now (Bean x10):
+    // a Sword is 0, 1/11.01 or 1/3 of those.
+    const p3 = 0.8 * 0.2 + 0.2 * 0.04
+    const swordShare = (0.2 / 11) * (1 / 11.01) + ((0.2 * 10) / 11) * (1 / 3)
+    allyAct().skill!.use()
+    close(total(dealt, 'UNIQUE'), box * (1.2 + p3))
+    close(total(dealt.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), box * 0.2 + box * p3 * 0.2 * swordShare)
   })
 
   it("Sparxie's Thrill (an offset, considered as consuming Skill Points) counts", () => {
