@@ -16,9 +16,7 @@ import type { SetModule } from './equipment'
  * - The trigger reads the `healed` event. The party emits it with the healer as `source`. A heal counts when its target
  *   is an ally other than the wearer, including a heal that overheals.
  *
- * NOT MODELLED: memosprite healing. The engine has no memosprite (only untargetable summons, K6). A heal counts as the
- * memosprite's when its source is a summon whose id starts with the wearer's key and a dot, which is the summon id
- * convention in battle.ts. Nothing exercises it yet: no kit heals and no kit has a memosprite.
+ * - The wearer's memosprites' heals count (`battle.memospritesOf(wearer)`, e.g. Hyacine's Little Ica), as do her summons'.
  *
  * IN-GAME CHECK: "can only trigger once per turn" is read as once per turn of the battle: the turn whose unit is acting
  * when the heal lands. The other reading is once per turn of the wearer.

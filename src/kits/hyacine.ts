@@ -23,8 +23,12 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   - Rainclouds, Time to Go! (Memosprite Skill, AoE): Wind DMG of 20% (22% at E3) of the tally of healing Hyacine and Ica have done in the
  *     battle, then 50% of the tally is cleared (12% from E6). +5 energy for Hyacine, toughness 30 on every enemy. Cast only in After Rain,
  *     in an extra turn granted right after each of Hyacine's abilities (`Battle.grantExtraTurn`).
- *   - Take Sky in Hand: when an ally (not Ica) loses HP, at the start of any turn or after any action Ica spends 4% of its Max HP and heals
- *     that ally for 2% of her Max HP + 20 (2.2% + 22 at E5); in After Rain the same trigger also heals every ally for the same amount.
+ *   - Take Sky in Hand: when allies (not Ica) lose HP, at the next check Ica spends 4% of its Max HP ONCE and heals each of those allies
+ *     for 2% of her Max HP + 20 (2.2% + 22 at E5); in After Rain the same check also heals every ally ONCE for the same amount (review
+ *     HY-1; data `MServant_HyacineServant_00_Passive`: `Retarget` the flagged allies with `MaxNumber 1` around one `LoseHPByRatio`, then
+ *     a `HealHP` per flagged ally and one `HealHP` on the whole team). Checks: before a turn's phase 1 ends and after any skill or insert
+ *     ability (`OnListenBeforeTurnPhase1End`, `OnAfterSkillUse`; the after-action callbacks are empty, review HY-6); the kit checks at
+ *     every turn start, turn end and action, the same checks in practice.
  *     Ica's effects count down by its own turns (its extra turns).
  *   - Soar, Unto the Sunlight: when summoned, +15 energy for her (+30 more on the first summon).
  *   - Fall, Then Take Wing: when Ica disappears, her action advances 30%.
@@ -70,12 +74,14 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Ica's Max HP can double count Rain when she is summoned during Rain (her 50% of the in-combat Max HP already has it, then `syncRain`
  *   adds its own delta). Low severity: it only affects Take Sky in Hand's cost and the overheal split.
  * - The tally counts the whole healing value of each target (restored and overheal), per target, all the heals of both.
- * - One Talent stack per source per action (a stack per ability use or per Take Sky in Hand trigger batch), not per target.
- * - Take Sky in Hand: one consume-and-heal per ally that lost HP since the last check; checks are the start and end of every turn and after
- *   every ally action. The "all allies" heal in After Rain includes Ica itself. Ica never drops below 1 HP from its own cost.
+ * - One Talent stack per heal dealt (per target healed), from the data (review HY-2; until 2026-12-06 one per source per action). HY-C1.
+ * - Take Sky in Hand: one cost and one team heal per check, each ally that lost HP healed once (data, review HY-1; until 2026-12-06 one cost
+ *   and one team heal per such ally). HY-C2: Ica's HP drop (4%, not 12-16%) when an enemy AoE hits 3-4 allies in After Rain. The "all
+ *   allies" heal in After Rain includes Ica itself. Ica never drops below 1 HP from its own cost.
  * - "Summons memosprite Little Ica" with Ica already on the field summons nothing (no energy, no re-summon).
  * - Energy from the summon is scaled by Energy Regeneration Rate, like Robin Summeretto's.
- * - After Rain's 3 turns are counted down at the start of her turns, the application turn not counted (Fu Xuan's Matrix convention).
+ * - After Rain's 3 turns are counted down at the start of her turns, the application turn not counted (data: `MaxHpHalo`
+ *   `LifeStepMoment: ModifierPhase1End`).
  * - Ica's Max HP is 50% of her in-combat Max HP when summoned, then After Rain's buff on its own base; Halt is not re-read afterwards.
  * - E1's restore is a heal from her (tally, Outgoing Healing, Giant Tree, Warrior Goddess see it), on every ally and Ica after it attacks.
  * - E2: any loss of HP of a character counts, Ica's own cost excluded (Ica has no SPD).
@@ -94,8 +100,6 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   (2 per Demiurge memosprite skill, spent per Skill or Ultimate) are Cyrene's kit; `battle.cyreneEffect` is only on or off.
  * - Stormy Caress dispelling (allies never carry debuffs). Memosprites of other kits do not get After Rain's Max HP in the party (their HP
  *   belongs to their owner's kit); their damage is priced as the owner's, which does.
- * - Warrior Goddess of Sun and Thunder does not see Ica's heals (it only recognises summons as the wearer's healers): a change in
- *   `warriorGoddessOfSunAndThunder.ts`, `battle.memospritesOf(wearer)`.
  */
 
 const MAX_ENERGY = 140
@@ -196,12 +200,10 @@ export const Hyacine: Kit = {
     /** Allies that lost HP since the last check. */
     const reduced = new Set<UnitId>()
     let flushing = false
-    const stackSeen = new Set<string>()
 
     const rainUp = () => modifiers.has(me, RAIN_MODIFIER)
     const icaOn = () => battle.isMemosprite(ica)
     const stacks = () => (icaOn() ? Math.min(STACK_MAX, modifiers.get(ica, STACK_MODIFIER)?.stacks ?? 0) : 0)
-    const turnSerial = () => timeline.activeTurn?.serial ?? -1
 
     /** Every ally target: the party's characters and the memosprites on the field. */
     const allies = (): UnitId[] => battle.members.flatMap((m) => [m.key, ...battle.memospritesOf(m.key)])
@@ -351,11 +353,10 @@ export const Hyacine: Kit = {
       if (source !== me && source !== ica) return
       tally += amount + overheal
       if (!icaOn()) return
-      // One stack per source per action (or per turn outside one).
-      const key = `${source}:${turnSerial()}:${battle.actionSerialInProgress ?? 'none'}`
-      if (stackSeen.has(key)) return
-      stackSeen.clear()
-      stackSeen.add(key)
+      // One stack per heal dealt, i.e. per target healed (review HY-2): data, Hyacine's and Ica's `OnBeforeDealHeal` each add
+      // `MAvatar_Hyacine_00_Passive_Effect` with `LayerAddWhenStack 1`, a per-heal callback (its pair `OnAfterDealHeal` adds that one
+      // heal to the tally, and her other `OnBeforeDealHeal` reads the healed target's HP). So an AoE heal on 3+ allies gives 3 stacks.
+      // IN-GAME CHECK HY-C1: Ica's stack count after Hyacine's first Skill (3, not 1).
       modifiers.apply({
         id: STACK_MODIFIER,
         target: ica,
@@ -406,24 +407,27 @@ export const Hyacine: Kit = {
       timeline.advance(me, DISAPPEAR_ADVANCE)
     })
 
-    /** Take Sky in Hand: for each ally that lost HP since the last check, Ica pays 4% of its Max HP and heals it (and, in After Rain, everyone). */
+    /**
+     * Take Sky in Hand: if any ally lost HP since the last check, Ica pays 4% of its Max HP once, heals each of those allies once, and
+     * in After Rain heals every ally once (review HY-1, data `MServant_HyacineServant_00_Passive`: `Retarget MaxNumber 1`).
+     */
     const flush = () => {
       if (flushing || !icaOn() || reduced.size === 0) return
       flushing = true
       try {
-        const targets = [...reduced]
+        const targets = [...reduced].filter((unit) => party.has(unit) && !party.get(unit).downed)
         reduced.clear()
+        if (targets.length === 0) return
+        checkSpd()
+        party.consumeHp(ica, TALENT_COST_SHARE * party.get(ica).maxHp, ica)
         for (const unit of targets) {
           if (!icaOn()) break
-          if (!party.has(unit) || party.get(unit).downed) continue
-          checkSpd()
-          party.consumeHp(ica, TALENT_COST_SHARE * party.get(ica).maxHp, ica)
           party.heal(unit, sharedHeal(s.talentHeal.pct, s.talentHeal.flat, unit), ica)
-          if (rainUp()) {
-            for (const other of allies()) {
-              if (!party.has(other) || party.get(other).downed) continue
-              party.heal(other, sharedHeal(s.talentHeal.pct, s.talentHeal.flat, other), ica)
-            }
+        }
+        if (rainUp() && icaOn()) {
+          for (const other of allies()) {
+            if (!party.has(other) || party.get(other).downed) continue
+            party.heal(other, sharedHeal(s.talentHeal.pct, s.talentHeal.flat, other), ica)
           }
         }
       } finally {

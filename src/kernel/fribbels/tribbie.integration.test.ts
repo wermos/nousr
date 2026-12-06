@@ -32,6 +32,8 @@ const acheronBuild: KernelBuild = {
 }
 const profile = loadEnemyProfile('generic-moc')
 const ALLY_MAX_HP = 1_000_000
+/** Tribbie's own Max HP in these battles: the Glass Ball trace sums it too (data PointB2, framework review TB-1). */
+const TRIBBIE_MAX_HP = 1_000_000
 
 /** Tribbie with Dance! Dance! Dance! (21018). */
 const tribbieUnit = (eidolon: number) => ({ characterId: '1403', lightConeId: '21018', eidolon, superimposition: 1 })
@@ -49,7 +51,7 @@ const tribbieRequest = (
   state: State,
   enemyCount = 1,
   teammates: KernelTeammate[] = [],
-  alliesMaxHp = 0,
+  alliesMaxHp = TRIBBIE_MAX_HP,
   e1TrueDmg = true,
 ): DamageRequest => ({
   attacker: {
@@ -222,10 +224,10 @@ describe('Tribbie through the real kernel: one use, one enemy', () => {
     const e1 = run(1)
     expect(e1).toBeCloseTo(sum(damageOf(tribbieRequest(1, { zone: true }), 'ULT')), 6)
     // Fribbels' own switch: with it off the same E1 kit does less.
-    expect(e1).toBeGreaterThan(sum(damageOf(tribbieRequest(1, { zone: true }, 1, [], 0, false), 'ULT')))
+    expect(e1).toBeGreaterThan(sum(damageOf(tribbieRequest(1, { zone: true }, 1, [], TRIBBIE_MAX_HP, false), 'ULT')))
     // E0 has no True DMG, so the switch changes nothing there.
-    expect(sum(damageOf(tribbieRequest(0, { zone: true }, 1, [], 0, true), 'ULT')))
-      .toBeCloseTo(sum(damageOf(tribbieRequest(0, { zone: true }, 1, [], 0, false), 'ULT')), 6)
+    expect(sum(damageOf(tribbieRequest(0, { zone: true }, 1, [], TRIBBIE_MAX_HP, true), 'ULT')))
+      .toBeCloseTo(sum(damageOf(tribbieRequest(0, { zone: true }, 1, [], TRIBBIE_MAX_HP, false), 'ULT')), 6)
   })
 
   it('E2: the Zone\'s additional hit is Fribbels\' 2 x 120% of the base, and NouSR prices the Ultimate with it', () => {
@@ -237,8 +239,9 @@ describe('Tribbie through the real kernel: one use, one enemy', () => {
   })
 
   it('the Zone adds a second hit that Fribbels prices on its own: the Basic ATK with and without it', () => {
-    const off = damageOf(tribbieRequest(0, { zone: false }), 'BASIC')
-    const on = damageOf(tribbieRequest(0, { zone: true }), 'BASIC')
+    // No Glass Ball HP here (alliesMaxHp 0), so the Vulnerability is the only change to hit 0.
+    const off = damageOf(tribbieRequest(0, { zone: false }, 1, [], 0), 'BASIC')
+    const on = damageOf(tribbieRequest(0, { zone: true }, 1, [], 0), 'BASIC')
     expect(off).toHaveLength(1)
     expect(on).toHaveLength(2)
     // The Zone's own 30% damage taken applies to the whole ability, so hit 0 gains exactly that.
@@ -273,7 +276,7 @@ describe('Tribbie through the real kernel: one use, one enemy', () => {
       policy: [ultOnce, rule('tribbie', 'basic'), rule('cyrene', 'basic')],
     })
     battle.run()
-    const expected = sum(damageOf(tribbieRequest(0, { zone: true }, 1, [cyrene()], ALLY_MAX_HP), 'ULT'))
+    const expected = sum(damageOf(tribbieRequest(0, { zone: true }, 1, [cyrene()], TRIBBIE_MAX_HP + ALLY_MAX_HP), 'ULT'))
     expect(took('tribbie', 'enemy1', 'ULT')).toBeCloseTo(expected, 6)
   })
 })
@@ -364,7 +367,7 @@ describe('Tribbie with a teammate (Acheron): the Zone after another ally attacks
     battle.run()
     const unique = dealt.find((d) => d.ability === 'UNIQUE')!
     expect(unique.enemy).toBe('enemy2')
-    const expected = damageOf(tribbieRequest(1, { zone: true }, 3, [acheronAsTeammate], ALLY_MAX_HP), 'UNIQUE')
+    const expected = damageOf(tribbieRequest(1, { zone: true }, 3, [acheronAsTeammate], TRIBBIE_MAX_HP + ALLY_MAX_HP), 'UNIQUE')
     expect(expected).toHaveLength(1)
     expect(unique.damage).toBeCloseTo(expected[0]!.damage, 6)
   })
@@ -382,7 +385,7 @@ describe('Tribbie with a teammate (Acheron): the Zone after another ally attacks
       const uniques = dealt.filter((d) => d.ability === 'UNIQUE')
       expect(uniques.length, `${count} enemies`).toBeGreaterThan(0)
       const first = uniques[0]!
-      const unit = damageOf(tribbieRequest(0, { zone: true }, count, [acheronAsTeammate], ALLY_MAX_HP), 'UNIQUE')[0]!
+      const unit = damageOf(tribbieRequest(0, { zone: true }, count, [acheronAsTeammate], TRIBBIE_MAX_HP + ALLY_MAX_HP), 'UNIQUE')[0]!
       // Her Ultimate left the primary behind, so the enemies beside it (tied) have the most HP: the first of them.
       expect(first.enemy, `${count} enemies`).toBe(target)
       expect(first.scaling).toBeCloseTo(3 * 0.12, 12)
@@ -478,7 +481,7 @@ describe('Tribbie through the real kernel: the Lamb trace', () => {
     expect(result.actions.filter((a) => a.actor === 'tribbie' && a.kind === 'ultimate')).toHaveLength(1)
 
     const price = (zone: boolean, lamb: number) =>
-      sum(damageOf(tribbieRequest(6, { zone, lamb }, 1, [stubTeammate, stubTeammate, stubTeammate], 3 * ALLY_MAX_HP), 'BASIC'))
+      sum(damageOf(tribbieRequest(6, { zone, lamb }, 1, [stubTeammate, stubTeammate, stubTeammate], TRIBBIE_MAX_HP + 3 * ALLY_MAX_HP), 'BASIC'))
     // Her Basic ATKs by turn: Zone up and 3 stacks; then the Zone has run out (2 of her turn starts) with 3 stacks
     // for her 2nd and 3rd turns; on her 4th the stacks are gone.
     const byTurn = new Map<number, number>()

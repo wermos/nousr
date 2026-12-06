@@ -53,9 +53,11 @@ function makeKernel(requests: DamageRequest[] = []): DamageKernel {
       }
       const s = danHengPTScalings(request.attacker.eidolon)
       const hit = (scaling: number) => [{ damage: 1000 * scaling, scaling }, { damage: 0 }]
+      // A teammate's injected ATK% raises his ATK (only the live-Empyreanity test injects one).
+      const atkPct = (request.injectedBuffs ?? []).filter((b) => b.stat === 'ATK_PERCENT').reduce((sum, b) => sum + b.value, 0)
       return fakeResult(
         { BASIC: hit(s.basic).slice(0, 1), ULT: hit(s.ult), FUA: hit(s.followUp) },
-        { ATK, DEF: 0, HP: 0, SPD: 0, CR: 0, CD: 0, EHR: 0, RES: 0, BE: 0, ERR: 0, OHB: 0 },
+        { ATK: ATK * (1 + atkPct), DEF: 0, HP: 0, SPD: 0, CR: 0, CD: 0, EHR: 0, RES: 0, BE: 0, ERR: 0, OHB: 0 },
       )
     },
   }
@@ -412,9 +414,10 @@ describe('Dan Heng PT: what the kernel is told', () => {
     expect(r.teammates[0]!.characterConditionals).toMatchObject({ bondmate: false, e6Buffs: false })
     expect(r.injectedBuffs).toEqual([expect.objectContaining({ stat: 'VULNERABILITY', value: 0.2, target: 'team' })])
 
-    requests.length = 0
     act.basic!.use()
-    expect(requests[0]!.injectedBuffs).toEqual([expect.objectContaining({ stat: 'VULNERABILITY', value: 0.2, target: 'self' })])
+    // His own request (the kernel may already have it cached from the live Empyreanity read, so take the last one he made).
+    const own = requests.filter((q) => q.attacker.characterId === '1414').at(-1)!
+    expect(own.injectedBuffs).toEqual([expect.objectContaining({ stat: 'VULNERABILITY', value: 0.2, target: 'self' })])
   })
 
   it('E6 buffs need a Bondmate on the field; below E6 nothing is injected', () => {
@@ -459,6 +462,63 @@ describe('Dan Heng PT: ATK comes from Battle.combatStats', () => {
     act.skill!.use('dps')
     expect(battle.party.shield('dps')).toBe(shieldAmount(danHengPTScalings(0).skillShield, ATK))
     expect(requests.some((r) => r.attacker.characterId === '1414')).toBe(true)
+  })
+
+  it('Empyreanity follows his live ATK (review DH-4): a teammate\'s ATK buff on him after the Skill reaches the Bondmate\'s sourceAtk', () => {
+    const buff = { on: false }
+    /** A teammate that gives every other attacker +50% ATK while `buff.on`. */
+    const Buffer: Kit = { ...Ally, create: (battle, self) => ({ ...Ally.create(battle, self), teammateState: () => (buff.on ? { injectedBuffs: [{ stat: 'ATK_PERCENT' as const, value: 0.5, target: 'team' as const, label: 'test' }] } : {}) }) }
+    const requests: DamageRequest[] = []
+    const { battle, act } = setup({ members: [dhpt(), ally('dps'), { ...ally('sup'), kit: Buffer }], kernel: makeKernel(requests) })
+    act.skill!.use('dps')
+    const bondmateSourceAtk = () => {
+      battle.member('dps').instance.actions.basic!.use()
+      const mine = requests.filter((r) => r.attacker.characterId === 'ally' && r.teammates.some((t) => t.characterId === '1414' && t.characterConditionals?.bondmate === true))
+      return mine.at(-1)!.teammates.find((t) => t.characterId === '1414')!.characterConditionals!.sourceAtk
+    }
+    expect(bondmateSourceAtk()).toBe(ATK)
+    buff.on = true
+    // Re-read after the next action (the Bondmate's own Basic ATK above is one), so the following attack sees 4,500.
+    battle.member('sup').instance.actions.basic!.use()
+    expect(bondmateSourceAtk()).toBeCloseTo(ATK * 1.5, 9)
+  })
+})
+
+describe('Dan Heng PT: the enhanced-action count adds up (review DH-3)', () => {
+  it('two Ultimates before the Souldragon acts give 4 enhanced actions, not 2', () => {
+    const { battle, act, read } = setup()
+    act.skill!.use('dps')
+    battle.party.setEnergy('dhpt', 135)
+    act.ultimate!.use()
+    battle.party.setEnergy('dhpt', 135)
+    act.ultimate!.use()
+    expect(read('enhanced_actions')).toBe(4)
+  })
+
+  it('an enhanced action gives its shields before its Follow-Up hits (data order, review DH-8)', () => {
+    const { battle, act, dealt } = setup()
+    act.skill!.use('dps')
+    battle.party.setEnergy('dhpt', 135)
+    act.ultimate!.use()
+    // Skill 1000 + Ultimate 1000 on every ally before the Souldragon acts.
+    expect(battle.party.shield('dps')).toBe(2000)
+    let atHit: number | undefined
+    battle.timeline.bus.on('damageDealt', (d) => { if (d.ability === 'FUA' && atHit === undefined) atHit = battle.party.shield('dps') })
+    battle.run()
+    expect(dealt.some((d) => d.ability === 'FUA')).toBe(true)
+    // The talent's 500 is already on when the hit lands.
+    expect(atHit).toBe(2500)
+  })
+
+  it('an Ultimate before any Skill (no Souldragon yet) keeps its 2 enhanced actions for the Souldragon the next Skill summons', () => {
+    const { battle, act, read, dealt } = setup()
+    battle.party.setEnergy('dhpt', 135)
+    act.ultimate!.use()
+    expect(read('souldragon')).toBe(false)
+    expect(read('enhanced_actions')).toBe(2)
+    act.skill!.use('dps')
+    battle.run()
+    expect(dealt.filter((d) => d.ability === 'FUA')).toHaveLength(2)
   })
 })
 

@@ -35,7 +35,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * Pricing: Fribbels prices his Basic ATK (`BASIC` hit 0), Ultimate (`ULT` hit 0) and the Souldragon's Follow-Up
  * (`FUA` hit 0); the shield hits carry no ATK multiple and are not priced. The Bondmate's buffs go through
  * `teammateState` only when the attacker is the current Bondmate, with live values: the kernel's `bondmate` switch
- * is on for the Bondmate and off for everyone else, `sourceAtk` is his ATK when the Skill was used, `e1ResPen` is
+ * is on for the Bondmate and off for everyone else, `sourceAtk` is his live ATK (re-read at the Skill, every turn start and after
+ * every action: data `OnAbilityPropertyChange`, review DH-4; until 2026-12-06 a snapshot at the Skill), `e1ResPen` is
  * on while the E1 buff is up, `e4DmgReduction` and `e6Buffs` are on for the Bondmate (E6 only with E6).
  * Fribbels' `e6Buffs` switch also gates a 12% DEF ignore, and applies the 20% Vulnerability only to a teammate's
  * attack, never to his own. The text gives the 20% to every ally's damage including his, and the DEF ignore only to
@@ -57,8 +58,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * not in the Souldragon's action).
  *
  * Toughness (K7), internal units from the kit text ("toughness a/b/c"): Basic 30 on the target, Ultimate 60 to every
- * enemy, the enhanced Souldragon's Follow-Up 60 to every enemy. IN-GAME CHECK: the text puts 60 on the talent's line, and
- * Fribbels has `toughnessDmg` 10 on the Follow-Up, which is 30 here. The kit follows the text; both are pinned in the tests.
+ * enemy, the enhanced Souldragon's Follow-Up 60 to every enemy: the text puts 60 on the talent's line and the data agrees
+ * (`PassiveSkill01` sets the Follow-Up's stance to the Talent row's `Stance_All`, ShowStanceList 60; 4 AoE hits of `HitSplitRatio`
+ * 0.25 each, review DH-5). Fribbels has `toughnessDmg` 10 on the Follow-Up (30 here), which NouSR does not use; both are pinned.
  * The Additional DMG removes none.
  *
  * Technique (Earthrend), with his technique on (K31: the member's own `technique`, else `battle.start.techniques`): "gains
@@ -91,7 +93,14 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - The Bondmate being himself: the Skill stops with an error. His own Empyreanity, E1 and E6 buffs would need to come
  *   through his own attacker state, not the teammate path the kernel has.
  * - Dispelling a debuff: nothing here puts a debuff on an ally.
- * - Shield Effect bonuses on the wearer (Self-Enshrouded Recluse), which the kernel's stats do not carry.
+ * - Shield Effect bonuses on the wearer (Self-Enshrouded Recluse 2-pc +10%, 4-pc +12%), which the kernel's stats do not carry: his
+ *   shields are up to 22% too small (survival only; review DH-6, assumption DH-A5, IN-GAME CHECK DH-IG6: an ally's shield after his
+ *   first Skill against 0.2 x ATK + 400 and x1.22, and whether the 300% cap scales too).
+ * - The Souldragon is the BONDMATE's battle event in the data (`SpecifyCaster` = the Skill's target, `ChangeBattleEventOwner` on each
+ *   new Bondmate; review DH-2), so Sunday's Skill on the Bondmate pulls it and his Skill on DHPT does not. Here it is a summon owned by
+ *   him (`SummonSpec.owner`), so Sunday's Skill gets it the wrong way round. Moving the owner is an engine change (`Battle.ownerOf`
+ *   feeds Phainon's turn owner, equipment and ally-ability triggers), a design call: assumption DH-A2, IN-GAME CHECK DH-IG2.
+ * - Shields and the dispel reach characters only; the data's targets (`@AllLightTeam`) include memosprites (DH-10; none in his teams).
  *
  * Cyrene's "Ode to Earth" (`node tools/gamedata/kit-text.mjs 1415`, the skill for teammate Dan Heng PT, Lv6 / Lv7 at Cyrene E3): while
  * `Battle.cyreneEffect` is active for him, "the Bondmate deals 24% (26.4%) increased DMG". That is Fribbels' (`PermansorTerrae.ts` ~320-323,
@@ -123,6 +132,8 @@ const SYLVANITY_ADVANCE = 0.15
 const E2_ADVANCE = 1
 const ENHANCED_ACTIONS = 2
 const E2_ENHANCED_ACTIONS = 2
+/** `DanHengPT_Passive_MaxCount`. */
+const MAX_ENHANCED_ACTIONS = 99
 
 const SHIELD_TURNS = 3
 const SHIELD_CAP_OF_SKILL = 3
@@ -133,7 +144,7 @@ const E6_VULNERABILITY = 0.2
 
 const TOUGHNESS_BASIC = 30
 const TOUGHNESS_ULT = 60
-/** IN-GAME CHECK: the text says 60; Fribbels' `toughnessDmg(10)` would be 30. */
+/** The text and the data say 60 (review DH-5); Fribbels' `toughnessDmg(10)` would be 30. */
 export const TOUGHNESS_FOLLOW_UP = 60
 
 /** The Additional DMG of Sublimity: "1 instance ... 40% of the Bondmate's ATK". */
@@ -210,6 +221,8 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
         basic: base.basic * lv.ratio('basic', '141401', 0),
         ult: base.ult * lv.ratio('ult', '141403', 0),
         followUp: base.followUp * lv.ratio('ult', '141403', 1),
+        /** The enhanced action's Bondmate Additional DMG: its own Ultimate parameter (index 7), equal to index 1 at every level (DH-9). */
+        followUpAdditional: base.followUp * lv.ratio('ult', '141403', 7),
         skillShield: shield(base.skillShield, 'skill', '141402', 0, 1),
         ultShield: shield(base.ultShield, 'ult', '141403', 3, 4),
         talentShield: shield(base.talentShield, 'talent', '141404', 0, 1),
@@ -261,9 +274,10 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
 
       // ---------------------------------------------------------------- Bondmate and Souldragon
 
+      // The enhanced-action count is his (`DanHengPT_Passive_Count` on him, review DH-3): it outlives the Souldragon (a Bondmate knocked
+      // down) and is gone only with him.
       const removeDragon = () => {
         battle.removeSummon(dragon)
-        enhancedLeft = 0
       }
 
       /**
@@ -291,20 +305,8 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
         // of the enhanced action's Additional DMG (the Follow-Up's and Sublimity's).
         const factor = enhanced && e >= 2 ? 2 : 1
         battle.performAction(me, 'souldragon', 'followUp', () => {
-          if (enhanced) {
-            battle.attack({
-              attacker: me,
-              ability: 'FUA',
-              parts: [{ shape: 'aoe', scaling: s.followUp, hit: 0, toughness: TOUGHNESS_FOLLOW_UP }],
-            })
-            // The Follow-Up's Additional DMG: the same multiple of the Bondmate's ATK, to all enemies. Then Sublimity's one
-            // instance on the enemy whose HP is highest after that (IN-GAME CHECK: the order of the two).
-            bondmateAdditional([{ shape: 'aoe', scaling: s.followUp * factor }])
-            if (bondmateOnField()) {
-              const target = battle.highestHpAmong(battle.enemies.ids, { attacker: bondmate!, ability: EXTRA_ABILITY, hit: battle.extraHitIndex(bondmate!, additionalHit.id) })
-              bondmateAdditional([{ shape: 'single', target, scaling: SUBLIMITY_ADDITIONAL * factor }])
-            }
-          }
+          // Data order (`BE_InsertAttack`, review DH-8): the dispel, the shields (Sublimity's included), then the Follow-Up hits, the
+          // Bondmate's Additional DMG and Sublimity's Additional DMG. So the shields are up for the hits (Self-Enshrouded Recluse).
           shieldAll(s.talentShield, currentAtk, factor)
           // Sublimity: the ally whose Shield is lowest, the first in party order on a tie.
           const lowest = standingAllies().reduce<string | undefined>(
@@ -312,6 +314,20 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
             undefined,
           )
           if (lowest !== undefined) addShield(lowest, shieldAmount(s.sublimityShield, currentAtk) * factor, shieldCap(currentAtk))
+          if (enhanced) {
+            battle.attack({
+              attacker: me,
+              ability: 'FUA',
+              parts: [{ shape: 'aoe', scaling: s.followUp, hit: 0, toughness: TOUGHNESS_FOLLOW_UP }],
+            })
+            // The Follow-Up's Additional DMG: the same multiple of the Bondmate's ATK, to all enemies. Then Sublimity's one
+            // instance on the enemy whose HP is highest after that (data: in this order).
+            bondmateAdditional([{ shape: 'aoe', scaling: s.followUpAdditional * factor }])
+            if (bondmateOnField()) {
+              const target = battle.highestHpAmong(battle.enemies.ids, { attacker: bondmate!, ability: EXTRA_ABILITY, hit: battle.extraHitIndex(bondmate!, additionalHit.id) })
+              bondmateAdditional([{ shape: 'single', target, scaling: SUBLIMITY_ADDITIONAL * factor }])
+            }
+          }
         })
         if (enhanced) enhancedLeft -= 1
       }
@@ -322,9 +338,9 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
       }
 
       /**
-       * IN-GAME CHECK: "summons Souldragon for them" when an ally becomes the Bondmate. Read as one Souldragon at a time:
-       * naming a new Bondmate moves it (keeping its gauge and its enhancement) and naming the same one changes nothing.
-       * The other reading, a new Souldragon with a full gauge each time, is not modelled.
+       * "Summons Souldragon for them" when an ally becomes the Bondmate: one Souldragon at a time; naming a new Bondmate moves it
+       * (keeping its gauge and its enhancement) and naming the same one changes nothing. Confirmed by the data (review DH, numbers
+       * checked: `ChangeBattleEventOwner`; a Skill on the current Bondmate neither moves nor recreates it).
        */
       const setBondmate = (key: string) => {
         if (bondmate !== undefined) party.setDamageReduction(bondmate, E4_KEY, undefined)
@@ -342,11 +358,26 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
       timeline.bus.on('unitDowned', ({ unit }) => {
         // The Souldragon disappears when he or the Bondmate is knocked down (the battle removes it with him).
         if (unit === me || unit === bondmate) clearBondmate()
+        if (unit === me) enhancedLeft = 0
       })
+
+      /**
+       * Empyreanity follows his live ATK (review DH-4; data `OnAbilityPropertyChange` on his `AttackDelta` / `AttackAddedRatio` re-applies
+       * `PointB1_AddAttackRatio` = 15% x (ATK - converted ATK) to the Bondmate). `teammateState` cannot ask the kernel, so the kit keeps the
+       * last read and re-reads it whenever his ATK could have changed: at the Skill, at every turn start and after every action (as Sunday's
+       * kit does for The Beatified). He has no converted ATK.
+       */
+      const readEmpyreanity = () => {
+        if (bondmateOnField()) sourceAtk = atk()
+      }
+      timeline.bus.on('turnStart', () => readEmpyreanity())
 
       // Sylvanity: when the Bondmate uses an attack. IN-GAME CHECK: read as any action of the Bondmate that hit at least
       // one enemy (Basic ATK, Skill, Ultimate or follow-up), once per action.
+      // Data (review DH-7): the Bondmate's modifier fires `OnBeforeAttack`, i.e. per attack and before it; the kit gives it once per
+      // action, after it. Differs only for an action holding two attacks. Assumption DH-A6.
       timeline.bus.on('actionUsed', (action) => {
+        readEmpyreanity()
         if (bondmate === undefined || action.actor !== bondmate || action.enemiesHit.length === 0 || !(action.expectedEnemiesHit > 0)) return
         party.gainEnergy(me, SYLVANITY_ENERGY)
         if (hasDragon()) timeline.advance(dragon, SYLVANITY_ADVANCE)
@@ -359,8 +390,7 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
           if (paid) battle.spendSkillPoints(1)
           party.gainEnergy(me, SKILL_ENERGY)
           setBondmate(target)
-          // Empyreanity: the Bondmate's ATK is raised by 15% of his ATK at this moment. IN-GAME CHECK: read as a
-          // snapshot taken when the Skill is used, lasting while the ally is the Bondmate (the text gives no duration).
+          // Empyreanity: the Bondmate's ATK is raised by 15% of his ATK, live (re-read later, `readEmpyreanity`).
           sourceAtk = currentAtk
           shieldAll(s.skillShield, currentAtk)
         })
@@ -430,7 +460,8 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
                     timeline.modifiers.apply({ id: E1_MODIFIER, target: bondmate, source: me, duration: { turns: E1_TURNS, tick: 'turnEnd' } })
                   }
                 }
-                if (hasDragon()) enhancedLeft = ENHANCED_ACTIONS + (e >= 2 ? E2_ENHANCED_ACTIONS : 0)
+                // Data (`Skill03_Phase02`, review DH-3): every Ultimate ADDS 2 (+2 at E2) to his count, up to 99, Souldragon or not.
+                enhancedLeft = Math.min(MAX_ENHANCED_ACTIONS, enhancedLeft + ENHANCED_ACTIONS + (e >= 2 ? E2_ENHANCED_ACTIONS : 0))
               })
               if (e >= 2 && hasDragon()) timeline.advance(dragon, E2_ADVANCE)
             },

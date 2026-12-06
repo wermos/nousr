@@ -655,11 +655,12 @@ describe('what she tells the kernel', () => {
     expect(state.characterConditionals).toMatchObject({ numinosity: false, ultZone: true })
   })
 
-  it('attackerState counts the Lamb stacks and the other allies\' Max HP, not her own', () => {
+  it('attackerState counts the Lamb stacks and every ally character\'s Max HP, hers included (data PointB2, review TB-1)', () => {
     const { battle } = setup({ members: [tribbie(), helper('h1', { n: 1 })], policy: [rule('h1', 'ultimate'), rule('tribbie', 'basic'), rule('h1', 'basic')] })
     battle.run()
     const state = battle.member('tribbie').instance.attackerState('enemy1')
-    expect(state.characterConditionals).toMatchObject({ talentFuaStacks: 1, alliesMaxHp: 1_000_000, numinosity: false, ultZone: false })
+    // Tribbie 1,000,000 + the helper 1,000,000.
+    expect(state.characterConditionals).toMatchObject({ talentFuaStacks: 1, alliesMaxHp: 2_000_000, numinosity: false, ultZone: false })
   })
 })
 
@@ -722,5 +723,25 @@ describe('toughness (K7)', () => {
     // The Zone is up now: a Basic ATK adds Additional DMG instances but only the Basic's own 30/15.
     b.member('tribbie').instance.actions.basic!.use()
     expect(bars(b)).toEqual([405, 390, 405])
+  })
+
+  it('the talent follow-up removes 15 from every enemy and gives her +5 energy (review TB-5: both were unpinned)', () => {
+    const { kernel } = fakeKernel()
+    const b = new Battle({
+      members: [tribbie(), helper('h1', { n: 1 })],
+      policy: [],
+      profile,
+      enemyCount: 3,
+      weaknesses: 'all',
+      cycles: 1,
+      start: { energy: 0, skillPoints: 3, techniques: false },
+      kernel,
+    })
+    b.party.setEnergy('tribbie', 0)
+    b.member('h1').instance.actions.ultimate!.use()
+    // The helper's Ultimate hits the primary only (no toughness of its own); the follow-up 15 on every enemy.
+    expect(bars(b)).toEqual([465, 465, 465])
+    // Pebble at Crossroads 1.5 for the one enemy the helper hit, then the follow-up's 5.
+    expect(b.party.get('tribbie').energy).toBeCloseTo(1.5 + 5, 9)
   })
 })

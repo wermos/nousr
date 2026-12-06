@@ -163,7 +163,7 @@ list, ordered by effect on results and with step-by-step procedures, is `docs/in
 |---|---|---|
 | Acheron | Does Thunder Core's +30% apply to the Rainblade that grants it? | **Settled by Smitty 2026-11-15: no**, from the next hit on (the buff icon appears after the slash; the text does not say otherwise) |
 | Tribbie | E2: one extra Zone instance per instance, or one per attack? | Per instance (Fribbels' reading) |
-| Tribbie | Does the Glass Ball Max HP bonus count her own HP? | Other allies only |
+| Tribbie | Does the Glass Ball Max HP bonus count her own HP? | **Local fork, 2026-12-06: yes, from the data** (`SKL03_PointB2` sums `MaxHP - HPConvert` over every character, hers included; framework review TB-1). Until then other allies only |
 | Tribbie | Does her Ultimate's own hit get the Zone's damage bonus? | Yes |
 | Tribbie | Does the Lamb trace buff last one turn longer when applied on her own turn? | It does, as coded |
 | Along the Passing Shore | Does the hit that applies Mirage Fizzle already get its DMG bonus? Moves single-hit Basic and Skill damage by about 24% | **Settled by Smitty in game, 2026-11-15: yes** (Fribbels' reading). Non-crit 2,028, then 2,842 with Sunday's +53%: 2,842 / 2,028 = 1.4014, matching 1.85 / 1.32 = 1.4015 |
@@ -189,7 +189,7 @@ list, ordered by effect on results and with step-by-step procedures, is `docs/in
 | Silver Wolf | Does her E2 Vulnerability count as a debuff (adds 1 to every count from battle start)? | Yes |
 | Silver Wolf | E2: one Bug per enemy per action, or per attack call? | Per action |
 | Silver Wolf | Is trace and eidolon energy scaled by Energy Regeneration Rate? | Yes |
-| Dan Heng PT | Souldragon Follow-Up toughness: 60 (text) or 30 (Fribbels) | 60 |
+| Dan Heng PT | Souldragon Follow-Up toughness: 60 (text) or 30 (Fribbels) | 60; **the data agrees** (local fork, 2026-12-06, framework review DH-5) |
 | Dan Heng PT | Does Lightning-Lord's action trigger Sylvanity as the Bondmate attacking? | Yes |
 | Dan Heng PT | E2 doubling also applies to Sublimity's Additional DMG | Yes |
 | Texture of Memories | Is the hit that grants the shield already reduced? | Yes |
@@ -200,7 +200,8 @@ list, ordered by effect on results and with step-by-step procedures, is `docs/in
 | Fu Xuan | Does her redirection cover memosprites ("teammates")? | Yes |
 | Fu Xuan | Knowledge's HP buff (6% of her Max HP): her Max HP before or after her own Knowledge? | **Settled by Smitty 2026-11-15: before** (her out-of-combat Max HP 9,420 x 6% = 565.2; an ally showed +565 in battle; after would be about 599) |
 | Fu Xuan | E4 energy: scaled by Energy Regeneration Rate? | Yes |
-| Fu Xuan | Does her HP Restore (a share of missing HP) get Outgoing Healing Boost? Fribbels has no hit for it, so NouSR applies none | No |
+| Fu Xuan | Does her HP Restore (a share of missing HP) get Outgoing Healing Boost? Fribbels has no hit for it, so NouSR applies none | No (the data's restore is an ordinary `HealHP`, which suggests yes: framework review FX-4, open) |
+| Fu Xuan | When does the Matrix count down, and when does HP Restore run? | **Local fork, 2026-12-06, from the data (framework reviews FX-1 to FX-3):** the Matrix counts at her turn ENDS, the cast turn not counted (default `LifeStepMoment`); HP Restore is an inserted ability after the current action, re-checked then, and also queued by the Ultimate's new count |
 | Giant Tree | Its SPD thresholds read in-battle SPD (Fribbels' in-combat SPD)? NouSR stops the run if the timeline's SPD and Fribbels' SPD fall on different sides of 135 or 180 | In-battle |
 | Cyrene x Tribbie | Ode to Passage's extra Zone instance: on her Follow-Up ATK only (the text), or on Basic ATK, Ultimate and ally-triggered hits too (Fribbels)? | Follow-Up only |
 | Robin Summeretto | During Fever she takes no turns: is her action gauge frozen (kept as it was), and do advances or delays she receives meanwhile still apply? | Frozen; they apply to the frozen gauge |
@@ -220,7 +221,7 @@ list, ordered by effect on results and with step-by-step procedures, is `docs/in
 | Sunday | E4 "when the turn starts": his own turn? | Yes |
 | Sunday | E6: does a new Talent stack renew all stacks' duration? | Yes |
 | Sunday | Does his Skill advance the target's memosprites ("their summon"), and cover a memosprite summoned after the Skill or Ultimate? | Yes and yes |
-| Sunday | His Ultimate on himself: does it consume the Technique buff or give the E6 Talent stack? | Neither (not modelled) |
+| Sunday | His Ultimate on himself: does it consume the Technique buff or give the E6 Talent stack? | **Local fork, 2026-12-06: it spends the Technique on himself (data `Skill03_Phase02`, framework review SU-3)**; no E6 stack (not checked) |
 | Cyrene | Her Ultimate "activates all teammates' Ultimate": what does it do? | **Settled by Smitty 2026-11-15: it fills every teammate's energy to full** (hovering a teammate shows full energy); the team policy then casts their Ultimates as usual. Guides only repeat the line ([Prydwen](https://www.prydwen.gg/star-rail/characters/cyrene)) |
 | Cyrene | Is Ode to Ego always on, or only after an Ode on her? Can "This Ode, to All Lives" target her? | **Settled by Smitty in game, 2026-11-15: always on** (every Minuet gets the bounces, 1 per distinct teammate she has gained Recollection from, characters and memosprites, never Demiurge; Story and E1/E4/E6 work from the start). **The Ode cannot target Cyrene herself:** a `demiurge_order` entry naming her own key is rejected by the loader (`x-nousr-domain.exclude_self`, K27) |
 | Cyrene | Ultimate cost: the first needs 24 and spends 12? Reunion at First Sight? | **Settled by Smitty in game, 2026-11-15: the first needs 24 and spends 12** (leaves the rest); **Reunion at First Sight needs 12 and spends 12** |

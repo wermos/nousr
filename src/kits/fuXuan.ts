@@ -46,18 +46,25 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * Toughness (K7), internal units from the kit text ("toughness a/b/c"): Basic 30 on the target, Ultimate 60 on every enemy.
  *
  * IN-GAME CHECK notes mark the readings Smitty will check in game:
- * - The Matrix's 3 turns (2 from the Technique) count down at the start of her turns, so it is up for her two next turns after the
- *   Skill, and she recasts on the third (Recalled; the text gives no tick point).
+ * - The Matrix's 3 turns (2 from the Technique) count down at the END of her turns, the cast turn not counted (review FX-1, from the
+ *   data's default `LifeStepMoment`; until 2026-12-06 at her turn starts, Recalled). So it is up for her next three turns after the
+ *   Skill, and a recast on the third of them gets Taiyi. FX-IG1: at the start of her 4th turn after a Skill (Skill, Basic, Basic), is
+ *   the Matrix still shown (1 turn left), and does the Skill then give +50 x ERR?
  * - Taiyi's "when the Matrix is active" is read as: already active when the Skill is used (the Skill's own activation does not count).
+ *   Confirmed by the data (`ByIsContainModifier ListenLifeTime` checked before the Matrix is re-added).
  * - Knowledge's Max HP raises Max HP only: current HP stays where it was (the party's rule, DESIGN.md), and the bonus is snapshot at
- *   activation and refreshed at her turn start, not tracked continuously.
+ *   activation, not tracked (data: `JianZhi` `OnStack`; review FX-6, until 2026-12-06 also refreshed at her turn starts).
  * - E4's 5 energy is gained per attack on an ally, as the expected number of hits (an AoE on 3 other allies is 3), scaled by her Energy
  *   Regeneration Rate like the Skill's energy. Memosprites count as allies.
  * - E6's tally counts every point of HP any ally or memosprite loses (damage after shields, HP spent, the share she takes herself) from
  *   the first activation on, also while the Matrix is down; the cap is applied as HP is added.
- * - HP Restore is checked whenever she loses HP. Gaining a trigger count from the Ultimate while she is already at or under 50% does not
- *   heal until she loses HP again. HP Restore is not changed by Outgoing Healing Boost: Fribbels has no hit for it, so the kernel gives no
- *   amount to read (Dunjia's heal does carry it).
+ * - HP Restore is queued whenever she loses HP into 50% or less and runs after the current action, checking again then (data
+ *   `ExChangeHP`, review FX-3; until 2026-12-06 it healed inside the hit). The Ultimate's new count queues it at once if she is already at
+ *   50% or less (data, review FX-2; until 2026-12-06 it waited for her next HP loss). FX-IG2 / FX-IG4: does she heal right after her
+ *   Ultimate, and between the hits of a multi-hit enemy attack or after it? HP Restore is not changed by Outgoing Healing Boost: Fribbels
+ *   has no hit for it, so the kernel gives no amount to read (Dunjia's heal does carry it). The data's restore is an ordinary `HealHP`
+ *   (`HealByTargetLostHP`), which normally carries it (review FX-4): FX-IG3 compares 90% of missing HP with 90% x (1 + OHB).
+ * - Dunjia's heal comes before the Ultimate's damage (data order, review FX-5).
  * - The Ultimate's heal reaches memosprites as well as characters ("all other allies").
  * - E2 ("any ally target struck by a killing blow while the Matrix is active: all ally targets struck by a killing blow during this
  *   action are not knocked down and 70% of their Max HP is restored, once per battle") is a `Party.addKnockdownGuard`. "Ally target"
@@ -206,21 +213,20 @@ export const FuXuan: Kit = {
       if (modifier.id === MATRIX_MODIFIER && modifier.target === me) syncKnowledgeHp()
     })
 
-    /** Activates (or refreshes) the Matrix for `turns` of her turns, counted down at the start of each. */
+    /**
+     * Activates (or refreshes) the Matrix for `turns` of her turns, counted down at the END of each, the turn it is cast in not counted
+     * (review FX-1; data: `MAvatar_FuXuan_00_ListenLifeTime` has no `LifeStepMoment`, the default, where Sunday's The Beatified and
+     * Hyacine's After Rain set `ModifierPhase1End` to count at turn start; until 2026-12-06 the kit counted at her turn starts). So a
+     * Skill / Basic / Basic / Skill rotation recasts with the Matrix still up (1 turn left) and gets Taiyi's +20.
+     * The Knowledge Max HP is read here only (data: `JianZhi` computes it `OnStack`, when the Matrix is (re)applied; review FX-6).
+     */
     const activateMatrix = (turns: number) => {
       sourceHp = maxHpWithoutKnowledge()
-      timeline.modifiers.apply({ id: MATRIX_MODIFIER, target: me, source: me, duration: { turns, tick: 'turnStart' } })
+      timeline.modifiers.apply({ id: MATRIX_MODIFIER, target: me, source: me, duration: { turns, tick: 'turnEnd' } })
     }
 
     // The share of the DMG every teammate receives. Lasts exactly as long as the modifier (and the receiver standing).
     party.addRedirect({ id: REDIRECT_ID, to: me, share: MATRIX_SHARE, active: matrixUp })
-
-    // Her HP at her turn start, while the Matrix is up: the Knowledge bonus follows her Max HP.
-    timeline.bus.on('turnStart', (turn) => {
-      if (turn.unit !== me || !matrixUp()) return
-      sourceHp = maxHpWithoutKnowledge()
-      syncKnowledgeHp()
-    })
 
     // ---------------------------------------------------------------- Misfortune Avoidance
 
@@ -255,14 +261,38 @@ export const FuXuan: Kit = {
 
     // ---------------------------------------------------------------- HP lost: E6's tally and HP Restore
 
+    /**
+     * HP Restore (data `MAvatar_FuXuan_00_ExChangeHP`, review FX-3): an HP change that leaves her at 50% or less (alive, a count left)
+     * queues the restore as an inserted ability (`TurnInsertAbility`, `AvatarHealSelf`), which runs after the current action and
+     * checks the condition again then (healed above 50% meanwhile: the count is kept; knocked down by a later hit of the same action:
+     * nothing). NouSR has no "enemy action over" event, so the queued restore runs at the next of: an ally action starting (the
+     * Ultimate window after the enemy's action) or ending, and the end of the turn. Outside any turn or action it runs at once.
+     */
+    let restorePending = false
+    const restoreDue = () => {
+      const her = party.get(me)
+      return restoreCount >= 1 && !her.downed && her.hp > 1e-9 && her.hp <= RESTORE_HP_SHARE * her.maxHp + 1e-9
+    }
+    const resolveRestore = () => {
+      if (!restorePending) return
+      restorePending = false
+      if (!restoreDue()) return
+      restoreCount -= 1
+      const her = party.get(me)
+      party.heal(me, s.restoreShare * (her.maxHp - her.hp), me)
+    }
+    function queueRestore(): void {
+      if (!restoreDue()) return
+      restorePending = true
+      if (timeline.activeTurn === undefined && battle.actionSerialInProgress === undefined) resolveRestore()
+    }
+    timeline.bus.on('actionStarted', () => resolveRestore())
+    timeline.bus.on('actionUsed', () => resolveRestore())
+    timeline.bus.on('turnEnd', () => resolveRestore())
+
     timeline.bus.on('hpLost', ({ unit, amount }) => {
       if (tallyRunning && e >= 6 && battle.isAlly(unit)) tally = Math.min(E6_TALLY_CAP * party.get(me).maxHp, tally + amount)
-      if (unit !== me) return
-      // HP Restore: at 50% or less, not on a killing blow (she is at 0 HP then, and downed right after this event).
-      const her = party.get(me)
-      if (restoreCount < 1 || her.downed || !(her.hp > 1e-9) || her.hp > RESTORE_HP_SHARE * her.maxHp + 1e-9) return
-      restoreCount -= 1
-      party.heal(me, s.restoreShare * (her.maxHp - her.hp), me)
+      if (unit === me) queueRestore()
     })
 
     // E4: another ally under the Matrix is attacked.
@@ -311,6 +341,11 @@ export const FuXuan: Kit = {
           use: () =>
             battle.performAction(me, 'ultimate', 'ultimate', () => {
               party.setEnergy(me, 0)
+              // Data order (`Skill03_Phase02`, review FX-5): Dunjia's heal first, then the damage, then the count and the restore check.
+              // Dunjia: heals every other ally by 5% of her Max HP + 133, as the kernel prices it: Fribbels' TALENT_HEAL hit, with her
+              // in-combat Max HP (her Knowledge) and her Outgoing Healing Boost (relics, light cone, Giant Tree of Rapt Brooding).
+              const heal = battle.healAmount(me, DUNJIA_HEAL_ABILITY)
+              for (const id of allies()) if (id !== me && party.has(id)) party.heal(id, heal, me)
               const e6Bonus = e >= 6 ? E6_PER_TALLY * tallyShare() : 0
               battle.attack({
                 attacker: me,
@@ -319,12 +354,10 @@ export const FuXuan: Kit = {
               })
               party.gainEnergy(me, ULT_ENERGY)
               restoreCount = Math.min(RESTORE_MAX, restoreCount + 1)
-              // Dunjia: heals every other ally by 5% of her Max HP + 133, as the kernel prices it: Fribbels' TALENT_HEAL hit, with her
-              // in-combat Max HP (her Knowledge) and her Outgoing Healing Boost (relics, light cone, Giant Tree of Rapt Brooding).
-              const heal = battle.healAmount(me, DUNJIA_HEAL_ABILITY)
-              for (const id of allies()) if (id !== me && party.has(id)) party.heal(id, heal, me)
               // The tally restarts after the Ultimate (E6).
               if (e >= 6) tally = 0
+              // A count gained while she is already at 50% or less queues HP Restore right away (data, review FX-2), after the Ultimate.
+              queueRestore()
             }),
         },
       },

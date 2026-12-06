@@ -111,10 +111,11 @@ describe('The Great Cosmic Enterprise', () => {
     expect(new Set(counts())).toEqual(new Set([7]))
   })
 
-  it('Anaxa wearing it, [Ice] on one enemy: the count rises with each implant (1 to 5 for the Skill, then 6 and 7 on the extra Skill, capped at 7)', () => {
+  it('Anaxa wearing it, [Ice] on one enemy: the count rises with each implant (1 to 5 for the Skill, then 6 on the Basic ATK and 7 on its extra Skill, capped at 7)', () => {
     const { act, counts } = setup(wearing(Anaxa, '1405'), ['Ice'], 1)
     act.skill!.use()
-    // The 5th instance sees 5 Types and so is in Disclosure, which casts the extra Skill; its first instances see 6 and 7.
+    // No extra Skill after the Skill (Disclosure is read before it, review AN-1); the Basic ATK sees 6 and its extra Skill 7.
+    act.basic!.use()
     expect(counts().slice(0, 7)).toEqual([1, 2, 3, 4, 5, 6, 7])
   })
 

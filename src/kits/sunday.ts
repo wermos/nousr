@@ -52,8 +52,14 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Haven in Palm (dispels 1 debuff from the Skill's target): nothing puts a debuff on an ally.
  * - "Has a summon" for the Skill's extra 50% (and E1's 40%) is Fribbels' own static flag for the attacker (its kit declares a
  *   summon entity), not whether the summon is on the field this turn.
- * - Sunday being the target of his own Ultimate gives him the energy and nothing else (the text excludes him from The
- *   Beatified).
+ * - Sunday being the target of his own Ultimate gives him the energy and, if still unspent, the Technique's buff (data, review SU-3),
+ *   nothing else (the text excludes him from The Beatified).
+ * - "Their summon" is read from `Battle.summonsOf(ally)`: Dan Heng PT's Souldragon is registered under DHPT, so a Skill on his
+ *   Bondmate does not pull it and a Skill on DHPT does; the data has it the other way round (review DH-2 / SU-1, a design call in the
+ *   engine's summon ownership; assumption DH-A2, IN-GAME CHECK DH-IG2). The static "has a summon" list below likewise prices a Skill
+ *   on DHPT with the +50% the game would not give (SU-4; very low, zero level delta at max levels).
+ * - The Beatified reads his CRIT DMG with every buff the kernel knows on him, teammates' in-combat buffs included (SER 4-pc, Broken Keel);
+ *   the data reads `CriticalDamageBase`, whose content we cannot see (review SU-2, assumption SU-A1, IN-GAME CHECK SU-IG1).
  */
 
 const MAX_ENERGY = 130
@@ -238,6 +244,10 @@ export const Sunday: Kit = {
               // IN-GAME CHECK: "regenerates Energy by 20% of Max Energy" read as a flat amount that Energy Regeneration Rate
               // does not scale; the Rest Day's Longing trace lifts it to 40 when it would be less.
               party.gainEnergy(ally, Math.max(ULT_MIN_ENERGY, ULT_ENERGY_SHARE * party.get(ally).maxEnergy), { fixed: true })
+              // The Technique goes to the Ultimate's target even when that is himself (review SU-3; data `Skill03_Phase02`: the
+              // `MazeBuff_ForCaster` branch is not inside the "target is not Sunday" check, as the Beatified branch is).
+              // IN-GAME CHECK SU-IG2: after a self-Ultimate as his first ability, a Skill on an ally shows no Technique buff on it.
+              giveTechnique(ally)
               if (ally !== me) {
                 // Only the most recent target holds it.
                 if (beatifiedAlly !== undefined && beatifiedAlly !== ally) modifiers.remove(beatifiedAlly, BEATIFIED_MODIFIER)
@@ -250,7 +260,6 @@ export const Sunday: Kit = {
                   duration: { turns: BEATIFIED_TURNS, tick: 'turnStart', clock: me },
                 })
                 if (e >= 6) giveTalent(ally)
-                giveTechnique(ally)
               }
               if (e >= 2 && !ultUsed) battle.gainSkillPoints(E2_SKILL_POINTS)
               ultUsed = true
@@ -267,8 +276,9 @@ export const Sunday: Kit = {
         beatified_turns_left: () => (beatifiedAlly === undefined ? 0 : (modifiers.get(beatifiedAlly, BEATIFIED_MODIFIER)?.turnsLeft ?? 0)),
       },
 
-      // He attacks with his Basic ATK only, which none of his own buffs reach.
-      attackerState: () => ({}),
+      // He attacks with his Basic ATK only. Of his own buffs only the Technique's can be on him (a self-Ultimate, SU-3); Fribbels
+      // applies its switch to the character itself too (`defaults.techniqueDmgBuff`, mutual effects on `SelfAndSummon`).
+      attackerState: () => (modifiers.has(me, TECHNIQUE_MODIFIER) ? { characterConditionals: { techniqueDmgBuff: true } } : {}),
 
       teammateState: (attacker: Member): TeammateState => {
         const who: UnitId = attacker.key

@@ -309,21 +309,32 @@ describe('Weakness implants (the Talent): the count of Types as an expected valu
     for (const id of ids(5)) expect(types(id)).toBe(2)
   })
 
-  it('1 enemy, [Ice]: the Skill leaves 5 implants (6 Types), which puts the enemy in Disclosure and casts the extra Skill; the Types cap at 7', () => {
+  it('1 enemy, [Ice]: the Skill leaves 5 implants (6 Types) and Disclosure, but casts no extra Skill (read before it, review AN-1); the next Basic ATK does', () => {
     const { act, types, q, actions } = setup({ enemies: 1, weaknesses: ['Ice'] })
     act.skill!.use()
-    expect(actions.map((a) => a.action)).toEqual(['skill', 'skill_extra'])
-    expect(types()).toBe(MAX_WEAKNESS_TYPES)
+    expect(actions.map((a) => a.action)).toEqual(['skill'])
+    expect(types()).toBe(6)
     expect(q('disclosure')).toBe(1)
+    act.basic!.use()
+    expect(actions.map((a) => a.action)).toEqual(['skill', 'basic', 'skill_extra'])
+    expect(types()).toBe(MAX_WEAKNESS_TYPES)
+  })
+
+  it('AN-1: Disclosure is read before the Basic ATK: 4 Types + the Basic\'s implant = 5 gives no extra Skill now, one after the next Basic ATK', () => {
+    const { act, actions, q } = setup({ enemies: 1, weaknesses: ['Ice', 'Fire', 'Lightning', 'Quantum'] })
+    act.basic!.use()
+    expect(q('disclosure')).toBe(1)
+    expect(actions.map((a) => a.action)).toEqual(['basic'])
+    act.basic!.use()
+    expect(actions.map((a) => a.action)).toEqual(['basic', 'basic', 'skill_extra'])
   })
 
   it('1 enemy: the instances see the Types the earlier ones implanted; the fifth instance (5 Types) is the first in Disclosure', () => {
     const { act, anaxaRequests } = setup({ enemies: 1, weaknesses: ['Ice'] })
     act.skill!.use()
     const seen = anaxaRequests().map((r) => [r.attacker.characterConditionals!.enemyWeaknessTypes, r.attacker.characterConditionals!.exposedNature])
-    expect(seen.slice(0, 5)).toEqual([[1, false], [2, false], [3, false], [4, false], [5, true]])
     // Qualitative Shift: the DEF ignore is 4% a Type (the kernel's `enemyWeaknessTypes`), read at its own count each time.
-    expect(seen[5]).toEqual([6, true])
+    expect(seen).toEqual([[1, false], [2, false], [3, false], [4, false], [5, true]])
   })
 
   it('a fraction of a Type is kept: each instance of 3 enemies [Ice, Fire, Lightning] is priced at the state the earlier ones left', () => {
@@ -336,29 +347,29 @@ describe('Weakness implants (the Talent): the count of Types as an expected valu
     }))
     // The designated hit and the covering call: 3 Types. The first free instance: 3 + 1 implant = 4, no Disclosure (needs 5).
     // The second free instance: 4 + 1/3, and Disclosure at the chance the first free instance landed on the enemy: 1/3 of 30%.
-    // The extra Skill after the Skill (cast at 1 - (2/3)^2 = 5/9) is priced given the cast: its designated enemy has 4 + Bin(2, 1/3) Types,
-    // so given 5 or more (5 with 4/5, 6 with 1/5) it is in Disclosure for certain with 5.2 Types, and no partial bonus.
+    // No extra Skill follows: Disclosure was off before the Skill (review AN-1).
     expect(priced[0]).toEqual({ types: 3, disclosure: 0, on: false })
     expect(priced[1]).toEqual({ types: 4, disclosure: 0, on: false })
     expect(priced[2]!.types).toBeCloseTo(4 + 1 / 3, 12)
     expect(priced[2]!.disclosure).toBeCloseTo(0.3 / 3, 12)
-    expect(priced[3]!.types).toBeCloseTo(5.2, 12)
-    expect(priced[3]!.disclosure).toBe(0)
-    expect(priced[3]!.on).toBe(true)
+    expect(priced.every((p) => p.on === false)).toBe(true)
   })
 
-  it('the extra Skill is priced in the state that triggers it (3 enemies, 3 Types, w = 5/9): the designated enemy in Disclosure for certain, E[Types | 5+] = 5.2, 6.2 after its own implant; the others unconditioned', () => {
-    const { act, byAction, anaxaRequests } = setup({ enemies: 3, weaknesses: ['Ice', 'Fire', 'Lightning'] })
+  it('the extra Skill is priced in the state that triggers it (3 enemies, 3 Types, then a Basic ATK, w = 5/9): E[Types | 5+ before] = 5.2, 6.2 after the Basic\'s implant, 7 after its own; the others unconditioned', () => {
+    const { act, actions, byAction, anaxaRequests } = setup({ enemies: 3, weaknesses: ['Ice', 'Fire', 'Lightning'] })
     act.skill!.use()
+    act.basic!.use()
+    expect(actions.map((a) => a.action)).toEqual(['skill', 'basic', 'skill_extra'])
     const w = 5 / 9
+    // Before the Basic ATK the target has 4 + Bin(2, 1/3) Types: in Disclosure with 5/9, and given that 5 (4/5) or 6 (1/5). The Basic's
+    // own implant moves that to 6.2; the extra Skill's designated hit sees 6.2 with Disclosure certain, its next hit 7 (capped).
     const primary = anaxaRequests().map((r) => r.attacker.characterConditionals!).filter((c) => c.exposedNature === true)
-    // The designated enemy's requests in the extra Skill: 5.2 Types, then 6.2 (the designated hit's implant lands with certainty given the cast).
-    expect(primary.map((c) => c.enemyWeaknessTypes as number).slice(0, 2)).toEqual([expect.closeTo(5.2, 12), expect.closeTo(6.2, 12)])
-    // Its damage in the extra Skill: w x (0.7 + 2 x 0.7 / 3) at 1300 per 100% (no 30% x w shortfall). The enemy has no earlier Disclosure at 5 Types.
-    const extra = byAction[1]!.filter((d) => d.enemy === 'enemy2')
+    expect(primary.map((c) => c.enemyWeaknessTypes as number).slice(0, 2)).toEqual([expect.closeTo(6.2, 12), 7])
+    // Its damage in the extra Skill: w x (0.7 + 2 x 0.7 / 3) at 1300 per 100% (no 30% x w shortfall).
+    const extra = byAction[2]!.filter((d) => d.enemy === 'enemy2')
     expect(sum(extra.map((d) => d.damage))).toBeCloseTo(w * (0.7 + (2 * 0.7) / 3) * 1300, 6)
-    // The others keep their own chance of being in Disclosure (5/9 of 30%): priced at 1000 x (1 + 0.3 x 5/9) per 100%.
-    const other = byAction[1]!.filter((d) => d.enemy === 'enemy1')
+    // The others keep their own chance of being in Disclosure (5/9 of 30%): priced below 1300 per 100%.
+    const other = byAction[2]!.filter((d) => d.enemy === 'enemy1')
     expect(sum(other.map((d) => d.damage)) / sum(other.map((d) => d.scaling))).toBeLessThan(1300)
   })
 
@@ -366,14 +377,16 @@ describe('Weakness implants (the Talent): the count of Types as an expected valu
     const { battle, act, actions, byAction, scalingByEnemy, requests } = setup({ enemies: 3, weaknesses: ['Ice', 'Fire', 'Lightning'] })
     battle.party.setEnergy('anaxa', 0)
     act.skill!.use()
-    expect(actions.map((a) => a.action)).toEqual(['skill', 'skill_extra'])
+    act.basic!.use()
+    expect(actions.map((a) => a.action)).toEqual(['skill', 'basic', 'skill_extra'])
     const w = 5 / 9
-    const by = scalingByEnemy(byAction[1]!)
+    const by = scalingByEnemy(byAction[2]!)
     for (const id of ids(3)) expect(by[id]).toBeCloseTo(w * (0.7 + (2 * 0.7) / 3), 12)
     // All or nothing: every enemy is hit exactly when the extra Skill is cast, not at independent chances per instance.
-    for (const id of ids(3)) expect(actions[1]!.hitChance[id]).toBeCloseTo(w, 12)
-    expect(battle.party.get('anaxa').energy).toBeCloseTo(30 + 30 * w, 9)
-    expect(battle.skillPoints).toBe(2)
+    for (const id of ids(3)) expect(actions[2]!.hitChance[id]).toBeCloseTo(w, 12)
+    // Skill 30, Basic ATK 20 + 10, the extra Skill 30 x w.
+    expect(battle.party.get('anaxa').energy).toBeCloseTo(30 + 30 + 30 * w, 9)
+    expect(battle.skillPoints).toBe(3)
     // The first Skill's own hits: 3 Types, no Disclosure, no injected bonus; the first Skill hit in the kernel at price 1000.
     const first = requests.find((r) => r.attacker.characterId === '1405')!
     expect(first.attacker.characterConditionals).toMatchObject({ enemyWeaknessTypes: 3, exposedNature: false })
@@ -382,8 +395,9 @@ describe('Weakness implants (the Talent): the count of Types as an expected valu
 
   it('a partial Disclosure is its DMG bonus times the chance, injected (exposedNature stays off)', () => {
     // 7 enemies, 4 Types: after one Skill an enemy that is not the primary has an implant with probability 4/6, so it is in
-    // Disclosure (5 Types) with that chance: a bonus of 0.3 x 4/6 = 0.2.
+    // Disclosure (5 Types) with that chance: a bonus of 0.3 x 4/6 = 0.2, which the second Skill's covering instances see.
     const { act, anaxaRequests } = setup({ enemies: 7, weaknesses: ['Ice', 'Fire', 'Lightning', 'Quantum'] })
+    act.skill!.use()
     act.skill!.use()
     const injected = anaxaRequests().filter((r) => (r.injectedBuffs ?? []).some((b) => b.stat === 'DMG_PERCENT'))
     expect(injected.length).toBeGreaterThan(0)
@@ -458,15 +472,16 @@ describe('Sublimation (the Ultimate) and the Control RES rule (K29)', () => {
     expect(e3.scalingByEnemy(e3.byAction[0]!).enemy1).toBeCloseTo(1.76, 12)
   })
 
-  it('the hit already sees 7 Types and Disclosure (Sublimation first); a scenario list without Wind loses no Wind RES on it', () => {
-    const { anaxaRequests } = ultimate({ enemies: 3, weaknesses: ['Ice'] })
+  it('the hit already sees 7 Types and Disclosure (Sublimation first); Sublimation does not remove the Wind RES (review AN-2)', () => {
+    const { anaxaRequests, act, battle } = ultimate({ enemies: 3, weaknesses: ['Ice'] })
     const request = anaxaRequests()[0]!
     expect(request.attacker.characterConditionals).toMatchObject({ enemyWeaknessTypes: 7, exposedNature: true })
-    // The profile's RES (0.2) is cancelled with an injected RES PEN, because the enemy is weak to Wind in Sublimation.
-    expect(request.injectedBuffs).toEqual([expect.objectContaining({ stat: 'RES_PEN', value: profile.res, target: 'self' })])
-    // A list with Wind already has no RES to lose: nothing is injected.
-    const windy = ultimate({ enemies: 3, weaknesses: ['Wind'] })
-    expect(windy.anaxaRequests()[0]!.injectedBuffs).toBeUndefined()
+    // Data: `MAvatar_Anaxa_00_UltraDebuff` stacks Weaknesses and has no RES task, so nothing cancels the profile's RES.
+    expect(request.injectedBuffs).toBeUndefined()
+    // Nor on a later hit while Sublimation holds.
+    battle.gainSkillPoints(1)
+    act.basic!.use()
+    for (const r of anaxaRequests().slice(1)) expect((r.injectedBuffs ?? []).filter((b) => b.stat === 'RES_PEN')).toEqual([])
   })
 
   it('Sublimation is a debuff on every enemy, until the start of that enemy\'s turn; all seven Types hold until then', () => {
@@ -544,10 +559,10 @@ describe('Traces', () => {
   it('Roaming Signifier with a fractional Disclosure: 30 x the chance that no enemy is in it', () => {
     const { battle, act, startTurn } = setup({ enemies: 3, weaknesses: ['Ice', 'Fire', 'Lightning'] })
     act.skill!.use()
-    // After the Skill and its extra Skill the chance per enemy is 1 - the chance of fewer than the Types needed; read it from the kit.
+    // After the Skill every enemy has 4 + Bin(2, 1/3) Types: in Disclosure with 5/9 (no extra Skill: it was off before the Skill).
     battle.party.setEnergy('anaxa', 0)
     const chance = battle.member('anaxa').instance.quantities!.disclosure!() as number
-    expect(chance).toBeGreaterThan(5 / 9)
+    expect(chance).toBeCloseTo(5 / 9, 12)
     startTurn('anaxa')
     // All three enemies share one chance (the kit treats them as independent).
     expect(battle.party.get('anaxa').energy).toBeCloseTo(30 * (1 - chance) ** 3, 9)
@@ -650,13 +665,24 @@ describe('Eidolons', () => {
   })
 
   it('E1: when the first Skill is an extra Skill cast at a chance, the Skill Point comes at that chance, and the rest later', () => {
-    // 3 enemies, 3 Types: a Basic ATK implants 1 on the target (4 Types), no Disclosure; the first Skill ... use a setup where the
-    // extra Skill fires from a Basic ATK with certainty: 1 enemy, 4 Types.
+    // 1 enemy, 4 Types: the first Basic ATK takes it to 5 (no extra Skill: Disclosure is read before the ability); the second
+    // Basic ATK is followed by the extra Skill with certainty, which is the first Skill: +1.
     const { battle, act } = setup({ eidolon: 1, enemies: 1, weaknesses: ['Ice', 'Fire', 'Lightning', 'Quantum'] })
-    act.basic!.use() // +1 Skill Point, then the Basic's implant (5 Types) triggers the extra Skill, which is the first Skill: +1
-    expect(battle.skillPoints).toBe(3 + 1 + 1)
+    act.basic!.use()
+    expect(battle.skillPoints).toBe(3 + 1)
+    battle.spendSkillPoints(2) // room under the cap of 5
+    act.basic!.use()
+    expect(battle.skillPoints).toBe(2 + 1 + 1)
     act.skill!.use() // -1, and the first-Skill point is spent already
-    expect(battle.skillPoints).toBe(4)
+    expect(battle.skillPoints).toBe(3)
+    // At a chance: E2 + Technique on 1 enemy with 3 Types: E2's implant (4 Types), then the Wind implant at 1 - 1/4 = 3/4. The first
+    // Basic ATK reads Disclosure at 3/4, so the extra Skill (the first Skill) gives 3/4 of the point, and the next Skill the rest.
+    const partial = setup({ eidolon: 2, enemies: 1, weaknesses: ['Ice', 'Fire', 'Lightning'], techniques: true })
+    partial.start()
+    partial.act.basic!.use()
+    expect(partial.battle.skillPoints).toBeCloseTo(3 + 1 + 0.75, 12)
+    partial.act.skill!.use()
+    expect(partial.battle.skillPoints).toBeCloseTo(3 + 1 + 0.75 - 1 + 0.25, 12)
   })
 
   it('E2: enemies get one implant and All-Type RES -20% (a debuff) at the start of battle; E1 alone does not', () => {
@@ -719,9 +745,11 @@ describe('Eidolons', () => {
     expect(q('e4_stacks')).toBe(0)
   })
 
-  it('E4: the extra Skill, cast at a chance, adds that share of a stack (3 enemies, 3 Types: 5/9)', () => {
+  it('E4: the extra Skill, cast at a chance, adds that share of a stack (3 enemies, 3 Types, a Skill then a Basic ATK: 5/9)', () => {
     const { act, q } = setup({ eidolon: 4, enemies: 3, weaknesses: ['Ice', 'Fire', 'Lightning'], members: [anaxaMember(4)] })
     act.skill!.use()
+    expect(q('e4_stacks')).toBe(1)
+    act.basic!.use()
     expect(q('e4_stacks')).toBeCloseTo(1 + 5 / 9, 12)
   })
 
@@ -761,7 +789,7 @@ describe('Cyrene: Ode to Reason (the SP and the advance are Cyrene\'s kit)', () 
     expect(anaxaRequests()[0]!.attacker.characterConditionals!.skillHits).toBe(7)
   })
 
-  it('Skill energy is 6 per instance: 48 with the Ode (8 instances), 30 without (IN-GAME CHECK, Welt\'s settled result)', () => {
+  it('Skill energy is 6 per base hit: 30 with the Ode too (its 3 extra bounces carry SPHitRatio 0, review AN-5), 30 without', () => {
     // Read the energy when the Skill itself resolves (the Talent's extra Skill, at a chance, comes after).
     const afterFirst = (s: ReturnType<typeof setup>) => {
       let energy = NaN
@@ -770,7 +798,7 @@ describe('Cyrene: Ode to Reason (the SP and the advance are Cyrene\'s kit)', () 
       s.act.skill!.use()
       return energy
     }
-    expect(afterFirst(withOde({ enemies: 5, weaknesses: ['Ice'] }))).toBeCloseTo(48, 9)
+    expect(afterFirst(withOde({ enemies: 5, weaknesses: ['Ice'] }))).toBeCloseTo(30, 9)
     expect(afterFirst(setup({ enemies: 5, weaknesses: ['Ice'] }))).toBeCloseTo(30, 9)
   })
 

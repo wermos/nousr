@@ -47,7 +47,9 @@ function makeKernel(requests: DamageRequest[] = [], ohb = 0): DamageKernel {
       const s = fuXuanScalings(request.attacker.eidolon)
       const knowledge = request.attacker.characterConditionals?.skillActive === true
       const e6 = request.attacker.eidolon >= 6 ? 2 * Number(request.attacker.characterConditionals?.e6TeamHpLostPercent ?? 1.2) : 0
-      const hp = knowledge ? HP * (1 + s.knowledgeHp) : HP
+      // A teammate's injected HP% raises her Max HP (only the Knowledge snapshot test injects one).
+      const hpPct = (request.injectedBuffs ?? []).filter((b) => b.stat === 'HP_PERCENT').reduce((sum, b) => sum + b.value, 0)
+      const hp = HP * (1 + hpPct) * (knowledge ? 1 + s.knowledgeHp : 1)
       return fakeResult(
         {
           BASIC: [{ damage: 1000 * s.basic, scaling: s.basic }],
@@ -173,7 +175,7 @@ describe('Skill and the Matrix of Prescience', () => {
     expect(battle.party.get('fx').energy).toBe(80)
   })
 
-  it('lasts 3 turns of hers, counted at the start of each: up for the two turns after the cast, and she recasts on the third', () => {
+  it('lasts 3 turns of hers, counted at the END of each, the cast turn not counted (review FX-1): up for her next three turns', () => {
     const { battle, matrix } = setup({
       policy: [{ unit: 'fx', use: 'skill', when: [{ what: 'fx.matrix', is: false }] }, ...basicPolicy],
       cycles: 8,
@@ -183,7 +185,24 @@ describe('Skill and the Matrix of Prescience', () => {
       if (a.actor === 'fx') log.push(`${a.action}:${matrix() ? 'up' : 'down'}`)
     })
     battle.run()
-    expect(log.slice(0, 7)).toEqual(['skill:up', 'basic:up', 'basic:up', 'skill:up', 'basic:up', 'basic:up', 'skill:up'])
+    expect(log.slice(0, 8)).toEqual(['skill:up', 'basic:up', 'basic:up', 'basic:up', 'skill:up', 'basic:up', 'basic:up', 'basic:up'])
+  })
+
+  it('a Skill / Basic / Basic / Skill rotation recasts with the Matrix still up (1 turn left), so the recast gets Taiyi\'s +20', () => {
+    const { battle, matrix, read } = setup({
+      policy: [{ unit: 'fx', use: 'skill', when: [{ what: 'fx.matrix_turns_left', max: 1 }] }, ...basicPolicy],
+      cycles: 8,
+    })
+    const log: string[] = []
+    // Emptied at each of her turn starts, so the cap never hides a gain (no Ultimate in this policy).
+    const before = 0
+    battle.timeline.bus.on('turnStart', (t) => { if (t.unit === 'fx') battle.party.setEnergy('fx', before) })
+    battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.actor === 'fx' && a.action === 'skill') log.push(`${matrix() ? 'up' : 'down'}:${battle.party.get('fx').energy - before}:${read('matrix_turns_left')}`)
+    })
+    battle.run()
+    // The first Skill: +30. The recasts on her 4th, 7th, ... turn: +50 (Taiyi), refreshed to 3.
+    expect(log.slice(0, 3)).toEqual(['up:30:3', 'up:50:3', 'up:50:3'])
   })
 
   it('recasting while it is up refreshes it to 3 turns', () => {
@@ -194,14 +213,15 @@ describe('Skill and the Matrix of Prescience', () => {
     expect(read('matrix_turns_left')).toBe(3)
   })
 
-  it('the Technique starts the battle with the Matrix for 2 turns: up for her first turn, gone at the start of her second', () => {
+  it('the Technique starts the battle with the Matrix for 2 turns: up through her first two turns, gone after the second', () => {
     const { battle, matrix, read } = setup({ start: { energy: 0, skillPoints: 3, techniques: true }, cycles: 4 })
     const seen: Array<[boolean, number]> = []
     battle.timeline.bus.on('actionUsed', (a) => {
       if (a.actor === 'fx') seen.push([matrix(), read('matrix_turns_left') as number])
     })
     battle.run()
-    expect(seen.slice(0, 2)).toEqual([[true, 1], [false, 0]])
+    // Applied at battle entry (outside any turn), so her first turn's end already counts.
+    expect(seen.slice(0, 3)).toEqual([[true, 2], [true, 1], [false, 0]])
   })
 })
 
@@ -249,6 +269,21 @@ describe('the redirection and the Knowledge effect', () => {
     // Recasting with the Matrix up still reads her Max HP with her own Knowledge switched off (8000, not 8480): the bonus stays 6% of 8000.
     act.skill!.use()
     expect(battle.party.get('dps').maxHp).toBeCloseTo(ALLY_MAX_HP + 0.06 * HP, 9)
+  })
+
+  it('the Knowledge Max HP is read when the Matrix is (re)applied only, not at her turn starts (data JianZhi OnStack, review FX-6)', () => {
+    const buff = { on: false }
+    const Buffer: Kit = { ...Ally, create: (battle, self) => ({ ...Ally.create(battle, self), teammateState: () => (buff.on ? { injectedBuffs: [{ stat: 'HP_PERCENT' as const, value: 0.5, target: 'team' as const, label: 'test' }] } : {}) }) }
+    const { battle, act } = setup({ members: [ally('dps'), fx(), { ...ally('sup'), kit: Buffer }] })
+    act.skill!.use()
+    expect(battle.party.get('dps').maxHp).toBeCloseTo(ALLY_MAX_HP + 0.06 * HP, 9)
+    buff.on = true
+    const turn = { unit: 'fx', serial: 950, index: 2, at: 0, cycle: 1 }
+    battle.timeline.bus.emit('turnStart', turn)
+    expect(battle.party.get('dps').maxHp).toBeCloseTo(ALLY_MAX_HP + 0.06 * HP, 9)
+    // A recast reads it again: 6% of 12,000.
+    act.skill!.use()
+    expect(battle.party.get('dps').maxHp).toBeCloseTo(ALLY_MAX_HP + 0.06 * HP * 1.5, 9)
   })
 
   it('is dispelled when she is knocked down, and so is the redirection and the Talent\'s reduction', () => {
@@ -426,19 +461,56 @@ describe('HP Restore', () => {
     expect(healed).toHaveLength(0)
   })
 
-  it('a count gained from the Ultimate while she is already under 50% waits for her next loss of HP', () => {
+  it('a count gained from the Ultimate while she is already under 50% heals her right after the Ultimate (data, review FX-2)', () => {
     const { battle, act, healed } = setup()
     battle.party.takeDamage('fx', 5500, 'enemy1')
     expect(healed).toHaveLength(1)
     battle.party.takeDamage('fx', 9000, 'enemy1')
-    expect(battle.party.get('fx').hp).toBeLessThan(5000)
+    const low = battle.party.get('fx').hp
+    expect(low).toBeLessThan(5000)
     battle.party.setEnergy('fx', 135)
+    let healedInsideUlt = false
+    battle.timeline.bus.on('healed', (h) => { if (h.unit === 'fx' && battle.actionSerialInProgress !== undefined) healedInsideUlt = true })
     act.ultimate!.use()
-    const hpAfterUlt = battle.party.get('fx').hp
-    expect(healed.filter((h) => h.unit === 'fx')).toHaveLength(1)
-    battle.party.takeDamage('fx', 100, 'enemy1')
     expect(healed.filter((h) => h.unit === 'fx')).toHaveLength(2)
-    expect(battle.party.get('fx').hp).toBeGreaterThan(hpAfterUlt)
+    expect(battle.party.get('fx').hp).toBeCloseTo(low + 0.9 * (10_000 - low), 6)
+    // After the Ultimate (an inserted ability), not inside it.
+    expect(healedInsideUlt).toBe(false)
+    expect(battle.member('fx').instance.quantities!.restore_counts!()).toBe(0)
+  })
+
+  it('during a turn the restore waits for the end of the action and checks again then: a later lethal hit of the same action gets none (review FX-3)', () => {
+    const { battle, healed } = setup()
+    const turn = { unit: 'enemy1', serial: 900, index: 1, at: 0, cycle: 1 }
+    Object.defineProperty(battle.timeline, 'activeTurn', { get: () => turn, configurable: true })
+    battle.party.takeDamage('fx', 5500, 'enemy1')
+    expect(healed.filter((h) => h.unit === 'fx')).toHaveLength(0)
+    battle.party.takeDamage('fx', 6000, 'enemy1')
+    battle.timeline.bus.emit('turnEnd', turn)
+    expect(battle.party.get('fx').downed).toBe(true)
+    expect(healed.filter((h) => h.unit === 'fx')).toHaveLength(0)
+  })
+
+  it('a queued restore finds her healed above 50% when it runs: nothing, and the count is kept', () => {
+    const { battle, healed, read } = setup()
+    const turn = { unit: 'enemy1', serial: 902, index: 1, at: 0, cycle: 1 }
+    Object.defineProperty(battle.timeline, 'activeTurn', { get: () => turn, configurable: true })
+    battle.party.takeDamage('fx', 5500, 'enemy1')
+    battle.party.heal('fx', 2000, 'dps')
+    battle.timeline.bus.emit('turnEnd', turn)
+    expect(healed.filter((h) => h.unit === 'fx' && h.source === 'fx')).toHaveLength(0)
+    expect(read('restore_counts')).toBe(1)
+  })
+
+  it('during a turn the queued restore lands at the end of the turn when she is still at 50% or less', () => {
+    const { battle, healed } = setup()
+    const turn = { unit: 'enemy1', serial: 901, index: 1, at: 0, cycle: 1 }
+    Object.defineProperty(battle.timeline, 'activeTurn', { get: () => turn, configurable: true })
+    battle.party.takeDamage('fx', 5500, 'enemy1')
+    expect(healed.filter((h) => h.unit === 'fx')).toHaveLength(0)
+    battle.timeline.bus.emit('turnEnd', turn)
+    expect(healed.filter((h) => h.unit === 'fx')).toHaveLength(1)
+    expect(battle.party.get('fx').hp).toBeCloseTo(4500 + 0.9 * 5500, 6)
   })
 })
 
@@ -457,6 +529,17 @@ describe('Dunjia: the Ultimate heals every other ally', () => {
     }
     expect(healed.find((h) => h.unit === 'sup')!.amount).toBeCloseTo(100, 9)
     expect(battle.party.get('dps').hp).toBeCloseTo(ALLY_MAX_HP - 3000 + amount, 9)
+  })
+
+  it('the heal comes before the Ultimate\'s damage (data order, review FX-5)', () => {
+    const { battle, act } = setup()
+    const order: string[] = []
+    battle.timeline.bus.on('healed', (h) => order.push(`heal:${h.unit}`))
+    battle.timeline.bus.on('damageDealt', (d) => order.push(`hit:${d.ability}`))
+    battle.party.setEnergy('fx', 135)
+    act.ultimate!.use()
+    expect(order[0]).toMatch(/^heal:/)
+    expect(order.indexOf('hit:ULT')).toBeGreaterThan(order.lastIndexOf('heal:sup'))
   })
 })
 

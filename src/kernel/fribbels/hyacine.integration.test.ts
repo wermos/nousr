@@ -280,8 +280,9 @@ describe("Little Ica: Rainclouds is Fribbels' heal-tally hit priced with the liv
       expect(log[0]).toBe('hy:ultimate')
       expect(log[1]).toBe(`${icaId('hy')}:memo_skill`)
       const first = dealt.find((d) => d.attacker === 'hy' && d.ability === 'MEMO_SKILL')!
-      // Fribbels' price for that tally: its heal-tally hit with the multiplier that makes it exactly the tally (stack 1, Rain up, the light cone's 12% not yet on).
-      const conditionals = own(eidolon, { clearSkies: true, healingDmgStacks: 1, e6ResPen: eidolon >= 6 })
+      // Fribbels' price for that tally: its heal-tally hit with the multiplier that makes it exactly the tally (3 stacks: one per heal
+      // dealt and the Ultimate heals every ally, review HY-2; Rain up, the light cone's 12% not yet on).
+      const conditionals = own(eidolon, { clearSkies: true, healingDmgStacks: 3, e6ResPen: eidolon >= 6 })
       const base = request(hy, conditionals)
       const refHeal = kernel.actionDamage(base).hits.MEMO_SKILL![0]!.damage
       const priced = kernel.actionDamage({ ...base, attacker: { ...base.attacker, characterConditionals: { ...conditionals, healTallyMultiplier: tallyBefore / refHeal } } })
