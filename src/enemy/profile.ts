@@ -44,6 +44,11 @@ export interface EnemyAttack {
   dot?: { key: string, multiplier: number, hpScale: number }
   delayRatio?: number
   /**
+   * Stages only (2026-12-07): each ally it hits is delayed by this share of a full action gauge (the game's ModifyActionDelay
+   * AddNormalizedValue on its targets: Hoolay's Barrenness of Earth Gouged), in expected value times the chance it was hit.
+   */
+  allyDelay?: number
+  /**
    * Stages only (2026-12-06): the team gains this much Punchline when the enemy uses it ("grants the target team Punchline", the
    * game's Punchline-gain task in the skill's ability, decoded by tools/gamedata/stages/punchline.mjs).
    */

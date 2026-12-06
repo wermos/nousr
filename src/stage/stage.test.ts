@@ -302,6 +302,47 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(stageBattleSetup({ stage: s, targeting: 'highest-hp', bigHelp: false }).waves[1]![0]!.interactions).toHaveLength(4)
   })
 
+  it('summon-timer phases (summon-events.mjs): slots of keys / odds / delay, field_below, acts_at_once; bad slots are errors', () => {
+    const s = withInteractions([{
+      kind: 'summon-timer', spd: 138.6, count: 1, field_below: 5, acts_at_once: false,
+      phases: [{ phase: 1, summons: [{ keys: ['pheasant', 'grunt'], odds: [0.5, 0.5], delay: 0.15 }] }, { phase: 2, summons: [] }],
+    }])
+    expect(s.enemies.boss!.interactions[0]).toEqual({
+      kind: 'summon-timer', spd: 138.6, count: 1, actsOnPhaseChange: false, actsAtOnce: false, fieldBelow: 5,
+      phases: [{ phase: 1, summons: [{ keys: ['pheasant', 'grunt'], odds: [0.5, 0.5], delay: 0.15 }] }, { phase: 2, summons: [] }],
+    })
+    expect(s.assumptions.some((l) => /pheasant 50% or grunt 50%, first turn after 15% of a gauge/.test(l) && /fewer than 5 units/.test(l))).toBe(true)
+    expect(() => withInteractions([{ kind: 'summon-timer', spd: 1, count: 1, phases: [{ phase: 1, summons: [{ keys: ['a'], odds: [0.5, 0.5], delay: 0 }] }] }])).toThrow(/odds \(one per key/)
+  })
+
+  it('rage-state (Moon Rage): every number read, an info line; a bad counter is an error', () => {
+    const raw = {
+      kind: 'rage-state', trigger_attacks: 6, spd_pct: [0.4, 0.8], pattern: ['clamp', 'saw'], countdown_spd: 138.6, summon_timer_delay: 0.1, summons_extra_actions: 1,
+      counter: { start: 3, max: 8, per_enemy_attack: 1, per_own_attack: 1, per_ally_attack: 1, attack: 'saw', at_zero: { toughness: 180, delay: 0.25, reset: 4 } },
+    }
+    const s = withInteractions([raw])
+    expect(s.enemies.boss!.interactions[0]).toEqual({
+      kind: 'rage-state', triggerAttacks: 6, spdPct: [0.4, 0.8], pattern: ['clamp', 'saw'], countdownSpd: 138.6, summonTimerDelay: 0.1, summonsExtraActions: 1,
+      counter: { start: 3, max: 8, perEnemyAttack: 1, perOwnAttack: 1, perAllyAttack: 1, attack: 'saw', atZero: { toughness: 180, delay: 0.25, reset: 4 } },
+    })
+    expect(s.assumptions.some((l) => /after the 6th enemy attack it enters its rage/.test(l) && /Irate 3 -> 8/.test(l))).toBe(true)
+    expect(() => withInteractions([{ ...raw, counter: { ...raw.counter, start: 9 } }])).toThrow(/start and at_zero.reset must not be above max/)
+    expect(() => withInteractions([{ ...raw, countdown_spd: 0 }])).toThrow(/countdown_spd must be above 0/)
+  })
+
+  it('ally_delay on an attack', () => {
+    const s = parseStage(file({}, { boss: { attacks: [{ id: 'saw', target: 'aoe', multiplier: 0.5, energy: 0, ally_delay: 0.2 }], pattern: ['saw'], opening: [], extra_actions: {}, conditional: {} } }))
+    expect(s.enemies.boss!.profile.attacks[0]).toMatchObject({ id: 'saw', target: 'aoe', allyDelay: 0.2 })
+  })
+
+  it('one_more_per_turn: extra, from_phase and the attack lists; bad values are errors', () => {
+    const s = parseStage(file({}, { boss: { one_more_per_turn: { extra: 1, from_phase: 2, ends_turn: ['saw'], stops: ['lock'], restarts: ['clamp'], source: 'x' } } }))
+    expect(s.enemies.boss!.oneMorePerTurn).toEqual({ extra: 1, fromPhase: 2, endsTurn: ['saw'], stops: ['lock'], restarts: ['clamp'] })
+    expect(stageBattleSetup({ stage: s, targeting: 'highest-hp', bigHelp: false }).waves[1]![0]!.oneMorePerTurn).toEqual(s.enemies.boss!.oneMorePerTurn)
+    expect(() => parseStage(file({}, { boss: { one_more_per_turn: { extra: 0 } } }))).toThrow(/one_more_per_turn\.extra must be a whole number from 1 to 4/)
+    expect(() => parseStage(file({}, { boss: { one_more_per_turn: { extra: 1, stops: ['nope'] } } }))).toThrow(/one_more_per_turn\.stops\[0\]/)
+  })
+
   it('reports bad entries; a decoded but unrun entry (modelled: false) or an unknown kind is a warning, not an error', () => {
     expect(() => withInteractions([{ kind: 'summon-defeated', summons: [] }])).toThrow(/needs hp_loss or toughness/)
     expect(() => withInteractions([{ kind: 'super-armor', dmg_reduction: 1, break_delay: 0, broken_dmg_taken: 0, break_self_damage: 0 }])).toThrow(/dmg_reduction must be below 1/)

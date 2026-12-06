@@ -299,6 +299,7 @@ export function stageBattleSetup(scenarioStage: ScenarioStage): StageBattleSetup
       ...(Object.keys(e.lockOn).length > 0 && { lockOn: e.lockOn }),
       ...(Object.keys(e.shieldToughness).length > 0 && { shieldToughness: e.shieldToughness }),
       ...(e.perTurn !== undefined && { perTurn: e.perTurn }),
+      ...(e.oneMorePerTurn !== undefined && { oneMorePerTurn: e.oneMorePerTurn }),
       ...(e.voracityPattern !== undefined && { voracityPattern: e.voracityPattern }),
       ...(e.initialDelay !== undefined && { initialDelay: e.initialDelay }),
       ...(e.interactions.length > 0 && { interactions: e.interactions }),

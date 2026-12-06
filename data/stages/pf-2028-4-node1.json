@@ -876,9 +876,16 @@
       "pattern": [
         "skill01"
       ],
+      "one_more_per_turn": {
+        "extra": 1,
+        "stops": [
+          "skill04"
+        ],
+        "source": "Config/ConfigCharacter/Monster/Monster_W2_Valkyrie02_00_Config.json: Monster_W2_Valkyrie02_00_PassiveSkillInitiate add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMorePerTurn: skill04 (tools/gamedata/stages/extra-actions.mjs)"
+      },
       "rotation": {
         "confidence": "decoded",
-        "notes": "AISkillSequence [201302001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "notes": "AISkillSequence [201302001] (Monster_Common_SequenceThree_AI uses these in order, repeating). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W2_Valkyrie02_00_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
       "mechanics": [],
@@ -1267,9 +1274,16 @@
         "skill03",
         "skill04"
       ],
+      "one_more_per_turn": {
+        "extra": 1,
+        "ends_turn": [
+          "skill04"
+        ],
+        "source": "Config/ConfigCharacter/Monster/Monster_W1_Gepard_00_Config.json: Monster_W1_Gepard_00_PassiveSkillInitiate add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMore: skill04 (tools/gamedata/stages/extra-actions.mjs)"
+      },
       "rotation": {
         "confidence": "decoded",
-        "notes": "AISkillSequence [100402001,100402002,100402003,100402004] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "notes": "AISkillSequence [100402001,100402002,100402003,100402004] (Monster_Common_SequenceThree_AI uses these in order, repeating). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W1_Gepard_00_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
       "summons": [

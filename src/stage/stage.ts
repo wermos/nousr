@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { LockOn } from '../battle/enemies'
+import type { LockOn, OneMorePerTurn } from '../battle/enemies'
 import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
 import { repoPath } from '../paths'
 import type { Element } from '../scenario/types'
@@ -125,6 +125,8 @@ export interface StageEnemy {
   shieldToughness: Record<string, number>
   /** An extra action every turn after its own (`per_turn`). */
   perTurn?: EnemyAttack
+  /** A OneMorePerTurn holder's extra actions every turn (`one_more_per_turn`; `EnemySpec.oneMorePerTurn`). */
+  oneMorePerTurn?: OneMorePerTurn
   /** Enemy keys a `kind: "summon"` attack brings onto the field, and how many of each per use. */
   summons: string[]
   summonCount: number
@@ -230,13 +232,13 @@ const FALLBACK_PATTERN = ['strike', 'strike', 'sweep']
 /** Attack fields that only inform people (raw skill numbers, text, ids). */
 const INFORMATIONAL_ATTACK_FIELDS = ['id', 'name', 'target', 'multiplier', 'adjacent_multiplier', 'hits', 'energy', 'notes', 'note', 'tag',
   'damage_type', 'skill_id', 'params', 'text', 'kind', 'nousr_fallback', 'targets', 'summon_count', 'main_target_multiplier', 'random_targets',
-  'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source']
+  'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source', 'ally_delay']
 
 /** Enemy fields read here or only informative; anything else is reported once as not read. */
 const KNOWN_ENEMY_FIELDS = ['id', 'monster_id', 'name', 'rank', 'level', 'hp', 'atk', 'def', 'spd', 'toughness', 'weaknesses', 'res',
   'res_by_element', 'control_res', 'debuff_res', 'effect_res', 'attacks', 'max_phase', 'pattern', 'rotation', 'mechanics', 'passives',
   'notes', 'source', 'summons', 'opening', 'voracity_pattern', 'conditional', 'extra_actions', 'phases', 'interactions', 'extra_turns', 'lock_on',
-  'shield_toughness', 'per_turn', 'traits', 'initial_delay_ratio']
+  'shield_toughness', 'per_turn', 'one_more_per_turn', 'traits', 'initial_delay_ratio']
 
 /** Element names as the datamine writes some of them. */
 const ELEMENT_ALIASES: Record<string, Element> = { thunder: 'Lightning', phys: 'Physical', physical: 'Physical' }
@@ -389,6 +391,37 @@ export function parseStage(input: unknown): Stage {
   }
 }
 
+/**
+ * `one_more_per_turn` (tools/gamedata/stages/extra-actions.mjs): `{ extra: 1-4, from_phase?, ends_turn?, stops?, restarts? }`, the
+ * lists naming the enemy's own attacks.
+ */
+function parseOneMorePerTurn(where: string, raw: unknown, resolveId: (pid: unknown, where: string) => EnemyAttack | undefined, problems: string[]): OneMorePerTurn | undefined {
+  if (!isRecord(raw)) {
+    problems.push(`${where} must be { extra, from_phase?, ends_turn?, stops?, restarts? }`)
+    return undefined
+  }
+  const extra = raw.extra
+  if (typeof extra !== 'number' || !Number.isInteger(extra) || extra < 1 || extra > 4) {
+    problems.push(`${where}.extra must be a whole number from 1 to 4`)
+    return undefined
+  }
+  const out: OneMorePerTurn = { extra }
+  if (raw.from_phase !== undefined) {
+    if (typeof raw.from_phase !== 'number' || !Number.isInteger(raw.from_phase) || raw.from_phase < 1) problems.push(`${where}.from_phase must be a whole number, 1 or more`)
+    else out.fromPhase = raw.from_phase
+  }
+  for (const [field, name] of [['ends_turn', 'endsTurn'], ['stops', 'stops'], ['restarts', 'restarts']] as const) {
+    const list = raw[field]
+    if (list === undefined) continue
+    if (!Array.isArray(list)) {
+      problems.push(`${where}.${field} must be a list of attack ids`)
+      continue
+    }
+    out[name] = list.map((pid, i) => resolveId(pid, `${where}.${field}[${i}]`)?.id).filter((x): x is string => x !== undefined)
+  }
+  return out
+}
+
 function parseAttack(where: string, a: unknown, problems: string[], unmodelled: string[], key: string): EnemyAttack | undefined {
   if (!isRecord(a) || typeof a.id !== 'string') {
     problems.push(`${where} must be an object with an id`)
@@ -434,6 +467,7 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
   const maxHpRatioInState = opt('max_hp_ratio_in_state')
   const delayRatio = opt('delay_ratio')
   const punchline = opt('punchline')
+  const allyDelay = opt('ally_delay')
   if ((mainMultiplier !== undefined || randomTargets !== undefined) && target !== 'aoe') problems.push(`${where}: main_target_multiplier and random_targets need an AoE`)
   let dot: EnemyAttack['dot']
   if (a.dot !== undefined) {
@@ -459,6 +493,7 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     ...(maxHpRatioInState !== undefined && { maxHpRatioInState }),
     ...(dot !== undefined && { dot }),
     ...(punchline !== undefined && punchline > 0 && { punchline }),
+    ...(allyDelay !== undefined && allyDelay > 0 && { allyDelay }),
     ...(sweep !== undefined && { sweep }),
   }
 }
@@ -551,6 +586,7 @@ function parseStageEnemy(
   const lockOn: Record<string, LockOn> = {}
   const shieldToughness: Record<string, number> = {}
   let perTurn: EnemyAttack | undefined
+  let oneMorePerTurn: OneMorePerTurn | undefined
   if (Array.isArray(raw.attacks) && raw.attacks.length > 0) {
     attacks = []
     raw.attacks.forEach((a, i) => {
@@ -598,6 +634,7 @@ function parseStageEnemy(
       }
     }
     if (raw.per_turn !== undefined) perTurn = resolve(raw.per_turn, `${at}.per_turn`)
+    if (raw.one_more_per_turn !== undefined) oneMorePerTurn = parseOneMorePerTurn(`${at}.one_more_per_turn`, raw.one_more_per_turn, resolve, problems)
     if (isRecord(raw.conditional)) {
       for (const [attackId, c] of Object.entries(raw.conditional)) {
         const when = isRecord(c) && typeof c.when === 'string' ? c.when : ''
@@ -704,6 +741,7 @@ function parseStageEnemy(
     lockOn,
     shieldToughness,
     ...(perTurn !== undefined && { perTurn }),
+    ...(oneMorePerTurn !== undefined && { oneMorePerTurn }),
     summons,
     summonCount,
     ...(voracityPattern !== undefined && voracityPattern.length > 0 && { voracityPattern }),
