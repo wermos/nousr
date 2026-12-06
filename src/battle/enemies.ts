@@ -317,6 +317,10 @@ export class Enemies {
   private readonly frozen = new Set<UnitId>()
   /** Enemies whose next turn is skipped for a reason other than Freeze, with that reason (no thaw advance). */
   private readonly skipping = new Map<UnitId, Exclude<SkipReason, 'frozen'>>()
+  /** Rules that may keep a broken enemy broken when its turn comes (`addRecoveryHold`). */
+  private readonly recoveryHolds: Array<(enemy: UnitId) => number | undefined> = []
+  /** Enemies a recovery hold kept broken at this turn's start, with the gauge (share of a full one) their next turn comes after. */
+  private readonly held = new Map<UnitId, number>()
   private readonly turnsTaken = new Map<UnitId, number>()
   private readonly forcedTargets = new Map<UnitId, UnitId>()
   /** Current HP per enemy. Empty when the profile has no HP. May go below 0 (never, once settled, for a stage). */
@@ -381,7 +385,7 @@ export class Enemies {
     // The bar refills when the enemy's turn starts, before it acts.
     timeline.bus.on('turnStart', (turn) => {
       if (this.has(turn.unit)) {
-        this.recover(turn.unit)
+        this.recover(turn.unit, true)
         // A new turn: its lock-on (if any) decides its first action again.
         this.lockUsed.delete(turn.unit)
       }
@@ -764,10 +768,39 @@ export class Enemies {
     return this.skipping.has(enemy)
   }
 
-  /** The start of the enemy's turn: refill the bar and end the broken state. */
-  private recover(enemy: UnitId): void {
+  /**
+   * A rule asked when a Weakness Broken enemy's turn comes and it would recover (not when a mechanic ends the break, `resetToughness`,
+   * and not at a frozen turn, which keeps the break anyway: `FREEZE_HOLDS_BREAK`). A rule that returns a number keeps the enemy Weakness
+   * Broken: its turn passes without an action (`enemyTurnSkipped`, reason 'break-extended'; the turn itself still starts and ends, so
+   * durations counted on its turns tick, as at a frozen turn) and its next turn comes after that share of a full gauge, counted from 0
+   * (a delay of 0.46 at the moment it would have acted: 4,600 gauge). It recovers at that next turn unless a rule holds it again. The
+   * first rule that returns a number decides; the rule does the rest of its effect itself (its Break DMG). Ruan Mei's Thanatoplum
+   * Rebloom: "When these enemies attempt to recover from Weakness Break, Thanatoplum Rebloom is triggered, extending the duration of
+   * their Weakness Break, delaying their action by an amount equal to 20% of Ruan Mei's Break Effect plus 10%".
+   * IN-GAME CHECK: the held turn counts as a turn of the enemy's (durations on it tick), as Freeze's skipped turn does here.
+   */
+  addRecoveryHold(rule: (enemy: UnitId) => number | undefined): void {
+    this.recoveryHolds.push(rule)
+  }
+
+  /** Whether a recovery hold kept this enemy broken at the start of the turn in progress (its turn will pass without an action). */
+  isHeld(enemy: UnitId): boolean {
+    return this.held.has(enemy)
+  }
+
+  /** The start of the enemy's turn (`atTurnStart`), or a mechanic ending the break: refill the bar and end the broken state. */
+  private recover(enemy: UnitId, atTurnStart = false): void {
     if (!this.broken.has(enemy)) return
     if (FREEZE_HOLDS_BREAK && this.frozen.has(enemy)) return
+    if (atTurnStart) {
+      for (const rule of this.recoveryHolds) {
+        const gauge = rule(enemy)
+        if (gauge === undefined) continue
+        if (!(gauge >= 0)) throw new Error(`A recovery hold on ${enemy} returned ${gauge}: the delay must be a share of a full gauge, 0 or more`)
+        this.held.set(enemy, gauge)
+        return
+      }
+    }
     this.broken.delete(enemy)
     this.toughnessLeft.set(enemy, this.maxToughness(enemy))
     this.timeline.bus.emit('toughnessRecovered', { enemy, at: this.timeline.now })
@@ -1059,6 +1092,7 @@ export class Enemies {
         this.currentHp.set(id, state.maxHp!)
         this.broken.delete(id)
         this.frozen.delete(id)
+        this.held.delete(id)
         this.toughnessLeft.set(id, this.maxToughness(id))
         this.timeline.bus.emit('enemyRevived', { enemy: id, maxHp: state.maxHp!, at: this.timeline.now })
         continue
@@ -1123,6 +1157,7 @@ export class Enemies {
     this.currentHp.set(id, maxHp)
     this.broken.delete(id)
     this.frozen.delete(id)
+    this.held.delete(id)
     this.skipping.delete(id)
     this.toughnessLeft.set(id, this.maxToughness(id))
     this.turnsTaken.set(id, 0)
@@ -1167,6 +1202,7 @@ export class Enemies {
     if (at >= 0) this.field.splice(at, 1)
     this.broken.delete(id)
     this.frozen.delete(id)
+    this.held.delete(id)
     this.skipping.delete(id)
     this.forcedTargets.delete(id)
     this.barriers.delete(id)
@@ -1299,6 +1335,16 @@ export class Enemies {
   /** Resolves one enemy turn. Call from the timeline's turn handler when the unit is an enemy. */
   takeTurn(turn: TurnInfo): void {
     const enemy = turn.unit
+    const hold = this.held.get(enemy)
+    if (hold !== undefined) {
+      // Kept Weakness Broken by a recovery hold: no action, and the next turn comes after the hold's delay (the gauge refilled by now).
+      this.held.delete(enemy)
+      // A pending skip ("unable to act until the start of its turn") ends with this turn, as at a frozen turn.
+      this.skipping.delete(enemy)
+      this.timeline.bus.emit('enemyTurnSkipped', { enemy, reason: 'break-extended' })
+      this.setGauge(enemy, hold)
+      return
+    }
     if (this.frozen.has(enemy)) {
       // Frozen: no action this turn, and the next turn comes sooner. The gauge has refilled by now.
       this.frozen.delete(enemy)

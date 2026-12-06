@@ -428,6 +428,11 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   reads DEF_PEN: DEF factor 1 / (2 - reduction)); their Toughness goes only through a Weakness to the blast's Type (the Speartip test's
   knight is now Physical-weak). The killing action's DMG includes the hits booked in reaction to it (`Battle.creditedActionSerial`, K35)
   and a blast's own DMG when a blast kills. IN-GAME CHECKs: docs/in-game-checks.md "Enemy death passives" (DP1-DP6).
+- **Recovery hold (2026-12-06, Ruan Mei's Thanatoplum Rebloom).** `Enemies.addRecoveryHold(rule)`: asked when a Weakness Broken enemy's
+  turn comes and it would recover (not at a frozen turn, not at `resetToughness`); a rule that returns a delay keeps it broken, its turn
+  passes without an action (`enemyTurnSkipped`, reason `break-extended`; durations on it tick, as at a frozen turn: IN-GAME CHECK) and its
+  next turn comes after that share of a gauge counted from 0. The rule does the rest of the effect (Break DMG). Tests:
+  `src/battle/recoveryHold.test.ts`. Kits Ruan Mei (1303) and Bronya (1101) and their equipment: docs/in-game-checks.md.
 - **Not modelled (each a run warning, `stage-not-modelled`):** enemy mechanics other than the above (counters, crowd control on allies, damage reduction while
   unbroken outside the primitives above, HP-conversion "Corrosion", marks, heals by enemies, the Guide's Fragrance-of-Death variants;
   Max-HP DMG, ally DoTs, negative HP and retaliation are modelled since ledger 48), the next MoC's period (no module). Every kit not listed above that reads
