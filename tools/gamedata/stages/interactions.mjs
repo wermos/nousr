@@ -87,6 +87,7 @@ const PAM_IF = 'Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability_IF.json'
 const RANGER_IF = 'Config/ConfigAbility/Monster/Monster_W5_Ranger_00_Ability_IF.json'
 const WITCH = 'Config/ConfigAbility/Monster/Monster_W5_Witch_00_Ability.json'
 const SERPENT01 = 'Config/ConfigAbility/Monster/Monster_W4_Serpent_01_Ability.json'
+const SERPENT00 = 'Config/ConfigAbility/Monster/Monster_W4_Serpent_00_Ability.json'
 const POLLUX_IF = 'Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json'
 const POLLUXPART = 'Config/ConfigAbility/Monster/Monster_W4_PolluxPart_00_Ability.json'
 const PAM = 'Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability.json'
@@ -173,6 +174,20 @@ export const INTERACTIONS = {
     { kind: 'note', modelled: false, text: 'during the ceremony each attack on it advances every Seed Germ by PassiveSkill01[0] (8%); SPD +PassiveSkill02[5] while the second barrier stands (enemy turns only); the Seed Germs\' Corrosion / Phantom Illusion on allies', source: `${FALLEN}: Monster_W5_Fallen_00_Heal OnAfterBeingAttacked ModifyActionDelay -PassiveSkill01[0]; Skill07 SpeedUp` },
   ],
   // Ichor Memosprite: Judge of Oblivion (MoC 1036 node 3).
+  // Ichor Memosprite: Winged Serpent (MoC 1036 node 3 wave 1), framework ledger 76: 13 Torque Counters in the J3 recording, no Vortex.
+  4063010: [
+    {
+      kind: 'stack-counter',
+      entered_by: { skillOf: 'Monster_W4_Serpent_00_Skill03_Phase02' },
+      stacks: { addModifierField: [SERPENT00, 'MMonster_W4_Serpent_00_Charge', 'MaxLayer'] },
+      counter: { skillOfInsert: [SERPENT00, 'MMonster_W4_Serpent_00_Charge', 'OnAfterBeingAttacked'] },
+      release: { skillOf: 'Monster_W4_Serpent_00_Skill04_Phase02' },
+      restarts_extra_actions: { callbackAdds: [SERPENT00, 'MMonster_W4_Serpent_00_Charge', 'OnDestroy', 'OneMorePerTurn'] },
+      covers: ['counter:skill05-while-whirl', 'charge-cancel:whirl-stacks-5'],
+      source: `${SERPENT00}: Skill03_Phase02 (Menacing Warning) adds MMonster_W4_Serpent_00_Charge with MaxLayer = LayerAddWhenStack = Skill03[0] ("Whirl"); Charge OnCreate removes OneMorePerTurn, OnDestroy adds it back (and sets AIFlag 4 from 3 / 1 from 6: past the Vortex step); OnAfterBeingAttacked by TeamLight, not STAT_CTRL / DisableAction / Break, MDF_Trigger 0 and the attacker without this Serpent's AvatarMark (ServantMark for a summon): mark the attacker, then TurnInsertAbility Skill05_Insert (Torque Counter, AoE Skill05[0], adds Charge with LayerAddWhenStack -1) while Layer > 1, else Skill05ToStb_Insert (the counter, then RemoveModifier Charge: the charge ends); OnListenTurnBegin clears MDF_Trigger and the marks; Skill05 sets MDF_Trigger 0 again, so the mark is what limits it (once per attacker per turn); OnBeingBreak RemoveSelfModifier (the charge ends); Skill04_Phase02 (Hemotort Vortex) removes Charge`,
+      why: 'Talent "Corkscrew Charge": "After being hit by attacks from target units, if the Whirl stack is not 0, uses Torque Counter and loses 1 stack of Whirl. During any unit’s turn, each target unit can only trigger this effect once. When the Whirl stack reaches 0, the Charging state is dispelled." (quotes around Whirl / Torque Counter left out)',
+    },
+  ],
   4064010: [
     {
       kind: 'super-armor',
@@ -334,6 +349,8 @@ export const INTERACTIONS = {
       per_elation_attack: P('Skill03', 2),
       entered_by: 'skill03',
       enter_scope: { if: { customValue: ['CurrentRanger', 1] }, then: 'all', else: 'self' },
+      // The full tally inserts Skill05_Insert_Phase01_IF (Skill05): its abilities re-add OneMorePerTurn (framework ledger 77).
+      exited_by: { skillOfInsert: [RANGER_IF, 'MMonster_W5_Ranger_00_Shield_IF', 'OnAfterBeingAttackedEnd'] },
       exit_hp_loss: P('Skill05', 3),
       exit_action_gauge: { setActionDelay: [RANGER_IF, 'Monster_W5_Ranger_00_Skill05_Insert_Phase02_IF'] },
       debuff_turns: P('Skill05', 2),
@@ -432,8 +449,14 @@ export const INTERACTIONS = {
  */
 export function resolveInteractions({
   templateId, skills, summons, summonIds, customValues, weaknessesOf, ratios, traits, summonerSkills, configCustomValues, aiWalk, damageTypes,
-  table = INTERACTIONS[templateId], configDynamic,
+  table = INTERACTIONS[templateId], configDynamic, skillOfAbility,
 }) {
+  /** The skill key (lower case) whose abilities (character config SkillAbilityList) include `ability`. */
+  const skillOf = (ability, what) => {
+    const k = skillOfAbility?.(ability)
+    if (k === undefined) problems.push(`${what}: ${ability} is in no skill of its character config`)
+    return k
+  }
   if (!table) return undefined
   const problems = []
   /** A dynamic value of the monster's ability file, as a hash, to its own skill parameter (config DynamicValues ReadInfo SkillParam). */
@@ -546,6 +569,28 @@ export function resolveInteractions({
       const st = [...tasks(cb)].find((t) => t.$type.endsWith('.StackWeakness') && t.OPType === 'Protected')
       const list = st?.WeakList ?? []
       return list.includes('AllType') || Object.keys(GAME_ELEMENT).every((e) => list.includes(e))
+    }
+    if (x?.skillOf !== undefined) return skillOf(x.skillOf, what)
+    if (x?.skillOfInsert) {
+      // The skill whose ability a modifier's callback inserts (TurnInsertAbility; the first one when it branches).
+      const [file, modifier, event] = x.skillOfInsert
+      const cb = findModifier(file, modifier)?._CallbackList?.find((c) => c.Event === event)
+      const t = [...tasks(cb ?? {})].find((y) => y.$type.endsWith('.TurnInsertAbility'))
+      const name = t?.AbilityName?.Value ?? t?.AbilityName
+      if (typeof name !== 'string') { problems.push(`${what}: no TurnInsertAbility in ${modifier} ${event}`); return undefined }
+      return skillOf(name, what)
+    }
+    if (x?.addModifierField) {
+      // A field of the AddModifier of `modifier` (MaxLayer, LayerAddWhenStack): fixed, or a dynamic value -> its own skill parameter.
+      const [file, modifier, field] = x.addModifierField
+      const t = addModifierTask(file, modifier)
+      const h = oneHash(t?.[field], `${what} (${modifier}.${field})`)
+      return h === undefined ? undefined : h.fixed ?? hashParam(h.hash, `${what} (${modifier}.${field})`)
+    }
+    if (x?.callbackAdds) {
+      const [file, modifier, event, added] = x.callbackAdds
+      const cb = findModifier(file, modifier)?._CallbackList?.find((c) => c.Event === event)
+      return [...tasks(cb ?? {})].some((y) => y.$type.endsWith('.AddModifier') && (y.ModifierName?.Value ?? y.ModifierName) === added)
     }
     if (x?.setActionDelay) {
       const [file, ability] = x.setActionDelay

@@ -15,7 +15,8 @@ import { AHA_BIG_HELP_LV3, type BigHelp } from './mechanics'
  * (`BattleSetup.stage`, src/battle/enemies.ts).
  *
  * Read and modelled: stats, `weaknesses`, `res_by_element`, `effect_res`, `control_res`, `rank`, `attacks` (single / blast / aoe /
- * bounce / none; sweep, multi and distribute through their `nousr_fallback`), `opening`, `pattern`, `extra_actions`, `conditional`
+ * bounce / none; sweep, multi and distribute through their `nousr_fallback`), `opening`, `pattern` (with OneMore chains "a+b" and AI
+ * decisions "first?a:b" / "field<N?a:b": `EnemyAttack.branch`), `extra_actions`, `conditional`
  * (the "fewer than N units" kind), `summons` (a `kind: "summon"` attack), Voracity Corrosion (`voracity-corrosion-N` with the
  * stage's decoded `voracity.params`, `voracity_pattern` on summons), Aha's Big Help (`voracity.ally_buff`) and boss phases
  * (`phases`, decoded from the datamine by tools/gamedata/stages/phases.mjs: per phase its Max HP ratio, turn pattern, and how it is
@@ -562,6 +563,29 @@ function parseStageEnemy(
   let pattern: EnemyAttack[] = FALLBACK_PATTERN.map((id) => attacks.find((a) => a.id === id)!)
   const byId = new Map<string, EnemyAttack>()
   const resolve = (pid: unknown, where: string): EnemyAttack | undefined => {
+    // "first?a:b" / "field<N?a:b": a decision of its AI with two branches (`EnemyAttack.branch`); a `!` after a branch: that branch
+    // leaves the step in place (the AI sets the same flag again).
+    const br = typeof pid === 'string' && !byId.has(pid) ? /^(first|field<(\d+))\?(\w+)(!?):(\w+)(!?)$/.exec(pid) : null
+    if (br) {
+      const then = resolve(br[3], `${where} (then)`)
+      const otherwise = resolve(br[5], `${where} (else)`)
+      if (then === undefined || otherwise === undefined) return undefined
+      if (br[4] === '!' && br[6] === '!') {
+        problems.push(`${where}: "${pid}" keeps the step on both branches`)
+        return undefined
+      }
+      const made: EnemyAttack = {
+        id: br[0], target: 'none', multiplier: 0, adjacentMultiplier: 0, hits: 1, energy: 0, kind: 'branch',
+        branch: {
+          when: br[1] === 'first' ? 'first-action' : 'field-below',
+          ...(br[2] !== undefined && { fieldBelow: Number(br[2]) }),
+          then, else: otherwise,
+          ...(br[4] === '!' ? { repeat: 'then' as const } : br[6] === '!' ? { repeat: 'else' as const } : {}),
+        },
+      }
+      byId.set(br[0], made)
+      return made
+    }
     // "a+b+c": one turn of several actions (the game's OneMore chain), each its own action in order (`EnemyAttack.chain`).
     if (typeof pid === 'string' && pid.includes('+') && !byId.has(pid)) {
       const parts = pid.split('+').map((p, i) => resolve(p, `${where} (part ${i + 1})`))

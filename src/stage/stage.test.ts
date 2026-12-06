@@ -261,7 +261,7 @@ describe('the generated boss phases (tools/gamedata/stages/phases.mjs, decoded f
     const judge = bossOf('moc-1036-12-node3')
     expect(judge.phases!.map((p) => p.hpRatio)).toEqual([1, 1])
     expect(judge.phases![1]!.enter).toMatchObject({ actionDelay: 0, dispel: true, killSummons: true })
-    expect(ids(judge.phases![1]!.opening)).toEqual(['skill05', 'skill02'])
+    expect(ids(judge.phases![1]!.opening)).toEqual(['skill05', 'skill02', 'first?skill06:skill05!'])
     expect(judge.corrosion?.reviveMultiPhase).toBe(1.44)
   })
 
@@ -328,6 +328,41 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(s.assumptions.some((l) => /after the 6th enemy attack it enters its rage/.test(l) && /Irate 3 -> 8/.test(l))).toBe(true)
     expect(() => withInteractions([{ ...raw, counter: { ...raw.counter, start: 9 } }])).toThrow(/start and at_zero.reset must not be above max/)
     expect(() => withInteractions([{ ...raw, countdown_spd: 0 }])).toThrow(/countdown_spd must be above 0/)
+  })
+
+  it('stack-counter, dmg-taken-reduction and a tally state\'s exited_by (2026-12-07, ledger 76 / 77); bad values are errors', () => {
+    const s = withInteractions([
+      { kind: 'stack-counter', entered_by: 'lock', stacks: 5, counter: 'saw', release: 'clamp', restarts_extra_actions: true },
+      { kind: 'dmg-taken-reduction', reduction: 0.1, attack_types: ['Normal', 'BPSkill'] },
+    ])
+    expect(s.enemies.boss!.interactions).toEqual([
+      { kind: 'stack-counter', enteredBy: 'lock', stacks: 5, counter: 'saw', release: 'clamp', restartsExtraActions: true },
+      { kind: 'dmg-taken-reduction', reduction: 0.1, attackTypes: ['Normal', 'BPSkill'] },
+    ])
+    expect(s.assumptions.some((l) => /lock gives it 5 stacks/.test(l) && /saw at once/.test(l) && /clamp is skipped/.test(l))).toBe(true)
+    expect(s.assumptions.some((l) => /DMG taken -10% from Normal \/ BPSkill attacks/.test(l))).toBe(true)
+    expect(() => withInteractions([{ kind: 'stack-counter', entered_by: 'lock', stacks: 0, counter: 'saw', release: 'clamp' }])).toThrow(/stacks must be a number, 1 or more/)
+    expect(() => withInteractions([{ kind: 'stack-counter', entered_by: 'lock', stacks: 2, release: 'clamp' }])).toThrow(/counter must be an attack id/)
+    expect(() => withInteractions([{ kind: 'dmg-taken-reduction', reduction: 1, attack_types: ['Normal'] }])).toThrow(/reduction must be below 1/)
+    expect(() => withInteractions([{ kind: 'dmg-taken-reduction', reduction: 0.1, attack_types: [] }])).toThrow(/attack_types/)
+    const t = withInteractions([{
+      kind: 'tally-state', immune: ['fire'], toughness_protection: true, dmg_reduction: 0.75, count: 16, per_attack: 1, per_elation_attack: 2,
+      entered_by: 'lock', exited_by: 'clamp', enter_scope: 'self', exit_hp_loss: 0.3, exit_action_gauge: 1, debuff_turns: 2, debuff_dmg_taken: 0.3,
+      debuff_res_down: 0.6, state_pattern: ['saw'], exit_rotation: ['saw'],
+    }])
+    expect(t.enemies.boss!.interactions[0]).toMatchObject({ enteredBy: 'lock', exitedBy: 'clamp' })
+  })
+
+  it('branch steps in a pattern: "first?a:b" / "field<N?a:b", `!` keeps the step; a bad one is an error', () => {
+    const s = parseStage(file({}, { boss: { opening: [], pattern: ['first?saw:clamp!', 'field<5?call:clamp', 'first?clamp!:saw'] } }))
+    const [a, b, c] = s.enemies.boss!.profile.pattern
+    expect(a!.branch).toMatchObject({ when: 'first-action', repeat: 'else' })
+    expect([a!.branch!.then.id, a!.branch!.else.id]).toEqual(['saw', 'clamp'])
+    expect(b!.branch).toMatchObject({ when: 'field-below', fieldBelow: 5 })
+    expect(b!.branch!.repeat).toBeUndefined()
+    expect(c!.branch).toMatchObject({ when: 'first-action', repeat: 'then' })
+    expect(() => parseStage(file({}, { boss: { pattern: ['first?saw!:clamp!'] } }))).toThrow(/keeps the step on both branches/)
+    expect(() => parseStage(file({}, { boss: { pattern: ['first?saw:nope'] } }))).toThrow(/nope/)
   })
 
   it('ally_delay on an attack', () => {
@@ -456,6 +491,10 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
       ],
     })
     expect(c.find((x) => x.kind === 'immunity-from-summons')).toMatchObject({ toughnessProtection: true })
+    // Its AI walk (auto) with branch steps: AIFlag 2 "holds OneMore: Soulmend Shears and stay, else ..." (K3: s01+s03, then s01+s02).
+    const boss = loadStage('as-3023-4-node1').enemies[conductor]!
+    expect(boss.phases![0]!.opening.map((a) => a.id)).toEqual(['skill01', 'first?skill01!:skill03'])
+    expect(boss.phases![0]!.pattern.map((a) => a.id)).toEqual(['skill01', 'first?skill01!:skill02'])
     const types: Record<string, string> = { 'daybreak-squadron-blazeweaver-5013052': 'Fire', 'daybreak-squadron-cinderborne-5013072': 'Physical', 'daybreak-squadron-azurewing-5013042': 'Quantum', 'daybreak-squadron-dawnlance-5013062': 'Imaginary' }
     for (const [key, type] of Object.entries(types)) {
       expect(of('as-3023-4-node1', key).find((x) => x.kind === 'tally-state'), key).toMatchObject({
@@ -471,6 +510,32 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(stage.unmodelled.some((l) => l.includes('Alloy Pommy'))).toBe(false)
     expect(stage.assumptions.some((l) => l.includes('brings the ally "Alloy Pommy"'))).toBe(true)
     expect(stage.assumptions.some((l) => l.includes('boss trait "Indestructible"'))).toBe(true)
+  })
+
+  it('the Winged Serpent (generated): Whirl 5 stacks (Skill03[0]), Torque Counter skill05, Vortex skill04 skipped, OneMorePerTurn back (ledger 76)', () => {
+    const key = 'ichor-memosprite-winged-serpent-4063010'
+    expect(of('moc-1036-12-node3', key).find((x) => x.kind === 'stack-counter')).toEqual(expect.objectContaining({
+      kind: 'stack-counter', enteredBy: 'skill03', stacks: 5, counter: 'skill05', release: 'skill04', restartsExtraActions: true,
+    }))
+    const serpent = loadStage('moc-1036-12-node3').enemies[key]!
+    expect(serpent.mechanics).not.toContain('counter:skill05-while-whirl')
+    // The AI's Charging steps: as the first action of a turn (holds OneMore) Whip / Spew and stay, else Menacing Warning.
+    expect(serpent.profile.pattern.map((a) => a.id)).toEqual(['skill02', 'first?skill01!:skill03', 'skill04', 'skill01', 'first?skill02!:skill03', 'skill04'])
+  })
+
+  it('the Daybreak Squadron (generated): the full tally inserts Skill05 (exitedBy), which re-adds OneMorePerTurn; Skill03 removes it (ledger 77)', () => {
+    for (const key of ['daybreak-squadron-blazeweaver-5013052', 'daybreak-squadron-cinderborne-5013072', 'daybreak-squadron-azurewing-5013042', 'daybreak-squadron-dawnlance-5013062']) {
+      expect(of('as-3023-4-node1', key).find((x) => x.kind === 'tally-state'), key).toMatchObject({ enteredBy: 'skill03', exitedBy: 'skill05' })
+      expect(loadStage('as-3023-4-node1').enemies[key]!.oneMorePerTurn, key).toMatchObject({ extra: 1, stops: ['skill03'], restarts: ['skill05'] })
+    }
+  })
+
+  it('the Decaying Shadow (generated): Fleeting Veil -10% DMG taken from Basic / Skill / Ultimate / Follow-up / Additional / Technique (PassiveSkill01[0])', () => {
+    const shadow = Object.values(loadStage('moc-1036-12-node1').enemies).find((e) => e.name === 'Decaying Shadow')!
+    expect(shadow.interactions.find((x) => x.kind === 'dmg-taken-reduction')).toEqual(expect.objectContaining({
+      reduction: 0.1, attackTypes: ['BPSkill', 'Insert', 'Maze', 'Normal', 'Pursued', 'Ultra'],
+    }))
+    expect(shadow.mechanics).not.toContain('dmg-reduction:basic-skill-ult-fua')
   })
 
   it('the Judge of Oblivion (generated): super armor 50% / +200% delay / +50% / -20% Max HP; 180 Toughness per Pheasant', () => {
@@ -534,7 +599,7 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
     expect(judge.lockOn.skill03!.attacks.map((a) => a.id)).toEqual(['skill01', 'skill01', 'skill04'])
     expect(judge.lockOn.skill03!.spdPct).toBe(0.5)
     expect(judge.shieldToughness).toEqual({ skill01: 180, skill04: 180 })
-    expect(judge.phases![1]!.pattern.map((a) => a.id)).toEqual(['skill06', 'skill07', 'skill03', 'skill02', 'skill02'])
+    expect(judge.phases![1]!.pattern.map((a) => a.id)).toEqual(['skill07', 'skill03', 'field<5?skill02:skill05', 'field<5?skill02:skill05', 'first?skill06:skill05!'])
     expect(judge.profile.attacks.find((a) => a.id === 'skill07')).toMatchObject({ target: 'aoe', multiplier: 4.5, mainMultiplier: 14 })
   })
 
@@ -552,6 +617,16 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
 })
 
 describe('the generated skill summons (tools/gamedata/stages/summons.mjs, decoded from the datamine; audit 2026-12 B1)', () => {
+  it("the Judge's Execution in Place (a summon turn): 2 Pheasants, first turns after Skill02[0] / Skill02[3] gauges (ledger 76)", () => {
+    const j = loadStage('moc-1036-12-node3').enemies['ichor-memosprite-judge-of-oblivion-4064010']!
+    expect(j.interactions.find((x) => x.kind === 'skill-summons')).toEqual(expect.objectContaining({
+      skill: 'skill02', summons: [{ key: 'ichor-memosprite-pheasant-4062010', delay: 0.1 }, { key: 'ichor-memosprite-pheasant-4062010', delay: 0.5 }], replace: false,
+    }))
+    // Its phase patterns are the AI walk with branch steps: summon-or-Clamps by the field, Name the Culprit only as a turn's first action.
+    expect(j.phases![1]!.opening.map((a) => a.id)).toEqual(['skill05', 'skill02', 'first?skill06:skill05!'])
+    expect(j.phases![1]!.pattern.map((a) => a.id)).toEqual(['skill07', 'skill03', 'field<5?skill02:skill05', 'field<5?skill02:skill05', 'first?skill06:skill05!'])
+  })
+
   it('the Noontide Gryphon (MoC 1036 node 2, PF node 3) summons its 4 Meteoric Eagles with Heralding the Dawn, delays Skill02[1..4]', () => {
     for (const [id, gryphon, eagle] of [['moc-1036-12-node2', 'noontide-gryphon-402301001', 'meteoric-eagle-402201001'], ['pf-2028-4-node3', 'noontide-gryphon-402301002', 'meteoric-eagle-4022010']] as const) {
       const s = loadStage(id)

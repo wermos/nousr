@@ -2039,12 +2039,19 @@ export class Battle {
     const stage = this.setup.stage !== undefined
     // FINAL_DMG_MULTIPLY (a separate DMG multiplier, src/kernel/types.ts) is applied here, after the kernel, to every damage hit:
     // the kernel's own FINAL_DMG sum (kits add to it inside the kernel) cannot take a factor of its own.
-    const multiply = injectedBuffs.filter((b) => b.stat === 'FINAL_DMG_MULTIPLY').reduce((m, b) => m * (1 + b.value), 1)
+    const multiplies = injectedBuffs.filter((b) => b.stat === 'FINAL_DMG_MULTIPLY')
+    const filtered = multiplies.filter((b) => (b.exceptAbilityKinds?.length ?? 0) > 0 || b.exceptElation === true)
+    const multiply = multiplies.filter((b) => !filtered.includes(b)).reduce((m, b) => m * (1 + b.value), 1)
     const kernelBuffs = injectedBuffs.filter((b) => b.stat !== 'FINAL_DMG_MULTIPLY')
     // An enemy immune to some elements now (`TallyState`, `ImmunityFromSummons`): hits of those elements deal nothing.
     const immune = this.enemyMechanics?.immuneTo(enemy) ?? []
     const scaled = (r: DamageResult): DamageResult => {
-      const out = multiply === 1 ? r : scaleDamage(r, multiply)
+      let out = multiply === 1 ? r : scaleDamage(r, multiply)
+      // A multiplier gated by the hit's kind (`InjectedBuff.exceptAbilityKinds` / `exceptElation`): per hit.
+      if (filtered.length > 0) {
+        out = scaleHits(out, (kind, hit) => filtered.reduce((m, b) =>
+          b.exceptAbilityKinds?.includes(kind) === true || (b.exceptElation === true && hit?.elation === true) ? m : m * (1 + b.value), 1))
+      }
       return immune.length === 0 ? out : withoutImmune(out, attacker.kit.element, extraHits, immune)
     }
     const count = stage ? Math.max(1, this.enemies.ids.length) : this.setup.enemyCount
@@ -2239,6 +2246,29 @@ function scaleDamage(result: DamageResult, factor: number): DamageResult {
     hits[kind] = list.map((h) => (h.output === undefined ? { ...h, damage: h.damage * factor } : h))
   }
   for (const [kind, total] of Object.entries(result.damage)) damage[kind] = total * factor
+  return { ...result, hits, damage }
+}
+
+/**
+ * Every damage hit times `factorOf(kind, hit)`; an ability's total moves with its hits (by their sum), or by `factorOf(kind)` when the
+ * ability has no damage hits listed.
+ */
+function scaleHits(result: DamageResult, factorOf: (kind: string, hit?: HitResult) => number): DamageResult {
+  const hits: Record<string, HitResult[]> = {}
+  const damage: Record<string, number> = { ...result.damage }
+  for (const [kind, list] of Object.entries(result.hits)) {
+    let before = 0
+    let after = 0
+    hits[kind] = list.map((h) => {
+      if (h.output !== undefined) return h
+      const d = h.damage * factorOf(kind, h)
+      before += h.damage
+      after += d
+      return { ...h, damage: d }
+    })
+    if (damage[kind] !== undefined) damage[kind] = before > 0 ? damage[kind]! * (after / before) : damage[kind]! * factorOf(kind)
+  }
+  for (const kind of Object.keys(damage)) if (result.hits[kind] === undefined) damage[kind] = damage[kind]! * factorOf(kind)
   return { ...result, hits, damage }
 }
 

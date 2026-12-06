@@ -364,7 +364,7 @@
       },
       "rotation": {
         "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W4_Griffin_01_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start); stops at AIFlag=2 (decision does not change the flag). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill01 (else Skill01 if NOT ByIsContainModifier(ModifierName=OneMore) & ByCompareCharacterNumber(TargetType=AllTeammate CompareType=\"GreaterEqual\" CompareNumber=4); Skill02 if NOT ByIsContainModifier(ModifierName=OneMore) & NOT ByCompareCharacterNumber(TargetType=AllTeammate CompareType=\"GreaterEqual\" CompareNumber=4)). Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Griffin_01_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Config/ConfigAI/Monster_W4_Griffin_01_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start); stops at AIFlag=2 (decision does not change the flag). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill01 (else Skill01 if NOT ByIsContainModifier(ModifierName=OneMore) & ByCompareCharacterNumber(TargetType=AllTeammate CompareType=\"GreaterEqual\" CompareNumber=4); Skill02 if NOT ByIsContainModifier(ModifierName=OneMore) & NOT ByCompareCharacterNumber(TargetType=AllTeammate CompareType=\"GreaterEqual\" CompareNumber=4)). Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Griffin_01_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W4_Griffin_01_AI.json"
       },
       "summons": [
@@ -696,7 +696,7 @@
       },
       "rotation": {
         "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W3_Sam_01_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01Pre | AIFlag=2: Skill04 | AIFlag=3: Skill03 | AIFlag=4: Skill06 | AIFlag=5: Skill01 | AIFlag=6: Skill02. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W3_Sam_01_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Config/ConfigAI/Monster_W3_Sam_01_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01Pre | AIFlag=2: Skill04 | AIFlag=3: Skill03 | AIFlag=4: Skill06 | AIFlag=5: Skill01 | AIFlag=6: Skill02. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W3_Sam_01_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W3_Sam_01_AI.json"
       },
       "summons": [
@@ -855,6 +855,18 @@
       "max_phase": 1,
       "interactions": [
         {
+          "kind": "skill-summons",
+          "skill": "skill02",
+          "summons": [
+            {
+              "key": "juvenile-sting-8022012",
+              "delay": 0.5
+            }
+          ],
+          "replace": false,
+          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Skill02_Phase02: SummonMonster juvenile-sting-8022012 (_SummonID01, delay fixed DelayRatio) (tools/gamedata/stages/summons.mjs)"
+        },
+        {
           "kind": "death-blast",
           "element": "wind",
           "hp_ratio": 0.15,
@@ -880,9 +892,7 @@
       "summons": [
         "juvenile-sting-8022012"
       ],
-      "mechanics": [
-        "summon:juvenile-sting-8022012"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 802201204,

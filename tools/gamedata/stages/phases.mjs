@@ -20,6 +20,7 @@
 // Each phase's turn pattern comes from the rotation (rotations.mjs by hand, or the automatic AI walk), not from here.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { stepSkills } from './ai-rotation.mjs'
 import { EXTRA_DIR, readConfig } from './data.mjs'
 import { v } from '../lib.mjs'
 
@@ -237,7 +238,7 @@ export function decodePhases({ jsonConfig, skills, rot, maxPhaseFromSkills }) {
     const phase = { phase: n, hp_ratio: hp.ratio ?? null, hp_ratio_source: hp.from }
     if (pat) {
       // An id "a+b+c" is one turn of several actions (a OneMore chain): kept when every part is a skill.
-      const keep = (list) => (list ?? []).filter((k) => k.split('+').every((x) => skillKeys.has(x)))
+      const keep = (list) => (list ?? []).filter((k) => stepSkills(k).every((x) => skillKeys.has(x)))
       phase.opening = keep(pat.opening)
       phase.pattern = keep(pat.pattern)
       if (phase.pattern.length === 0 && phase.opening.length === 0) phase.acts = false

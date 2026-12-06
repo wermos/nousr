@@ -622,10 +622,9 @@ Rage after the 6th enemy attack of the wave and later uses Lupine Chase.
 1. **Removals behind conditions (EA1).** Watchers that remove `OneMorePerTurn` only under a condition are not read (the holder keeps its
    extra action): the Aurumaton Spectral Envoy's `RemoveOneMore` (Heaven's Fall), Gepard's (AICounter 5, never reached with the PF AI),
    Cocolia's (AIFlag 3 / 5 / 6), the Guide's phase-2 one. Check: a Spectral Envoy or Cocolia turn with a single action.
-2. **First-action AI branches (EA2).** AI decisions on "holds OneMore" (= the turn's first action) are not re-evaluated per action:
-   patterns come from the rotation, with the first-action branch resolved by hand where it matters (the Judge's Name the Culprit). In the
-   steady cycles of the Rebel and the Winged Serpent the branch never comes up (their charge skill is always the second action). Check:
-   after a Weakness Break that resets an AI flag, the Winged Serpent's next turn.
+2. **First-action AI branches (EA2).** Since 2026-12-07 (ledger 76) AI decisions on "holds OneMore" (= the turn's first action) and on
+   "fewer than N units" are branch steps the engine evaluates per action ("first?a:b", "field<N?a:b"; below). Check: after a Weakness
+   Break that resets an AI flag, the Winged Serpent's next turn.
 3. **Holders through a phase change or a modifier (EA3).** Yabuli holds it from phase 2 (its phase-change insert adds it); the Conductor and
    King Pom-Pom from their phase-1 passive (read as all phases). Check: King Pom-Pom's turns in phase 2.
 4. **Summon timer kinds (ST1).** Summon the Pack picks Sableclaw or Eclipse at 50/50 (`RandomConfig`); NouSR alternates them (expected
@@ -644,3 +643,45 @@ Rage after the 6th enemy attack of the wave and later uses Lupine Chase.
 10. **Break in Moon Rage (MR5).** Hoolay's Weakness Break ends his own rage (SPD, the rage loop, Irate); the wolftroopers keep theirs until
    the countdown. Barrenness of Earth Gouged (first action of the rage loop) is an AoE of 50% that delays every ally 20%; its effect on
    Hoolay's own side is not modelled.
+
+## Enemy gaps from the J3 / K3 / J1 recordings (local fork, 2026-12-07; framework ledger 76 / 77; checks BS1, TC1-TC4, RG1, PH1, RV1, FV1-FV2)
+
+Branch steps (`EnemyAttack.branch`, tools/gamedata/stages/ai-rotation.mjs), `stack-counter` (the Winged Serpent), a tally state's
+`exited_by` (the Daybreak Squadron), summon turns with their summons' own delays (tools/gamedata/stages/summons.mjs) and
+`dmg-taken-reduction` (tools/gamedata/stages/damage-reduce.mjs) in the stage files; run by `src/battle/enemies.ts` and
+`src/battle/enemyMechanics.ts`. Settled by recordings: the Winged Serpent never reached Hemotort Vortex in J3 (13 Torque Counters used its
+Whirl up); the rangers took one Shadow Dance per turn in their Forcefield (K3); the Judge opened turns with Name the Culprit and used
+Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being summoned.
+
+1. **Branch steps (BS1).** The game's `OneMore` is added at the turn start of a OneMorePerTurn holder and lasts one action, so only the
+   first action of such a turn "holds OneMore"; a skill that adds a bare `OneMore` to its caster (making a later action hold it) is not
+   read. A stopped holder (its OneMorePerTurn removed) never holds it. Check: a Winged Serpent turn right after its charge ended by a break.
+2. **Torque Counter trigger (TC1).** One counter per ally attack that hits the Serpent with a chance of at least 1/2 (expected value: an
+   attack aimed elsewhere with a bounce part does not count), after that attack, once per ally per turn (memosprites are their own
+   attackers; the game marks a summon through its summoner: IN-GAME CHECK). Not while Weakness Broken, Frozen or disabled (Anaxa's
+   Sublimation with Control RES 0).
+3. **The charge's end (TC2).** At 0 Whirl (the last counter, Skill05ToStb_Insert) or a Weakness Break the charge ends: Hemotort Vortex is
+   skipped (the AI flag moves past it) and its OneMorePerTurn is back from its next turn. Vortex's per-Whirl bonus and the Corrosion
+   conversion are still not modelled.
+4. **Counters and the turn mark (TC3).** The per-attacker mark is cleared at every unit's turn start (OnListenTurnBegin); an Ultimate between
+   turns keeps the mark of the turn before it. Check: an Ultimate right after an ally's attack that already set off a counter.
+5. **Counter count (TC4).** J3 sim: 15 counters vs 13 in the recording (the sim's Herta turns bring several attackers: Tribbie's follow-ups,
+   Dan Heng PT's Souldragon). Check: who sets off each counter.
+6. **Rangers in the Forcefield (RG1).** Entering the Forcefield, however it comes (their summon, a teammate's Daybreak Will), removes
+   OneMorePerTurn; Daybreak Dispersal (the full tally's insert, Skill05) re-adds it, so a ranger out of the state acts twice a turn
+   (not seen yet: no ranger acted after a dispel in K3). Its BreakListener re-adds it on a break as well (not read: a ranger out of the
+   state already holds it).
+7. **Summons' first turns (PH1).** A summon turn's summons take their first turn after the skill's SummonMonster DelayRatio (the Judge's
+   Pheasants: Skill02[0] = 0.1 and Skill02[3] = 0.5 of a gauge) instead of a full gauge; also the Juvenile Stings' Meiotic Division
+   (0.5, MoC 1037 node 1 and PF node 2). The Judge's "fewer than 5 units" check is read as the engine's field cap of 5.
+8. **Strong Reverberation (RV1), not modelled.** The Aurumaton Spectral Envoy's Subdue (70%) / Revert Yin and Yang (35%, 2 random allies)
+   inflict Reverberation (`MCommon_Unstable`, 2 turns); an attack on such an ally turns it into Strong Reverberation (`MCommon_Shake`:
+   `DisableAction` + `STAT_CTRL`, its action delayed by `MDF_ActionDelayRatio` 0.7, no Ultimate), and the Envoy locks on (Skill04_Insert,
+   it loses OneMorePerTurn) and uses Heaven's Fall on it next, dispelling it. Allies are never crowd-controlled in NouSR (DESIGN.md, Known
+   approximations), so none of this runs: J3 shows Dan Heng PT unable to act at 1:04.5 and the Lock On at 1:05.8-1:06.9, never cast.
+   Check: how long Strong Reverberation lasts (a turn skipped, or only the 70% delay) and whether Heaven's Fall comes before that ally's turn.
+9. **Fleeting Veil (FV1).** The Decaying Shadow takes x0.9 from Basic ATK, Skill, Ultimate, Follow-up, Additional DMG and Technique hits
+   (AttackTypes Normal, BPSkill, Ultra, Insert, Pursued, Maze; PassiveSkill01[0]); DoT, Break, Super Break and Elation DMG are not reduced.
+   Memosprite and other hits of a kind no AttackType names are reduced (DR-T1, open). J1 per-hit values match x0.9 (Archer, Rin, Robin).
+10. **Imprisonment (FV2), not modelled.** Its attacks may Imprison the target (`MCommon_Confine`, chance PassiveSkill01[1] = 20%, action
+    delay PassiveSkill01[2] = 50%): ally crowd control.

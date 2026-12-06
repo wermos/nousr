@@ -448,13 +448,27 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   an Irate counter (enemy attacks up, ally actions down) that launches its attack at the max and costs it Toughness at 0. Enemy attacks may
   carry `ally_delay` (each ally hit is delayed that share of a gauge). Tests: `src/battle/enemyPressure.test.ts`, `rageState.test.ts`,
   `enemyMechanics.test.ts`; IN-GAME CHECKs: docs/in-game-checks.md "Extra actions, summon timers and Moon Rage".
+- **Enemy gaps from recordings (2026-12-07, framework ledger 76 / 77).** *Branch steps:* a pattern id "first?a:b" / "field<N?a:b"
+  (`EnemyAttack.branch`, src/stage/stage.ts) is an AI decision evaluated per action: "first" = the first action of a turn that started
+  holding OneMorePerTurn (the game's `OneMore`), "field<N" = fewer than N enemies stand; a `!` after a branch keeps the step (the AI sets
+  the same flag). `walkFlagAi(..., { branchSteps })` emits them; hand rotations marked `walk_check` (the Judge, the Winged Serpent) must
+  equal their walk. *`stack-counter`* (the Serpent's Whirl / Torque Counter): its charge gives stacks; the first attack of each ally that
+  hits it in a turn makes it counter at once (`Enemies.useAttack`); at 0 stacks or a break the charge ends, its release step is skipped
+  (`Enemies.skipStep`) and OneMorePerTurn returns (`Enemies.restartOneMore`). *Tally state and OneMorePerTurn:* entering the state
+  applies its `enteredBy` skill's `stops`, leaving it its `exitedBy` skill's `restarts` (`Enemies.applySkillOneMore`: the abilities the game
+  inserts at a summon / a teammate's skill / the full tally). *Summon turns* get their summons' own first-turn delays (summons.mjs).
+  *`dmg-taken-reduction`* (damage-reduce.mjs, any monster): a standing reduction on the AttackTypes listed, a separate multiplier gated by
+  the hit's kernel kind (`InjectedBuff.exceptAbilityKinds` / `exceptElation`, applied in `Battle.priceWorld`). *Out-of-turn actions:*
+  `Enemies.addActionBlock` / `canActOutOfTurn` (Anaxa's Sublimation with Control RES 0 blocks counters and inserted skills). Not modelled:
+  Strong Reverberation and Imprisonment (ally crowd control). Tests: `src/battle/enemyGaps.test.ts`, `tallyState.test.ts`; IN-GAME CHECKs:
+  docs/in-game-checks.md "Enemy gaps from the J3 / K3 / J1 recordings".
 - **Recovery hold (2026-12-06, Ruan Mei's Thanatoplum Rebloom).** `Enemies.addRecoveryHold(rule)`: asked when a Weakness Broken enemy's
   turn comes and it would recover (not at a frozen turn, not at `resetToughness`); a rule that returns a delay keeps it broken, its turn
   passes without an action (`enemyTurnSkipped`, reason `break-extended`; durations on it tick, as at a frozen turn: IN-GAME CHECK) and its
   next turn comes after that share of a gauge counted from 0. The rule does the rest of the effect (Break DMG); an enemy that Break DMG
   defeats gets no hold, and an enemy taken to 0 HP at its own turn start leaves (or revives) before its turn (`Battle.takeTurn`). Tests:
   `src/battle/recoveryHold.test.ts`. Kits Ruan Mei (1303) and Bronya (1101) and their equipment: docs/in-game-checks.md.
-- **Not modelled (each a run warning, `stage-not-modelled`):** enemy mechanics other than the above (counters, crowd control on allies, damage reduction while
+- **Not modelled (each a run warning, `stage-not-modelled`):** enemy mechanics other than the above (counters other than `retaliation` / `stack-counter`, crowd control on allies, damage reduction while
   unbroken outside the primitives above, HP-conversion "Corrosion", marks, heals by enemies, the Guide's Fragrance-of-Death variants;
   Max-HP DMG, ally DoTs, negative HP and retaliation are modelled since ledger 48), the next MoC's period (no module). Every kit not listed above that reads
   enemies was checked to keep working with dying, mixed enemies (they read `battle.enemies.ids`, which is the live field, and

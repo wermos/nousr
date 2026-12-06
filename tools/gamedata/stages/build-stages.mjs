@@ -11,7 +11,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { v } from '../lib.mjs'
-import { aiPhases, walkFlagAi } from './ai-rotation.mjs'
+import { aiPhases, stepSkills, walkFlagAi } from './ai-rotation.mjs'
 import { COMMIT, buffText, enemySkills, enemyStats, loadData, readConfig, slug, stageWaves } from './data.mjs'
 import { resolveInteractions } from './interactions.mjs'
 import { activeMarkers, traitInteractions, traitLines } from './traits.mjs'
@@ -19,6 +19,7 @@ import { decodePhases } from './phases.mjs'
 import { decodeExtraTurns } from './extra-actions.mjs'
 import { decodeSummonEvents } from './summon-events.mjs'
 import { decodeSkillSummons } from './summons.mjs'
+import { decodeDamageReduce } from './damage-reduce.mjs'
 import { decodePunchline } from './punchline.mjs'
 import { decodeDeathRattle } from './death-rattle.mjs'
 import { battleEventAbilities, killEnergy } from './kill-energy.mjs'
@@ -162,8 +163,27 @@ function rotationOf(e) {
     const auto = autoRotation(e)
     return { ...auto, ...hand, notes: `${hand.notes} || ${auto.notes}`, extend: undefined }
   }
-  if (hand) return { ...hand, source: `${e.aiPath} (read by hand: tools/gamedata/stages/rotations.mjs)` }
+  if (hand?.walk_check) checkWalk(e, hand)
+  if (hand) return { ...hand, walk_check: undefined, source: `${e.aiPath} (read by hand: tools/gamedata/stages/rotations.mjs)` }
   return autoRotation(e)
+}
+
+/**
+ * A hand rotation marked `walk_check` writes out the AI walk with branch steps (ai-rotation.mjs): its turns (opening then pattern, the
+ * pattern twice) must be the walk's, per phase when it lists phases. Throws on a difference.
+ */
+function checkWalk(e, hand) {
+  const ai = e.aiPath ? readConfig(e.aiPath) : undefined
+  if (!ai) throw new Error(`${e.name}: walk_check without an AI file`)
+  const multi = aiPhases(ai).length > 1
+  const entries = hand.phases?.length ? hand.phases : [{ phase: undefined, opening: hand.opening, pattern: hand.pattern }]
+  const seq = (o, p) => [...(o ?? []), ...(p ?? []), ...(p ?? [])].map((k) => k.toLowerCase()).join(' ')
+  for (const p of entries) {
+    const w = walkFlagAi(ai, { key: 'AIFlag', branchSteps: true, ...(multi && p.phase !== undefined ? { phase: p.phase } : {}) })
+    const keys = (ts) => ts.flatMap((t) => t.skills)
+    const walked = w?.cycleFrom !== undefined ? seq(keys(w.turns.slice(0, w.cycleFrom)), keys(w.turns.slice(w.cycleFrom))) : undefined
+    if (walked !== seq(p.opening, p.pattern)) throw new Error(`${e.name}: hand rotation${p.phase !== undefined ? ` phase ${p.phase}` : ''} [${seq(p.opening, p.pattern)}] is not its AI walk [${walked}] (rotations.mjs walk_check)`)
+  }
 }
 
 function autoRotation(e) {
@@ -176,7 +196,7 @@ function autoRotation(e) {
   const startCustom = e.customValues.AIFlag
   const phases = aiPhases(ai)
   const walkPhase = (phase) =>
-    walkFlagAi(ai, { ...(startCustom !== undefined && phase === undefined ? { start: startCustom, key: 'AIFlag' } : {}), ...(phase !== undefined ? { phase } : {}) })
+    walkFlagAi(ai, { branchSteps: true, ...(startCustom !== undefined && phase === undefined ? { start: startCustom, key: 'AIFlag' } : {}), ...(phase !== undefined ? { phase } : {}) })
   const w = walkPhase(phases.length > 1 ? phases[0] : undefined)
   if (!w || !w.turns.length) {
     // No flag machine: use the first skill each turn (single-skill minions).
@@ -195,7 +215,7 @@ function autoRotation(e) {
     confidence: 'auto',
     ...split(w),
     phases: phaseWalks.length ? phaseWalks.map(([p, pw]) => ({ phase: p, ...split(pw), note: describe(pw) })) : undefined,
-    notes: `${e.aiPath}, walked automatically (tools/gamedata/stages/ai-rotation.mjs)${phaseWalks.length ? `; phase ${phases[0]} shown as the pattern, every phase in phases[]` : ''}: ${describe(w)}. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.`,
+    notes: `${e.aiPath}, walked automatically (tools/gamedata/stages/ai-rotation.mjs)${phaseWalks.length ? `; phase ${phases[0]} shown as the pattern, every phase in phases[]` : ''}: ${describe(w)}. Branches on "holds OneMore" (the first action of a turn) and on "fewer than N units" are branch steps the engine evaluates ("first?a:b", "field<N?a:b"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.`,
     source: e.aiPath,
   }
 }
@@ -213,7 +233,7 @@ function profile(monsterId, scale, ctx) {
   }
   const ids = new Set(attacks.map((a) => a.id))
   // An id "a+b+c" is one turn of several actions (a OneMore chain, EnemyAttack.chain): kept when every part is an attack.
-  const known = (k) => k.split('+').every((x) => ids.has(x))
+  const known = (k) => stepSkills(k).every((x) => ids.has(x))
   const pattern = (rot.pattern ?? []).filter(known)
   const missing = (rot.pattern ?? []).filter((k) => !known(k))
   const id = `${slug(e.name)}-${monsterId}`
@@ -245,7 +265,7 @@ function profile(monsterId, scale, ctx) {
   const traits = new Set([...activeMarkers(e), ...(summoner ? activeMarkers(summoner) : [])])
   const ai = e.aiPath ? readConfig(e.aiPath) : undefined
   const aiWalk = (start) => {
-    const w = ai ? walkFlagAi(ai, { start, key: 'AIFlag' }) : undefined
+    const w = ai ? walkFlagAi(ai, { start, key: 'AIFlag', branchSteps: true }) : undefined
     if (!w || !w.turns.length) return undefined
     const keys = (ts) => ts.flatMap((t) => t.skills.map((k) => k.toLowerCase()))
     return w.cycleFrom !== undefined ? { opening: keys(w.turns.slice(0, w.cycleFrom)), pattern: keys(w.turns.slice(w.cycleFrom)) } : { opening: [], pattern: keys(w.turns) }
@@ -256,6 +276,7 @@ function profile(monsterId, scale, ctx) {
     traits, summonerSkills: summoner ? enemySkills(d, summoner.monster) : undefined,
     configCustomValues: readConfig(e.template.JsonConfig)?.CustomValues, aiWalk, configDynamic: readConfig(e.template.JsonConfig)?.DynamicValues?.Floats,
     damageTypes: [...new Set(skills.filter((s) => !s.missing && s.damage_type).map((s) => s.damage_type))],
+    skillOfAbility: (name) => readConfig(e.template.JsonConfig)?.SkillAbilityList?.find((x) => /^Skill\d+$/.test(x.Skill) && (x.AbilityList ?? []).includes(name))?.Skill.toLowerCase(),
   })
   for (const c of inter?.covers ?? []) mechanics.delete(c)
   // Interactions its active HardLevel trait markers add (traits.mjs TRAITS[marker].interactions), resolved for this monster.
@@ -296,7 +317,10 @@ function profile(monsterId, scale, ctx) {
   // variant) takes precedence.
   const handBlast = (inter?.interactions ?? []).some((x) => x.kind === 'death-blast')
   const deathRattle = handBlast ? [] : decodeDeathRattle({ e, skills })
-  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle]
+  // Standing DMG-taken reductions gated by attack type (damage-reduce.mjs, decoded for any monster): they cover the hand mechanic tag.
+  const reductions = decodeDamageReduce({ e, skills })
+  if (reductions.some((x) => x.kind === 'dmg-taken-reduction')) for (const m of [...mechanics]) if (m.startsWith('dmg-reduction:')) mechanics.delete(m)
+  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle, ...reductions]
   const idx = abilityIndex()
   const unresolved = e.template.JsonConfig ? configAbilityNames(readConfig(e.template.JsonConfig)).filter((n) => !idx.abilities.has(n) && !isCameraAbility(n)) : []
   const nonWeak = Object.entries(e.res).filter(([el]) => !e.weaknesses.includes(el)).map(([, r]) => r)

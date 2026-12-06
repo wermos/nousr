@@ -17,6 +17,9 @@
 //   extra-actions.mjs decodes from the ability files). `lock_on` {skill: {count, attack, last, spd_pct}}: using `skill` locks on;
 //   its next `count` actions are `attack` (the last one `last`), SPD +`spd_pct` meanwhile; a break or phase change ends it.
 // `shield_toughness` {skill: n}: that attack on a shielded ally costs the enemy n Toughness instead (not below 1).
+// Pattern ids may be OneMore chains "a+b" and branch steps "first?a:b" / "field<N?a:b" (`!` after the branch that keeps the step:
+//   ai-rotation.mjs, src/stage/stage.ts). `walk_check: true`: build-stages.mjs checks the pattern (and each phase's) against the AI walk
+//   with branch steps, so a hand rotation that only writes out the walk cannot drift from the data.
 // `per_turn`: an extra action every turn after its own. Values here and in `attack_overrides` may be P(key, i): a skill parameter of
 //   the monster, resolved by the generator (build-stages.mjs), so every number stays a data value.
 
@@ -27,9 +30,11 @@ export const ROTATIONS = {
   4063010: {
     // Ichor Memosprite: Winged Serpent
     confidence: 'decoded',
-    pattern: ['skill02', 'skill03', 'skill04', 'skill01', 'skill03', 'skill04'],
+    // The two Charging steps are branch steps (walk_check: the same as ai-rotation.mjs walks with branchSteps).
+    pattern: ['skill02', 'first?skill01!:skill03', 'skill04', 'skill01', 'first?skill02!:skill03', 'skill04'],
+    walk_check: true,
     notes:
-      'Monster_W4_Serpent_00_AI: AIFlag 1 Skill02 (Spew) -> 2 Skill03 (Menacing Warning, Charging + Whirl) -> 3 Skill04 (Vortex) -> 4 Skill01 (Whip) -> 5 Skill03 -> 6 Skill04 -> 1. In the two Charging steps, if it holds "OneMore" (an extra action) it uses Skill01 / Skill02 instead and stays on that step. Counter: Corkscrew Charge (talent) - while Whirl > 0, each enemy attack that hits it triggers Torque Counter (skill05, AoE 150% + Corrosion) and removes 1 Whirl, at most once per acting unit\'s turn; Whirl 0 dispels the Charging, so Vortex does not happen. Menacing Warning\'s param 5 is read as the Whirl stacks (inferred). Vortex params [3.5, 0.5, 0.2, 0.5, 2]: 350% base; the per-Whirl bonus and Corrosion conversion constants are not decoded.',
+      'Monster_W4_Serpent_00_AI: AIFlag 1 Skill02 (Spew) -> 2 Skill03 (Menacing Warning, Charging + Whirl) -> 3 Skill04 (Vortex) -> 4 Skill01 (Whip) -> 5 Skill03 -> 6 Skill04 -> 1. In the two Charging steps, if it holds "OneMore" (the first action of its turn) it uses Skill01 / Skill02 instead and stays on that step (branch steps "first?a!:b"); as the extra action of a turn it charges. Counter (modelled since 2026-12-07: interactions.mjs stack-counter): Corkscrew Charge (talent) - while Whirl > 0, each enemy attack that hits it triggers Torque Counter (skill05, AoE 150% + Corrosion) and removes 1 Whirl, at most once per acting unit\'s turn; Whirl 0 dispels the Charging, so Vortex does not happen. Menacing Warning\'s param 5 is read as the Whirl stacks (inferred). Vortex params [3.5, 0.5, 0.2, 0.5, 2]: 350% base; the per-Whirl bonus and Corrosion conversion constants are not decoded.',
     mechanics: ['counter:skill05-while-whirl', 'charge-cancel:whirl-stacks-5', 'corrosion-hp-conversion'],
   },
   2013020: {
@@ -43,7 +48,12 @@ export const ROTATIONS = {
   4064010: {
     // Ichor Memosprite: Judge of Oblivion (2 phases)
     confidence: 'inferred',
-    pattern: ['skill03', 'skill02', 'skill02', 'skill05'],
+    pattern: ['skill03', 'field<5?skill02:skill05', 'field<5?skill02:skill05', 'skill05'],
+    // The phase patterns are the AI walk with branch steps (walk_check): "field<5?skill02:skill05" = the AIFlag 2/3 (phase 1) and 6/7
+    // (phase 2) decisions "fewer than 5 units: Execution in Place, else Clamps"; phase 2's AIFlag 2 summons without a check (Skill02
+    // itself summons only below 5); "first?skill06:skill05!" = AIFlag 3/8: Name the Culprit only as the first action of a turn (holds
+    // OneMore), else Clamps and the step stays (recording 01.44.18.52, 10:18: Execution in Place then Clamps; framework ledger 76).
+    walk_check: true,
     // Hemotort Glower (Skill03_Phase02) adds MMonster_W4_Serpent_01_Charge01 with MaxLayer = Count = Skill03[2] (3) and SpeedAddedRatio
     // Skill03[0]; Charge01 OnListenTurnBegin sets AttackFlag 1 (Teethgrind) while Count > 1 and 2 (Saw) at Count 1; each Teethgrind
     // re-adds Charge01 (LayerAddWhenStack -1); Saw removes it; Charge01 OnBeingBreak RemoveSelfModifier. The AttackFlag decisions
@@ -64,19 +74,16 @@ export const ROTATIONS = {
         note: 'Hemotort Decapitation params [14, 4.5, 0.5]: Skill07[0] to the ally chosen by Name the Culprit (the player\'s choice; read as by aggro share like a single-target hit), Skill07[1] to every other ally (mapping from the skill text, inferred). Hemotort Corruption from the DMG taken is not modelled.',
       },
     },
-    conditional: {
-      skill02: { else: 'skill05', when: 'its side has fewer than 5 units (AllTeamMember count < 5); otherwise it uses skill05 (Clamps) instead' },
-    },
     phases: [
       {
         phase: 1,
-        pattern: ['skill03', 'skill02', 'skill02', 'skill05'],
+        pattern: ['skill03', 'field<5?skill02:skill05', 'field<5?skill02:skill05', 'skill05'],
         note: 'AIFlag 1 Skill03 (Hemotort Glower: lock on, SPD up Skill03[0], OneMoreCount 2: extra-actions.mjs) -> extra action 1: the lock-on\'s Teethgrind -> extra action 2: AIFlag 2 Skill02 (summon 2 Pheasants) if its side has < 5 units, else Skill05 (Clamps AoE) -> next turns: Teethgrind, Saw (the lock-on) -> AIFlag 3 summon-or-Clamps -> 4 Skill05 -> 1. Recording 06.42.19.30 3:41-3:46: Glower, Teethgrind, Execution in Place in one turn, the Judge at the top of the bar throughout.',
       },
       {
         phase: 2,
-        opening: ['skill05', 'skill02'],
-        pattern: ['skill06', 'skill07', 'skill03', 'skill02', 'skill02'],
+        opening: ['skill05', 'skill02', 'first?skill06:skill05!'],
+        pattern: ['skill07', 'skill03', 'field<5?skill02:skill05', 'field<5?skill02:skill05', 'first?skill06:skill05!'],
         note: 'Phase 2 (Phase_Flag 2; Monster_W4_Serpent_01_ChangePhase1 sets AIFlag 1): 1 Skill05 (Clamps) -> 2 Skill02 (summon) -> 3 Skill06 Name the Culprit (the first action of its turn holds OneMore: OneMorePerTurn; extra-actions.mjs) -> 4 Skill07 Hemotort Decapitation -> 5 Skill03 Glower (+2 extra actions: Teethgrind, AIFlag 6 summon-or-Clamps; then Teethgrind, Saw) -> 7 summon-or-Clamps -> 8 Name the Culprit -> 4 ... Recording 06.42.19.30: Name the Culprit 6:12, Decapitation 6:21, Glower + Teethgrind + Execution in Place 7:01-7:05, Name the Culprit 9:31, Decapitation 9:34, Glower + Teethgrind + Execution in Place 9:53-9:56. Not modelled: a break while Name the Culprit charges resets AIFlag to 1 (Charge02 OnBeingBreak); with Decapitation at once no ally acts between.',
       },
     ],

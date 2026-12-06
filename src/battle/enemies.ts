@@ -432,6 +432,22 @@ export class Enemies {
 
   /** Asked at each enemy turn's start: true = it leaves the field now (forced) instead of acting (`LeavesOnTurn`). */
   private leaveProbe: ((enemy: UnitId) => boolean) | undefined
+  /** Rules that keep an enemy from acting outside its own turn (`addActionBlock`). */
+  private readonly actionBlocks: ((enemy: UnitId) => boolean)[] = []
+
+  /**
+   * A rule that keeps an enemy from acting OUTSIDE its own turn while it returns true (the game's `DisableAction` from a state that ends
+   * at the enemy's turn start: Anaxa's Sublimation on an enemy with Control RES 0). Out-of-turn actions (`useAttack`: a counter, an
+   * inserted skill) ask `canActOutOfTurn`; the enemy's own turns are not affected.
+   */
+  addActionBlock(rule: (enemy: UnitId) => boolean): void {
+    this.actionBlocks.push(rule)
+  }
+
+  /** Whether the enemy can act outside its turn now: on the field and no `addActionBlock` rule blocks it. */
+  canActOutOfTurn(enemy: UnitId): boolean {
+    return this.has(enemy) && !this.actionBlocks.some((rule) => rule(enemy))
+  }
   setLeaveProbe(probe: (enemy: UnitId) => boolean): void {
     this.leaveProbe = probe
   }
@@ -1329,14 +1345,14 @@ export class Enemies {
    * The attack this enemy will use on its next action: a lock-on's next attack (`lockOn`), else `opening` first, then the
    * pattern; a failed `conditional` swaps it.
    */
-  nextAttack(enemy: UnitId): EnemyAttack {
+  nextAttack(enemy: UnitId, first = true): EnemyAttack {
     const locked = this.lockQueue.get(enemy)
     if (locked !== undefined && locked.length > 0 && !this.lockUsed.has(enemy)) return locked[0]!
-    return this.patternStep(enemy)
+    return this.decide(enemy, this.rawStep(enemy), first && this.oneMoreOf(enemy) !== undefined).attack
   }
 
-  /** The next step of its own pattern (opening, then pattern, a failed `conditional` swapped). */
-  private patternStep(enemy: UnitId): EnemyAttack {
+  /** The next step of its own order as written (opening, then pattern), before any condition is evaluated. */
+  private rawStep(enemy: UnitId): EnemyAttack {
     const taken = this.requireEnemy(enemy)
     const spec = this.specOf(enemy)
     const phase = spec.phases?.[this.state(enemy).phase - 1]
@@ -1344,8 +1360,32 @@ export class Enemies {
     const opening = set?.opening ?? phase?.opening ?? spec.opening ?? []
     const pattern = set?.pattern ?? phase?.pattern ?? spec.profile.pattern
     if (taken >= opening.length && pattern.length === 0) return IDLE
-    const attack = taken < opening.length ? opening[taken]! : pattern[(taken - opening.length) % pattern.length]!
-    return this.swapped(enemy, attack)
+    return taken < opening.length ? opening[taken]! : pattern[(taken - opening.length) % pattern.length]!
+  }
+
+  /**
+   * What a step of its order does now: a branch step (`EnemyAttack.branch`) picks its branch (`holdsOneMore`: the action is the first
+   * of a turn that started holding OneMorePerTurn) and says whether the step is used up; any other step is used up, a failed
+   * `conditional` swapped.
+   */
+  private decide(enemy: UnitId, step: EnemyAttack, holdsOneMore: boolean): { attack: EnemyAttack, advance: boolean } {
+    const b = step.branch
+    if (b === undefined) return { attack: this.swapped(enemy, step), advance: true }
+    const yes = b.when === 'first-action' ? holdsOneMore : this.field.length < (b.fieldBelow ?? MAX_FIELD)
+    return { attack: yes ? b.then : b.else, advance: b.repeat !== (yes ? 'then' : 'else') }
+  }
+
+  /**
+   * A mechanic used up the enemy's next step when it is `attackId` (the charge's release that its end cancels: `StackCounter`; the
+   * game's AIFlag moved past it). A branch step counts by either branch. Returns whether a step was skipped.
+   */
+  skipStep(enemy: UnitId, attackId: string): boolean {
+    if (!this.has(enemy)) return false
+    const step = this.rawStep(enemy)
+    const ids = step.branch !== undefined ? [step.branch.then.id, step.branch.else.id] : [step.id]
+    if (!ids.includes(attackId)) return false
+    this.turnsTaken.set(enemy, this.requireEnemy(enemy) + 1)
+    return true
   }
 
   /** A failed `conditional` swaps the attack (fewer than `fieldBelow` enemies on the field: the attack itself). */
@@ -1393,17 +1433,33 @@ export class Enemies {
     let owed = 1 + (holder?.extra ?? 0)
     for (let n = 0; owed > 0 && n < MAX_ACTIONS_PER_TURN && this.has(enemy); n++) {
       owed -= 1
-      const attack = this.takeAction(enemy, n === 0)
+      // The game's `OneMore` (added at the turn start by OneMorePerTurn, gone at the end of that action): only the first action holds it.
+      const attack = this.takeAction(enemy, n === 0, n === 0 && holder !== undefined)
       const count = spec.extraTurns?.[attack.id] ?? 0
       // A holder's OneMoreCount is SET by the skill (the extra actions left after it); otherwise the skill's actions add up.
       owed = holder !== undefined ? Math.max(owed, count) : owed + count
       // Its own OneMorePerTurn's removals and re-adds apply whether or not it holds it now (a stopped holder restarts).
       const own = spec.oneMorePerTurn
-      if (own?.stops?.includes(attack.id) === true) this.oneMoreStopped.add(enemy)
       if (holder !== undefined && (own?.stops?.includes(attack.id) === true || own?.endsTurn?.includes(attack.id) === true)) owed = 0
-      if (own?.restarts?.includes(attack.id) === true) this.oneMoreStopped.delete(enemy)
+      this.applySkillOneMore(enemy, attack.id)
     }
     if (spec.perTurn !== undefined && this.has(enemy)) this.act(enemy, spec.perTurn)
+  }
+
+  /**
+   * What using its skill `attackId` does to the enemy's own OneMorePerTurn for later turns (`OneMorePerTurn.stops` / `restarts`): as
+   * its own action (`takeTurn`) or as the skill's abilities a mechanic inserts outside its turn (a state entered at a summon or by a
+   * teammate's skill, a state's end: `TallyState.enteredBy` / `exitedBy`). A removal is applied before a re-add, as in the game's task order.
+   */
+  applySkillOneMore(enemy: UnitId, attackId: string): void {
+    const own = this.specOf(enemy).oneMorePerTurn
+    if (own?.stops?.includes(attackId) === true) this.oneMoreStopped.add(enemy)
+    if (own?.restarts?.includes(attackId) === true) this.oneMoreStopped.delete(enemy)
+  }
+
+  /** A mechanic adds the enemy's own OneMorePerTurn back (its state's end re-adds the modifier: `StackCounter`), from its next turn. */
+  restartOneMore(enemy: UnitId): void {
+    this.oneMoreStopped.delete(enemy)
   }
 
   /**
@@ -1432,7 +1488,7 @@ export class Enemies {
    * One action from the enemy's own order: a lock-on's next attack, else the next pattern step (the step counts). Then what the
    * attack sets off: a lock-on it starts (`lockOn`) and the stage's `extra_actions` (acted at once).
    */
-  private takeAction(enemy: UnitId, natural = false): EnemyAttack {
+  private takeAction(enemy: UnitId, natural = false, holdsOneMore = false): EnemyAttack {
     const spec = this.specOf(enemy)
     const locked = this.lockQueue.get(enemy)
     let attack: EnemyAttack
@@ -1440,8 +1496,9 @@ export class Enemies {
       attack = locked.shift()!
       this.lockUsed.add(enemy)
     } else {
-      attack = this.patternStep(enemy)
-      this.turnsTaken.set(enemy, this.requireEnemy(enemy) + 1)
+      const step = this.decide(enemy, this.rawStep(enemy), holdsOneMore)
+      attack = step.attack
+      if (step.advance) this.turnsTaken.set(enemy, this.requireEnemy(enemy) + 1)
     }
     // The natural action's DelayRatio sets when its next turn comes (the gauge is full here); anything the action does to the gauge
     // afterwards (a phase change's delay, a mechanic) applies on top.
@@ -1576,10 +1633,11 @@ export class Enemies {
 
   /**
    * The enemy uses one of its attacks now, outside its turn order (a mechanic's inserted skill: a charge state's entry,
-   * `ChargeState.enterAttack`). Nothing happens if it is not on the field or has no such attack.
+   * `ChargeState.enterAttack`; a counter, `StackCounter`). Nothing happens if it is not on the field, an `addActionBlock` rule blocks
+   * it, or it has no such attack.
    */
   useAttack(enemy: UnitId, attackId: string): void {
-    if (!this.has(enemy)) return
+    if (!this.canActOutOfTurn(enemy)) return
     const attack = this.profileOf(enemy).attacks.find((a) => a.id === attackId)
     if (attack !== undefined) this.act(enemy, attack)
   }

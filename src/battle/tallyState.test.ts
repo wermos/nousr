@@ -253,6 +253,32 @@ describe('tally-state', () => {
     expect(mechanics(b).tallyOf('enemy2')!.inState).toBe(true)
   })
 
+  it("OneMorePerTurn follows the state: entered at its summon it acts once per turn (enteredBy's stops); its exitedBy re-adds it (ledger 77)", () => {
+    const DISP: EnemyAttack = { id: 'disp', target: 'none', multiplier: 0, adjacentMultiplier: 0, hits: 1, energy: 0 }
+    const holder = (def: TallyState) => boss([summons([{ phase: 1, summons: [{ key: 'guard', delay: 1 }] }])],
+      [squad('guard', def, { attacks: [STRIKE, SLASH, WILL, DANCE, DISP] })].map((s) => ({ ...s, oneMorePerTurn: { extra: 1, stops: ['will'], restarts: ['disp'] } })))
+    const used = (b: Battle) => {
+      const out: string[] = []
+      b.timeline.bus.on('enemyAction', (a) => { if (a.enemy === 'enemy2') out.push(`${Math.round(b.timeline.now)} ${a.attack}`) })
+      return out
+    }
+    // In the state from its summon (count 100: it stays): one Shadow Dance per turn, not two.
+    const stays = battle(holder(tally(['Fire'], { count: 100, exitedBy: 'disp' })), striker('Ice'), { ...at('enemy1'), cycles: 2 })
+    const u1 = used(stays)
+    stays.run()
+    expect(u1.slice(0, 2)).toEqual(['100 dance', '200 dance'])
+    // count 1: the AV-100 Basic ends it; the exit inserts `disp` (re-adds it), so its AV-200 turn has two actions, then `will` stops it.
+    const leaves = battle(holder(tally(['Fire'], { count: 1, exitedBy: 'disp' })), striker('Ice'), { ...at('guard'), cycles: 4 })
+    const u2 = used(leaves)
+    leaves.run()
+    expect(u2.slice(0, 3)).toEqual(['200 strike', '200 slash', '300 will'])
+    // Without exitedBy it stays stopped after the state: one action per turn.
+    const noExit = battle(holder(tally(['Fire'], { count: 1 })), striker('Ice'), { ...at('guard'), cycles: 4 })
+    const u3 = used(noExit)
+    noExit.run()
+    expect(u3.slice(0, 3)).toEqual(['200 strike', '300 slash', '400 will'])
+  })
+
   it('the exit debuff lowers RES only for attackers of its immune Type', () => {
     const b = battle(one(tally(['Fire'], { count: 1, debuffDmgTaken: 0 })), striker('Fire'), { ...at('guard'), cycles: 2 })
     // A Fire attacker: immune in the state (0, but the attack counts), out of it with RES -60%: 1,600.

@@ -516,6 +516,16 @@ describe('Sublimation (the Ultimate) and the Control RES rule (K29)', () => {
     expect(battle.timeline.modifiers.has('enemy2', 'anaxa.sublimation')).toBe(true)
   })
 
+  it('"unable to take action" blocks actions OUTSIDE its turn while Sublimation holds, with Control RES 0 only (Enemies.canActOutOfTurn; AN-C6)', () => {
+    const { battle, startTurn } = ultimate({ enemies: 2 })
+    expect(battle.enemies.canActOutOfTurn('enemy1')).toBe(false)
+    startTurn('enemy1')
+    expect(battle.enemies.canActOutOfTurn('enemy1')).toBe(true)
+    expect(battle.enemies.canActOutOfTurn('enemy2')).toBe(false)
+    const controlled = ultimate({ enemies: 1, profile: { ...profile, controlRes: 0.5 } })
+    expect(controlled.battle.enemies.canActOutOfTurn('enemy1')).toBe(true)
+  })
+
   it('Control RES changes nothing the engine models: an enemy with 0.5 gets the same debuff and acts too', () => {
     const controlled: EnemyProfile = { ...profile, controlRes: 0.5 }
     const { battle, skipped, actions } = ultimate({ enemies: 2, profile: controlled })

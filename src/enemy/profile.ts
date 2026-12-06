@@ -59,6 +59,14 @@ export interface EnemyAttack {
    */
   chain?: EnemyAttack[]
   /**
+   * Stages only (2026-12-07): a step of its order that is a decision of its AI with two branches (stage pattern id
+   * "first?a:b" / "field<N?a:b", a `!` after the branch that keeps the step: src/stage/stage.ts). `when` 'first-action': `then`
+   * when the action is the first of a turn that started holding OneMorePerTurn (the game's `OneMore`, held for that action only),
+   * else `else`; 'field-below': `then` while fewer than `fieldBelow` enemies stand, else `else`. `repeat` names the branch that leaves
+   * the step in place (the AI sets the same flag again); otherwise the step is used up.
+   */
+  branch?: { when: 'first-action' | 'field-below', fieldBelow?: number, then: EnemyAttack, else: EnemyAttack, repeat?: 'then' | 'else' }
+  /**
    * Stages only (2026-12-06): the game's "sweep" ("Starting from the leftmost target, uses a sweeping attack on 3 consecutive
    * targets": TargetSortByFormation in the skill's ability), which the expected-value engine runs as its blast fallback. Read only by
    * src/battle/deathRisk.ts, which hits the `count` allies from that end of the line, each with the main hit. The text's left / right
