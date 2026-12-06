@@ -500,23 +500,26 @@ describe('Sublimation (the Ultimate) and the Control RES rule (K29)', () => {
     expect(types('enemy1')).toBe(7)
   })
 
-  it('an enemy with no Control RES cannot act in Sublimation: its next turn passes with no attack (reason sublimation)', () => {
-    const { battle, skipped } = ultimate({ enemies: 2 })
-    expect(battle.enemies.willSkipTurn('enemy1')).toBe(true)
-    expect(battle.enemies.willSkipTurn('enemy2')).toBe(true)
+  it('an enemy in Sublimation still takes its turn: the state ends at the start of the turn, then it attacks (data OnPhase1; J3 0:42)', () => {
+    const { battle, skipped, startTurn } = ultimate({ enemies: 2 })
+    // Data `MAvatar_Anaxa_00_UltraDebuff`: `OnPhase1` removes the modifier (and its DisableAction) before the turn's action.
+    expect(battle.enemies.willSkipTurn('enemy1')).toBe(false)
+    expect(battle.enemies.willSkipTurn('enemy2')).toBe(false)
     const attacks: string[] = []
     battle.timeline.bus.on('enemyAttack', (a) => attacks.push(a.enemy))
+    startTurn('enemy1')
+    expect(battle.timeline.modifiers.has('enemy1', 'anaxa.sublimation')).toBe(false)
     battle.enemies.takeTurn({ unit: 'enemy1', serial: 900, index: 1, at: 0, cycle: 1 })
-    expect(skipped).toEqual([{ enemy: 'enemy1', reason: 'sublimation' }])
-    expect(attacks).toEqual([])
-    expect(battle.enemies.willSkipTurn('enemy1')).toBe(false)
+    expect(skipped).toEqual([])
+    expect(attacks).toEqual(['enemy1'])
+    // The other enemy keeps the state until its own turn starts.
+    expect(battle.timeline.modifiers.has('enemy2', 'anaxa.sublimation')).toBe(true)
   })
 
-  it('an enemy with any Control RES acts normally (IN-GAME CHECK): 0.5 is above 0', () => {
+  it('Control RES changes nothing the engine models: an enemy with 0.5 gets the same debuff and acts too', () => {
     const controlled: EnemyProfile = { ...profile, controlRes: 0.5 }
     const { battle, skipped, actions } = ultimate({ enemies: 2, profile: controlled })
     expect(battle.enemies.willSkipTurn('enemy1')).toBe(false)
-    // It still has the Sublimation weaknesses and the debuff.
     expect(actions[0]!.debuffed).toEqual(ids(2))
     battle.enemies.takeTurn({ unit: 'enemy1', serial: 900, index: 1, at: 0, cycle: 1 })
     expect(skipped).toEqual([])

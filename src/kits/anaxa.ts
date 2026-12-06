@@ -28,7 +28,9 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  *   with priority to Types the enemy lacks (below). Qualitative Disclosure: while he is on the field, an enemy with 5 or more
  *   Types takes 30% (E5: 32.4%) more DMG from him, and after his Basic ATK or Skill on it he unleashes 1 more Skill on it (below).
  * - Ultimate, Sprouting Life Sculpts Earth: Sublimation on every enemy, then 160% (E3: 176%) to all enemies, 60 toughness each.
- *   Sublimation gives all seven Types until the start of that enemy's turn; with no Control RES the enemy cannot act (K29).
+ *   Sublimation gives all seven Types until the start of that enemy's turn. "Unable to take action in the Sublimation state"
+ *   does NOT skip the enemy's turn: the state ends at the start of that turn, before the enemy acts, and the enemy then acts
+ *   as usual (data and the J3 recording: SUBLIMATION ENDS BEFORE THE ACTION below).
  * - Traces: Roaming Signifier (+10 energy on Basic ATK; at his turn start, +30 energy if no enemy is in Disclosure), Imperative
  *   Hiatus (1 Erudition character on the team: his CRIT DMG +140%; 2 or more: all allies' DMG +50%; E6: both), Qualitative Shift
  *   (4% DEF ignored per Weakness Type of the target, up to 7). Fribbels counts the Erudition characters itself
@@ -94,8 +96,18 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  * IN-GAME CHECK: Sublimation counts as a debuff on the enemy (so teammates' "debuffed enemy" effects and Acheron's talent see it),
  *   and so does every weakness implant (as one marker per enemy: "has an implant"). Look: Acheron (or any "debuff inflicted" effect)
  *   after Anaxa's Ultimate or Skill.
- * IN-GAME CHECK: an enemy with Control RES above 0 acts normally in Sublimation (implemented: any Control RES above 0 means it
- *   acts). Look: his Ultimate on a boss with some Control RES; does it still take its turn (and does 50% Control RES change it)?
+ * SUBLIMATION ENDS BEFORE THE ACTION (2026-12-07; until then the kit skipped the next turn of every enemy without Control RES, K29).
+ *   Data, `MAvatar_Anaxa_00_UltraDebuff`: `OnStack` adds `DisableAction` (with `STAT_CTRL`, `STAT_CTRL_Frozen_Effect`, the
+ *   constellation effect and a "pause" sound) only when the enemy has Control RES 0 and no Endurance flag; `OnPhase1` (the start
+ *   of the enemy's turn) runs `RemoveSelfModifier` (Control RES 0: wait 0.3 s, remove, wait 1.4 s for the "resume" effect;
+ *   otherwise remove at once). The modifier, and with it `DisableAction`, is gone before the turn's action. Freeze and
+ *   Entanglement, which do skip the turn, keep their modifier through phase 1 (`MCommon_Element_Frozen` has no removal in
+ *   `OnPhase1`, `MCommon_Element_Entangle` ends at `ModifierPhase1End`) and Freeze advances the next turn
+ *   (`ModifyCurrentSkillDelayCost`); Sublimation has neither. Recording (J3, MoC 1036 node 3, 2026-12-07): after his Ultimate at
+ *   0:37 the Winged Serpent's turn opens at 0:42.3 with its constellation look, the look fades by 0:43 and it casts Hemotort Spew
+ *   at 0:43.5, then its extra action; the Envoy keeps the look until its own turn (0:54), then attacks; after the Ultimate at 2:05
+ *   the Serpent's turn opens in the constellation look at 2:10, it recovers from its break and casts Hemotort Whip at 2:12. No
+ *   wave-1 turn is lost. So the kit no longer calls `Enemies.skipNextTurn`: Control RES changes nothing the engine models.
  * IN-GAME CHECK: Sublimation's implant. Hits during Sublimation implant a random Type of the 7 (all are possessed), so the implant
  *   adds a Type that outlasts Sublimation only with the chance that it is a Type the enemy lacks apart from Sublimation; implemented
  *   so. Look: the weakness icons on an enemy after his Ultimate and its next turn. The data may say otherwise (review AN-7, open):
@@ -112,9 +124,12 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  *   list, so an implant or Sublimation does not let his Skill or a teammate break an enemy weak only through him (review AN-3; an
  *   engine hook in `Battle`'s weakness list, a design call). RES is right to ignore them (AN-2). Under the default 'all' this changes
  *   nothing.
- * - Sublimation's turn skip also needs the enemy to hold no Endurance flag (`Endurance`, `EnduranceLogicOnly`, `EnduranceEnemyOnly`,
- *   `EnduranceEnemyLogicOnly`, data `UltraDebuff` `OnStack`, review AN-8); the enemy mechanics expose no such flag yet, so only
- *   Control RES is checked.
+ * - What "unable to take action" does block: while Sublimation holds (Control RES 0, no Endurance flag: `Endurance`,
+ *   `EnduranceLogicOnly`, `EnduranceEnemyOnly`, `EnduranceEnemyLogicOnly`), the enemy has `DisableAction`, so an action it would
+ *   take outside its own turn (a counter such as the Winged Serpent's Torque Counter, an inserted skill, a summon acting at once)
+ *   should not happen until its turn starts. The engine's out-of-turn enemy actions (`Enemies.useAttack`) do not ask; the kit
+ *   keeps the `anaxa.sublimation` debuff on the enemy for such a rule to read. IN-GAME CHECK AN-C6: an enemy counter or inserted
+ *   action between his Ultimate and that enemy's turn (none is expected).
  * - (Waves: since 2026-12-04 a stage's later waves get E2 and the Technique on entering, `entering`.)
  * - Dispelling or replacing implants. Defeated enemies (S6).
  */
@@ -510,10 +525,10 @@ export const Anaxa: Kit = {
           use: () =>
             battle.performAction(me, 'ultimate', 'ultimate', () => {
               battle.party.setEnergy(me, 0)
-              // Sublimation first: every enemy has all seven Types before the hit. With no Control RES it cannot act until its turn starts.
+              // Sublimation first: every enemy has all seven Types before the hit, until the start of its turn. It ends before
+              // the enemy acts, so the turn is not skipped (header: SUBLIMATION ENDS BEFORE THE ACTION).
               for (const enemy of battle.enemies.ids) {
                 battle.applyDebuff({ id: SUBLIMATION, target: enemy, source: me, duration: { turns: 1, tick: 'turnStart' } })
-                if (battle.enemies.profileOf(enemy).controlRes <= 0) battle.enemies.skipNextTurn(enemy, 'sublimation')
               }
               // Every Type is a weakness in Sublimation, Wind included, so the toughness is removed whatever the scenario's list says.
               battle.attack({

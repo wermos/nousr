@@ -187,7 +187,10 @@ Short procedures. Same idea: write down what you see.
     data (2026-12-06, review AN-6): the implant is `OnAfterHit`, as the sim has it.** **Result:**
 32. **Anaxa's Sublimation on a boss with 50% Control RES** (most Memory of Chaos bosses). After his Ultimate, does the boss still
     take its next turn? The sim: any Control RES means it acts. The generic enemy has none, so this only matters for real
-    bosses later. **Result:**
+    bosses later. **Result (2026-12-07, data + J3 recording):** every enemy takes its next turn, Control RES or not: Sublimation
+    ends at the start of that turn, before the action (`MAvatar_Anaxa_00_UltraDebuff` `OnPhase1`); in J3 the Winged Serpent
+    (no Control RES, constellation look on) acted at 0:43 and 2:12 right after his Ultimates. Control RES only decides whether
+    the enemy gets `DisableAction` meanwhile (out-of-turn actions, AN-C6 below).
 33. **Anaxa: do weakness implants and Sublimation count as debuffs?** With Acheron (or any "when a debuff is inflicted" effect):
     does his Skill or Ultimate trigger it? The sim: both count. **Result:**
 34. **Anaxa's Technique and E2 at the start of battle.** Which weakness does the Technique add when someone else starts the
@@ -525,6 +528,9 @@ these readings; the IDs are the reviews' (framework `validation/review-inherited
    in that turn before the enemy acts). NouSR now: ratio about 1.0 (the Ultimate adds Weaknesses only); 1.25 would mean RES is removed.
 3. **AN-C5 Sublimation's implant.** Ultimate on a lone enemy with 3 innate Types and no live implants; after its turn, count the implanted
    icons left. NouSR: a new Type with chance 4/7 per hit; the data may give 1.0 (one step not decoded).
+   **AN-C6 Sublimation and out-of-turn enemy actions.** Between his Ultimate and an enemy's own turn, does that enemy (Control RES 0)
+   counter or take an inserted action (e.g. the Winged Serpent's Torque Counter after an ally's attack)? Data: `DisableAction` while
+   Sublimation holds, so none is expected. NouSR models no such block (`Enemies.useAttack` does not ask; the kit's debuff is there to read).
 4. **TB-C1 Glass Ball.** All four characters' Max HP from the character screen (no Hyacine). Tribbie's Ultimate, then her non-crit Basic
    ATK on one enemy: NouSR now adds 9% of the sum including her own Max HP (about 5% more than without it).
 5. **TB-C2 Two Ultimates in a row.** Two allies with full energy, the second Ultimate queued as the first animation starts. Count her
