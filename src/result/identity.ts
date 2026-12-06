@@ -3,8 +3,11 @@ import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { repoPath, REPO_ROOT } from '../paths'
 
-/** The damage kernel and the commit of it NouSR is pinned to (CLAUDE.md, build order step 1). New Fribbels math changes numbers with no NouSR change. */
-export const KERNEL_ID = 'fribbels/hsr-optimizer@31644d9'
+/**
+ * The damage kernel and the commit of it NouSR is pinned to (CLAUDE.md, build order step 1). New Fribbels math changes numbers with no
+ * NouSR change. Local fork (2026-12-06): 07459b8 is upstream 31644d9 plus our speed-only patches (PATCHES.md), same numbers.
+ */
+export const KERNEL_ID = 'fribbels/hsr-optimizer@07459b8'
 
 /** SHA-256 of some bytes, as lowercase hex. */
 export function sha256(bytes: Uint8Array | string): string {

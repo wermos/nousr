@@ -32,7 +32,7 @@ describe('nousr run', () => {
     const r = await run(['run', 'sub/s.json'], dir)
     expect(r.code).toBe(0)
     expect(r.err).toBe('')
-    expect(r.out).toContain('NouSR 9.9.9 · kernel fribbels/hsr-optimizer@31644d9 · game 4.7')
+    expect(r.out).toContain('NouSR 9.9.9 · kernel fribbels/hsr-optimizer@07459b8 · game 4.7')
     expect(r.out).toContain('Scenario: Fake scenario (sub/s.json)')
     expect(r.out).toContain('solo (baseline)')
     expect(r.out).toMatch(/pair +[\d,]+ +\d\.\d{3}/)
@@ -290,7 +290,7 @@ describe('the other commands', () => {
   it('version prints NouSR, kernel and game versions', async () => {
     const r = await run(['version'])
     expect(r).toMatchObject({ code: 0, err: '' })
-    expect(r.out).toBe('NouSR 9.9.9\nkernel fribbels/hsr-optimizer@31644d9\ngame 4.7\n')
+    expect(r.out).toBe('NouSR 9.9.9\nkernel fribbels/hsr-optimizer@07459b8\ngame 4.7\n')
   })
 
   it('help prints the usage and exits 0; an unknown command exits 2', async () => {
