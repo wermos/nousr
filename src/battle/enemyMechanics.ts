@@ -4,7 +4,7 @@ import type { InjectedBuff } from '../kernel/types'
 import type { Element } from '../scenario/types'
 import type {
   AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, DeathPunchline, EnemyCountAura, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
-  PartBroken, PhaseSummons, Retaliation, SkillState, SkillSummons, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WeaknessCountDmg,
+  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WeaknessCountDmg,
   WeaknessFromSummons,
 } from '../stage/interactions'
 import type { Battle } from './battle'
@@ -16,6 +16,27 @@ import type { EnemyAttack } from '../enemy/profile'
  * EnableNegativeHP); -100% is a reading (IN-GAME CHECK: the lowest negative HP an ally shows in the Guide of Withering and Decay fight).
  */
 export const NEGATIVE_HP_FLOOR = 1
+
+/** The timeline modifier id of a `rage-state` enemy's SPD up in its rage. */
+export const RAGE_SPD = 'enemy-rage-spd'
+
+/** A `RageState` enemy's run (`EnemyMechanics` rage methods). */
+interface RageRun {
+  def: RageState
+  /** Enemy attacks counted toward the rage (while it is off). */
+  count: number
+  /** The rage is on (its summons' part); `ownerRaging`: its own part (SPD, pattern, counter). */
+  raging: boolean
+  ownerRaging: boolean
+  irate: number
+  pendingEnter: boolean
+  pendingAttack: boolean
+  pendingZero: boolean
+  /** Its counter attack is being used (that attack does not count). */
+  using: boolean
+  /** The ally action serial last counted (one per action, not per `Battle.attack` call). */
+  allySerial?: number
+}
 
 /** A `TallyState` enemy's run: in the state or not, its tally, and the turns its exit debuff has left (0: none). */
 interface TallyRun {
@@ -105,6 +126,11 @@ export class EnemyMechanics {
     bus.on('enemyDefeated', ({ enemy, forced, killer }) => {
       this.traitDefeated(enemy, forced === true, killer !== undefined && battle.party.has(killer.unit) ? killer.unit : undefined)
       if (timeline.has(this.timerId(enemy))) timeline.suspend(this.timerId(enemy))
+      const rage = this.rages.get(enemy)
+      if (rage !== undefined) {
+        this.endRage(enemy, rage)
+        this.rages.delete(enemy)
+      }
       const barrierTimer = this.barrierTimers.get(enemy)
       if (barrierTimer !== undefined && timeline.has(barrierTimer)) timeline.suspend(barrierTimer)
       this.charges.delete(enemy)
@@ -128,6 +154,13 @@ export class EnemyMechanics {
       }
     })
     bus.on('enemyPhaseChanged', ({ enemy }) => {
+      // A phase change ends a rage and restarts the count (the game's PassiveSkill_Insert: RageStatus off, Wolf_AttackCount 0).
+      const rage = this.rages.get(enemy)
+      if (rage !== undefined) {
+        this.endRage(enemy, rage)
+        rage.count = 0
+        rage.pendingEnter = false
+      }
       this.traitPhase(enemy)
       const t = this.of<SummonTimer>(enemy, 'summon-timer')[0]
       if (t?.actsOnPhaseChange === true && timeline.has(this.timerId(enemy))) this.actsNext(this.timerId(enemy))
@@ -141,6 +174,9 @@ export class EnemyMechanics {
       this.phaseSummons(enemy, enemies.phaseOf(enemy))
     })
     bus.on('weaknessBroken', ({ enemy }) => {
+      // Its Weakness Break ends its own part of a rage (the game's RageMarkV2 OnBeingBreak removes it).
+      const rage = this.rages.get(enemy)
+      if (rage?.ownerRaging === true) this.endOwnerRage(enemy, rage)
       this.broken(enemy)
       this.traitBroken(enemy)
     })
@@ -149,6 +185,7 @@ export class EnemyMechanics {
       const tally = this.tallies.get(unit)
       if (tally !== undefined && tally.debuffTurns > 0) tally.debuffTurns -= 1
     })
+    bus.on('enemyAttackDone', ({ enemy }) => this.rageEnemyAttack(enemy))
     bus.on('enemyAction', ({ enemy, attack }) => {
       this.tallyEntered(enemy, attack)
       this.traitAction(enemy, attack)
@@ -172,7 +209,8 @@ export class EnemyMechanics {
         this.tallyHits.set(enemy, { chance: Math.max(before?.chance ?? 0, Math.min(1, chance)), elation: (before?.elation ?? false) || elation === true })
       }
     })
-    bus.on('attackResolved', () => {
+    bus.on('attackResolved', ({ attacker }) => {
+      this.rageAllyAttack(attacker)
       this.breakPending()
       this.retaliate()
       this.tallyAttack()
@@ -537,6 +575,15 @@ export class EnemyMechanics {
       this.charges.set(enemy, run)
       this.startCharging(enemy, run, true)
     }
+    const rage = this.of<RageState>(enemy, 'rage-state')[0]
+    if (rage !== undefined && !this.rages.has(enemy)) {
+      for (const id of [...rage.pattern, ...(rage.counter !== undefined ? [rage.counter.attack] : [])]) this.attackOf(enemy, id)
+      this.rages.set(enemy, { def: rage, count: 0, raging: false, ownerRaging: false, irate: 0, pendingEnter: false, pendingAttack: false, pendingZero: false, using: false })
+    }
+    // A summon that comes while its summoner's rage is on joins it (the game's RageMarkInRage on a new Moon Rage unit).
+    const summoner = enemies.summonerOf(enemy)
+    const ownerRage = summoner !== undefined ? this.rages.get(summoner) : undefined
+    if (ownerRage?.raging === true && ownerRage.def.summonsExtraActions > 0) enemies.grantOneMorePerTurn(enemy, ownerRage.def.summonsExtraActions)
     const t = this.of<SummonTimer>(enemy, 'summon-timer')[0]
     if (t === undefined) return
     const id = this.timerId(enemy)
@@ -575,8 +622,144 @@ export class EnemyMechanics {
       const key = slot.keys[best]!
       const spec = enemies.specOf(owner).summons?.find((s) => s.spec.name === key)?.spec
       if (spec === undefined) throw new Error(`${enemies.specOf(owner).name}: summon timer summon "${key}" is not one of its summons`)
-      if (enemies.summonOne(owner, spec, slot.delay) !== undefined) picks.set(key, (picks.get(key) ?? 0) + 1)
+      const id = enemies.summonOne(owner, spec, slot.delay)
+      if (id === undefined) continue
+      picks.set(key, (picks.get(key) ?? 0) + 1)
+      this.appeared(id)
     }
+  }
+
+  // ---------------------------------------------------------------- rage state (`RageState`)
+
+  private readonly rages = new Map<UnitId, RageRun>()
+
+  /** One of the enemy's own attacks by id (a stage file error when it has none). */
+  private attackOf(enemy: UnitId, id: string): EnemyAttack {
+    const a = this.battle.enemies.profileOf(enemy).attacks.find((x) => x.id === id)
+    if (a === undefined) throw new Error(`${this.battle.enemies.specOf(enemy).name}: rage-state names "${id}", not one of its attacks`)
+    return a
+  }
+
+  /** The rage of `enemy`, for reports and tests: on, its own part, the counter, the enemy attacks counted toward it. */
+  rageOf(enemy: UnitId): { raging: boolean, ownerRaging: boolean, irate: number, count: number } | undefined {
+    const r = this.rages.get(enemy)
+    return r === undefined ? undefined : { raging: r.raging, ownerRaging: r.ownerRaging, irate: r.irate, count: r.count }
+  }
+
+  /** An enemy attack: counted toward each standing rage-state enemy's rage, or added to its counter in its rage. */
+  private rageEnemyAttack(attacker: UnitId): void {
+    const { enemies } = this.battle
+    for (const [owner, run] of this.rages) {
+      if (!enemies.has(owner) || run.using) continue
+      if (!run.raging) {
+        if (!run.pendingEnter && ++run.count >= run.def.triggerAttacks) {
+          run.count = 0
+          run.pendingEnter = true
+        }
+        continue
+      }
+      const c = run.def.counter
+      if (c === undefined || !run.ownerRaging) continue
+      run.irate = Math.min(c.max, run.irate + c.perEnemyAttack + (attacker === owner ? c.perOwnAttack : 0))
+      if (run.irate >= c.max && !enemies.isBroken(owner)) run.pendingAttack = true
+    }
+  }
+
+  /** An ally attack (one per action): each rage counter below its max goes down; taken to 0 from above, the at-zero effect follows. */
+  private rageAllyAttack(attacker: UnitId): void {
+    if (this.rages.size === 0 || !this.battle.party.has(attacker)) return
+    const serial = this.battle.creditedActionSerial
+    for (const run of this.rages.values()) {
+      const c = run.def.counter
+      if (c === undefined || !run.ownerRaging) continue
+      if (serial !== undefined && run.allySerial === serial) continue
+      run.allySerial = serial
+      if (run.irate >= c.max) continue
+      const before = run.irate
+      run.irate = Math.max(0, run.irate - c.perAllyAttack)
+      if (before > 0 && run.irate === 0) run.pendingZero = true
+    }
+  }
+
+  /** After the action: a rage that starts, the at-zero effect, a counter attack at its max. */
+  private ragePending(): void {
+    const { enemies, timeline } = this.battle
+    for (const [owner, run] of this.rages) {
+      if (!enemies.has(owner)) continue
+      if (run.pendingEnter) {
+        run.pendingEnter = false
+        this.enterRage(owner, run)
+      }
+      const c = run.def.counter
+      if (c === undefined) continue
+      if (run.pendingZero) {
+        run.pendingZero = false
+        if (run.ownerRaging) {
+          run.irate = c.atZero.reset
+          if (c.atZero.delay > 0) timeline.delay(owner, c.atZero.delay)
+          if (c.atZero.toughness > 0 && !enemies.isBroken(owner) && enemies.reduceToughness(owner, c.atZero.toughness, { throughProtection: true })) this.mechanicBreak(owner)
+        }
+      }
+      if (run.pendingAttack) {
+        run.pendingAttack = false
+        if (run.ownerRaging && !enemies.isBroken(owner)) {
+          run.using = true
+          enemies.useAttack(owner, c.attack)
+          run.using = false
+          run.irate = 0
+        }
+      }
+    }
+  }
+
+  private countdownId(owner: UnitId): string {
+    return `${owner}:rage-countdown`
+  }
+
+  private enterRage(owner: UnitId, run: RageRun): void {
+    const { enemies, timeline } = this.battle
+    run.raging = true
+    if (!enemies.isBroken(owner)) {
+      run.ownerRaging = true
+      const phase = enemies.phaseOf(owner)
+      const spd = run.def.spdPct[Math.min(phase, run.def.spdPct.length) - 1] ?? 0
+      if (spd !== 0) timeline.modifiers.apply({ id: RAGE_SPD, target: owner, source: owner, spdPct: spd })
+      enemies.setRotation(owner, { opening: [], pattern: run.def.pattern.map((id) => this.attackOf(owner, id)) })
+      run.irate = run.def.counter?.start ?? 0
+      // Acts at once (the game's SetActionDelay 0; its current action's delay cost 0 when it is the one acting).
+      const gauge = timeline.gauge(owner)
+      if (gauge > 0 && !timeline.isSuspended(owner)) timeline.advance(owner, gauge / ACTION_GAUGE)
+    }
+    if (run.def.summonsExtraActions > 0) {
+      for (const id of enemies.ids) if (enemies.summonerOf(id) === owner) enemies.grantOneMorePerTurn(id, run.def.summonsExtraActions)
+    }
+    const timer = this.timerId(owner)
+    if (run.def.summonTimerDelay > 0 && timeline.has(timer) && !timeline.isSuspended(timer)) timeline.delay(timer, run.def.summonTimerDelay)
+    const id = this.countdownId(owner)
+    if (!this.battle.isBattleEvent(id)) this.battle.addBattleEvent({ id, baseSpd: run.def.countdownSpd, takeTurn: () => this.endRage(owner, run) })
+    else timeline.resume(id, { gauge: ACTION_GAUGE })
+  }
+
+  /** Its own part ends (a Weakness Break, the rage's end): SPD, pattern (its own from the start: AIFlag 1), counter. */
+  private endOwnerRage(owner: UnitId, run: RageRun): void {
+    const { enemies, timeline } = this.battle
+    if (!run.ownerRaging) return
+    run.ownerRaging = false
+    run.pendingAttack = false
+    run.pendingZero = false
+    run.irate = 0
+    if (timeline.has(owner)) timeline.modifiers.remove(owner, RAGE_SPD)
+    if (enemies.known(owner)) enemies.setRotation(owner, undefined)
+  }
+
+  /** The rage ends (its countdown's turn, its phase change, its defeat). */
+  private endRage(owner: UnitId, run: RageRun): void {
+    const { enemies, timeline } = this.battle
+    this.endOwnerRage(owner, run)
+    if (run.raging) for (const id of enemies.ids) if (enemies.summonerOf(id) === owner) enemies.grantOneMorePerTurn(id, undefined)
+    run.raging = false
+    const id = this.countdownId(owner)
+    if (timeline.has(id) && !timeline.isSuspended(id)) timeline.suspend(id)
   }
 
   /** Per summon-timer owner: how many of each kind its timer summoned (`timerTurn`'s expected-value pick). */
@@ -645,6 +828,7 @@ export class EnemyMechanics {
   private afterAction(): void {
     const { enemies } = this.battle
     this.breakPending()
+    this.ragePending()
     for (const owner of this.pendingClear) this.clearSummons(owner)
     this.pendingClear.clear()
     const parts = this.partBreaks

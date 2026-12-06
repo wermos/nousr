@@ -315,6 +315,26 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(() => withInteractions([{ kind: 'summon-timer', spd: 1, count: 1, phases: [{ phase: 1, summons: [{ keys: ['a'], odds: [0.5, 0.5], delay: 0 }] }] }])).toThrow(/odds \(one per key/)
   })
 
+  it('rage-state (Moon Rage): every number read, an info line; a bad counter is an error', () => {
+    const raw = {
+      kind: 'rage-state', trigger_attacks: 6, spd_pct: [0.4, 0.8], pattern: ['clamp', 'saw'], countdown_spd: 138.6, summon_timer_delay: 0.1, summons_extra_actions: 1,
+      counter: { start: 3, max: 8, per_enemy_attack: 1, per_own_attack: 1, per_ally_attack: 1, attack: 'saw', at_zero: { toughness: 180, delay: 0.25, reset: 4 } },
+    }
+    const s = withInteractions([raw])
+    expect(s.enemies.boss!.interactions[0]).toEqual({
+      kind: 'rage-state', triggerAttacks: 6, spdPct: [0.4, 0.8], pattern: ['clamp', 'saw'], countdownSpd: 138.6, summonTimerDelay: 0.1, summonsExtraActions: 1,
+      counter: { start: 3, max: 8, perEnemyAttack: 1, perOwnAttack: 1, perAllyAttack: 1, attack: 'saw', atZero: { toughness: 180, delay: 0.25, reset: 4 } },
+    })
+    expect(s.assumptions.some((l) => /after the 6th enemy attack it enters its rage/.test(l) && /Irate 3 -> 8/.test(l))).toBe(true)
+    expect(() => withInteractions([{ ...raw, counter: { ...raw.counter, start: 9 } }])).toThrow(/start and at_zero.reset must not be above max/)
+    expect(() => withInteractions([{ ...raw, countdown_spd: 0 }])).toThrow(/countdown_spd must be above 0/)
+  })
+
+  it('ally_delay on an attack', () => {
+    const s = parseStage(file({}, { boss: { attacks: [{ id: 'saw', target: 'aoe', multiplier: 0.5, energy: 0, ally_delay: 0.2 }], pattern: ['saw'], opening: [], extra_actions: {}, conditional: {} } }))
+    expect(s.enemies.boss!.profile.attacks[0]).toMatchObject({ id: 'saw', target: 'aoe', allyDelay: 0.2 })
+  })
+
   it('one_more_per_turn: extra, from_phase and the attack lists; bad values are errors', () => {
     const s = parseStage(file({}, { boss: { one_more_per_turn: { extra: 1, from_phase: 2, ends_turn: ['saw'], stops: ['lock'], restarts: ['clamp'], source: 'x' } } }))
     expect(s.enemies.boss!.oneMorePerTurn).toEqual({ extra: 1, fromPhase: 2, endsTurn: ['saw'], stops: ['lock'], restarts: ['clamp'] })

@@ -1544,6 +1544,7 @@ export class Enemies {
       if (this.party.has(ally)) this.party.gainEnergy(ally, hits * attack.energy)
       this.timeline.bus.emit('allyHit', { unit: ally, enemy, attack: attack.id, hits, damage })
       if (attack.dot !== undefined && this.party.has(ally) && !this.party.get(ally).downed) this.addDot(ally, enemy, attack.dot, chance)
+      if (attack.allyDelay !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.timeline.delay(ally, attack.allyDelay * chance)
     }
     this.timeline.bus.emit('enemyAttackDone', { enemy, attack: attack.id })
   }

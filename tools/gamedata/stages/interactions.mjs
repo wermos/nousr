@@ -94,9 +94,43 @@ const PAMPART_AV = 'Config/ConfigAbility/Activity/Avatar/Avatar_AvatarChange_W5_
 const ARGENTI_IF = 'Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json'
 const ARGENTI_IFEX = 'Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IFEX.json'
 const TOTEM_IF = 'Config/ConfigAbility/Monster/Monster_W2_ArgentiTotem_00_Ability_IF.json'
+const LYCANKING = 'Config/ConfigAbility/Monster/Monster_W2_LycanKing_00_Ability.json'
+const LYCAN = 'Config/ConfigAbility/Monster/Monster_W2_Lycan_00_Ability.json'
 
 /** Per MonsterTemplateID: the interactions, each with its source and reading. */
 export const INTERACTIONS = {
+  // Borisin Warhead: Hoolay (MoC 1036 node 1): Moon Rage (framework ledger 74).
+  2034010: [
+    {
+      kind: 'rage-state',
+      trigger_attacks: P('SkillP01', 2),
+      spd_pct: [P('SkillP01', 0), P('SkillP01', 3)],
+      pattern: { aiWalkFrom: 5 },
+      countdown_spd: { battleEventSpeed: 20009 },
+      summon_timer_delay: 0.1,
+      summons_extra_actions: 1,
+      counter: {
+        start: P('SkillP02', 1), max: P('SkillP02', 0), per_enemy_attack: 1, per_own_attack: 1, per_ally_attack: 1, attack: 'skill05',
+        at_zero: { toughness: P('SkillP02', 2), delay: P('SkillP02', 4), reset: P('SkillP02', 3) },
+      },
+      covers: ['moon-rage'],
+      source: `${LYCAN}: MMonster_W2_Lycan_RageControllerV2 (added by Hoolay's PassiveSkillInitiate, MaxAttackCount = SkillP01[2]): OnListenAfterAttack of TeamDark ` +
+        `while the level has no MMonster_W2_Lycan_RageStatus: Wolf_AttackCount +1; at Wolf_MaxAttackCount: 0 and the rank-4 Moon Rage unit not broken inserts ` +
+        `${LYCANKING} Skill07 (RageMarkV2 on every Moon Rage unit, CreateBattleEvent 20009, level RageStatus); Hoolay's RageListener on RageMarkV2: SetActionDelay 0 ` +
+        `(+ ModifyCurrentSkillDelayCost 0), MMonster_W2_LycanKing_00_RageStatus (SpeedAddedRatio SkillP01[0], phase 2 RageStatusPhase2 SkillP01[3]; AIFlag 5 = the AI's ` +
+        `5-10 loop), BloodRage (Irate: OnStack SkillP02[1]; OnAfterAttack +1 and OnListenAfterAttack TeamDark +1, TeamLight -1 below the max; at ` +
+        `WolfBoss_BloodRageMaxCount = SkillP02[0] TurnInsertAbility Skill05 at its aggro target, which sets the count 0; from above 0 to 0: insert StanceDamage = ` +
+        `ModifyActionDelay SkillP02[4], DamageStance SkillP02[2] forced, count SkillP02[3]); BattleEvent 20009 (Speed x HardLevel) BattleEventAbility_Monster_Lycan_Rage: OnAdd ` +
+        `SetActionDelay 1 (first turn after a full gauge), the summon event's ActionDelay + 0.1, OnPhase1 inserts RageFinish (RageMarkV2 and RageStatus removed); ` +
+        `RageMarkV2 OnBeingBreak removes itself (its own part ends); Hoolay's RageListener OnListenCharacterCreate gives its wolftroopers RageStatusEnhance, whose rage ` +
+        `modifier (MMonster_W2_Lycan_0x_RageStatusEnhance) adds OneMorePerTurn on OnStack, removes it on OnDestroy; PassiveSkill_Insert (phase change) ends it, Wolf_AttackCount 0`,
+      why: 'Game text "Warhead Moon Rage": after a friendly unit attacks, Bloodlust; at a number of stacks it enters Moon Rage; a countdown in the Action Order ' +
+        'dispels it. "Moonhowl Lupus": in Moon Rage, Irate +1 per friendly attack, +1 more for its own, -1 per attack of the player; at the threshold Lupine Chase ' +
+        'Calls Bloody Gleam and Irate is removed; reduced to 0 by the player: its Toughness is reduced and Irate reset. Recording 2026.12.07 01.11.22.49 (ledger 74): ' +
+        'it entered the Irate state after the 6th enemy attack of the wave and announced Lupine Chase.',
+    },
+    { kind: 'note', modelled: false, text: 'in Moon Rage the wolftroopers\' Massacre may inflict Bleed (MCommon_DOT_Tear) and Gnaw heals; Lupine Chase\'s Terror Grip / SP loss; Barrenness also delays and damages its own side', source: `${LYCAN}: Monster_W2_Lycan_00_Skill01_Phase02 (RageMarkV2: MCommon_DOT_Tear); ${LYCANKING} Skill05_Insert_Phase02 MCommon_FearPre, Skill04_Phase02 AllTeammate` },
+  ],
   // Blood of the Fallen God: Yabuli (MoC 1036 node 2).
   5034010: [
     {
@@ -550,8 +584,8 @@ export function resolveInteractions({
     }
     if (x?.battleEventSpeed !== undefined) {
       const ev = battleEvent(x.battleEventSpeed)
-      const base = ev?.OverrideProperty?.find((p) => p.PropertyType === 'BaseSpeed')?.Value?.Value
-      if (typeof base !== 'number') problems.push(`${what}: BattleEventConfig ${x.battleEventSpeed} BaseSpeed not found`)
+      const base = ev?.OverrideProperty?.find((p) => p.PropertyType === 'BaseSpeed')?.Value?.Value ?? ev?.Speed?.Value
+      if (typeof base !== 'number') problems.push(`${what}: BattleEventConfig ${x.battleEventSpeed} BaseSpeed / Speed not found`)
       return ev?.HardLevel === true ? base * (ratios?.hardLevel?.spd ?? 1) : base
     }
     if (x?.battleEventParam) {

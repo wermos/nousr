@@ -232,7 +232,7 @@ const FALLBACK_PATTERN = ['strike', 'strike', 'sweep']
 /** Attack fields that only inform people (raw skill numbers, text, ids). */
 const INFORMATIONAL_ATTACK_FIELDS = ['id', 'name', 'target', 'multiplier', 'adjacent_multiplier', 'hits', 'energy', 'notes', 'note', 'tag',
   'damage_type', 'skill_id', 'params', 'text', 'kind', 'nousr_fallback', 'targets', 'summon_count', 'main_target_multiplier', 'random_targets',
-  'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source']
+  'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source', 'ally_delay']
 
 /** Enemy fields read here or only informative; anything else is reported once as not read. */
 const KNOWN_ENEMY_FIELDS = ['id', 'monster_id', 'name', 'rank', 'level', 'hp', 'atk', 'def', 'spd', 'toughness', 'weaknesses', 'res',
@@ -467,6 +467,7 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
   const maxHpRatioInState = opt('max_hp_ratio_in_state')
   const delayRatio = opt('delay_ratio')
   const punchline = opt('punchline')
+  const allyDelay = opt('ally_delay')
   if ((mainMultiplier !== undefined || randomTargets !== undefined) && target !== 'aoe') problems.push(`${where}: main_target_multiplier and random_targets need an AoE`)
   let dot: EnemyAttack['dot']
   if (a.dot !== undefined) {
@@ -492,6 +493,7 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     ...(maxHpRatioInState !== undefined && { maxHpRatioInState }),
     ...(dot !== undefined && { dot }),
     ...(punchline !== undefined && punchline > 0 && { punchline }),
+    ...(allyDelay !== undefined && allyDelay > 0 && { allyDelay }),
     ...(sweep !== undefined && { sweep }),
   }
 }

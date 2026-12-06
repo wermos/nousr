@@ -385,9 +385,41 @@ export interface ClearSummons {
   source?: string
 }
 
+/**
+ * `rage-state` (2026-12-07, framework ledger 74; Hoolay's "Warhead Moon Rage" / "Moonhowl Lupus"): the enemies' attacks are counted while
+ * it stands and no rage is on; after the `triggerAttacks`-th, after that action, it enters the rage: it acts at once, its SPD is up by
+ * `spdPct` (by its phase; the last entry for later phases), its turns follow `pattern` from the start, its summon timer's next turn is
+ * pushed back by `summonTimerDelay` of a gauge, its summons on the field (and those that come during the rage) take
+ * `summonsExtraActions` more actions every turn, and a countdown battle event (SPD `countdownSpd`, first turn after a full gauge) ends
+ * the rage at its turn. Its Weakness Break ends its own part (SPD, pattern, counter); its phase change ends the rage and restarts the
+ * count; its defeat ends it. `counter` (Irate): starts at `start` in the rage; each enemy attack adds `perEnemyAttack` (`perOwnAttack`
+ * more for its own), each ally action that attacks takes `perAllyAttack` off while it is below `max`; at `max`, after the action, it
+ * uses `attack` at once and the counter is 0; taken to 0 by an ally from above 0, after the action: it is delayed `atZero.delay` of a
+ * gauge, loses `atZero.toughness` (internal units, may break it) and the counter is `atZero.reset`.
+ */
+export interface RageState {
+  kind: 'rage-state'
+  triggerAttacks: number
+  spdPct: readonly number[]
+  pattern: readonly string[]
+  countdownSpd: number
+  summonTimerDelay: number
+  summonsExtraActions: number
+  counter?: {
+    start: number
+    max: number
+    perEnemyAttack: number
+    perOwnAttack: number
+    perAllyAttack: number
+    attack: string
+    atZero: { toughness: number, delay: number, reset: number }
+  }
+  source?: string
+}
+
 export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | ImmunityFromSummons | SkillSummons | TimedVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
-  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons
+  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState
 
 const ELEMENTS: readonly Element[] = ['Physical', 'Fire', 'Ice', 'Lightning', 'Wind', 'Quantum', 'Imaginary']
 const element = (x: unknown): Element | undefined =>
@@ -816,6 +848,41 @@ export function parseInteractions(
         }
         out.push(e)
         readings.push(`${key}: its summons leave (no rewards) after ${[...e.onSkills, ...(e.onBreak ? ['the attack that breaks it'] : []), ...(e.onPhaseChange ? ['its phase change'] : [])].join(', ')}`)
+        break
+      }
+      case 'rage-state': {
+        const spdPct = Array.isArray(raw.spd_pct) ? raw.spd_pct.map(num) : []
+        const pattern = Array.isArray(raw.pattern) ? raw.pattern.filter((x): x is string => typeof x === 'string') : []
+        if (spdPct.length === 0 || spdPct.some((x) => x === undefined || x < 0)) problems.push(`${where}.spd_pct must be a list of numbers, 0 or more (one per phase)`)
+        if (pattern.length === 0) problems.push(`${where}.pattern must list its attacks in the rage`)
+        let counter: RageState['counter']
+        if (raw.counter !== undefined) {
+          const c = isRecord(raw.counter) ? raw.counter : {}
+          const z = isRecord(c.at_zero) ? c.at_zero : {}
+          const n = (x: unknown, what: string, min = 0): number => {
+            const v = num(x)
+            if (v === undefined || v < min) problems.push(`${where}.counter.${what} must be a number, ${min} or more`)
+            return v ?? 0
+          }
+          if (typeof c.attack !== 'string') problems.push(`${where}.counter.attack must name its attack`)
+          counter = {
+            start: n(c.start, 'start'), max: n(c.max, 'max', 1), perEnemyAttack: n(c.per_enemy_attack, 'per_enemy_attack'), perOwnAttack: n(c.per_own_attack, 'per_own_attack'),
+            perAllyAttack: n(c.per_ally_attack, 'per_ally_attack'), attack: String(c.attack),
+            atZero: { toughness: n(z.toughness, 'at_zero.toughness'), delay: n(z.delay, 'at_zero.delay'), reset: n(z.reset, 'at_zero.reset') },
+          }
+          if (counter.start > counter.max || counter.atZero.reset > counter.max) problems.push(`${where}.counter: start and at_zero.reset must not be above max`)
+        }
+        const e: RageState = {
+          kind: 'rage-state', triggerAttacks: need('trigger_attacks', 1), spdPct: spdPct.map((x) => x ?? 0), pattern, countdownSpd: need('countdown_spd'),
+          summonTimerDelay: need('summon_timer_delay'), summonsExtraActions: need('summons_extra_actions'), ...(counter !== undefined && { counter }), ...src,
+        }
+        if (!(e.countdownSpd > 0)) problems.push(`${where}.countdown_spd must be above 0`)
+        out.push(e)
+        readings.push(`${key}: after the ${e.triggerAttacks}th enemy attack it enters its rage: acts at once, SPD +${e.spdPct.map((x) => `${round(x * 100)}%`).join(' / ')} (by phase), ` +
+          `turns ${e.pattern.join(', ')}; its summons take ${e.summonsExtraActions} extra action(s) a turn; its summon timer is pushed back ${round(e.summonTimerDelay * 100)}%; ` +
+          `a countdown (SPD ${round(e.countdownSpd)}) ends it` +
+          (counter !== undefined ? `; Irate ${counter.start} -> ${counter.max}: +${counter.perEnemyAttack} per enemy attack (+${counter.perOwnAttack} its own), -${counter.perAllyAttack} per ally attack; ` +
+            `at ${counter.max} it uses ${counter.attack} at once; at 0 by an ally it loses ${counter.atZero.toughness} Toughness, is delayed ${round(counter.atZero.delay * 100)}% and Irate is ${counter.atZero.reset}` : ''))
         break
       }
       default:

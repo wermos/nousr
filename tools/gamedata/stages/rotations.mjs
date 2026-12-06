@@ -116,13 +116,16 @@ export const ROTATIONS = {
     // Borisin Warhead: Hoolay
     confidence: 'inferred',
     pattern: ['skill01', 'skill02', 'skill01', 'skill03'],
+    // Barrenness of Earth Gouged (Skill04_Phase02): DamageByAttackProperty AllEnemy Skill04[2] (50%) and ModifyActionDelay AllLightTeam +Skill04[0] (20%).
+    attack_overrides: { skill04: { target: 'aoe', multiplier: P('Skill04', 2), ally_delay: P('Skill04', 0), damage_type: 'lightning', kind: undefined } },
     phases: [
       { phase: 1, pattern: ['skill01', 'skill02', 'skill01', 'skill03'], note: 'AIFlag 1-4.' },
-      { phase: 2, pattern: ['skill01', 'skill02', 'skill01', 'skill03'], note: 'Phase 2 restarts the same AIFlag 1-4 loop: Monster_W2_LycanKing_00_PassiveSkill_Insert (the phase change) sets AIFlag 1 (decoded 2026-12-05). The AIFlag 5-10 loop (skill04 Barrenness of Earth Gouged, skill02, skill01, skill02, skill01, skill03) is the Moon Rage loop, not phase 2: MMonster_W2_LycanKing_00_RageStatus / RageStatusPhase2 OnStack set AIFlag 5, OnDestroy sets 1 (moon-rage, not modelled).' },
+      { phase: 2, pattern: ['skill01', 'skill02', 'skill01', 'skill03'], note: 'Phase 2 restarts the same AIFlag 1-4 loop: Monster_W2_LycanKing_00_PassiveSkill_Insert (the phase change) sets AIFlag 1 (decoded 2026-12-05). The AIFlag 5-10 loop (skill04 Barrenness of Earth Gouged, skill02, skill01, skill02, skill01, skill03) is the Moon Rage loop, not phase 2: MMonster_W2_LycanKing_00_RageStatus / RageStatusPhase2 OnStack set AIFlag 5, OnDestroy sets 1 (Moon Rage: interactions.mjs rage-state).' },
     ],
     notes:
       'Monster_W2_LycanKing_00_AI. Lupine Chase Calls Bloody Gleam (skill05, 500% + Terror Grip) fires when Irate stacks reach the threshold in Moon Rage (talent Moonhowl Lupus, params [8, 3, 180, 4, 0.25]); Irate drops by 1 per attack from the player. "Summon the Pack" is a separate Action Order unit that summons Sableclaw / Eclipse Wolftroopers on its turns (talent To My Howls the Pack Obeys).',
     mechanics: ['summon:sableclaw-wolftrooper-203201003', 'summon:eclipse-wolftrooper-203202004', 'summon-timer:summon-the-pack', 'moon-rage', 'boss-phases:2'],
+    // The AIFlag 5-10 loop is the Moon Rage loop (interactions.mjs rage-state).
   },
   203201003: { confidence: 'decoded', pattern: ['skill01'], notes: 'AISkillSequence [203201001]: Massacre (blast) every turn.' },
   203202004: { confidence: 'decoded', pattern: ['skill01'], notes: 'AISkillSequence [203202001]: Gnaw every turn.' },

@@ -676,6 +676,14 @@ function checks(files) {
     ['Rebel: an extra action every turn, Performance Rehearsal stops it, Time to Rock! adds it back',
       rebel74?.one_more_per_turn?.extra === 1 && JSON.stringify(rebel74.one_more_per_turn.stops) === '["skill03"]' && JSON.stringify(rebel74.one_more_per_turn.restarts) === '["skill04"]'],
     ['Decaying Shadow: its opener (Skill01, a bare OneMore) gives 1 extra action', shadow?.extra_turns?.skill01 === 1],
+    ['Hoolay: Summon the Pack acts at once, one wolftrooper a turn (two in phase 2), the first acting 0.15 of a gauge later', (() => {
+      const t = hoolay?.interactions?.find((x) => x.kind === 'summon-timer')
+      return t?.acts_at_once === undefined && t?.phases?.[0]?.summons?.length === 1 && t.phases[0].summons[0].delay === 0.15 && t.phases[1]?.summons?.length === 2
+    })()],
+    ['Hoolay: Moon Rage after the 6th enemy attack (Warhead Moon Rage param 6); Lupine Chase at the Irate threshold', (() => {
+      const r = hoolay?.interactions?.find((x) => x.kind === 'rage-state')
+      return r?.trigger_attacks === 6 && r.counter?.attack === 'skill05' && r.pattern?.[0] === 'skill04'
+    })()],
   ]
   for (const [what, ok] of seen74) {
     if (!ok) bad++
