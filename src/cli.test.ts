@@ -65,6 +65,28 @@ describe('nousr run', () => {
     }
   })
 
+  it('--death-risk adds a valid death_risk to every run and a Death risk block per run; the battle numbers do not change', async () => {
+    const dir = tempDir()
+    writeJson(dir, 's.json', scenarioFile())
+    const plain = JSON.parse((await run(['run', 's.json', '--json'], dir)).out) as NousrResult
+    const r = await run(['run', 's.json', '--json', '--death-risk', '200', '--seed', '5'], dir)
+    expect(r.code).toBe(0)
+    const result = JSON.parse(r.out) as NousrResult
+    expect(resultProblems(result)).toEqual([])
+    for (const [i, x] of result.runs.entries()) {
+      expect(x.death_risk).toEqual(expect.objectContaining({ trials: 200, seed: 5, bounce: 'aggro' }))
+      expect(x.death_risk!.attacks.length).toBeGreaterThan(0)
+      const { death_risk: _d, ...rest } = x
+      expect(rest).toEqual(plain.runs[i])
+    }
+    const again = await run(['run', 's.json', '--json', '--death-risk', '200', '--seed', '5'], dir)
+    expect(again.out).toBe(r.out)
+    const text = await run(['run', 's.json', '--death-risk', '50'], dir)
+    expect(text.out.match(/^Death risk {2}/gm)).toHaveLength(4)
+    expect(text.out).toMatch(/no character downed: [\d.]+% \(95%: [\d.]+% to [\d.]+%\)/)
+    expect(text.out).toContain('enemy attacks, damage of one hit to each ally')
+  })
+
   it('the same input gives byte-identical JSON (no timestamp)', async () => {
     const dir = tempDir()
     writeJson(dir, 's.json', scenarioFile())

@@ -290,6 +290,14 @@ export class Party {
     this.guards.delete(id)
   }
 
+  /**
+   * The redirects a hit on `id` would go through right now, in order: who receives the share, the share, and the factor the receiver's
+   * own reductions put on it (`RedirectRule.targetReductions`; 1 otherwise). For readers that replay hits (src/battle/deathRisk.ts).
+   */
+  activeRedirects(id: UnitId): { to: UnitId, share: number, factor: number }[] {
+    return this.redirectsFor(id).map((r) => ({ to: r.to, share: r.share, factor: r.targetReductions ? this.damageTakenMultiplier(r.to) : 1 }))
+  }
+
   private redirectsFor(id: UnitId): RedirectRule[] {
     return [...this.redirects.values()].filter((r) => {
       const to = this.members.get(r.to)
@@ -360,6 +368,7 @@ export class Party {
     setOrDelete(m.shields, key, next)
     if (next === undefined) m.shieldSources.delete(key)
     else m.shieldSources.set(key, source)
+    if ((next ?? 0) !== previous) this.bus.emit('shieldChanged', { unit: id, key, amount: next ?? 0 })
     if (next !== undefined && next > previous + EPSILON && !m.downed) {
       this.bus.emit('shieldGranted', { unit: id, key, amount: next, previous, source })
     }

@@ -1,4 +1,4 @@
-import type { SkipReason, TurnInfo, UnitId } from '../engine/events'
+import type { PlannedTarget, SkipReason, TurnInfo, UnitId } from '../engine/events'
 import type { Timeline } from '../engine/timeline'
 import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
 import type { Element } from '../scenario/types'
@@ -1475,6 +1475,8 @@ export class Enemies {
       return { ally, hits: mainHits + adjacentHits, mainHits, damage, shielded, chance: Math.min(1, mainHits + adjacentHits) }
     })
 
+    if (this.timeline.bus.listened('enemyAttackPlanned')) this.emitPlanned(enemy, attack, allies, atk)
+
     // "If the target has Shield, reduce this unit's Toughness instead" (`shieldToughness`), in expected value over the main hits.
     const selfToughness = this.specOf(enemy).shieldToughness?.[attack.id]
     if (selfToughness !== undefined && selfToughness > 0) {
@@ -1493,6 +1495,32 @@ export class Enemies {
       this.timeline.bus.emit('allyHit', { unit: ally, enemy, attack: attack.id, hits, damage })
       if (attack.dot !== undefined && this.party.has(ally) && !this.party.get(ally).downed) this.addDot(ally, enemy, attack.dot, chance)
     }
+    this.timeline.bus.emit('enemyAttackDone', { enemy, attack: attack.id })
+  }
+
+  /**
+   * `enemyAttackPlanned`: what one hit of each kind would deal to each ally, by the same formula `act` uses for its expected-value
+   * shares (kept separate so the expected-value numbers do not move by a rounding).
+   */
+  private emitPlanned(enemy: UnitId, attack: EnemyAttack, allies: readonly UnitId[], atk: number): void {
+    const forced = this.forcedTargets.get(enemy)
+    const byMaxHp = (attack.maxHpRatio ?? 0) + (attack.maxHpRatioInState !== undefined && this.inState(enemy) ? attack.maxHpRatioInState : 0)
+    const targets = allies.map((ally): PlannedTarget => {
+      const m = this.party.get(ally)
+      const mitigation = this.defMultiplier(ally, enemy) * this.party.damageTakenMultiplier(ally) * (this.outgoing?.(enemy) ?? 1)
+      const redirects = this.party.activeRedirects(ally)
+      return {
+        ...(redirects.length > 0 && { redirects }),
+        unit: ally,
+        position: m.position,
+        aggro: this.party.aggro(ally),
+        main: mitigation * (atk * attack.multiplier + m.maxHp * byMaxHp),
+        adjacent: mitigation * (atk * attack.adjacentMultiplier + m.maxHp * (attack.adjacentMaxHpRatio ?? 0)),
+        mainExtra: attack.target === 'aoe' && attack.mainMultiplier !== undefined ? mitigation * atk * (attack.mainMultiplier - attack.multiplier) : 0,
+      }
+    })
+    const live = forced !== undefined && this.party.has(forced) && !this.party.get(forced).downed ? forced : undefined
+    this.timeline.bus.emit('enemyAttackPlanned', { enemy, attack, at: this.timeline.now, ...(live !== undefined && { forced: live }), allies: targets })
   }
 
   /**

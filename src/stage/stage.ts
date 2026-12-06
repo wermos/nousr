@@ -396,6 +396,9 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
   }
   let src: Record<string, unknown> = a
   const raw = a.target
+  // A sweep's end of the line, from the game text ("Starting from the leftmost / rightmost target"); its length from `targets`.
+  const sweepFrom = raw !== 'sweep' || typeof a.text !== 'string' ? undefined : /leftmost/i.test(a.text) ? 'left' : /rightmost/i.test(a.text) ? 'right' : undefined
+  const sweep = sweepFrom !== undefined ? { from: sweepFrom, count: num(a.targets) ?? 3 } as const : undefined
   if (raw === 'sweep' || raw === 'multi' || raw === 'distribute') {
     if (!isRecord(a.nousr_fallback)) {
       problems.push(`${where}: target "${raw}" needs a nousr_fallback`)
@@ -456,6 +459,7 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     ...(maxHpRatioInState !== undefined && { maxHpRatioInState }),
     ...(dot !== undefined && { dot }),
     ...(punchline !== undefined && punchline > 0 && { punchline }),
+    ...(sweep !== undefined && { sweep }),
   }
 }
 

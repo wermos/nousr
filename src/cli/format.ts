@@ -1,5 +1,5 @@
 import { DEFAULT_START } from '../scenario/load'
-import type { NousrResult, ResultAction, ResultRun } from '../result/types'
+import type { NousrResult, ResultAction, ResultDeathRisk, ResultRun } from '../result/types'
 
 /** What the tables show besides the defaults (the totals and the per-member blocks). */
 export interface FormatOptions {
@@ -27,6 +27,7 @@ export function formatReport(result: NousrResult, options: FormatOptions = {}): 
   for (const count of enemyCounts(result)) {
     for (const run of result.runs.filter((r) => r.enemy_count === count)) blocks.push(memberBlock(run))
   }
+  for (const run of result.runs) if (run.death_risk !== undefined) blocks.push(deathRiskBlock(run, run.death_risk))
   if (options.cycles) for (const count of enemyCounts(result)) blocks.push(cycleTable(result, count))
   for (const want of options.logs ?? []) blocks.push(actionLog(result, want.team, want.enemyCount))
   return blocks.join('\n\n') + '\n'
@@ -35,6 +36,49 @@ export function formatReport(result: NousrResult, options: FormatOptions = {}): 
 /** The enemy counts that ran, ascending. */
 export function enemyCounts(result: NousrResult): number[] {
   return [...new Set(result.runs.map((r) => r.enemy_count))].sort((a, b) => a - b)
+}
+
+// ---------------------------------------------------------------- death risk
+
+/** Attacks listed in the text; the JSON has them all. */
+const DEATH_RISK_ATTACK_ROWS = 40
+const DEATH_RISK_DOWN_ROWS = 10
+const pct = (p: number): string => `${(p * 100).toFixed(1)}%`
+
+/** `--death-risk`: the chance of no downed character, per member, where the downs happen, and one hit's damage per attack. */
+function deathRiskBlock(run: ResultRun, d: ResultDeathRisk): string {
+  const lines = [
+    `Death risk  ${run.team}, ${enemies(run.enemy_count)}: ${formatInt(d.trials)} trials, seed ${d.seed}, bounce targets by ${d.bounce}`,
+    `  no character downed: ${pct(d.none_downed.p)} (95%: ${pct(d.none_downed.low)} to ${pct(d.none_downed.high)})`,
+  ]
+  const unitRows = [['member', 'max HP', 'downed', 'mean lowest HP'], ...d.units.map((u) => [
+    u.kind === 'memosprite' ? `${u.unit} (memosprite)` : u.unit, formatInt(u.max_hp), pct(u.p_downed), formatInt(u.mean_lowest_hp),
+  ])]
+  const unitWidths = columnWidths(unitRows)
+  lines.push(...unitRows.map((r) => `  ${renderRow(r, unitWidths, ['l', 'r', 'r', 'r'])}`))
+  if (d.downs.length > 0) {
+    lines.push('  downed by (share of trials):')
+    const rows = d.downs.slice(0, DEATH_RISK_DOWN_ROWS).map((x) => [x.unit, `wave ${x.wave}`, `C${x.cycle}`, `AV ${x.at.toFixed(1)}`, `${x.enemy} ${x.attack}`, pct(x.p)])
+    const widths = columnWidths(rows)
+    lines.push(...rows.map((r) => `    ${renderRow(r, widths, ['l', 'l', 'l', 'r', 'l', 'r'])}`))
+    if (d.downs.length > DEATH_RISK_DOWN_ROWS) lines.push(`    ... ${d.downs.length - DEATH_RISK_DOWN_ROWS} more in the JSON`)
+  }
+  const members = [...new Set(d.attacks.flatMap((a) => a.per_hit.map((h) => h.unit)))]
+  lines.push('  enemy attacks, damage of one hit to each ally (blast: main / adjacent):')
+  const rows = [['AV', 'wave', 'enemy', 'attack', 'shape', ...members], ...d.attacks.slice(0, DEATH_RISK_ATTACK_ROWS).map((a) => [
+    a.at.toFixed(1), String(a.wave), a.enemy, a.attack, a.shape === 'bounce' ? `bounce x${a.hits}` : a.shape,
+    ...members.map((m) => {
+      const h = a.per_hit.find((x) => x.unit === m)
+      if (h === undefined) return '-'
+      return a.shape === 'blast' ? `${formatInt(h.main)} / ${formatInt(h.adjacent)}` : formatInt(h.main + h.main_extra)
+    }),
+  ])]
+  const widths = columnWidths(rows)
+  lines.push(...rows.map((r) => `    ${renderRow(r, widths, ['r', 'r', 'l', 'l', 'l', ...members.map((): Align => 'r')])}`))
+  if (d.attacks.length > DEATH_RISK_ATTACK_ROWS) lines.push(`    ... ${d.attacks.length - DEATH_RISK_ATTACK_ROWS} more in the JSON`)
+  lines.push(...d.notes.map((n) => `  note: ${n}`))
+  lines.push(`  approximations: ${d.approximations.join('; ')}`)
+  return lines.join('\n')
 }
 
 // ---------------------------------------------------------------- header
