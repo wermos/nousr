@@ -175,9 +175,16 @@
         "skill02",
         "skill03"
       ],
+      "one_more_per_turn": {
+        "extra": 1,
+        "ends_turn": [
+          "skill03"
+        ],
+        "source": "Config/ConfigCharacter/Monster/Monster_XP_Elite02_03_Config.json: Monster_XP_Elite02_03_PassiveSkill01_Phase01 add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMore: skill03 (tools/gamedata/stages/extra-actions.mjs)"
+      },
       "rotation": {
         "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_XP_Elite02_03_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill02 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=3: Skill02 | AIFlag=4: Skill03 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=5: Skill04 | AIFlag=6: Skill01 (else Skill02 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=7: Skill02 | AIFlag=8: Skill03 (else Skill02 if ByIsContainModifier(ModifierName=OneMore)). Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "notes": "Config/ConfigAI/Monster_XP_Elite02_03_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill02 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=3: Skill02 | AIFlag=4: Skill03 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=5: Skill04 | AIFlag=6: Skill01 (else Skill02 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=7: Skill02 | AIFlag=8: Skill03 (else Skill02 if ByIsContainModifier(ModifierName=OneMore)). Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_XP_Elite02_03_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_XP_Elite02_03_AI.json"
       },
       "mechanics": [],
@@ -619,6 +626,10 @@
         "skill01",
         "skill02"
       ],
+      "one_more_per_turn": {
+        "extra": 1,
+        "source": "Config/ConfigCharacter/Monster/Monster_W5_Pam_00_Config.json: Monster_W5_Pam_00_PassiveSkill02_Phase01 add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN) (tools/gamedata/stages/extra-actions.mjs)"
+      },
       "rotation": {
         "confidence": "auto",
         "phases": [
@@ -651,7 +662,7 @@
             "note": "walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill04 | AIFlag=2: Skill02 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=3: Skill02 | AIFlag=4: Skill05 (else Skill02 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=5: Skill06 | AIFlag=6: Skill01 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=7: Skill04 | AIFlag=8: Skill02"
           }
         ],
-        "notes": "Config/ConfigAI/Monster_W5_Pam_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs); phase 1 shown as the pattern, every phase in phases[]: walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill03 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=3: Skill01 | AIFlag=4: Skill02 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)). Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "notes": "Config/ConfigAI/Monster_W5_Pam_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs); phase 1 shown as the pattern, every phase in phases[]: walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill03 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=3: Skill01 | AIFlag=4: Skill02 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)). Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W5_Pam_00_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W5_Pam_00_AI.json"
       },
       "summons": [

@@ -196,6 +196,48 @@ describe('summon-defeated and summon timer', () => {
   })
 })
 
+describe('summon timer by phase (summon-events.mjs: Hoolay’s Summon the Pack, ledger 74)', () => {
+  const sable = enemy('sable', 1e9, [], { rank: 'minion' }, { spd: 100 })
+  const eclipse = enemy('eclipse', 1e9, [], { rank: 'minion' }, { spd: 100 })
+  const slot = (delay: number) => ({ keys: ['sable', 'eclipse'], odds: [0.5, 0.5], delay })
+
+  it('one summon per slot, the kinds alternating at 50/50, each first turn after its delay; a phase not listed summons none', () => {
+    // Timer SPD 100: turns at AV 0 (at once), 100, 200. Field below 5: boss + 3 summons, then the 4th turn (AV 300) would make 5.
+    const timer: EnemyInteraction = { kind: 'summon-timer', spd: 100, count: 1, actsOnPhaseChange: false, fieldBelow: 5, phases: [{ phase: 1, summons: [slot(0.15)] }] }
+    const boss = enemy('boss', 1e9, [timer], { summons: [{ spec: sable, count: 1 }, { spec: eclipse, count: 1 }] })
+    const { b } = battle([[boss]], { cycles: 4 })
+    const first = new Map<string, number>()
+    b.timeline.bus.on('enemyAttack', (e) => { if (!first.has(e.enemy)) first.set(e.enemy, Math.round(b.timeline.now * 10) / 10) })
+    b.run()
+    const names = b.enemies.ids.map((id) => b.enemies.specOf(id).name)
+    expect(names).toEqual(['boss', 'sable', 'eclipse', 'sable', 'eclipse'])
+    // The first summon (AV 0) acts after 15% of its gauge: AV 15; the second (AV 100) at 115.
+    expect(first.get('enemy2')).toBe(15)
+    expect(first.get('enemy3')).toBe(115)
+    const none = enemy('boss', 1e9, [{ ...timer, phases: [{ phase: 2, summons: [slot(0.15)] }] }], { summons: [{ spec: sable, count: 1 }, { spec: eclipse, count: 1 }] })
+    const n = battle([[none]], { cycles: 2 })
+    n.b.run()
+    expect(n.b.enemies.ids).toEqual(['enemy1'])
+  })
+
+  it('fieldBelow: no summon while its side has that many units; actsAtOnce false: its first turn after a full gauge', () => {
+    const timer: EnemyInteraction = { kind: 'summon-timer', spd: 100, count: 1, actsOnPhaseChange: false, fieldBelow: 2, actsAtOnce: false, phases: [{ phase: 1, summons: [slot(1)] }] }
+    const boss = enemy('boss', 1e9, [timer], { summons: [{ spec: sable, count: 1 }, { spec: eclipse, count: 1 }] })
+    const { b } = battle([[boss]], { cycles: 3 })
+    b.run()
+    // Turns at AV 100, 200, 300: only the first finds fewer than 2 units.
+    expect(b.enemies.ids.map((id) => b.enemies.specOf(id).name)).toEqual(['boss', 'sable'])
+    // One cycle (150 AV), no field limit: a late timer (AV 100) summons once, an at-once timer (AV 0, 100) twice.
+    const count = (actsAtOnce: boolean) => {
+      const t: EnemyInteraction = { kind: 'summon-timer', spd: 100, count: 1, actsOnPhaseChange: false, ...(!actsAtOnce && { actsAtOnce: false }), phases: [{ phase: 1, summons: [slot(1)] }] }
+      const x = battle([[enemy('boss', 1e9, [t], { summons: [{ spec: sable, count: 1 }, { spec: eclipse, count: 1 }] })]], { cycles: 1 })
+      x.b.run()
+      return x.b.enemies.ids.length - 1
+    }
+    expect([count(false), count(true)]).toEqual([1, 2])
+  })
+})
+
 describe('summon-defeated details', () => {
   const germ = enemy('germ', 500, [], { rank: 'minion' })
 

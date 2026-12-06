@@ -302,6 +302,27 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(stageBattleSetup({ stage: s, targeting: 'highest-hp', bigHelp: false }).waves[1]![0]!.interactions).toHaveLength(4)
   })
 
+  it('summon-timer phases (summon-events.mjs): slots of keys / odds / delay, field_below, acts_at_once; bad slots are errors', () => {
+    const s = withInteractions([{
+      kind: 'summon-timer', spd: 138.6, count: 1, field_below: 5, acts_at_once: false,
+      phases: [{ phase: 1, summons: [{ keys: ['pheasant', 'grunt'], odds: [0.5, 0.5], delay: 0.15 }] }, { phase: 2, summons: [] }],
+    }])
+    expect(s.enemies.boss!.interactions[0]).toEqual({
+      kind: 'summon-timer', spd: 138.6, count: 1, actsOnPhaseChange: false, actsAtOnce: false, fieldBelow: 5,
+      phases: [{ phase: 1, summons: [{ keys: ['pheasant', 'grunt'], odds: [0.5, 0.5], delay: 0.15 }] }, { phase: 2, summons: [] }],
+    })
+    expect(s.assumptions.some((l) => /pheasant 50% or grunt 50%, first turn after 15% of a gauge/.test(l) && /fewer than 5 units/.test(l))).toBe(true)
+    expect(() => withInteractions([{ kind: 'summon-timer', spd: 1, count: 1, phases: [{ phase: 1, summons: [{ keys: ['a'], odds: [0.5, 0.5], delay: 0 }] }] }])).toThrow(/odds \(one per key/)
+  })
+
+  it('one_more_per_turn: extra, from_phase and the attack lists; bad values are errors', () => {
+    const s = parseStage(file({}, { boss: { one_more_per_turn: { extra: 1, from_phase: 2, ends_turn: ['saw'], stops: ['lock'], restarts: ['clamp'], source: 'x' } } }))
+    expect(s.enemies.boss!.oneMorePerTurn).toEqual({ extra: 1, fromPhase: 2, endsTurn: ['saw'], stops: ['lock'], restarts: ['clamp'] })
+    expect(stageBattleSetup({ stage: s, targeting: 'highest-hp', bigHelp: false }).waves[1]![0]!.oneMorePerTurn).toEqual(s.enemies.boss!.oneMorePerTurn)
+    expect(() => parseStage(file({}, { boss: { one_more_per_turn: { extra: 0 } } }))).toThrow(/one_more_per_turn\.extra must be a whole number from 1 to 4/)
+    expect(() => parseStage(file({}, { boss: { one_more_per_turn: { extra: 1, stops: ['nope'] } } }))).toThrow(/one_more_per_turn\.stops\[0\]/)
+  })
+
   it('reports bad entries; a decoded but unrun entry (modelled: false) or an unknown kind is a warning, not an error', () => {
     expect(() => withInteractions([{ kind: 'summon-defeated', summons: [] }])).toThrow(/needs hp_loss or toughness/)
     expect(() => withInteractions([{ kind: 'super-armor', dmg_reduction: 1, break_delay: 0, broken_dmg_taken: 0, break_self_damage: 0 }])).toThrow(/dmg_reduction must be below 1/)

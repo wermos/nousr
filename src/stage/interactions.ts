@@ -208,7 +208,24 @@ export interface SummonTimer {
   spd: number
   count: number
   actsOnPhaseChange: boolean
+  /** Its first turn at once when it appears (the battle event's SetActionDelay 0); false: after a full gauge. Default true. */
+  actsAtOnce?: boolean
+  /** It summons only while its side has fewer than this many units (the game's ByCompareCharacterNumber AllDarkTeam Less N). */
+  fieldBelow?: number
+  /**
+   * Per phase of its owner, what one turn summons (tools/gamedata/stages/summon-events.mjs), instead of `count` of each summon: each
+   * slot ONE summon, one of `keys` at `odds` (the game's RandomConfig; in expected value the kind behind its share most is picked, so a
+   * 50/50 slot alternates), its first turn after `delay` gauges. A phase not listed summons nothing.
+   */
+  phases?: readonly { phase: number, summons: readonly SummonSlot[] }[]
   source?: string
+}
+
+/** One summon of a summon timer's turn (`SummonTimer.phases`). */
+export interface SummonSlot {
+  keys: readonly string[]
+  odds: readonly number[]
+  delay: number
 }
 
 export interface PhaseSummons {
@@ -527,10 +544,37 @@ export function parseInteractions(
         break
       }
       case 'summon-timer': {
-        const e: SummonTimer = { kind: 'summon-timer', spd: need('spd'), count: need('count', 1), actsOnPhaseChange: raw.acts_on_phase_change === true, ...src }
+        const fieldBelow = num(raw.field_below)
+        const phases = raw.phases === undefined ? undefined : (Array.isArray(raw.phases) ? raw.phases : []).flatMap((p, j) => {
+          const phase = isRecord(p) ? num(p.phase) : undefined
+          const list = isRecord(p) && Array.isArray(p.summons) ? p.summons : undefined
+          if (phase === undefined || !Number.isInteger(phase) || phase < 1 || list === undefined) {
+            problems.push(`${where}.phases[${j}] must be { phase, summons: [{ keys, odds, delay }] }`)
+            return []
+          }
+          const summons = list.flatMap((x, k) => {
+            const keys = isRecord(x) && Array.isArray(x.keys) ? x.keys.filter((y): y is string => typeof y === 'string') : []
+            const odds = isRecord(x) && Array.isArray(x.odds) ? x.odds.map(num) : []
+            const delay = isRecord(x) ? num(x.delay) : undefined
+            if (keys.length === 0 || odds.length !== keys.length || odds.some((o) => o === undefined || o < 0) || delay === undefined || delay < 0) {
+              problems.push(`${where}.phases[${j}].summons[${k}] must be { keys, odds (one per key, 0 or more), delay (0 or more) }`)
+              return []
+            }
+            return [{ keys, odds: odds as number[], delay }]
+          })
+          return [{ phase, summons }]
+        })
+        const e: SummonTimer = {
+          kind: 'summon-timer', spd: need('spd'), count: need('count', 1), actsOnPhaseChange: raw.acts_on_phase_change === true,
+          ...(raw.acts_at_once === false && { actsAtOnce: false }), ...(fieldBelow !== undefined && { fieldBelow }), ...(phases !== undefined && { phases }), ...src,
+        }
         if (!(e.spd > 0)) problems.push(`${where}.spd must be above 0`)
         out.push(e)
-        readings.push(`${key}: a summon timer (SPD ${round(e.spd)}, acts at once) brings ${e.count} of each of its summons per turn${e.actsOnPhaseChange ? ', and acts at once again when it changes phase' : ''}`)
+        const per = phases === undefined
+          ? `${e.count} of each of its summons per turn`
+          : phases.map((p) => `in phase ${p.phase} ${p.summons.length} per turn (${p.summons.map((x) => `${x.keys.map((k, i) => `${k}${x.keys.length > 1 ? ` ${round(x.odds[i]! * 100)}%` : ''}`).join(' or ')}, first turn after ${round(x.delay * 100)}% of a gauge`).join('; ')})`).join(', ')
+        readings.push(`${key}: a summon timer (SPD ${round(e.spd)}, ${e.actsAtOnce === false ? 'first turn after a full gauge' : 'acts at once'}) brings ${per}` +
+          `${fieldBelow !== undefined ? ` while its side has fewer than ${fieldBelow} units` : ''}${e.actsOnPhaseChange ? ', and acts at once again when it changes phase' : ''}`)
         break
       }
       case 'phase-summons': {

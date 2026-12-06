@@ -150,6 +150,13 @@ export interface EnemySpec {
   shieldToughness?: Readonly<Record<string, number>>
   /** An extra action every turn, after its own (the game's OneMorePerTurn with an "if OneMore" decision: the Guide's Skill01). */
   perTurn?: EnemyAttack
+  /**
+   * A holder of the game's OneMorePerTurn (local fork 2026-12-07, framework ledger 74; decoded by tools/gamedata/stages/extra-actions.mjs):
+   * from phase `fromPhase` (default 1) every turn has `extra` more actions, each the NEXT of its own order, and after an attack with
+   * `extraTurns` n the turn has max(the extra actions left, n) more. An attack in `endsTurn` ends the turn's extra actions; one in
+   * `stops` ends them and the extra actions of later turns, until an attack in `restarts` (from its next turn).
+   */
+  oneMorePerTurn?: OneMorePerTurn
   /** Attack id to the attack used instead when fewer than `fieldBelow` enemies is not true. */
   conditional?: Readonly<Record<string, { else: EnemyAttack, fieldBelow: number }>>
   /** What a `kind: 'summon'` attack brings: each spec `count` times, while the field has room (5). */
@@ -183,6 +190,15 @@ export interface EnemySpec {
 export interface LockOn {
   attacks: readonly EnemyAttack[]
   spdPct: number
+}
+
+/** A OneMorePerTurn holder's extra actions every turn (`EnemySpec.oneMorePerTurn`). */
+export interface OneMorePerTurn {
+  extra: number
+  fromPhase?: number
+  endsTurn?: readonly string[]
+  stops?: readonly string[]
+  restarts?: readonly string[]
 }
 
 /** The timeline modifier id of a lock-on's SPD up. */
@@ -348,6 +364,10 @@ export class Enemies {
   private readonly lockQueue = new Map<UnitId, EnemyAttack[]>()
   /** Enemies that used a lock-on attack in the turn in progress (one per turn: see `LockOn`). */
   private readonly lockUsed = new Set<UnitId>()
+  /** OneMorePerTurn holders whose `stops` attack ended their extra actions (until a `restarts` attack). */
+  private readonly oneMoreStopped = new Set<UnitId>()
+  /** OneMorePerTurn a mechanic gives (`grantOneMorePerTurn`), over the enemy's own. */
+  private readonly oneMoreGrants = new Map<UnitId, OneMorePerTurn>()
   /** Enemy DoTs on allies, per ally and DoT key (`EnemyAttack.dot`). */
   private readonly allyDots = new Map<UnitId, Map<string, AllyDot>>()
   /** Per enemy: a turn order set by a mechanic (`setRotation`, a `tally-state`), used instead of its phase's or spec's. */
@@ -1368,14 +1388,44 @@ export class Enemies {
       return
     }
     const spec = this.specOf(enemy)
-    // Actions owed in this turn beyond the first (`extraTurns`, `perTurn`); a cap guards against data that would loop.
-    let owed = 1
+    // Actions owed in this turn after the current one (`extraTurns`, `oneMorePerTurn`, `perTurn`); a cap guards against data that would loop.
+    const holder = this.oneMoreOf(enemy)
+    let owed = 1 + (holder?.extra ?? 0)
     for (let n = 0; owed > 0 && n < MAX_ACTIONS_PER_TURN && this.has(enemy); n++) {
       owed -= 1
       const attack = this.takeAction(enemy, n === 0)
-      owed += spec.extraTurns?.[attack.id] ?? 0
+      const count = spec.extraTurns?.[attack.id] ?? 0
+      // A holder's OneMoreCount is SET by the skill (the extra actions left after it); otherwise the skill's actions add up.
+      owed = holder !== undefined ? Math.max(owed, count) : owed + count
+      // Its own OneMorePerTurn's removals and re-adds apply whether or not it holds it now (a stopped holder restarts).
+      const own = spec.oneMorePerTurn
+      if (own?.stops?.includes(attack.id) === true) this.oneMoreStopped.add(enemy)
+      if (holder !== undefined && (own?.stops?.includes(attack.id) === true || own?.endsTurn?.includes(attack.id) === true)) owed = 0
+      if (own?.restarts?.includes(attack.id) === true) this.oneMoreStopped.delete(enemy)
     }
     if (spec.perTurn !== undefined && this.has(enemy)) this.act(enemy, spec.perTurn)
+  }
+
+  /**
+   * The OneMorePerTurn this enemy holds now: a mechanic's grant (`grantOneMorePerTurn`), else its own (`EnemySpec.oneMorePerTurn`) from
+   * its phase `fromPhase` and while no `stops` attack ended it; undefined when none.
+   */
+  oneMoreOf(enemy: UnitId): OneMorePerTurn | undefined {
+    const granted = this.oneMoreGrants.get(enemy)
+    if (granted !== undefined) return granted
+    const own = this.specOf(enemy).oneMorePerTurn
+    if (own === undefined || this.oneMoreStopped.has(enemy) || this.state(enemy).phase < (own.fromPhase ?? 1)) return undefined
+    return own
+  }
+
+  /**
+   * A mechanic gives this enemy OneMorePerTurn (`extra` extra actions every turn: Hoolay's wolftroopers in Moon Rage), or takes the grant
+   * away (undefined).
+   */
+  grantOneMorePerTurn(enemy: UnitId, extra: number | undefined): void {
+    this.requireEnemy(enemy)
+    if (extra === undefined || extra <= 0) this.oneMoreGrants.delete(enemy)
+    else this.oneMoreGrants.set(enemy, { extra })
   }
 
   /**

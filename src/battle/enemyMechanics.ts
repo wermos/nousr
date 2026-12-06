@@ -543,12 +543,44 @@ export class EnemyMechanics {
     this.battle.addBattleEvent({
       id,
       baseSpd: t.spd,
-      takeTurn: () => {
-        this.battle.enemies.summonFor(enemy, t.count)
-      },
+      takeTurn: () => this.timerTurn(enemy, t),
     })
-    this.actsNext(id)
+    if (t.actsAtOnce !== false) this.actsNext(id)
   }
+
+  /**
+   * A summon timer's turn: while its side has fewer than `fieldBelow` units, `count` of each summon, or with `phases` its owner's
+   * phase's slots in order, each ONE summon of the kind behind its odds share most (expected value of the game's random pick: a 50/50
+   * slot alternates), first turn after the slot's `delay` gauges.
+   */
+  private timerTurn(owner: UnitId, t: SummonTimer): void {
+    const { enemies } = this.battle
+    if (!enemies.has(owner)) return
+    if (t.fieldBelow !== undefined && enemies.ids.length >= t.fieldBelow) return
+    if (t.phases === undefined) {
+      enemies.summonFor(owner, t.count)
+      return
+    }
+    const slots = t.phases.find((p) => p.phase === enemies.phaseOf(owner))?.summons ?? []
+    let picks = this.timerPicks.get(owner)
+    if (picks === undefined) this.timerPicks.set(owner, (picks = new Map()))
+    for (const slot of slots) {
+      const total = slot.keys.reduce((n, k) => n + (picks.get(k) ?? 0), 0)
+      let best = 0
+      let bestGap = -Infinity
+      slot.keys.forEach((k, i) => {
+        const gap = slot.odds[i]! * (total + 1) - (picks.get(k) ?? 0)
+        if (gap > bestGap + 1e-12) { best = i; bestGap = gap }
+      })
+      const key = slot.keys[best]!
+      const spec = enemies.specOf(owner).summons?.find((s) => s.spec.name === key)?.spec
+      if (spec === undefined) throw new Error(`${enemies.specOf(owner).name}: summon timer summon "${key}" is not one of its summons`)
+      if (enemies.summonOne(owner, spec, slot.delay) !== undefined) picks.set(key, (picks.get(key) ?? 0) + 1)
+    }
+  }
+
+  /** Per summon-timer owner: how many of each kind its timer summoned (`timerTurn`'s expected-value pick). */
+  private readonly timerPicks = new Map<UnitId, Map<string, number>>()
 
   /** Charging from an empty gauge; `protections` true puts the DMG reduction and Toughness Protection back (start, phase change). */
   private startCharging(enemy: UnitId, run: ChargeRun, protections: boolean): void {

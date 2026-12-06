@@ -173,9 +173,21 @@
         "skill03",
         "skill04"
       ],
+      "one_more_per_turn": {
+        "extra": 1,
+        "stops": [
+          "skill03",
+          "skill05"
+        ],
+        "restarts": [
+          "skill04",
+          "skill05"
+        ],
+        "source": "Config/ConfigCharacter/Monster/Monster_W4_Serpent_00_Config.json: Monster_W4_Serpent_00_PassiveSkillInitiate add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMorePerTurn: skill03, skill05; adds it back: skill04, skill05 (tools/gamedata/stages/extra-actions.mjs)"
+      },
       "rotation": {
         "confidence": "decoded",
-        "notes": "Monster_W4_Serpent_00_AI: AIFlag 1 Skill02 (Spew) -> 2 Skill03 (Menacing Warning, Charging + Whirl) -> 3 Skill04 (Vortex) -> 4 Skill01 (Whip) -> 5 Skill03 -> 6 Skill04 -> 1. In the two Charging steps, if it holds \"OneMore\" (an extra action) it uses Skill01 / Skill02 instead and stays on that step. Counter: Corkscrew Charge (talent) - while Whirl > 0, each enemy attack that hits it triggers Torque Counter (skill05, AoE 150% + Corrosion) and removes 1 Whirl, at most once per acting unit's turn; Whirl 0 dispels the Charging, so Vortex does not happen. Menacing Warning's param 5 is read as the Whirl stacks (inferred). Vortex params [3.5, 0.5, 0.2, 0.5, 2]: 350% base; the per-Whirl bonus and Corrosion conversion constants are not decoded.",
+        "notes": "Monster_W4_Serpent_00_AI: AIFlag 1 Skill02 (Spew) -> 2 Skill03 (Menacing Warning, Charging + Whirl) -> 3 Skill04 (Vortex) -> 4 Skill01 (Whip) -> 5 Skill03 -> 6 Skill04 -> 1. In the two Charging steps, if it holds \"OneMore\" (an extra action) it uses Skill01 / Skill02 instead and stays on that step. Counter: Corkscrew Charge (talent) - while Whirl > 0, each enemy attack that hits it triggers Torque Counter (skill05, AoE 150% + Corrosion) and removes 1 Whirl, at most once per acting unit's turn; Whirl 0 dispels the Charging, so Vortex does not happen. Menacing Warning's param 5 is read as the Whirl stacks (inferred). Vortex params [3.5, 0.5, 0.2, 0.5, 2]: 350% base; the per-Whirl bonus and Corrosion conversion constants are not decoded. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Serpent_00_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W4_Serpent_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "mechanics": [
@@ -346,9 +358,16 @@
         "skill02",
         "skill03"
       ],
+      "one_more_per_turn": {
+        "extra": 1,
+        "stops": [
+          "skill04"
+        ],
+        "source": "Config/ConfigCharacter/Monster/Monster_W2_Valkyrie02_00_Config.json: Monster_W2_Valkyrie02_00_PassiveSkillInitiate add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMorePerTurn: skill04 (tools/gamedata/stages/extra-actions.mjs)"
+      },
       "rotation": {
         "confidence": "decoded",
-        "notes": "Monster_W2_Valkyrie02_00_AI: counter 1 Skill01 (Adjudicate) -> 2 Skill02 (Subdue) -> 3 Skill02 -> 4 Skill03 (Revert Yin and Yang, AoE) -> 1. Priority override: when an ally has Strong Reverberation (Subdue/Revert inflict Reverberation; the next hit on that ally turns it into Strong Reverberation = cannot act), its next action is Heaven's Fall (skill04, 400% +extra) on that ally, or skill06 if the ally lost the state. Reverberation chance params: Subdue [3.6, 0.7, 2], Revert [3, 0.35, 2] (base chance 70% / 35%, 2 turns - inferred).",
+        "notes": "Monster_W2_Valkyrie02_00_AI: counter 1 Skill01 (Adjudicate) -> 2 Skill02 (Subdue) -> 3 Skill02 -> 4 Skill03 (Revert Yin and Yang, AoE) -> 1. Priority override: when an ally has Strong Reverberation (Subdue/Revert inflict Reverberation; the next hit on that ally turns it into Strong Reverberation = cannot act), its next action is Heaven's Fall (skill04, 400% +extra) on that ally, or skill06 if the ally lost the state. Reverberation chance params: Subdue [3.6, 0.7, 2], Revert [3, 0.35, 2] (base chance 70% / 35%, 2 turns - inferred). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W2_Valkyrie02_00_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W2_Valkyrie02_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "mechanics": [
@@ -635,6 +654,10 @@
         "skill01": 180,
         "skill04": 180
       },
+      "one_more_per_turn": {
+        "extra": 1,
+        "source": "Config/ConfigCharacter/Monster/Monster_W4_Serpent_01_Config.json: Monster_W4_Serpent_01_PassiveSkill add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN) (tools/gamedata/stages/extra-actions.mjs)"
+      },
       "conditional": {
         "skill02": {
           "else": "skill05",
@@ -670,7 +693,7 @@
             "note": "Phase 2 (Phase_Flag 2; Monster_W4_Serpent_01_ChangePhase1 sets AIFlag 1): 1 Skill05 (Clamps) -> 2 Skill02 (summon) -> 3 Skill06 Name the Culprit (the first action of its turn holds OneMore: OneMorePerTurn; extra-actions.mjs) -> 4 Skill07 Hemotort Decapitation -> 5 Skill03 Glower (+2 extra actions: Teethgrind, AIFlag 6 summon-or-Clamps; then Teethgrind, Saw) -> 7 summon-or-Clamps -> 8 Name the Culprit -> 4 ... Recording 06.42.19.30: Name the Culprit 6:12, Decapitation 6:21, Glower + Teethgrind + Execution in Place 7:01-7:05, Name the Culprit 9:31, Decapitation 9:34, Glower + Teethgrind + Execution in Place 9:53-9:56. Not modelled: a break while Name the Culprit charges resets AIFlag to 1 (Charge02 OnBeingBreak); with Decapitation at once no ally acts between."
           }
         ],
-        "notes": "Monster_W4_Serpent_01_AI. Summons \"Ichor Memosprite: Pheasant\" (4062010) with Execution in Place (Skill02_Phase02: two SummonMonster tasks = 2 Pheasants per use); each Pheasant eliminated reduces the Judge's Toughness. Teethgrind / Saw on a Shielded target reduce the Judge's own Toughness instead (not below 1). Talent Expedite Verdict [0.5, 2, 0.5, 0.2]: takes less DMG while not Broken, Break delays it further and deals Imaginary DMG to it, more DMG taken while Broken. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Serpent_01_Config.json: skill abilities set OneMorePerTurn.OneMoreCount (skill03 2); branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Monster_W4_Serpent_01_AI. Summons \"Ichor Memosprite: Pheasant\" (4062010) with Execution in Place (Skill02_Phase02: two SummonMonster tasks = 2 Pheasants per use); each Pheasant eliminated reduces the Judge's Toughness. Teethgrind / Saw on a Shielded target reduce the Judge's own Toughness instead (not below 1). Talent Expedite Verdict [0.5, 2, 0.5, 0.2]: takes less DMG while not Broken, Break delays it further and deals Imaginary DMG to it, more DMG taken while Broken. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Serpent_01_Config.json: skill abilities set OneMorePerTurn.OneMoreCount or add OneMore (skill03 2); branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W4_Serpent_01_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "summons": [

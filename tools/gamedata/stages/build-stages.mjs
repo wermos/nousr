@@ -17,6 +17,7 @@ import { resolveInteractions } from './interactions.mjs'
 import { activeMarkers, traitInteractions, traitLines } from './traits.mjs'
 import { decodePhases } from './phases.mjs'
 import { decodeExtraTurns } from './extra-actions.mjs'
+import { decodeSummonEvents } from './summon-events.mjs'
 import { decodeSkillSummons } from './summons.mjs'
 import { decodePunchline } from './punchline.mjs'
 import { decodeDeathRattle } from './death-rattle.mjs'
@@ -222,9 +223,17 @@ function profile(monsterId, scale, ctx) {
   const phased = decodePhases({ jsonConfig: e.template.JsonConfig, skills, rot, maxPhaseFromSkills })
   const summonKeys = e.summons.map((s) => `${slug(enemyStats(d, s, scale).name)}-${s}`)
   // Extra actions: decoded from the ability files (extra-actions.mjs) for any monster, plus the hand-read ones (rotations.mjs).
-  const decodedTurns = decodeExtraTurns(e.template.JsonConfig)
+  const decodedTurns = decodeExtraTurns(e.template.JsonConfig, { aiPath: e.aiPath, phaseEntries: phased?.phases ?? [] })
   const extraTurns = { ...(decodedTurns?.extraTurns ?? {}), ...(rot.extra_turns ?? {}) }
   for (const k of Object.keys(extraTurns)) if (!ids.has(k)) delete extraTurns[k]
+  // A OneMorePerTurn holder's extra action every turn (extra-actions.mjs), unless its hand rotation already writes its turns: a
+  // `per_turn` action (the Guide) or OneMore chains "a+b" (the Silver Knight) are that extra action.
+  const handTurns = rot.per_turn !== undefined || [rot.pattern, rot.opening, ...(rot.phases ?? []).flatMap((p) => [p.pattern, p.opening])].some((l) => (l ?? []).some((k) => k.includes('+')))
+  const keepIds = (l) => (l ?? []).filter((k) => ids.has(k))
+  const pt = decodedTurns?.perTurn
+  const oneMorePerTurn = pt && !handTurns
+    ? { ...pt, ...(pt.ends_turn && { ends_turn: keepIds(pt.ends_turn) }), ...(pt.stops && { stops: keepIds(pt.stops) }), ...(pt.restarts && { restarts: keepIds(pt.restarts) }) }
+    : undefined
   // A lock-on: { count, attack, last, spd_pct } -> the attacks it brings, in order.
   const lockOn = rot.lock_on ? Object.fromEntries(Object.entries(withParams(rot.lock_on, skills, 'lock_on')).map(([k, l]) => [k, {
     attacks: Array.from({ length: l.count }, (_, i) => (i === l.count - 1 && l.last ? l.last : l.attack)),
@@ -261,11 +270,33 @@ function profile(monsterId, scale, ctx) {
     initialDelayOf: (id) => v(d.templates.get(d.monsters.get(id).MonsterTemplateID).InitialDelayRatio) ?? 0,
   })
   for (const x of skillSummons) for (const c of x.covers) mechanics.delete(c)
+  // Summon timers (a battle event that summons on its turns), decoded generically (summon-events.mjs); a hand-read one (interactions.mjs:
+  // Yabuli's Lysisgenesis, with its phase-change advance) takes precedence.
+  const handTimer = (inter?.interactions ?? []).some((x) => x.kind === 'summon-timer')
+  const summonEvents = decodeSummonEvents({
+    e, skills, maxPhase: Math.max(maxPhaseFromSkills, phased?.phases.length ?? 1), ratios: e.ratios,
+    keyOf: (id) => (e.summons.includes(id) ? `${slug(enemyStats(d, id, scale).name)}-${id}` : undefined),
+    initialDelayOf: (id) => v(d.templates.get(d.monsters.get(id).MonsterTemplateID).InitialDelayRatio) ?? 0,
+  })
+  const timers = handTimer ? [] : summonEvents
+  // Cross-check of a hand-read timer against the generic decoding: the same number of summons per turn in every decoded phase.
+  if (handTimer) {
+    const hand = inter.interactions.find((x) => x.kind === 'summon-timer')
+    for (const p of summonEvents[0]?.phases ?? []) {
+      if (p.summons.length !== hand.count) throw new Error(`${e.name}: hand summon-timer count ${hand.count}, summon-events.mjs decodes ${p.summons.length} in phase ${p.phase}`)
+    }
+    if (summonEvents[0]) hand.source += `; summon-events.mjs decodes the same count per phase (delays ${summonEvents[0].phases.map((p) => `phase ${p.phase}: ${p.summons.map((x) => x.delay).join('/')}`).join(', ')}; the hand entry uses the summons' own InitialDelayRatio)`
+  }
+  for (const x of timers) {
+    if (x.modelled === false) continue
+    for (const c of x.covers) mechanics.delete(c)
+    for (const m of [...mechanics]) if (m.startsWith('summon-timer:')) mechanics.delete(m)
+  }
   // On-death passives (death-rattle.mjs, decoded for any monster); a hand-read death blast (interactions.mjs: the Speartip's marked
   // variant) takes precedence.
   const handBlast = (inter?.interactions ?? []).some((x) => x.kind === 'death-blast')
   const deathRattle = handBlast ? [] : decodeDeathRattle({ e, skills })
-  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...deathRattle]
+  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle]
   const idx = abilityIndex()
   const unresolved = e.template.JsonConfig ? configAbilityNames(readConfig(e.template.JsonConfig)).filter((n) => !idx.abilities.has(n) && !isCameraAbility(n)) : []
   const nonWeak = Object.entries(e.res).filter(([el]) => !e.weaknesses.includes(el)).map(([, r]) => r)
@@ -302,12 +333,14 @@ function profile(monsterId, scale, ctx) {
     lock_on: lockOn,
     shield_toughness: shieldToughness,
     per_turn: rot.per_turn,
+    one_more_per_turn: oneMorePerTurn,
     conditional: rot.conditional,
     rotation: {
       confidence: rot.confidence,
       phases: rot.phases,
       notes: rot.notes + (missing.length ? ` Pattern entries without a matching active skill were dropped: ${missing.join(', ')}.` : '') +
-        (decodedTurns ? ` Extra actions decoded: ${decodedTurns.source}.` : ''),
+        (decodedTurns ? ` Extra actions decoded: ${decodedTurns.source}.` : '') +
+        (pt && handTurns ? ` It holds OneMorePerTurn; its extra actions are the hand rotation's per_turn / OneMore chains (no one_more_per_turn).` : ''),
       source: rot.source,
     },
     summons: e.summons.length ? e.summons.map((s) => `${slug(enemyStats(d, s, scale).name)}-${s}`) : undefined,
@@ -631,6 +664,22 @@ function checks(files) {
   for (const [what, ok] of seen) {
     if (!ok) bad++
     console.log(`  ${ok ? 'ok  ' : 'MISS'} recording (ledger 48): ${what}`)
+  }
+  // Recording 2026.12.07 01.11.22.49 (ledger 74): Hoolay's and the Rebel's "Extra Action" (OneMorePerTurn holders), the Rebel's
+  // Performance Rehearsal as its extra action with Time to Rock! alone the next turn, the Decaying Shadow attacking on its first turn.
+  const n1 = files.find((x) => x.id === 'moc-1036-12-node1')
+  const hoolay = byMonster(n1, 2034010)
+  const rebel74 = byMonster(n1, 5013010)
+  const shadow = byMonster(n1, 800304016)
+  const seen74 = [
+    ['Hoolay: an extra action every turn (OneMorePerTurn)', hoolay?.one_more_per_turn?.extra === 1 && hoolay.one_more_per_turn.stops === undefined],
+    ['Rebel: an extra action every turn, Performance Rehearsal stops it, Time to Rock! adds it back',
+      rebel74?.one_more_per_turn?.extra === 1 && JSON.stringify(rebel74.one_more_per_turn.stops) === '["skill03"]' && JSON.stringify(rebel74.one_more_per_turn.restarts) === '["skill04"]'],
+    ['Decaying Shadow: its opener (Skill01, a bare OneMore) gives 1 extra action', shadow?.extra_turns?.skill01 === 1],
+  ]
+  for (const [what, ok] of seen74) {
+    if (!ok) bad++
+    console.log(`  ${ok ? 'ok  ' : 'MISS'} recording (ledger 74): ${what}`)
   }
   // Game text (framework/endgame/as-3022-boss-traits.md, MonsterStatusConfig, BattleEventConfig 20058; ledger 56).
   const as = (n, id) => byMonster(files.find((x) => x.id === `as-3023-4-node${n}`), id)

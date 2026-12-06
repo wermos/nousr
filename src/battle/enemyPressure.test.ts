@@ -132,6 +132,48 @@ describe('the enemy\'s own order', () => {
     expect(log[4]!.split(' ')[1]).toBe('s5')
   })
 
+  it('oneMorePerTurn: a holder takes `extra` more actions every turn, each the next step of its pattern (Hoolay, ledger 74)', () => {
+    const [a, b2, c] = [atk('a'), atk('b'), atk('c')]
+    const { b, log } = battle(boss([a, b2, c], { oneMorePerTurn: { extra: 1 } }), 2)
+    b.run()
+    expect(log).toEqual(['100 a', '100 b', '200 c', '200 a'])
+  })
+
+  it("oneMorePerTurn: a skill count is SET over the per-turn extra (the Judge's Glower: 2 extra actions, not 3)", () => {
+    const [g, b2, c, d] = [atk('glower'), atk('b'), atk('c'), atk('d')]
+    const { b, log } = battle(boss([g, b2, c, d], { oneMorePerTurn: { extra: 1 }, extraTurns: { glower: 2 } }), 2)
+    b.run()
+    expect(log).toEqual(['100 glower', '100 b', '100 c', '200 d', '200 glower', '200 b', '200 c'])
+  })
+
+  it("oneMorePerTurn: endsTurn ends the turn's extra actions; stops ends them until a restarts attack (the Rocking Rebel)", () => {
+    const [s1, s3, s4, s2, s5] = [atk('s1'), atk('s3'), atk('s4'), atk('s2'), atk('s5')]
+    // Rebel: Sweep + Performance Rehearsal (removes OneMorePerTurn), Time to Rock! alone (adds it back for the next turn), Sweep + Get Hyped!
+    const rebel = boss([s1, s3, s4, s2, s5], { oneMorePerTurn: { extra: 1, stops: ['s3'], restarts: ['s4'] } })
+    const r = battle(rebel, 4)
+    r.b.run()
+    expect(r.log).toEqual(['100 s1', '100 s3', '200 s4', '300 s2', '300 s5', '400 s1', '400 s3'])
+    // endsTurn: no extra action after it in this turn, the next turn has its extra again.
+    const ends = battle(boss([s1, s3, s4], { oneMorePerTurn: { extra: 1, endsTurn: ['s1'] } }), 2)
+    ends.b.run()
+    expect(ends.log).toEqual(['100 s1', '200 s3', '200 s4'])
+  })
+
+  it("oneMorePerTurn: fromPhase holds from that phase on; a mechanic's grant gives it to an enemy without one", () => {
+    const [a, b2] = [atk('a'), atk('b')]
+    const late = battle(boss([a, b2], { oneMorePerTurn: { extra: 1, fromPhase: 2 } }), 2)
+    late.b.run()
+    expect(late.log).toEqual(['100 a', '200 b'])
+    const granted = battle(boss([a, b2]), 3)
+    granted.b.timeline.bus.on('enemyAttack', () => {
+      if (granted.b.timeline.now > 150) granted.b.enemies.grantOneMorePerTurn('enemy1', 1)
+    }, { priority: -1 })
+    granted.b.run()
+    // Granted during its AV-200 action: the turn had started without it (the game adds OneMore at the turn's start), so AV 300 is the
+    // first turn with two actions.
+    expect(granted.log).toEqual(['100 a', '200 b', '300 a', '300 b'])
+  })
+
   it('perTurn: an extra action every turn after its own', () => {
     const { b, log } = battle(boss([atk('x')], { perTurn: atk('y') }), 2)
     b.run()

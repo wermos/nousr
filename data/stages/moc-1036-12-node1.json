@@ -187,9 +187,19 @@
         "skill02",
         "skill05"
       ],
+      "one_more_per_turn": {
+        "extra": 1,
+        "stops": [
+          "skill03"
+        ],
+        "restarts": [
+          "skill04"
+        ],
+        "source": "Config/ConfigCharacter/Monster/Monster_W4_Claymore_02_Config.json: Monster_W4_Claymore_02_PassiveSkillInitiate add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMorePerTurn: skill03; adds it back: skill04 (tools/gamedata/stages/extra-actions.mjs)"
+      },
       "rotation": {
         "confidence": "decoded",
-        "notes": "Monster_W4_Claymore_02_AI: AIFlag 1 Sweep the Left (Skill01; Skill02 if the left slots are empty) -> 3 Performance Rehearsal (Skill03, Charging; if it holds OneMore it sweeps instead) -> 4 Time to Rock! (Skill04, AoE 500%) -> 2 Sweep the Right -> 5 Get Hyped! (Skill05: SPD up to other enemies; in Frenzied Rendition it instead damages them and gives the player Punchline) -> 1. Charging is cancelled when an Aha Instant triggers (gives Punchline, it takes more DMG): with the current period's cycle-start Aha turn, Time to Rock! is often cancelled.",
+        "notes": "Monster_W4_Claymore_02_AI: AIFlag 1 Sweep the Left (Skill01; Skill02 if the left slots are empty) -> 3 Performance Rehearsal (Skill03, Charging; if it holds OneMore it sweeps instead) -> 4 Time to Rock! (Skill04, AoE 500%) -> 2 Sweep the Right -> 5 Get Hyped! (Skill05: SPD up to other enemies; in Frenzied Rendition it instead damages them and gives the player Punchline) -> 1. Charging is cancelled when an Aha Instant triggers (gives Punchline, it takes more DMG): with the current period's cycle-start Aha turn, Time to Rock! is often cancelled. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Claymore_02_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W4_Claymore_02_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "mechanics": [
@@ -367,9 +377,12 @@
         "skill04",
         "skill03"
       ],
+      "extra_turns": {
+        "skill01": 1
+      },
       "rotation": {
         "confidence": "decoded",
-        "notes": "Monster_XP_Elite02_01_AI: flag 0 Skill01 (Enhance, opening only) -> 1 Skill02 (300%) -> 3 Skill03 (500%) -> 4 Skill05 (Binding: Charging, 9 Gauge Recollection) -> 5 Skill04 (Liberation, bounce 225% per stack left; Skill06 = fails if 0 stacks) -> 6 Skill03 -> 1. Talent Fleeting Veil: takes slightly less Basic/Skill/Ult/FuA DMG (params [0.1, 0.2, 0.5]) and may Imprison.",
+        "notes": "Monster_XP_Elite02_01_AI: flag 0 Skill01 (Enhance, opening only) -> 1 Skill02 (300%) -> 3 Skill03 (500%) -> 4 Skill05 (Binding: Charging, 9 Gauge Recollection) -> 5 Skill04 (Liberation, bounce 225% per stack left; Skill06 = fails if 0 stacks) -> 6 Skill03 -> 1. Talent Fleeting Veil: takes slightly less Basic/Skill/Ult/FuA DMG (params [0.1, 0.2, 0.5]) and may Imprison. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_XP_Elite02_01_Config.json: skill abilities set OneMorePerTurn.OneMoreCount or add OneMore (skill01 1); branch \"holds OneMore\" read as false (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_XP_Elite02_01_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "mechanics": [
@@ -577,12 +590,71 @@
           }
         }
       ],
+      "interactions": [
+        {
+          "kind": "summon-timer",
+          "spd": 138.6,
+          "count": 1,
+          "acts_on_phase_change": false,
+          "field_below": 5,
+          "phases": [
+            {
+              "phase": 1,
+              "summons": [
+                {
+                  "keys": [
+                    "sableclaw-wolftrooper-203201003",
+                    "eclipse-wolftrooper-203202004"
+                  ],
+                  "odds": [
+                    0.5,
+                    0.5
+                  ],
+                  "delay": 0.15
+                }
+              ]
+            },
+            {
+              "phase": 2,
+              "summons": [
+                {
+                  "keys": [
+                    "sableclaw-wolftrooper-203201003",
+                    "eclipse-wolftrooper-203202004"
+                  ],
+                  "odds": [
+                    0.5,
+                    0.5
+                  ],
+                  "delay": 0.15
+                },
+                {
+                  "keys": [
+                    "sableclaw-wolftrooper-203201003",
+                    "eclipse-wolftrooper-203202004"
+                  ],
+                  "odds": [
+                    0.5,
+                    0.5
+                  ],
+                  "delay": 0.33
+                }
+              ]
+            }
+          ],
+          "source": "Config/ConfigCharacter/Monster/Monster_W2_LycanKing_00_Config.json: Monster_W2_LycanKing_00_PassiveSkillInitiate CreateBattleEvent 20008 (BattleEventConfig Speed 105 x HardLevel SPD; OnAdd SetActionDelay 0: acts at once); each turn BattleEventAbility_Monster_W2_LycanKing_00_SummonMonster while AllDarkTeam < 5: phase 1: WolfID01, delay P3_Lycan01Delay = SkillP03[1] | WolfID02, delay P3_Lycan01Delay = SkillP03[1] / phase 2: WolfID01, delay P3_Lycan01Delay = SkillP03[1] | WolfID02, delay P3_Lycan01Delay = SkillP03[1]; WolfID01, delay P4_Lycan02Delay = SkillP03[2] | WolfID02, delay P4_Lycan02Delay = SkillP03[2] (tools/gamedata/stages/summon-events.mjs)"
+        }
+      ],
       "pattern": [
         "skill01",
         "skill02",
         "skill01",
         "skill03"
       ],
+      "one_more_per_turn": {
+        "extra": 1,
+        "source": "Config/ConfigCharacter/Monster/Monster_W2_LycanKing_00_Config.json: Monster_W2_LycanKing_00_PassiveSkillInitiate add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN) (tools/gamedata/stages/extra-actions.mjs)"
+      },
       "rotation": {
         "confidence": "inferred",
         "phases": [
@@ -607,7 +679,7 @@
             "note": "Phase 2 restarts the same AIFlag 1-4 loop: Monster_W2_LycanKing_00_PassiveSkill_Insert (the phase change) sets AIFlag 1 (decoded 2026-12-05). The AIFlag 5-10 loop (skill04 Barrenness of Earth Gouged, skill02, skill01, skill02, skill01, skill03) is the Moon Rage loop, not phase 2: MMonster_W2_LycanKing_00_RageStatus / RageStatusPhase2 OnStack set AIFlag 5, OnDestroy sets 1 (moon-rage, not modelled)."
           }
         ],
-        "notes": "Monster_W2_LycanKing_00_AI. Lupine Chase Calls Bloody Gleam (skill05, 500% + Terror Grip) fires when Irate stacks reach the threshold in Moon Rage (talent Moonhowl Lupus, params [8, 3, 180, 4, 0.25]); Irate drops by 1 per attack from the player. \"Summon the Pack\" is a separate Action Order unit that summons Sableclaw / Eclipse Wolftroopers on its turns (talent To My Howls the Pack Obeys).",
+        "notes": "Monster_W2_LycanKing_00_AI. Lupine Chase Calls Bloody Gleam (skill05, 500% + Terror Grip) fires when Irate stacks reach the threshold in Moon Rage (talent Moonhowl Lupus, params [8, 3, 180, 4, 0.25]); Irate drops by 1 per attack from the player. \"Summon the Pack\" is a separate Action Order unit that summons Sableclaw / Eclipse Wolftroopers on its turns (talent To My Howls the Pack Obeys). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W2_LycanKing_00_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W2_LycanKing_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "summons": [
@@ -615,9 +687,6 @@
         "eclipse-wolftrooper-203202004"
       ],
       "mechanics": [
-        "summon:sableclaw-wolftrooper-203201003",
-        "summon:eclipse-wolftrooper-203202004",
-        "summon-timer:summon-the-pack",
         "moon-rage",
         "boss-phases:2"
       ],

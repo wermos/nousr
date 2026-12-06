@@ -981,9 +981,19 @@
         "skill03",
         "skill04"
       ],
+      "one_more_per_turn": {
+        "extra": 1,
+        "stops": [
+          "skill03"
+        ],
+        "restarts": [
+          "skill04"
+        ],
+        "source": "Config/ConfigCharacter/Monster/Monster_W4_Griffin_00_Config.json: Monster_W4_Griffin_00_PassiveSkillInitiate add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMorePerTurn: skill03; adds it back: skill04 (tools/gamedata/stages/extra-actions.mjs)"
+      },
       "rotation": {
         "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W4_Griffin_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill02 | AIFlag=3: Skill01 | AIFlag=4: Skill03 | AIFlag=5: Skill04. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "notes": "Config/ConfigAI/Monster_W4_Griffin_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill02 | AIFlag=3: Skill01 | AIFlag=4: Skill03 | AIFlag=5: Skill04. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Griffin_00_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W4_Griffin_00_AI.json"
       },
       "summons": [
@@ -1522,9 +1532,22 @@
         "skill05",
         "skill06"
       ],
+      "one_more_per_turn": {
+        "extra": 1,
+        "ends_turn": [
+          "skill06"
+        ],
+        "stops": [
+          "skill05"
+        ],
+        "restarts": [
+          "skill06"
+        ],
+        "source": "Config/ConfigCharacter/Monster/Monster_W5_Ripper_00_Config_FantasticStory.json: Monster_W5_Ripper_00_Passive01_FantasticStory, Monster_W5_Ripper_00_PassiveSkill_Insert add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMore: skill06; removes OneMorePerTurn: skill05; adds it back: skill06 (tools/gamedata/stages/extra-actions.mjs)"
+      },
       "rotation": {
         "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W5_Ripper_00_AI_FantasticStory.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 (else Skill03 if ByCompareCharacterNumber(TargetType=AllLightTeam Predicate=ByAny(PredicateList=[ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Parasitism_FantasticStory), ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Flesh)]) CompareType=\"Greater\" CompareNumber=0)) | AIFlag=2: Skill04 | AIFlag=3: Skill01 (else Skill03 if ByCompareCharacterNumber(TargetType=AllLightTeam Predicate=ByAny(PredicateList=[ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Parasitism_FantasticStory), ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Flesh)]) CompareType=\"Greater\" CompareNumber=0)) | AIFlag=4: Skill05 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=5: Skill06. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
+        "notes": "Config/ConfigAI/Monster_W5_Ripper_00_AI_FantasticStory.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 (else Skill03 if ByCompareCharacterNumber(TargetType=AllLightTeam Predicate=ByAny(PredicateList=[ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Parasitism_FantasticStory), ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Flesh)]) CompareType=\"Greater\" CompareNumber=0)) | AIFlag=2: Skill04 | AIFlag=3: Skill01 (else Skill03 if ByCompareCharacterNumber(TargetType=AllLightTeam Predicate=ByAny(PredicateList=[ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Parasitism_FantasticStory), ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Flesh)]) CompareType=\"Greater\" CompareNumber=0)) | AIFlag=4: Skill05 (else Skill01 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=5: Skill06. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W5_Ripper_00_Config_FantasticStory.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W5_Ripper_00_AI_FantasticStory.json"
       },
       "summons": [
