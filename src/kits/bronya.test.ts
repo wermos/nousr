@@ -11,8 +11,8 @@ import type { Kit } from './kit'
 import { BATTLEFIELD_MODIFIER, Bronya, bronyaScalings, E2_SPD_MODIFIER, SKILL_MODIFIER, TECHNIQUE_MODIFIER, ULT_MODIFIER } from './bronya'
 
 /**
- * Bronya (1101) against a fake kernel. Her CRIT DMG is 100%, or 150% while her own `ultBuff` switch is on (so a reading that wrongly
- * includes her own Ultimate boost shows). The generic enemy is slowed to SPD 1 where a test needs only allies to act.
+ * Bronya (1101) against a fake kernel. Her sheet (basic) CRIT DMG is 80% (`stats.critDmg`); in battle the kernel reports 100%, or 150%
+ * while her own `ultBuff` switch is on (so a reading that wrongly takes in-battle CRIT DMG, or her own Ultimate boost, shows). The generic enemy is slowed to SPD 1 where a test needs only allies to act.
  */
 
 const generic = loadEnemyProfile('generic-moc')
@@ -55,7 +55,7 @@ const bronya = (eidolon: number, baseSpd: number): MemberSetup => ({
   kit: Bronya,
   eidolon,
   affinitiveEidolon: false,
-  stats: { maxHp: 1e9, def: 1000, baseSpd },
+  stats: { maxHp: 1e9, def: 1000, baseSpd, critDmg: 0.8 },
   kernel: { unit: { characterId: '1101', lightConeId: '23003', eidolon, superimposition: 1 }, build: noBuild },
 })
 const ally = (key: string, baseSpd: number): MemberSetup => ({
@@ -176,12 +176,13 @@ describe('Bronya: Skill', () => {
 })
 
 describe('Bronya: Ultimate', () => {
-  it('costs 120, +5; every character holds it for 2 turns; the CRIT DMG snapshot reaches teammates as teammateCDValue', () => {
+  it('costs 120, +5; every character holds it for 2 turns; her sheet CRIT DMG (CriticalDamageBase) reaches teammates as teammateCDValue', () => {
     const s = setup()
     s.ult()
     expect(s.energy()).toBe(5)
     for (const key of ['bronya', 'dps', 'sup']) expect(s.mods.get(key, ULT_MODIFIER)?.turnsLeft, key).toBe(2)
-    expect(s.told()).toMatchObject({ ultBuff: true, teammateCDValue: 1.0 })
+    // 80% from her basic stats, not the 100% the kernel reports in battle.
+    expect(s.told()).toMatchObject({ ultBuff: true, teammateCDValue: 0.8 })
     expect(s.own().ultBuff).toBe(true)
   })
 
@@ -190,8 +191,14 @@ describe('Bronya: Ultimate', () => {
     s.ult()
     expect(s.own().ultBuff).toBe(true)
     s.ult()
-    // With her own boost the fake kernel reports 150%; the snapshot must read 100%.
-    expect(s.told().teammateCDValue).toBe(1.0)
+    // With her own boost the fake kernel reports 150%; the snapshot reads her sheet, 80%.
+    expect(s.told().teammateCDValue).toBe(0.8)
+  })
+
+  it('refuses an Ultimate when the member has no basic CRIT DMG (a scenario run always sets it)', () => {
+    const s = setup()
+    delete (s.battle.member('bronya').stats as { critDmg?: number }).critDmg
+    expect(() => s.ult()).toThrow(/no stats.critDmg/)
   })
 
   it('without it, teammateCDValue is 0 and ultBuff is off (also once it has run out on the attacker)', () => {

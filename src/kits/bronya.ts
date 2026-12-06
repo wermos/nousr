@@ -22,9 +22,12 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Ultimate (The Belobog March): costs 120, +5 energy. All allies' ATK +55% (E3: 59.4%) and CRIT DMG + 16% (E3: 16.8%) of her CRIT DMG
  *   + 20% (E3: 21.6%) for 2 turns (`ULT_MODIFIER` on every character, counted at the end of each holder's own turns). The config adds it
  *   with `LifeStepImmediately`, so a holder whose turn is in progress (an Ultimate cast after that ally's action, before its turn ends)
- *   counts that turn. Her CRIT DMG is read when the Ultimate is used (the config's `SetDynamicValueByProperty CriticalDamageBase` at the
- *   cast: a snapshot), without the boost of an earlier Ultimate she still holds (Fribbels marks it unconvertible). Fribbels: `ultBuff` +
- *   `teammateCDValue` (the snapshot) for a teammate; for herself `ultBuff` alone (Fribbels converts her own live CRIT DMG).
+ *   counts that turn. Her CRIT DMG is read when the Ultimate is used (`Bronya_00_Skill03_Phase02`: `SetDynamicValueByProperty
+ *   MDF_CriticalDamageBase ReadTarget Caster Value CriticalDamageBase` at the cast: a snapshot) from her sheet: the member's basic CRIT DMG
+ *   (`MemberSetup.stats.critDmg`, the kernel's basic stats: base, traces, light cone, relics, always-on set parts), so no in-battle buff
+ *   (a teammate's Broken Keel, an earlier Ultimate of hers) reaches it. Fribbels: `ultBuff` + `teammateCDValue` (the snapshot) for a
+ *   teammate; for herself `ultBuff` alone: Fribbels' `BronyaCdConditional` converts her own live CRIT DMG, not the snapshot. Her own
+ *   damage is one Basic ATK a turn, so that difference is left (framework review BR-2).
  * - Technique (Banner of Command): with her technique on (K31), all allies' ATK +15% for 2 turns at the start of the battle (config: the
  *   first wave only; `TECHNIQUE_MODIFIER` on every character, their own turns). Fribbels `techniqueBuff`.
  * - Traces: Command (above), Battlefield (all allies' DEF +20% for 2 turns at the start of the battle: `BATTLEFIELD_MODIFIER`, Fribbels
@@ -43,8 +46,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * teammate's hit the same plus `teammateCDValue`.
  *
  * IN-GAME CHECK notes (readings the text and the decoded data do not settle):
- * - The Ultimate's CRIT DMG reads her in-battle CRIT DMG at the cast (`Battle.combatStats`, team buffs such as Broken Keel's included).
- *   The config reads her `CriticalDamageBase` property, which may leave in-battle buffs out.
+ * - What the game's `CriticalDamageBase` holds: read here as the character screen's CRIT DMG without in-battle buffs (Fribbels' basic
+ *   stats, which count a relic set's always-on 2-piece CRIT DMG as part of it).
  * - The Ultimate's 2 turns with `LifeStepImmediately`: the turn in progress of the holder whose turn it is counts.
  * - E1's cooldown covers her next turn (lifetime 1 given during her own turn).
  * - E2: "after taking action" is after the target's next action of any kind (its Ultimate included), whichever comes first after the
@@ -114,9 +117,7 @@ export const Bronya: Kit = {
     const s = bronyaScalings(e)
 
     const alive = () => !party.get(me).downed
-    /** True while the Ultimate reads her CRIT DMG for its snapshot: her own Ultimate boost is left out of that reading. */
-    let snapshotting = false
-    const holds = (who: UnitId, id: string) => !(snapshotting && who === me && id === ULT_MODIFIER) && modifiers.has(who, id)
+    const holds = (who: UnitId, id: string) => modifiers.has(who, id)
     /** The CRIT DMG of hers that the Ultimate in force was given with. */
     let snapshotCd = 0
 
@@ -205,12 +206,10 @@ export const Bronya: Kit = {
           use: () =>
             battle.performAction(me, 'ultimate', 'ultimate', () => {
               party.setEnergy(me, 0)
-              snapshotting = true
-              try {
-                snapshotCd = battle.combatStats(me).CD
-              } finally {
-                snapshotting = false
-              }
+              // CriticalDamageBase: her sheet CRIT DMG, without in-battle buffs.
+              const sheet = self.stats.critDmg
+              if (sheet === undefined) throw new Error(`${me}'s Ultimate reads her basic CRIT DMG, but the member has no stats.critDmg`)
+              snapshotCd = sheet
               for (const member of battle.members) {
                 if (party.get(member.key).downed) continue
                 // LifeStepImmediately: the holder's turn in progress counts.

@@ -487,6 +487,7 @@ function memberSetup(
       spdFlat: basic.SPD - basic.baseSPD,
       energyRegen: basic.ERR,
       effectRes: basic.RES,
+      critDmg: basic.CD,
     },
     kernel: { unit, build },
     equipment,

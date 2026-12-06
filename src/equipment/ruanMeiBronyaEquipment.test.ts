@@ -168,7 +168,7 @@ describe("But the Battle Isn't Over", () => {
       kit: Bronya,
       eidolon: 0,
       affinitiveEidolon: false,
-      stats: { maxHp: 1e9, def: 1000, baseSpd: 100 },
+      stats: { maxHp: 1e9, def: 1000, baseSpd: 100, critDmg: 0.5 },
       kernel: { unit: { characterId: '1101', lightConeId: '23003', eidolon: 0, superimposition: 1 }, build: noBuild },
       equipment: { lightCone: ButTheBattleIsntOver, sets: [] },
     }
