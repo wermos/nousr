@@ -710,6 +710,18 @@
       "max_phase": 1,
       "interactions": [
         {
+          "kind": "skill-summons",
+          "skill": "skill02",
+          "summons": [
+            {
+              "key": "juvenile-sting-8022010",
+              "delay": 0.5
+            }
+          ],
+          "replace": false,
+          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Skill02_Phase02: SummonMonster juvenile-sting-8022010 (_SummonID01, delay fixed DelayRatio) (tools/gamedata/stages/summons.mjs)"
+        },
+        {
           "kind": "death-blast",
           "element": "wind",
           "hp_ratio": 0.5,
@@ -735,9 +747,7 @@
       "summons": [
         "juvenile-sting-8022010"
       ],
-      "mechanics": [
-        "summon:juvenile-sting-8022010"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 802201004,
@@ -906,7 +916,7 @@
       },
       "rotation": {
         "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W4_Unicorn_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill03 | AIFlag=3: Skill04 | AIFlag=4: Skill01 | AIFlag=5: Skill02. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Unicorn_00_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Config/ConfigAI/Monster_W4_Unicorn_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill03 | AIFlag=3: Skill04 | AIFlag=4: Skill01 | AIFlag=5: Skill02. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Unicorn_00_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W4_Unicorn_00_AI.json"
       },
       "mechanics": [],
@@ -1334,7 +1344,7 @@
       },
       "rotation": {
         "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W1_CocoliaP1_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill06 | AIFlag=2: Skill06 | AIFlag=3: Skill02 | AIFlag=4: Skill04 | AIFlag=5: Skill05 | AIFlag=6: Skill03. Branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W1_CocoliaP1_00_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Config/ConfigAI/Monster_W1_CocoliaP1_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill06 | AIFlag=2: Skill06 | AIFlag=3: Skill02 | AIFlag=4: Skill04 | AIFlag=5: Skill05 | AIFlag=6: Skill03. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W1_CocoliaP1_00_Config.json: branch \"holds OneMore\" read as true (its passive adds OneMorePerTurn) (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W1_CocoliaP1_00_AI.json"
       },
       "summons": [

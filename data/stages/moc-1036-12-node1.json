@@ -367,6 +367,21 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "dmg-taken-reduction",
+          "reduction": 0.1,
+          "attack_types": [
+            "BPSkill",
+            "Insert",
+            "Maze",
+            "Normal",
+            "Pursued",
+            "Ultra"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_01_Ability.json: Monster_XP_Elite02_01_Passive01 AddModifier Monster_XP_Elite02_01_DamageReduce; OnBeforeBeingHitAll ByAttackType [BPSkill, Insert, Maze, Normal, Pursued, Ultra] -> ModifyDamageData Defender_AllDamageReduce MDF_DamageReduceRatio = PassiveSkill01[0] (tools/gamedata/stages/damage-reduce.mjs)"
+        }
+      ],
       "opening": [
         "skill01"
       ],
@@ -386,8 +401,7 @@
         "source": "Config/ConfigAI/Monster_XP_Elite02_01_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "mechanics": [
-        "charge:gauge-recollection-9",
-        "dmg-reduction:basic-skill-ult-fua"
+        "charge:gauge-recollection-9"
       ],
       "passives": [
         {
