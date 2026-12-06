@@ -3,8 +3,11 @@ import type { Modifier } from './modifiers'
 
 export type UnitId = string
 
-/** Why an enemy's turn passed without an action. */
-export type SkipReason = 'frozen' | 'sublimation'
+/**
+ * Why an enemy's turn passed without an action. 'break-extended': a recovery hold kept it Weakness Broken (`Enemies.addRecoveryHold`,
+ * Ruan Mei's Thanatoplum Rebloom).
+ */
+export type SkipReason = 'frozen' | 'sublimation' | 'break-extended'
 
 /** One turn of one unit. The same object is passed to turnStart, the turn handler and turnEnd. */
 export interface TurnInfo {
@@ -216,7 +219,10 @@ export interface EngineEvents {
   enemyAttack: { enemy: UnitId, attack: string }
   /** Any enemy action, with or without damage (`enemyAttack` is only for one that targets allies); before it resolves. */
   enemyAction: { enemy: UnitId, attack: string }
-  /** The enemy's turn came and it did not act: Freeze, or a kit's `Enemies.skipNextTurn` (Anaxa's Sublimation). */
+  /**
+   * The enemy's turn came and it did not act: Freeze, a kit's `Enemies.skipNextTurn` (Anaxa's Sublimation), or a recovery hold
+   * (`Enemies.addRecoveryHold`: Ruan Mei's Thanatoplum Rebloom).
+   */
   enemyTurnSkipped: { enemy: UnitId, reason: SkipReason }
 
   // ---- toughness (src/battle/enemies.ts, src/battle/battle.ts; DESIGN.md K7 and K7b)

@@ -545,3 +545,32 @@ these readings; the IDs are the reviews' (framework `validation/review-inherited
 15. **FX-IG2 / FX-IG4 HP Restore timing.** Under 50% with a new count from her Ultimate: does she heal right after the Ultimate (NouSR
     now yes)? Across 50% from a multi-hit enemy attack: between the hits or after the attack (NouSR now after)?
 16. **FX-IG3 HP Restore and Outgoing Healing.** HP before and after a restore: 90% of missing HP (NouSR) or 90% x (1 + OHB)?
+
+## Ruan Mei (1303), Bronya (1101) and their equipment (local fork, 2026-12-06; framework assumptions RM1-RM5, BR1-BR4, EQ1-EQ3)
+
+Kits `src/kits/ruanMei.ts` and `src/kits/bronya.ts` (game text + their decoded ability configs, `Avatar_RuanMei_00_Ability.json` /
+`Avatar_Bronya_00_Ability.json`); Thanatoplum Rebloom runs on the engine's recovery hold (`Enemies.addRecoveryHold`). Settled by the
+data, not listed here: Ruan Mei's Technique is her Skill inserted at battle entry with its 30 energy (as Dan Heng PT's); Rebloom stays on
+an enemy after the Zone ends and goes when she is downed; the Talent's Break DMG scales with the enemy's max Toughness; Bronya's Skill on
+another ally sets its action delay to 0; her Ultimate reads her CRIT DMG at the cast and is added with `LifeStepImmediately`; E1's
+cooldown is a lifetime-1 modifier on her; the Technique is first-wave only.
+
+1. **Held turn (RM1).** When Rebloom keeps an enemy broken, NouSR runs the enemy's turn without an action (durations on the enemy tick,
+   as at a frozen turn) and gives its next turn after (20% x her Break Effect + 10%) of a gauge counted from 0. Check: an enemy with a
+   2-turn debuff, broken in the Zone; count its turns until the debuff goes, and time its next action after the Rebloom hit.
+2. **Live Break Effect (RM2).** Candle Lights and the Rebloom delay follow her live Break Effect (read after her actions and at turn
+   starts), not a snapshot at the Skill.
+3. **Random hits (RM3).** Rebloom goes on an enemy a random-target attack hit with a chance of 50% or more (expected value cannot put it
+   on part of an enemy). Matters only for bounce attackers in the Zone.
+4. **Days Wane (RM4).** Its 5 energy (`ModifySPNew AddValue`) is scaled by Energy Regeneration Rate. Check: her energy at a turn start.
+5. **Talent SPD (RM5).** Goes to the other characters, not to memosprites.
+6. **Bronya's Ultimate CRIT DMG (BR1).** NouSR reads her in-battle CRIT DMG at the cast (team buffs such as Broken Keel's included); the
+   config reads her `CriticalDamageBase`, which may leave in-battle buffs out. Check: an ally's CRIT DMG before and after her Ultimate.
+7. **LifeStepImmediately (BR2).** Cast during an ally's turn (after its action), that ally's turn counts as one of the 2. Check: her
+   Ultimate right after Archer's action; how many of his turns keep the buff.
+8. **E2 timing (BR3).** The SPD +30% comes after the target's next action of any kind (its Ultimate included); on herself, right after
+   that Skill.
+9. **Party DEF (BR4).** Battlefield's DEF +20% reaches the kernel (`battleStartDefBuff`) but not the party's DEF against enemy hits.
+10. **But the Battle Isn't Over (EQ1, EQ2).** The Skill Point on the 1st, 3rd, 5th... Ultimate (not the 2nd, 4th...), and Bronya's
+    all-ally Ultimate counts as "on an ally". Check: Skill Points after her first two Ultimates.
+11. **Thief of Shooting Meteor (EQ3).** The 4-piece's 3 energy is ERR-scaled and comes per enemy broken.

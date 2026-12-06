@@ -24,6 +24,8 @@ import { SilverWolfLv999 } from './silverWolfLv999'
 import { YaoGuang } from './yaoGuang'
 import { makePearl, Pearl } from './pearl'
 import { Herta } from './herta'
+import { RuanMei } from './ruanMei'
+import { Bronya } from './bronya'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -111,6 +113,10 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     },
     // Herta (1013, 4-star Erudition): local fork 2026-12-06; Talent on the generic enemyHpChanged hook. Reviewed (framework/validation/review-herta-1013.md; fixes ledger 58).
     { name: 'Herta', kit: Herta },
+    // Ruan Mei (1303, E0-E1) and Bronya (1101, E0-E3): local fork 2026-12-06; independent review pending. IN-GAME CHECKs in the kit
+    // headers, docs/in-game-checks.md and framework/validation/assumptions.md.
+    { name: 'Ruan Mei', kit: RuanMei },
+    { name: 'Bronya', kit: Bronya },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
 
