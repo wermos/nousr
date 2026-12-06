@@ -460,6 +460,23 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   "before the skill is used" effects). Scores are paced at Starward's targets (3 nodes; `STARWARD` in src/modes/mode.ts, with the
   Prismatic Star target as `score.prismatic`), the same per-node share as the regular 2-node targets.
 
+## Death risk (local fork, 2026-12-06; framework ledger 68)
+
+The engine stays expected value (decision 4): a random-target enemy hit is spread over the team by aggro, so a low-HP ally is never
+downed by one unlucky full hit and "downed: none" is optimistic for the "no downed characters" objective. `nousr run --death-risk <n>`
+(`--seed`, `--bounce aggro|uniform`) adds a first-order Monte Carlo layer on top, `src/battle/deathRisk.ts`, without changing any battle
+number: `DeathRiskRecorder` keeps the run's enemy attacks (bus event `enemyAttackPlanned` from `Enemies.act`: shape, aggro, forced
+target, redirects and one hit's damage per ally after DEF / reductions / enemy DMG dealt; `enemyAttackDone` closes it), heals (amount
+asked for), shields (`shieldChanged`, every `setShield`), HP lost outside attacks and memosprites joining; `simulateDeathRisk` replays
+them n times drawing real targets (single / blast main by aggro, blast neighbours by the line as it stands, sweep = the `count` allies
+from its end, `EnemyAttack.sweep` from the stage text, bounce per hit, AoE / N random targets / main target), with downed allies leaving
+later draws. Result: `runs[].death_risk` (P(no character downed) with a 95% Wilson interval, per member P(downed) and mean lowest HP,
+which attack downs whom, every attack's one-hit damage) and a "Death risk" block in the tables. Approximations (in the result): the
+timeline and actions are the expected-value run's (a downed ally still acts; no energy from hits, HP-dependent effects or heal targets
+re-simulated); DoTs at their expected amount; backups (Netherwing) and knockdown guards (Fu Xuan E2) not replayed (noted when used).
+Checked against an exact enumeration of the same replay (MoC 1036 node 1, Archer team: 90.51% exact, 90.50% at 200,000 trials).
+IN-GAME CHECKs: docs/in-game-checks.md "Death risk".
+
 ## Herta (1013) and the HP-threshold hook (local fork, 2026-12-06)
 
 - **`enemyHpChanged`** (`src/engine/events.ts`, emitted by `Battle.recordDamage`): one event per enemy per `Battle.attack` call (and for

@@ -53,6 +53,12 @@ export interface EnemyAttack {
    * in order; the turn's next one comes after the LAST action's `delayRatio` (IN-GAME CHECK).
    */
   chain?: EnemyAttack[]
+  /**
+   * Stages only (2026-12-06): the game's "sweep" ("Starting from the leftmost target, uses a sweeping attack on 3 consecutive
+   * targets": TargetSortByFormation in the skill's ability), which the expected-value engine runs as its blast fallback. Read only by
+   * src/battle/deathRisk.ts, which hits the `count` allies from that end of the line, each with the main hit.
+   */
+  sweep?: { from: 'left' | 'right', count: number }
 }
 
 export interface EnemyProfile {

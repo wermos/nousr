@@ -574,3 +574,17 @@ cooldown is a lifetime-1 modifier on her; the Technique is first-wave only.
 10. **But the Battle Isn't Over (EQ1, EQ2).** The Skill Point on the 1st, 3rd, 5th... Ultimate (not the 2nd, 4th...), and Bronya's
     all-ally Ultimate counts as "on an ally". Check: Skill Points after her first two Ultimates.
 11. **Thief of Shooting Meteor (EQ3).** The 4-piece's 3 energy is ERR-scaled and comes per enemy broken.
+
+## Death risk (local fork, 2026-12-06; framework ledger 68; `nousr run --death-risk`, src/battle/deathRisk.ts)
+
+1. **Bounce targets (DR1).** The datamine aims some enemy bounces at `TauntOrRandomEnemy` (Decaying Shadow's Liberation of the Golden
+   Age) where single-target skills use `TauntOrAggroEnemy`: read as "each bounce uniformly at random unless taunted". The engine and the
+   death-risk default spread bounces by aggro; `--bounce uniform` is the other reading. Check: count which ally each bounce of a 9-hit
+   Liberation hits over a few casts against a team with a Preservation character (aggro 6) and a Hunt one (aggro 3).
+2. **Sweep side (DR2).** A sweep hits the 3 allies from the end of the line its text names ("Starting from the leftmost target"; team
+   slot 1 = leftmost), skipping downed allies. Seen once (ledger 68: Rocking Rebel's Sweep the Left hit slots 2 and 3, Rin and
+   Sparkle; slot 1, Archer, not reported). Check: which three allies Sweep the Left and Sweep the Right hit.
+3. **Extra action at Decaying Shadow's opener (DR3).** Its first skill (Enhance, `Monster_XP_Elite02_01_Skill01_Phase02`) adds the
+   `OneMore` modifier to itself without a `OneMoreCount`, which the stage generator does not decode, so the stage file has no extra
+   action there. If it does act again at once (a 300% single-target hit at about 44 AV, then its 500% hit on its next turn), the
+   death risk of MoC 1036 node 1 rises a lot. Check: the Shadow's first turn in node 1.

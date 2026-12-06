@@ -1,4 +1,5 @@
 import type { BattleResult, StageResult } from '../battle/battle'
+import type { DeathRiskReport } from '../battle/deathRisk'
 import type { TeamRun } from '../run/run'
 import type { RunWarning } from '../run/warnings'
 import type { Member, Scenario, Team } from '../scenario/types'
@@ -8,6 +9,7 @@ import type {
   NousrResult,
   ResultAction,
   ResultComparison,
+  ResultDeathRisk,
   ResultMember,
   ResultMemberRun,
   ResultRun,
@@ -184,7 +186,31 @@ function resultRun(run: TeamRun, scenario: Scenario, withLog: boolean): ResultRu
       ...(r.stage !== undefined && { cleared: r.stage.cleared, within_limit: r.stage.withinLimit }),
     },
     ...(r.stage !== undefined && { stage: resultStage(r.stage) }),
+    ...(run.deathRisk !== undefined && { death_risk: resultDeathRisk(run.deathRisk) }),
     ...(withLog && { actions: r.actions.map(resultAction) }),
+  }
+}
+
+function resultDeathRisk(d: DeathRiskReport): ResultDeathRisk {
+  return {
+    trials: d.trials,
+    seed: d.seed,
+    bounce: d.bounce,
+    none_downed: { ...d.noneDowned },
+    units: d.units.map((u) => ({ unit: u.unit, kind: u.kind, max_hp: u.maxHp, p_downed: u.pDowned, mean_lowest_hp: u.meanLowestHp })),
+    downs: d.downs.map((x) => ({ unit: x.unit, at: x.at, cycle: x.cycle, wave: x.wave, enemy: x.enemyName, attack: x.attack, p: x.p })),
+    attacks: d.attacks.map((a) => ({
+      at: a.at,
+      cycle: a.cycle,
+      wave: a.wave,
+      enemy: a.enemyName,
+      attack: a.attack,
+      shape: a.shape,
+      hits: a.hits,
+      per_hit: a.perHit.map((h) => ({ unit: h.unit, aggro: h.aggro, main: h.main, adjacent: h.adjacent, main_extra: h.mainExtra })),
+    })),
+    approximations: [...d.approximations],
+    notes: [...d.notes],
   }
 }
 

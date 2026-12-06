@@ -1,4 +1,5 @@
 import type { HitPart } from '../battle/battle'
+import type { EnemyAttack } from '../enemy/profile'
 import type { Modifier } from './modifiers'
 
 export type UnitId = string
@@ -8,6 +9,19 @@ export type UnitId = string
  * Ruan Mei's Thanatoplum Rebloom).
  */
 export type SkipReason = 'frozen' | 'sublimation' | 'break-extended'
+
+/** One ally an enemy attack could hit, with what one hit of each kind would deal to it (`enemyAttackPlanned`). */
+export interface PlannedTarget {
+  unit: UnitId
+  /** Place in the line from the left (`CombatantInit.position`). */
+  position: number
+  aggro: number
+  main: number
+  adjacent: number
+  mainExtra: number
+  /** Redirect rules a hit on it goes through (`Party.activeRedirects`), in order; left out when none. */
+  redirects?: { to: UnitId, share: number, factor: number }[]
+}
 
 /** One turn of one unit. The same object is passed to turnStart, the turn handler and turnEnd. */
 export interface TurnInfo {
@@ -88,6 +102,11 @@ export interface EngineEvents {
    * caller did not say). Not emitted when a shield is removed, lowered, or set to the amount it already has.
    */
   shieldGranted: { unit: UnitId, key: string, amount: number, previous: number, source: UnitId }
+  /**
+   * Every `Party.setShield` call, also a removal or a lowering (`amount` 0 = removed): the value now stored under `key`. Shields worn
+   * down by hits do not emit it. For src/battle/deathRisk.ts, which keeps its own shields per trial.
+   */
+  shieldChanged: { unit: UnitId, key: string, amount: number }
   /**
    * A memosprite's HP reached 0 (src/battle/party.ts). The battle removes it and then emits `memospriteRemoved`. It is NOT a
    * `unitDowned`: a memosprite is not a character, so it never fails the "no downed characters" objective.
@@ -238,6 +257,16 @@ export interface EngineEvents {
    * for a single-target attack that is its chance of being the target.
    */
   allyHit: { unit: UnitId, enemy: UnitId, attack: string, hits: number, damage: number }
+  /**
+   * An enemy attack is about to be applied (src/battle/enemies.ts `act`), before the expected-value shares are dealt: the attack and,
+   * for each ally that could be hit (standing and targetable, left to right), its aggro and what ONE hit of each kind would deal to
+   * it after its DEF, damage reductions and the enemy's DMG dealt (`main`: a single-target, bounce, AoE or blast-main hit;
+   * `adjacent`: a blast's adjacent hit; `mainExtra`: the extra an AoE's main target takes, `EnemyAttack.mainMultiplier`). `forced`:
+   * the ally a forced target (taunt) makes it aim at. Lets a reader draw the real targets (src/battle/deathRisk.ts). `enemyAttackDone`
+   * follows once the attack's hits are applied; HP lost in between is this attack's.
+   */
+  enemyAttackPlanned: { enemy: UnitId, attack: EnemyAttack, at: number, forced?: UnitId, allies: PlannedTarget[] }
+  enemyAttackDone: { enemy: UnitId, attack: string }
 
   // ---- stages (src/battle/enemies.ts `settle`; never emitted for an enemy profile, whose enemies never die)
   /** A stage enemy reached 0 HP and left the field (after the action that defeated it). */
@@ -354,6 +383,11 @@ export class EventBus<E extends object> {
       const current = this.subs.get(type)
       if (current) this.subs.set(type, current.filter((s) => s !== sub))
     }
+  }
+
+  /** Whether anything listens to `type` (so an emitter can skip building a payload nobody reads). */
+  listened<K extends keyof E>(type: K): boolean {
+    return (this.subs.get(type)?.length ?? 0) > 0
   }
 
   emit<K extends keyof E>(type: K, payload: E[K]): void {

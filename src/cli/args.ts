@@ -25,6 +25,8 @@ export interface RunArgs {
   cycles: boolean
   noColor: boolean
   strict: boolean
+  /** `--death-risk <trials>` (with `--seed`, `--bounce`): the death-risk replay (src/battle/deathRisk.ts). */
+  deathRisk?: { trials: number, seed: number, bounce: 'aggro' | 'uniform' }
 }
 
 export interface ValidateArgs {
@@ -57,6 +59,9 @@ Options for run:
       --cycles              add the per-cycle table
       --no-color            plain text (also when stdout is not a terminal, or NO_COLOR is set)
       --strict              exit with code 3 when any warning-severity warning was raised
+      --death-risk <n>      replay each run's enemy attacks <n> times with random targets: the chance an ally is downed
+      --seed <n>            the death-risk replay's seed (default 1)
+      --bounce <rule>       death risk: how a bounce hit picks its target, aggro (default) or uniform
 Options for validate: --no-color, --strict.
   -h, --help                this text
 
@@ -74,6 +79,9 @@ const RUN_OPTIONS = {
   cycles: { type: 'boolean' },
   'no-color': { type: 'boolean' },
   strict: { type: 'boolean' },
+  'death-risk': { type: 'string' },
+  seed: { type: 'string' },
+  bounce: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
 } as const
 
@@ -133,9 +141,23 @@ function parseRun(args: readonly string[]): Parsed {
     logRuns.push({ team: spec.slice(0, at), enemyCount: count })
   }
 
+  let deathRisk: RunArgs['deathRisk']
+  if (values['death-risk'] !== undefined) {
+    const trials = Number(values['death-risk'])
+    if (!Number.isInteger(trials) || trials < 1) return error(`--death-risk takes a whole number of trials, 1 or more; got "${values['death-risk']}"`)
+    const seed = values.seed === undefined ? 1 : Number(values.seed)
+    if (!Number.isInteger(seed)) return error(`--seed takes a whole number, got "${values.seed}"`)
+    const bounce = values.bounce ?? 'aggro'
+    if (bounce !== 'aggro' && bounce !== 'uniform') return error(`--bounce takes aggro or uniform, got "${bounce}"`)
+    deathRisk = { trials, seed, bounce }
+  } else if (values.seed !== undefined || values.bounce !== undefined) {
+    return error('--seed and --bounce go with --death-risk')
+  }
+
   return {
     command: 'run',
     scenario: positionals[0]!,
+    ...(deathRisk !== undefined && { deathRisk }),
     ...(values.out !== undefined && { out: values.out }),
     json: values.json ?? false,
     ...(values.baseline !== undefined && { baseline: values.baseline }),

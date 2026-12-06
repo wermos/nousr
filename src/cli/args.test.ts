@@ -36,6 +36,16 @@ describe('command line parsing', () => {
     expect(parseCommandLine(['run', '--out=-', 's.json'])).toMatchObject({ out: '-' })
   })
 
+  it('--death-risk takes a trial count, with --seed (default 1) and --bounce (default aggro); both need it', () => {
+    expect(parseCommandLine(['run', 's.json', '--death-risk', '500'])).toMatchObject({ deathRisk: { trials: 500, seed: 1, bounce: 'aggro' } })
+    expect(parseCommandLine(['run', 's.json', '--death-risk', '9', '--seed=-3', '--bounce', 'uniform'])).toMatchObject({ deathRisk: { trials: 9, seed: -3, bounce: 'uniform' } })
+    for (const bad of [['--death-risk', '0'], ['--death-risk', '1.5'], ['--death-risk', 'x'], ['--death-risk', '5', '--seed', '0.5'],
+      ['--death-risk', '5', '--bounce', 'lowest'], ['--seed', '2'], ['--bounce', 'uniform']]) {
+      expect(parseCommandLine(['run', 's.json', ...bad]).command).toBe('error')
+    }
+    expect(parseCommandLine(['run', 's.json'])).not.toHaveProperty('deathRisk')
+  })
+
   it('validate takes a scenario, --no-color and --strict', () => {
     expect(parseCommandLine(['validate', 's.json', '--strict'])).toEqual({ command: 'validate', scenario: 's.json', noColor: false, strict: true })
     expect(parseCommandLine(['validate', '--json', 's.json'])).toMatchObject({ command: 'error' })

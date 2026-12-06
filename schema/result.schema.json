@@ -234,6 +234,93 @@
       }
     },
 
+    "death_risk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "nousr run --death-risk (local fork, 2026-12-06; src/battle/deathRisk.ts): the run's enemy attacks replayed with random targets.",
+      "required": ["trials", "seed", "bounce", "none_downed", "units", "downs", "attacks", "approximations", "notes"],
+      "properties": {
+        "trials": { "type": "integer", "minimum": 1 },
+        "seed": { "type": "integer" },
+        "bounce": { "enum": ["aggro", "uniform"] },
+        "none_downed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["p", "low", "high"],
+          "description": "Share of trials with no character downed, and its 95% Wilson interval.",
+          "properties": { "p": { "type": "number" }, "low": { "type": "number" }, "high": { "type": "number" } }
+        },
+        "units": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["unit", "kind", "max_hp", "p_downed", "mean_lowest_hp"],
+            "properties": {
+              "unit": { "type": "string" },
+              "kind": { "enum": ["character", "memosprite"] },
+              "max_hp": { "type": "number" },
+              "p_downed": { "type": "number" },
+              "mean_lowest_hp": { "type": "number" }
+            }
+          }
+        },
+        "downs": {
+          "type": "array",
+          "description": "Per (member, attack): the share of trials in which that attack downed the member; most frequent first.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["unit", "at", "cycle", "wave", "enemy", "attack", "p"],
+            "properties": {
+              "unit": { "type": "string" },
+              "at": { "type": "number" },
+              "cycle": { "type": "integer", "minimum": 0 },
+              "wave": { "type": "integer", "minimum": 0 },
+              "enemy": { "type": "string" },
+              "attack": { "type": "string" },
+              "p": { "type": "number" }
+            }
+          }
+        },
+        "attacks": {
+          "type": "array",
+          "description": "Every enemy attack of the run, with what one hit of each kind deals to each ally that could be hit.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["at", "cycle", "wave", "enemy", "attack", "shape", "hits", "per_hit"],
+            "properties": {
+              "at": { "type": "number" },
+              "cycle": { "type": "integer", "minimum": 1 },
+              "wave": { "type": "integer", "minimum": 1 },
+              "enemy": { "type": "string" },
+              "attack": { "type": "string" },
+              "shape": { "enum": ["single", "blast", "aoe", "bounce", "none", "sweep"] },
+              "hits": { "type": "number" },
+              "per_hit": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["unit", "aggro", "main", "adjacent", "main_extra"],
+                  "properties": {
+                    "unit": { "type": "string" },
+                    "aggro": { "type": "number" },
+                    "main": { "type": "number" },
+                    "adjacent": { "type": "number" },
+                    "main_extra": { "type": "number" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "approximations": { "type": "array", "items": { "type": "string" } },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+
     "run": {
       "type": "object",
       "additionalProperties": false,
@@ -301,6 +388,7 @@
             "within_limit": { "type": "boolean", "description": "Stages only: cleared, in a cycle no later than the stage's cycle limit." }
           }
         },
+        "death_risk": { "$ref": "#/$defs/death_risk" },
         "stage": {
           "type": "object",
           "additionalProperties": false,

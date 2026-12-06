@@ -92,7 +92,30 @@ export interface ResultRun {
   objectives: { no_downed: boolean, cleared?: boolean, within_limit?: boolean }
   /** Stages only. */
   stage?: ResultStage
+  /** `nousr run --death-risk`: the chance random enemy targeting downs an ally on this run's timeline (src/battle/deathRisk.ts). */
+  death_risk?: ResultDeathRisk
   actions?: ResultAction[]
+}
+
+export interface ResultDeathRisk {
+  trials: number
+  seed: number
+  bounce: 'aggro' | 'uniform'
+  none_downed: { p: number, low: number, high: number }
+  units: { unit: string, kind: 'character' | 'memosprite', max_hp: number, p_downed: number, mean_lowest_hp: number }[]
+  downs: { unit: string, at: number, cycle: number, wave: number, enemy: string, attack: string, p: number }[]
+  attacks: {
+    at: number
+    cycle: number
+    wave: number
+    enemy: string
+    attack: string
+    shape: string
+    hits: number
+    per_hit: { unit: string, aggro: number, main: number, adjacent: number, main_extra: number }[]
+  }[]
+  approximations: string[]
+  notes: string[]
 }
 
 export interface ResultStage {
