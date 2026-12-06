@@ -90,21 +90,21 @@ describe('simulateDeathRisk: targets', () => {
     expect(r.noneDowned.p).toBe(0)
   })
 
-  it('a sweep hits the allies at its end of the line, every trial', () => {
+  it("a sweep hits the allies at its end of the line (the enemy's left = the team's last slots, seen in game), every trial", () => {
     const units = ['p', 'q', 'r', 's'].map((u) => unit(u, 100))
     const per = { p: 100, q: 100, r: 100, s: 100 }
     const left = run(trace(units, [attack('blast', per, {}, { sweep: { from: 'left', count: 3 } })]), 200)
-    expect(['p', 'q', 'r', 's'].map((u) => pDown(left, u))).toEqual([1, 1, 1, 0])
+    expect(['p', 'q', 'r', 's'].map((u) => pDown(left, u))).toEqual([0, 1, 1, 1])
     const right = run(trace(units, [attack('blast', per, {}, { sweep: { from: 'right', count: 3 } })]), 200)
-    expect(['p', 'q', 'r', 's'].map((u) => pDown(right, u))).toEqual([0, 1, 1, 1])
+    expect(['p', 'q', 'r', 's'].map((u) => pDown(right, u))).toEqual([1, 1, 1, 0])
   })
 
   it('a sweep skips downed allies: the next ones in the line move up', () => {
     const units = ['p', 'q', 'r', 's'].map((u) => unit(u, 100))
-    const kill = attack('single', { p: 100, q: 0, r: 0, s: 0 }, {}, { forced: 'p' })
+    const kill = attack('single', { p: 0, q: 0, r: 0, s: 100 }, {}, { forced: 's' })
     const sweep = attack('blast', { p: 50, q: 50, r: 50, s: 50 }, {}, { sweep: { from: 'left', count: 3 }, at: 20 })
     const r = run(trace(units, [kill, sweep]), 200)
-    expect(['q', 'r', 's'].map((u) => lowest(r, u))).toEqual([50, 50, 50])
+    expect(['p', 'q', 'r'].map((u) => lowest(r, u))).toEqual([50, 50, 50])
   })
 
   it('bounce hits each pick a target: by aggro by default, alike with bounce uniform', () => {

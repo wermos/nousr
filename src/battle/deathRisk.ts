@@ -14,7 +14,9 @@ import type { CombatantKind, Party } from './party'
  * 2. `simulateDeathRisk` replays that list `trials` times with a seeded RNG, drawing the real targets of each attack:
  *    - single: one ally by aggro (a forced target, taunt, while it stands);
  *    - blast: the main target by aggro, the allies next to it in the line (as it stands in that trial) take the adjacent hit;
- *    - sweep (`EnemyAttack.sweep`, the game's TargetSortByFormation): the `count` allies from that end of the line;
+ *    - sweep (`EnemyAttack.sweep`, the game's TargetSortByFormation): the `count` allies from that end of the line, the enemy's
+ *      left being the team's LAST slots (seen in game, 2026-12-07: Rocking Rebel's "Starting from the leftmost target" opener hits
+ *      slots 2, 3 and 4; framework ledger 68 / DR2);
  *    - bounce: each hit on its own, by aggro (option `bounce: 'uniform'`: every standing ally alike; see below);
  *    - AoE: every standing ally; `randomTargets` N: N different allies, uniformly; `mainMultiplier`: the main one by aggro.
  *    Damage goes through the trial's own shields (as `Party`: absorbed up to the largest, every shield loses the hit), then HP. An ally at
@@ -360,7 +362,8 @@ class Trial {
     // Every other shape: all targets are chosen first, then the hits land (as the engine does: one hit does not change another's target).
     const dealt: [UnitId, number][] = []
     if (a.sweep !== undefined) {
-      const ends = a.sweep.from === 'left' ? live.slice(0, a.sweep.count) : live.slice(Math.max(0, live.length - a.sweep.count))
+      // The text's left / right are the enemy's: its leftmost target is the team's last slot (DR2, seen in game).
+      const ends = a.sweep.from === 'left' ? live.slice(Math.max(0, live.length - a.sweep.count)) : live.slice(0, a.sweep.count)
       for (const t of ends) dealt.push([t.unit, t.main])
     } else if (a.target === 'single') {
       const t = pick(live)

@@ -56,7 +56,8 @@ export interface EnemyAttack {
   /**
    * Stages only (2026-12-06): the game's "sweep" ("Starting from the leftmost target, uses a sweeping attack on 3 consecutive
    * targets": TargetSortByFormation in the skill's ability), which the expected-value engine runs as its blast fallback. Read only by
-   * src/battle/deathRisk.ts, which hits the `count` allies from that end of the line, each with the main hit.
+   * src/battle/deathRisk.ts, which hits the `count` allies from that end of the line, each with the main hit. The text's left / right
+   * are the enemy's: 'left' starts from the team's last slot (seen in game 2026-12-07: slots 2-4 of 4).
    */
   sweep?: { from: 'left' | 'right', count: number }
 }
