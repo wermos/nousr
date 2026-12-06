@@ -461,6 +461,19 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   Sparxie (Follow-Up DMG of the Ultimate action). On the current account only Herta wears 4 pieces; no stored scenario other than
   herta-herta changed.
 
+## Kernel memo across battles (local fork, 2026-12-06)
+
+- **Why.** The kernel is ~83% of a battle's time (profile: `FribbelsKernel.actionDamage`, mostly Fribbels' `generateContext`), and a
+  process that runs many battles asks the same requests again: the same team at another enemy-HP scale (enemy HP is not in a request)
+  or with one relic changed. `Battle.askKernel` caches by request only within one battle.
+- **What.** `memoizeKernel(kernel, maxEntries)` (`src/kernel/memo.ts`) wraps any `ScenarioKernel`: `actionDamage` keyed by the
+  request's JSON (the build replaced by an id per distinct build JSON), `basicStats` by unit and build (a copy handed out), a bounded
+  LRU (12,000 entries per kind by default, ~100 MB per process). The bare kernel is unchanged; `dist/cli.js` and the framework's sim
+  workers use the wrapper.
+- **Exact.** Same contract the per-battle cache already relies on: an answer depends on the request only, and nobody changes an
+  answer object or a sent build. Checked by `memo.test.ts`, `memo.integration.test.ts` (bit-identical runs, cold and warm),
+  `run.cjs --check` and the framework's before/after runs (framework/optimizer/perf-2026-12.md).
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an

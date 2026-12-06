@@ -4,6 +4,7 @@
  * Everything else is in src/cli.ts.
  */
 import { main } from '../../cli'
+import { memoizeKernel } from '../memo'
 import { FribbelsKernel } from './fribbelsKernel'
 
 process.exitCode = await main(process.argv.slice(2), {
@@ -11,5 +12,6 @@ process.exitCode = await main(process.argv.slice(2), {
   stderr: process.stderr,
   env: process.env,
   cwd: process.cwd(),
-  kernel: () => new FribbelsKernel(),
+  // Kernel answers shared across the scenario's battles (every team at every enemy count): exact, src/kernel/memo.ts.
+  kernel: () => memoizeKernel(new FribbelsKernel()),
 })
