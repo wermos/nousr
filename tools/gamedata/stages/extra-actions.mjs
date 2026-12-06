@@ -140,7 +140,11 @@ export function decodeExtraTurns(jsonConfig, { aiPath, phaseEntries = [] } = {})
   const idx = abilityIndex()
   const own = (names) => names.map((n) => idx.abilities.get(n)?.ability).filter(Boolean)
   const passiveNames = [...(config.AbilityList ?? []), ...(config.SkillAbilityList ?? []).filter((s) => !/^Skill\d+$/.test(s.Skill)).flatMap((s) => s.AbilityList ?? [])]
-  const adders = passiveNames.filter((n) => { const a = idx.abilities.get(n)?.ability; return a && (addsPerTurn(a.OnStart) || addsPerTurn(a.OnAdd)) })
+  // A passive adds it, directly or through a modifier it adds to itself whose OnCreate / OnStack adds it (Cocolia's IceValueManage).
+  const adders = passiveNames.filter((n) => {
+    const a = idx.abilities.get(n)?.ability
+    return a && [a.OnStart, a.OnAdd].some((l) => addsPerTurn(l) || added(l).some((m) => onAdd(m) === 'adds'))
+  })
   const perTurnHolder = adders.length > 0
   // A holder made only by a phase change's insert ability (Yabuli's PassiveSkill_Insert): from that phase on.
   const fromPhase = perTurnHolder
