@@ -11,7 +11,8 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  * (vendor/hsr-optimizer/src/lib/conditionals/character/1400/Anaxa.ts). All traces are taken as unlocked. hsr-simulator's Anaxa was not read for
  * this kit, so nothing is ported from it.
  *
- * - Energy 140. Basic ATK: +20 energy and Roaming Signifier's +10, +1 Skill Point. Skill: +6 energy per instance (30 for 1 + 4), -1 Skill Point. Ultimate:
+ * - Energy 140. Basic ATK: +20 energy and Roaming Signifier's +10, +1 Skill Point. Skill: +6 energy per base instance (30 for 1 + 4;
+ *   the Ode's 3 extra instances give none, data `SPHitRatio`, review AN-5), -1 Skill Point. Ultimate:
  *   costs 140, +5 energy. All energy is scaled by Energy Regeneration Rate, as the other kits' trace and battle-start energy is
  *   (DESIGN.md: Silver Wolf, Welt and Fu Xuan rows).
  * - Skill, Fractal Exiles Fallacy: 70% (E5: 77%) on the designated enemy, then 4 more instances of the same on random enemies,
@@ -54,16 +55,15 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  * enemy has 7 Types from the start, nothing is fractional, Disclosure is always on and the DEF ignore is 28%. The count is
  * published to equipment through `weaknessTypes.ts`. Teammates' RES and toughness use the scenario's list (the engine does not
  * know about implants), and so do his own: a documented approximation until per-enemy weaknesses are in the engine, except that
- * Sublimation (certain: it gives every Type) lets his Ultimate's hit ignore the scenario's list for toughness and, when the
- * scenario's list lacks Wind, removes the Wind RES (an injected RES PEN equal to the profile's RES).
+ * Sublimation (certain: it gives every Type) lets his Ultimate's hit ignore the scenario's list for toughness. Sublimation does not
+ * change RES: its modifier only stacks Weaknesses (review AN-2, data `MAvatar_Anaxa_00_UltraDebuff`; until 2026-12-06 the kit removed
+ * the Wind RES while it held). IN-GAME CHECK AN-C2: a Basic ATK on a non-Wind-weak enemy in and out of Sublimation (same crit state):
+ *   about 1.0 apart (the data reading, implemented) or about 1.25 (RES removed).
  *
  * Toughness (K7), internal units (3 x the in-game number): Basic ATK 30 on the target, the Skill's designated hit 30 and each
- * further instance 15 (the text prints only 30/0/0 for the Skill; the 15 is Fribbels' 10 + 5 per added hit, times 3, so a Skill with
- * 4 added hits removes 90, Fribbels' 30), the Ultimate 60 on every enemy (text: 0/60/0; Fribbels 20).
- *
- * IN-GAME CHECK: the Skill's toughness per added instance (15 internal, 5 in game, from Fribbels). Look: use the Skill on a lone
- *   enemy with a known bar, and read how much of it one Skill removes. 30 + 4 x 15 = 90 (shown 30) supports the reading; 30 total
- *   (shown 10) means the added instances remove none.
+ * further instance 15 (the text prints only 30/0/0 for the Skill; data `Anaxa_00_Skill02_SingleHit`: each added instance's
+ * `StanceValue` is the designated hit's / 2, review AN-4; Fribbels' 10 + 5 per added hit agrees, so a Skill with 4 added hits removes
+ * 90, Fribbels' 30), the Ultimate 60 on every enemy (text: 0/60/0; Fribbels 20).
  * The extra Skill is priced in the state that triggers it (the repo's rule for conditional hits, K22, HitPart.worldWeight): E[damage] =
  * P(cast) x E[damage | cast]. Given the cast, its designated enemy is in Disclosure for certain (no partial bonus, `exposedNature` on)
  * and its Type count is E[Types | 5 or more] (the Type distribution conditioned on the cast, moved up by the extra Skill's own
@@ -72,16 +72,15 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  * conditioned on the designated enemy's state: an approximation, as is treating the enemies as independent). The implants it leaves are
  * saved at their unconditioned chance (land x weight), and as independent of one another although the extra Skill is all or nothing.
  *
- * IN-GAME CHECK: each Skill instance is priced before its own implant lands, and the next instance sees it (the text says "each time
- *   Anaxa lands 1 hit ... inflicts 1 Weakness", which does not say whether the hit's own DMG already counts the Type it implants).
- *   Look: Anaxa on a lone enemy with 4 Types (one short of Disclosure), a Basic ATK or one Skill instance: is that hit's damage
- *   without Disclosure (and with 4 x 4% DEF ignored), or with 5 Types already? The Types shown in the weakness bar mid-Skill help.
- * IN-GAME CHECK: "them" in the Talent's extra Skill. Read as the designated enemy of the Basic ATK or Skill, tested after the action
- *   (so a hit that takes it to 5 Types already counts). Look: Anaxa on an enemy with 4 Types (one implant short of Disclosure): does
- *   a Basic ATK that adds the fifth Type make him cast the extra Skill at once? If not, Disclosure is read before the action.
- * IN-GAME CHECK: Skill energy is 6 PER INSTANCE, by analogy with Welt (not yet checked for Anaxa): for Welt's 5-hit Skill the data
- *   also prints 6 and Smitty measured 30 in game (DESIGN.md in-game table). 30 for a Skill of 1 + 4, 48 with the Ode's 3 more.
- *   Look: energy before and after one Skill on a lone enemy (30, not 6), and with the Ode (48 vs 30). docs/in-game-checks.md, check 7.
+ * Each Skill instance is priced before its own implant lands, and the next instance sees it: data, the implant is `OnAfterHit`
+ *   (`TAvatar_Anaxa_00_AddWeakness`), review AN-6.
+ * "Them" in the Talent's extra Skill is the designated enemy of the Basic ATK or Skill, with Disclosure read BEFORE the ability (data
+ *   `MAvatar_Anaxa_00_PassiveSkill` `OnBeforeSkillUse`, review AN-1; until 2026-12-06 the kit read it after, so an enemy pushed to 5 Types
+ *   by that ability got an extra Skill). IN-GAME CHECK AN-C1: a lone enemy with 3 Types, none Wind: his first Skill is NOT followed by
+ *   an extra Skill (data reading, implemented); his next Basic ATK is.
+ * Skill energy is 6 per hit for the designated hit and the 4 base bounces (30): data `SPHitRatio` 1 on each (review AN-5), which settles
+ *   docs/in-game-checks.md check 7 for the base Skill; the Ode's 3 extra bounces carry `SPHitRatio` 0 (direction of the comparison
+ *   inferred). IN-GAME CHECK AN-C4 (cheap confirmation): energy before / after one Skill on a lone enemy: 30 x ERR.
  * IN-GAME CHECK: the extra Skill is a Skill use: it gives its energy (per instance, times its chance), counts for E1's first-Skill Skill Point, E4's ATK stack and
  *   E1's DEF debuff, and a Skill-kind action for teammates' "after an ally attacks" reactions. Look: energy before and after a
  *   Basic ATK that casts the extra Skill (20 + 10 + 30, or 30 without the extra Skill's); with E4, the ATK stacks after it (2 or 1); with E1, the Skill
@@ -99,16 +98,23 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  *   acts). Look: his Ultimate on a boss with some Control RES; does it still take its turn (and does 50% Control RES change it)?
  * IN-GAME CHECK: Sublimation's implant. Hits during Sublimation implant a random Type of the 7 (all are possessed), so the implant
  *   adds a Type that outlasts Sublimation only with the chance that it is a Type the enemy lacks apart from Sublimation; implemented
- *   so. Look: the weakness icons on an enemy after his Ultimate and its next turn.
+ *   so. Look: the weakness icons on an enemy after his Ultimate and its next turn. The data may say otherwise (review AN-7, open):
+ *   `TAvatar_Anaxa_00_AddWeakness` weights a Type 1000 if the enemy lacks it, 0.000999 if it holds it only through Sublimation or an
+ *   implant, 0 if innate, then one step not decoded; if neutral, the implant takes a new Type with (7 - innate - live) / (7 - innate),
+ *   e.g. 1.0 instead of 0.57 with 3 innate Types. IN-GAME CHECK AN-C5: count the implanted icons left after Sublimation ends.
  * IN-GAME CHECK: E2 and the Technique: "entering the battlefield" is the start of the battle (waves are not modelled), the E2
  *   implant comes first and the Technique's Wind implant adds a Type only if Wind is still missing, with Anaxa as the one who
  *   entered. Look: the weakness icons at the start of a battle.
  * IN-GAME CHECK: E1's "first time" Skill Point is once per battle.
  *
  * NOT MODELLED:
- * - Per-enemy weaknesses for the teammates and the engine (K28): RES, toughness and the kernel's element-weak flag for hits that
- *   are not his Ultimate use the scenario's list, so an implanted Wind weakness does not remove his Wind RES or let his Skill
- *   break toughness. Under the default 'all' this changes nothing.
+ * - Per-enemy weaknesses for the teammates and the engine (K28): toughness for hits that are not his Ultimate uses the scenario's
+ *   list, so an implant or Sublimation does not let his Skill or a teammate break an enemy weak only through him (review AN-3; an
+ *   engine hook in `Battle`'s weakness list, a design call). RES is right to ignore them (AN-2). Under the default 'all' this changes
+ *   nothing.
+ * - Sublimation's turn skip also needs the enemy to hold no Endurance flag (`Endurance`, `EnduranceLogicOnly`, `EnduranceEnemyOnly`,
+ *   `EnduranceEnemyLogicOnly`, data `UltraDebuff` `OnStack`, review AN-8); the enemy mechanics expose no such flag yet, so only
+ *   Control RES is checked.
  * - (Waves: since 2026-12-04 a stage's later waves get E2 and the Technique on entering, `entering`.)
  * - Dispelling or replacing implants. Defeated enemies (S6).
  */
@@ -377,8 +383,9 @@ export const Anaxa: Kit = {
         })
       }
       const added = SKILL_ADDED_INSTANCES + (odeActive() ? ODE_ADDED_INSTANCES : 0)
-      // The data prints +6 energy per instance of a bounce Skill (Welt's settled 30 for 5 hits): 1 + the added instances.
-      battle.party.gainEnergy(me, SKILL_ENERGY * (1 + added) * weight)
+      // +6 energy per hit (`SPHitRatio` 1) for the designated hit and the 4 base bounces: 30. The Ode's 3 extra bounces give none
+      // (data: each bounce's `SPHitRatio` is `(bounce count ? base count) ? 1 : 0`, review AN-5; the comparison's direction is inferred).
+      battle.party.gainEnergy(me, SKILL_ENERGY * (1 + SKILL_ADDED_INSTANCES) * weight)
       kernelSkillHits = added
       const calls = planSkill(added)
       /** The chance each enemy is hit at least once by the Skill (given that it happens). */
@@ -422,14 +429,39 @@ export const Anaxa: Kit = {
       }
     }
 
-    /** The Talent's extra Skill: after a Basic ATK or Skill, on the designated enemy if it is in Disclosure (see the header). */
-    const afterAction = () => {
+    /**
+     * The Talent's extra Skill, read BEFORE a Basic ATK or Skill (data: `MAvatar_Anaxa_00_PassiveSkill` `OnBeforeSkillUse`: the
+     * designated enemy already holds the Disclosure mark when the ability starts, and the ability is not the free Skill; then
+     * `TurnInsertAction ControlSkill02` on that enemy, cast after the ability). So the implants the Basic ATK or Skill itself lands
+     * do not count for this cast (review AN-1). Returns the read, for `afterAction`.
+     */
+    const readDisclosure = () => {
       const target = battle.primary
       const chance = disclosure(target)
-      if (chance <= EPSILON) return
-      // Priced in the state that triggers it: the designated enemy is in Disclosure for certain, with the Types conditioned on 5 or more.
-      if (chance < 1) {
-        conditioned = { enemy: target, dist: typeDistribution(target).map((p, k) => (k >= DISCLOSURE_TYPES ? p / chance : 0)), weight: chance }
+      if (chance <= EPSILON) return undefined
+      // Given the cast (5 or more Types before the ability), P(k Types); the ability's own implants are folded in after it.
+      const given = chance < 1 ? typeDistribution(target).map((p, k) => (k >= DISCLOSURE_TYPES ? p / chance : 0)) : undefined
+      return { target, chance, given, implantsBefore: (implants.get(target) ?? []).length }
+    }
+
+    /** Casts the extra Skill that the read before the ability decided, at its chance (see the header). */
+    const afterAction = (read: ReturnType<typeof readDisclosure>) => {
+      if (read === undefined || battle.enemies.ids.length === 0) return
+      const { target, chance, given } = read
+      // Priced in the state that triggers it: the designated enemy was in Disclosure for certain before the ability, with the Types
+      // conditioned on 5 or more, moved up by the implants the ability itself landed on it (independent of that state). A target the
+      // ability defeated is replaced by a random enemy ("cast on one random enemy instead": the battle's primary), unconditioned.
+      if (given !== undefined && battle.enemies.has(target)) {
+        let dist = given
+        for (const { chance: landed } of (implants.get(target) ?? []).slice(read.implantsBefore)) {
+          const next = new Array<number>(MAX_WEAKNESS_TYPES + 1).fill(0)
+          dist.forEach((q, k) => {
+            next[k]! += q * (1 - landed)
+            next[Math.min(MAX_WEAKNESS_TYPES, k + 1)]! += q * landed
+          })
+          dist = next
+        }
+        conditioned = { enemy: target, dist, weight: chance }
       }
       try {
         battle.performAction(me, 'skill_extra', 'skill', () => castSkill(chance, true))
@@ -451,6 +483,7 @@ export const Anaxa: Kit = {
           kind: 'basic',
           canUse: () => true,
           use: () => {
+            const read = readDisclosure()
             battle.performAction(me, 'basic', 'basic', () => {
               battle.gainSkillPoints(1)
               battle.party.gainEnergy(me, BASIC_ENERGY + BASIC_TRACE_ENERGY)
@@ -459,15 +492,16 @@ export const Anaxa: Kit = {
               battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: s.basic, target, hit: 0, toughness: TOUGHNESS_BASIC }] })
               implant(target, 1)
             })
-            afterAction()
+            afterAction(read)
           },
         },
         skill: {
           kind: 'skill',
           canUse: () => battle.skillPoints >= 1,
           use: () => {
+            const read = readDisclosure()
             battle.performAction(me, 'skill', 'skill', () => castSkill(1, false))
-            afterAction()
+            afterAction(read)
           },
         },
         ultimate: {
@@ -506,8 +540,8 @@ export const Anaxa: Kit = {
         const injected: InjectedBuff[] = chance >= 1 ? levelBuff('DMG_PERCENT', disclosureDelta, 'self', 'Anaxa Qualitative Disclosure') : []
         // A partial Disclosure is its DMG bonus times the chance (DMG% is additive in the kernel, so this is its expected value).
         if (chance > 0 && chance < 1) injected.push({ stat: 'DMG_PERCENT', value: chance * s.disclosure, target: 'self', label: 'Qualitative Disclosure' })
-        // Sublimation gives the enemy every Type, Wind too, so a scenario list without Wind no longer costs his Wind hits the enemy's RES.
-        if (sublimated(enemy) && !scenarioHasWind(enemy)) injected.push({ stat: 'RES_PEN', value: battle.enemies.specOf(enemy).res?.Wind ?? battle.enemies.profileOf(enemy).res, target: 'self', label: 'Sublimation' })
+        // Sublimation adds Weaknesses only: its modifier (`MAvatar_Anaxa_00_UltraDebuff`) has `StackWeakness` and no RES task, so the
+        // enemy's Wind RES stays (review AN-2; a weakness does not lower RES by itself: Silver Wolf's implant states its RES cut apart).
         return {
           characterConditionals: {
             skillHits: kernelSkillHits,

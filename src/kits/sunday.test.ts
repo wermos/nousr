@@ -7,7 +7,7 @@ import { loadEnemyProfile } from '../enemy/profile'
 import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest } from '../kernel/types'
 import type { Rule } from '../scenario/types'
-import { BEATIFIED_MODIFIER, Sunday, sundayScalings, SKILL_MODIFIER, TALENT_MODIFIER } from './sunday'
+import { BEATIFIED_MODIFIER, Sunday, sundayScalings, SKILL_MODIFIER, TALENT_MODIFIER, TECHNIQUE_MODIFIER } from './sunday'
 import type { Kit } from './kit'
 
 const profile = loadEnemyProfile('generic-moc')
@@ -365,10 +365,15 @@ describe('Sunday: the Ultimate and The Beatified', () => {
 })
 
 describe('Sunday: traces, E4 and the Technique', () => {
-  it('Exalted Sweep: 25 energy when the battle starts', () => {
+  it('Exalted Sweep: 25 energy when the battle starts, scaled by Energy Regeneration Rate (exactly; review SU-7)', () => {
     const { battle } = setup({ cycles: 1 })
     battle.run()
     expect(battle.party.get('sunday').energy).toBeGreaterThanOrEqual(25)
+    for (const energyRegen of [0, 0.194]) {
+      const s = setup({ cycles: 1, policy: [], members: [{ ...sunday(), stats: { maxHp: 1e6, def: 1000, baseSpd: 100, energyRegen } }, ally('dps', makeAlly('Hunt'))] })
+      s.battle.member('sunday').instance.onBattleStart!({ techniques: false })
+      expect(s.battle.party.get('sunday').energy).toBeCloseTo(25 * (1 + energyRegen), 9)
+    }
   })
 
   it('E4: 8 energy at the start of his turn', () => {
@@ -405,7 +410,7 @@ describe('Sunday: traces, E4 and the Technique', () => {
     expect(off.told('dps').techniqueDmgBuff).toBe(false)
   })
 
-  it('Technique: an Ultimate on an ally counts as the first ability, and one on himself does not', () => {
+  it('Technique: an Ultimate on an ally counts as the first ability, and so does one on himself (data, review SU-3)', () => {
     const a = setup({ cycles: 1 })
     a.battle.member('sunday').instance.onBattleStart!({ techniques: true })
     a.battle.party.setEnergy('sunday', 130)
@@ -416,8 +421,11 @@ describe('Sunday: traces, E4 and the Technique', () => {
     b.battle.member('sunday').instance.onBattleStart!({ techniques: true })
     b.battle.party.setEnergy('sunday', 130)
     b.act.ultimate!.use('sunday')
+    // He holds the Technique's buff now, and his own Basic ATK is priced with it.
+    expect(b.battle.timeline.modifiers.has('sunday', TECHNIQUE_MODIFIER)).toBe(true)
+    expect(b.battle.member('sunday').instance.attackerState('enemy1').characterConditionals).toMatchObject({ techniqueDmgBuff: true })
     b.act.skill!.use('dps')
-    expect(b.told('dps').techniqueDmgBuff).toBe(true)
+    expect(b.told('dps').techniqueDmgBuff).toBe(false)
   })
 })
 

@@ -155,17 +155,20 @@ describe('Hyacine: Basic ATK and Skill', () => {
     expect(battle.party.get(ica).targetable).toBe(true)
   })
 
-  it('the tally is every heal of hers and Ica, restored and overheal, and a Talent stack is gained once per source per action', () => {
-    const { battle, healed, act, q } = setup()
+  it('the tally is every heal of hers and Ica, restored and overheal, and a Talent stack is gained per heal dealt (per target, review HY-2)', () => {
+    const { battle, healed, act, q, ica } = setup()
     act.skill!.use()
     expect(q('tally')).toBeCloseTo(healed.reduce((t, h) => t + h.amount + h.overheal, 0), 6)
-    expect(q('stacks')).toBe(1)
-    act.skill!.use()
-    expect(q('stacks')).toBe(2)
-    act.skill!.use()
-    act.skill!.use()
+    // The Skill heals hy, a, b and Ica: 4 heals, capped at 3 stacks (one per source per action would give 1).
+    expect(healed.filter((h) => h.source === 'hy')).toHaveLength(4)
     expect(q('stacks')).toBe(3)
     expect(battle.timeline.modifiers.get(icaId('hy'), 'hyacine.healing_dmg')!.turnsLeft).toBe(2)
+    // One heal on one target is one stack.
+    battle.timeline.modifiers.remove(ica, 'hyacine.healing_dmg')
+    battle.party.heal('a', 10, 'hy')
+    expect(q('stacks')).toBe(1)
+    battle.party.heal('b', 10, ica)
+    expect(q('stacks')).toBe(2)
   })
 })
 
@@ -218,8 +221,14 @@ describe('Hyacine: Ultimate and After Rain', () => {
       const tally = q('tally') as number
       const energy = battle.party.get('hy').energy
       let energyAtIca: number | undefined
+      const bars = () => battle.enemies.ids.map((id) => battle.enemies.toughness(id))
+      const barsBefore = bars()
+      let barsAtIca: number[] | undefined
       battle.timeline.bus.on('actionUsed', (a) => {
-        if (a.actor === ica && energyAtIca === undefined) energyAtIca = battle.party.get('hy').energy
+        if (a.actor === ica && energyAtIca === undefined) {
+          energyAtIca = battle.party.get('hy').energy
+          barsAtIca = bars()
+        }
       })
       const before = dealt.length
       battle.run()
@@ -229,6 +238,8 @@ describe('Hyacine: Ultimate and After Rain', () => {
       expect(first.damage).toBeCloseTo(s.memoSkill * tally, 6)
       // Nothing else gives her energy between the Ultimate and Ica's first turn: Rainclouds is exactly +5.
       expect(energyAtIca! - energy).toBeCloseTo(5, 9)
+      // Toughness 30 on every enemy (review HY-5: this was unpinned); Ica's action is the first after the Ultimate.
+      expect(barsAtIca).toEqual(barsBefore.map((t) => t - 30))
       expect(s.tallyClear).toBe(eidolon >= 6 ? 0.12 : 0.5)
       expect(ica).toBeDefined()
     }
@@ -302,8 +313,26 @@ describe('Little Ica: Take Sky in Hand', () => {
     healed.length = 0
     damage(battle, 'a', 1000)
     damage(battle, 'b', 1000)
+    const before = battle.party.get(ica).hp
     battle.member('b').instance.actions.basic!.use()
     expect(healed.filter((h) => h.source === ica).map((h) => h.unit).sort()).toEqual(['a', 'b'])
+    // One 4% cost for the check, however many allies lost HP (review HY-1).
+    expect(before - battle.party.get(ica).hp).toBeCloseTo(0.04 * battle.party.get(ica).maxHp, 6)
+  })
+
+  it('in After Rain two hurt allies give one cost and ONE team heal: each hurt ally twice (own + team), the others once (review HY-1)', () => {
+    const { battle, healed, act, ica } = setup()
+    battle.party.setEnergy('hy', 140)
+    act.ultimate!.use()
+    damage(battle, 'a', 1000)
+    damage(battle, 'b', 1000)
+    healed.length = 0
+    let costs = 0
+    battle.timeline.bus.on('hpLost', ({ unit }) => { if (unit === ica) costs += 1 })
+    battle.member('b').instance.actions.basic!.use()
+    const count = (unit: string) => healed.filter((h) => h.source === ica && h.unit === unit).length
+    expect([count('a'), count('b'), count('hy'), count(ica)]).toEqual([2, 2, 1, 1])
+    expect(costs).toBe(1)
   })
 
   it("Ica's own cost is not an HP loss that triggers itself, and it never goes under 1 HP", () => {

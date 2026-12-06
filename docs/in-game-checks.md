@@ -58,6 +58,10 @@ table) as settled; their `IN-GAME CHECK` notes now read "Settled by Smitty in ga
 
 ### 7. Anaxa: how much energy does his Skill give?
 
+**Settled by the data (local fork, 2026-12-06, framework review-inherited-kits-a AN-5):** every base hit of the Skill carries
+`SPHitRatio` 1 (30 for 1 + 4); the Ode's 3 extra bounces carry 0 (direction of one comparison inferred), so 30 with the Ode too, and
+the kit now gives 30. A recording of step 2 (+30 x ERR) is still a cheap confirmation (AN-C4).
+
 **Why it matters:** it sets how often he uses his Ultimate. The game data prints "+6" for the Skill. For Welt's Skill the data
 also printed 6, and you measured 30 in game (6 per hit, 5 hits), so the sim gives Anaxa 6 per Skill instance: 30 for a normal
 Skill (1 + 4 instances), 48 with Cyrene's Ode to Reason (3 more instances). Not checked for Anaxa himself. With 6 per Skill he
@@ -135,7 +139,8 @@ Short procedures. Same idea: write down what you see.
 11. **Hyacine's After Rain duration after an out-of-turn Ultimate.** Use her Ultimate between two of her turns, then count
    how many of her own actions After Rain is still up for: 2 or 3? **Result:**
 12. **Take Sky in Hand during After Rain.** When it triggers, does the ally who lost HP also get the "all allies" heal (two
-   heal numbers)? Does Little Ica heal herself? **Result:**
+   heal numbers)? Does Little Ica heal herself? **Settled by the data (2026-12-06, review HY-1):** yes and yes, and one check pays
+   one 4% cost and gives one team heal however many allies lost HP (the kit gave one per hurt ally until then). **Result:**
 13. **Cyrene's first Ultimate: 1 or 2 Story?** Settled by Smitty in game, 2026-11-15: 2.
 14. **Cyrene's Ultimate order.** Settled by Smitty in game, 2026-11-15: the teammates' Ultimates come before Demiurge's extra turn.
 15. **Cyrene E6** (only if you have E6). Does the first Ode to Ego Minuet already have the enemies' DEF -20%? **Result:**
@@ -171,13 +176,15 @@ Short procedures. Same idea: write down what you see.
     comes out. Energy gained: 20 + 10 (Basic) + 30 (extra Skill) = 60, or only 30? With E4, ATK stacks after it: 2 or 1? With E1,
     one more Skill Point the first time? **Result:**
 28. **Anaxa: which enemy is "them" for the extra Skill?** Basic ATK on an enemy with exactly 4 weakness types, so the Basic's hit
-    adds the fifth. Does the extra Skill come out right away (the sim: yes, checked after the action)? **Result:**
+    adds the fifth. Does the extra Skill come out right away? **The data says no (2026-12-06, review AN-1):** Disclosure is read
+    before the ability (`OnBeforeSkillUse`); the kit now follows it (AN-C1 below). **Result:**
 29. **Anaxa with Ode to Reason: does the talent's extra Skill also get the 3 more instances?** Count its hits: 8 (sim) or 5.
     **Result:**
 30. **Anaxa: does True Knowledge (and E4's ATK stack) already apply to the Basic/Skill that grants it?** Compare the ATK in his
     stats panel during the first Skill after the Ode with a later one. The sim: yes. **Result:**
 31. **Anaxa: does an instance see the weakness it implants?** On an enemy with 4 types, the Skill's 1st instance adds the 5th.
-    Is the 2nd instance on that enemy already +30% (Disclosure)? The sim: the instance itself no, the next one yes. **Result:**
+    Is the 2nd instance on that enemy already +30% (Disclosure)? The sim: the instance itself no, the next one yes. **Settled by the
+    data (2026-12-06, review AN-6): the implant is `OnAfterHit`, as the sim has it.** **Result:**
 32. **Anaxa's Sublimation on a boss with 50% Control RES** (most Memory of Chaos bosses). After his Ultimate, does the boss still
     take its next turn? The sim: any Control RES means it acts. The generic enemy has none, so this only matters for real
     bosses later. **Result:**
@@ -472,3 +479,40 @@ Use his Technique, switch to the damage dealer, enter the fight:
    the Bondmate before it; it does not wait for his first turn.
 3. **Order at battle entry (DH-T3).** With Yao Guang's Technique too, which comes first (her Zone or his Shield)? And can an Ultimate be
    cast before his Skill? NouSR: his Skill runs after every battle-start effect, before the first Ultimate window.
+
+## Inherited kits from their ability configs (local fork, 2026-12-06; framework ledger 69, reviews review-inherited-kits-a/b-2026-12)
+
+Kits `anaxa.ts`, `tribbie.ts`, `hyacine.ts`, `danHengPT.ts`, `sunday.ts`, `fuXuan.ts`. The ability configs (datamine 957e082) changed
+these readings; the IDs are the reviews' (framework `validation/review-inherited-kits-{a,b}-2026-12.md`, steps in more detail there).
+
+1. **AN-C1 Anaxa's extra Skill timing.** A lone enemy with exactly 3 Weaknesses, none Wind, no other implanter. His first action = Skill.
+   NouSR now: no extra Skill after it (Disclosure is read before the ability); his next Basic ATK is followed by one.
+2. **AN-C2 Sublimation and RES.** Same enemy (not Wind-weak). A non-crit Basic ATK before and during Sublimation (Ultimate, then Basic
+   in that turn before the enemy acts). NouSR now: ratio about 1.0 (the Ultimate adds Weaknesses only); 1.25 would mean RES is removed.
+3. **AN-C5 Sublimation's implant.** Ultimate on a lone enemy with 3 innate Types and no live implants; after its turn, count the implanted
+   icons left. NouSR: a new Type with chance 4/7 per hit; the data may give 1.0 (one step not decoded).
+4. **TB-C1 Glass Ball.** All four characters' Max HP from the character screen (no Hyacine). Tribbie's Ultimate, then her non-crit Basic
+   ATK on one enemy: NouSR now adds 9% of the sum including her own Max HP (about 5% more than without it).
+5. **TB-C2 Two Ultimates in a row.** Two allies with full energy, the second Ultimate queued as the first animation starts. Count her
+   talent follow-ups: NouSR 2; the data's queue check suggests 1.
+6. **HY-C1 Talent stacks.** Battle with the Technique off; Hyacine's first action = Skill. Tap Little Ica: NouSR now 3 stacks (one per
+   ally healed), 1 under the old reading.
+7. **HY-C2 Take Sky in Hand.** In After Rain, an enemy AoE on 3-4 allies: Ica's HP drop (NouSR now 4% once) and the green numbers on an
+   unhurt ally (one team heal).
+8. **DH-IG2 Souldragon belongs to the Bondmate.** DHPT + Sunday: DHPT Skill on X, then Sunday Skill on X: does the Souldragon jump to
+   right after X? Then Sunday Skill on DHPT: does it move? NouSR (not changed, an engine call): no on X, yes on DHPT; the data says
+   the reverse.
+9. **DH-IG3 Ultimate stacking.** Two DHPT Ultimates before the Souldragon acts: the number on its action-bar icon. NouSR now 4 (2 + 2).
+10. **DH-IG4 Empyreanity is live.** DHPT Skill on Archer; Archer's ATK before and after a team ATK buff reaches DHPT (Robin's
+    Ultimate): NouSR now adds 15% of DHPT's ATK gain on top of Robin's buff on Archer.
+11. **DH-IG6 Shields with Self-Enshrouded Recluse.** An ally's shield after his first Skill against 0.2 x ATK + 400 and x1.22 (4-pc);
+    repeat to the cap. NouSR: no Shield Effect (not modelled).
+12. **SU-IG1 The Beatified's source CRIT DMG.** Sunday's CRIT DMG with and without a DHPT shield on him (SER 4-pc +15%), then his
+    Ultimate on Phainon: does Phainon gain 30% of it including the +15% (NouSR) or excluding it?
+13. **SU-IG2 Technique on a self-Ultimate.** Sunday's Technique used; his first ability = Ultimate on himself; then Skill an ally: NouSR
+    now gives the ally no Technique buff (spent on himself, as the data says).
+14. **FX-IG1 Matrix countdown.** Fu Xuan Skill, Basic, Basic; at the start of her 4th turn: is the Matrix still shown (1 turn left)?
+    Then Skill: +50 x ERR (Taiyi) or +30 x ERR? NouSR now: still up, +50.
+15. **FX-IG2 / FX-IG4 HP Restore timing.** Under 50% with a new count from her Ultimate: does she heal right after the Ultimate (NouSR
+    now yes)? Across 50% from a multi-hit enemy attack: between the hits or after the attack (NouSR now after)?
+16. **FX-IG3 HP Restore and Outgoing Healing.** HP before and after a restore: 90% of missing HP (NouSR) or 90% x (1 + OHB)?

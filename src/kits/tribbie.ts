@@ -12,7 +12,7 @@ import type { Kit, KitInstance } from './kit'
  * - Numinosity (Skill, and the technique at battle start): 3 turns, counted down at the start of her turns.
  *   While it lasts, every ally's All-Type RES PEN goes up (24%, 26.4% at E5). E4 adds 18% DEF ignored.
  * - Zone (Ultimate): 2 turns, counted down at the start of her turns. While it lasts, enemies take 30%
- *   more DMG (33% at E3), and Tribbie's Max HP is raised by 9% of the other allies' Max HP (trace).
+ *   more DMG (33% at E3), and Tribbie's Max HP is raised by 9% of all allies' Max HP, hers included (trace).
  *   After any ally attacks, the Zone deals one Quantum Additional DMG instance per enemy that attack hit,
  *   all to the hit enemy with the highest current HP (K10). E1 adds True DMG on top, E2 enlarges it.
  * - Talent (Busy as Tribbie): when another ally uses its Ultimate, she follows up against all enemies,
@@ -159,11 +159,12 @@ export const Tribbie: Kit = {
       ...(zoneUp() ? levelBuff('VULNERABILITY', vulnDelta, 'team', 'Tribbie Zone Vulnerability') : []),
     ]
     const lambStacks = () => timeline.modifiers.get(me, LAMB)?.stacks ?? 0
-    // IN-GAME CHECK: the Max HP trace adds 9% of the sum of all ally characters' Max HP. Read as the other
-    // allies only: counting Tribbie herself would make her Max HP depend on itself. Fribbels takes the sum
-    // as an input (alliesMaxHp); the kit passes the other allies' sum.
-    const alliesMaxHp = () =>
-      battle.members.filter((m) => m.key !== me).reduce((sum, m) => sum + battle.party.get(m.key).maxHp, 0)
+    // The Max HP trace adds 9% of the sum of all ally characters' Max HP, Tribbie's own included (review TB-1). Data:
+    // `MAvatar_Tribbie_00_SKL03_PointB2` sums `MaxHP - HPConvert` over every team member with `EntityTypeMask: Avatar`
+    // (memosprites out), so her own Max HP counts without the part this trace converts (no self-loop). The party Max HP
+    // here never carries that part (NOT MODELLED above). Fribbels takes the sum as an input (alliesMaxHp).
+    // IN-GAME CHECK TB-C1: her non-crit Basic ATK in the Zone, about 5% apart between the two readings.
+    const alliesMaxHp = () => battle.members.reduce((sum, m) => sum + battle.party.get(m.key).maxHp, 0)
 
     /**
      * The Zone's Additional DMG after an attack of hers, if the Zone is up: one instance per enemy the
