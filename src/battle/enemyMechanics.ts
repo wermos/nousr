@@ -3,7 +3,7 @@ import { ACTION_GAUGE } from '../engine/timeline'
 import type { InjectedBuff } from '../kernel/types'
 import type { Element } from '../scenario/types'
 import type {
-  AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, EnemyCountAura, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
+  AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, DeathPunchline, EnemyCountAura, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
   PartBroken, PhaseSummons, Retaliation, SkillState, SkillSummons, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WeaknessCountDmg,
   WeaknessFromSummons,
 } from '../stage/interactions'
@@ -103,7 +103,7 @@ export class EnemyMechanics {
     for (const id of [...enemies.ids]) this.appeared(id)
     bus.on('waveStarted', ({ enemies: added }) => { for (const id of added) this.appeared(id) })
     bus.on('enemyDefeated', ({ enemy, forced, killer }) => {
-      this.traitDefeated(enemy, forced === true, killer !== undefined && battle.party.has(killer.unit))
+      this.traitDefeated(enemy, forced === true, killer !== undefined && battle.party.has(killer.unit) ? killer.unit : undefined)
       if (timeline.has(this.timerId(enemy))) timeline.suspend(this.timerId(enemy))
       const barrierTimer = this.barrierTimers.get(enemy)
       if (barrierTimer !== undefined && timeline.has(barrierTimer)) timeline.suspend(barrierTimer)
@@ -165,6 +165,7 @@ export class EnemyMechanics {
     bus.on('hpLost', ({ unit, amount }) => this.allyLostHp(unit, amount))
     bus.on('damageDealt', ({ enemy, damage, attacker, chance, kind, elation }) => {
       this.damaged(enemy, damage)
+      this.noteActionDamage(enemy, damage, battle.creditedActionSerial ?? -1)
       if (kind === undefined) this.noteRetaliation(attacker, enemy, chance)
       if (kind === undefined && chance > 0 && this.tallies.get(enemy)?.inState === true) {
         const before = this.tallyHits.get(enemy)
@@ -235,6 +236,11 @@ export class EnemyMechanics {
     const soul: InjectedBuff[] = this.soulKills > 0 && this.soulDmg > 0
       ? [{ stat: 'DMG_PERCENT', value: this.soulKills * this.soulDmg, target: 'self', label: 'Marked summons defeated (Soul Enhancement)' }]
       : []
+    // Killer buffs of death passives (`DeathPunchline`), each kill its own.
+    for (const m of this.battle.timeline.modifiers.on(attacker)) {
+      const b = this.timedBuffs.get(m.id)
+      if (b !== undefined) soul.push({ stat: b.stat, value: b.value, target: 'self', label: b.label })
+    }
     if (this.negative === undefined || !enemies.has(this.negative.enemy) || !party.has(attacker) || !(party.get(attacker).hp < 0)) return soul
     const out: InjectedBuff[] = [...soul, { stat: 'FINAL_DMG_MULTIPLY', value: -this.negative.def.dmgDown, target: 'self', label: 'Negative HP (Death Rattle): DMG dealt' }]
     if (this.negative.def.breakDown > 0) out.push({ stat: 'BREAK_EFFICIENCY', value: -this.negative.def.breakDown, target: 'self', label: 'Negative HP (Death Rattle): Weakness Break Efficiency' })
@@ -305,6 +311,10 @@ export class EnemyMechanics {
       out.push({ stat: 'FINAL_DMG', value: -run.def.dmgReduction, target: 'team', label: 'Enemy charge state (DMG reduction)' })
     }
     out.push(...this.traitBuffs(enemy))
+    // Death blasts' DEF reduction (`DeathBlast.defDown`), one per blasting enemy, at most 100% in all.
+    let defDown = 0
+    for (const m of this.battle.timeline.modifiers.on(enemy)) defDown += this.timedBuffs.get(m.id)?.value ?? 0
+    if (defDown > 0) out.push({ stat: 'DEF_PEN', value: Math.min(1, defDown), target: 'team', label: 'Death blast DEF reduction' })
     return out
   }
 
@@ -807,7 +817,7 @@ export class EnemyMechanics {
   }
 
   /**
-   * A hit no kit prices (an ally helper's, a summon's death blast) on `enemy`: `amount` x DEF 0.5 (equal levels) x its RES to `element`
+   * A hit no kit prices (an ally helper's, a death blast) on `enemy`: `amount` x DEF 0.5 (equal levels; a DEF_PEN on it lowers it) x its RES to `element`
    * x the toughness factor (0.9 unbroken) x the DMG taken / reduction rules on it that hold for any attacker (the mode's and these
    * mechanics'). An approximation (no CRIT, no attacker-side buffs): IN-GAME CHECK.
    */
@@ -819,18 +829,22 @@ export class EnemyMechanics {
     const weak = this.battle.isWeakTo(enemy, element)
     const res = spec.res?.[element] ?? (weak ? 0 : spec.profile.res)
     let resPen = 0
+    let defPen = 0
     let vuln = 0
     let final = 0
     let mult = 1
     for (const b of [...this.battle.modeBuffsOn(enemy), ...this.injectedBuffs(enemy, element)]) {
       if (b.damageType !== undefined || b.abilityKind !== undefined) continue
       if (b.stat === 'RES_PEN') resPen += b.value
+      else if (b.stat === 'DEF_PEN') defPen += b.value
       else if (b.stat === 'VULNERABILITY') vuln += b.value
       else if (b.stat === 'FINAL_DMG') final += b.value
       else if (b.stat === 'FINAL_DMG_MULTIPLY') mult *= 1 + b.value
     }
     const toughness = enemies.isBroken(enemy) ? 1 : 0.9
-    return amount * 0.5 * Math.max(0, 1 - (res - resPen)) * (1 + vuln) * Math.max(0, 1 + final) * mult * toughness
+    // DEF multiplier at equal levels: (L + 20) / ((L + 20) x (1 - DEF reduction) + (L + 20)) = 1 / (2 - DEF reduction).
+    const def = 1 / (1 + Math.max(0, 1 - defPen))
+    return amount * def * Math.max(0, 1 - (res - resPen)) * (1 + vuln) * Math.max(0, 1 + final) * mult * toughness
   }
 
   /** An enemy appeared: its phase clock, its ally helper (one per battle: "Allies can only have 1"). */
@@ -984,25 +998,80 @@ export class EnemyMechanics {
     for (const def of this.of<ClearSummons>(enemy, 'clear-summons')) if (def.onBreak) this.pendingClear.add(enemy)
   }
 
-  /** An enemy left the field: count protection, an ally helper's Charge, a mark's reward, a death blast. */
-  private traitDefeated(enemy: UnitId, forced: boolean, byAlly: boolean): void {
+  /** Per enemy with a `death-punchline`: the DMG the action in progress (its serial; a blast: its own key) dealt to it so far. */
+  private readonly actionDamage = new Map<UnitId, { serial: number | string, total: number }>()
+  /** Timed buffs and debuffs these mechanics keep as modifiers (killer buffs, death-blast DEF reduction): modifier id -> value. */
+  private readonly timedBuffs = new Map<string, { stat: 'ELATION' | 'DEF_PEN', value: number, label: string }>()
+  private deathSerial = 0
+
+  /** DMG on an enemy that has a `death-punchline`, summed per action (the killing attack's DMG for its rating). */
+  private noteActionDamage(enemy: UnitId, damage: number, serial: number | string): void {
+    if (this.of(enemy, 'death-punchline').length === 0) return
+    const before = this.actionDamage.get(enemy)
+    this.actionDamage.set(enemy, { serial, total: (before?.serial === serial ? before.total : 0) + damage })
+  }
+
+  /** `DeathBlast`: DMG and Toughness to every other enemy standing, then its DEF reduction; kills resolve in the same settle. */
+  private deathBlast(enemy: UnitId, def: DeathBlast, wasMarked: boolean): void {
+    const { enemies, timeline } = this.battle
+    const amount = (wasMarked ? def.markedHpRatio : def.hpRatio) * enemies.maxHp(enemy)
+    const toughness = wasMarked ? def.markedToughness : def.toughness
+    const blast = `blast:${enemy}`
+    for (const other of [...enemies.ids]) {
+      if (other === enemy) continue
+      const dealt = this.plainHit(other, def.element, amount)
+      this.noteActionDamage(other, dealt, blast)
+      enemies.takeDamage(other, dealt)
+      // Toughness only through a Weakness to the blast's Type (the game's StanceDamageType), as for any attack.
+      if (toughness > 0 && enemies.has(other) && !enemies.isBroken(other) && this.battle.isWeakTo(other, def.element) &&
+        enemies.reduceToughness(other, toughness)) this.mechanicBreak(other)
+      const d = def.defDown
+      if (d === undefined || !(d.value > 0) || !(d.turns > 0) || !enemies.has(other)) continue
+      const chance = Math.min(1, d.chance * (1 + d.effectHitRate) * (1 - (enemies.specOf(other).effectRes ?? 0)))
+      if (!(chance > 0)) continue
+      // One per blasting enemy (ReplaceByCaster); expected value: the reduction x the chance it landed.
+      const id = `death-blast.def-down:${enemy}:${other}`
+      this.timedBuffs.set(id, { stat: 'DEF_PEN', value: d.value * chance, label: 'Death blast DEF reduction' })
+      timeline.modifiers.apply({ id, target: other, source: enemy, debuff: true, duration: { turns: d.turns, tick: 'turnEnd' } })
+    }
+  }
+
+  /** `DeathPunchline`: the team's Punchline by the killing action's DMG / Max HP, and the tier's buff for the killer. */
+  private deathPunchline(enemy: UnitId, def: DeathPunchline, killer: UnitId | undefined): void {
+    const { enemies, party, timeline } = this.battle
+    const maxHp = enemies.maxHp(enemy)
+    const ratio = def.ratio !== undefined && maxHp > 0 ? (this.actionDamage.get(enemy)?.total ?? 0) / maxHp : 0
+    const tier = def.tiers.find((t) => t.below === undefined || ratio < t.below)
+    if (tier === undefined) return
+    if (tier.punchline > 0) this.battle.elation.gainPunchline(tier.punchline, enemy)
+    if (tier.buff === undefined || !(def.buffTurns > 0)) return
+    // The killer (a memosprite's kill: its owner); with none standing, the game picks a random ally: split evenly (expected value).
+    const standing = this.battle.members.filter((m) => party.has(m.key) && !party.get(m.key).downed).map((m) => m.key)
+    const to = killer !== undefined && standing.includes(killer) ? [killer] : standing
+    const n = ++this.deathSerial
+    for (const unit of to) {
+      const id = `death-punchline:${enemy}:${n}:${unit}`
+      this.timedBuffs.set(id, { stat: tier.buff.stat, value: tier.buff.value / to.length, label: `${enemies.specOf(enemy).name} death passive (killer buff)` })
+      timeline.modifiers.apply({ id, target: unit, source: enemy, duration: { turns: def.buffTurns, tick: 'turnEnd' } })
+    }
+  }
+
+  /** An enemy left the field: count protection, an ally helper's Charge, a mark's reward, its death passives. */
+  private traitDefeated(enemy: UnitId, forced: boolean, killer: UnitId | undefined): void {
     const { enemies } = this.battle
     const summoner = enemies.summonerOf(enemy)
     const wasMarked = summoner !== undefined && this.marked.get(summoner)?.delete(enemy) === true
-    if (!forced && byAlly && summoner !== undefined) {
+    if (!forced && killer !== undefined && summoner !== undefined) {
       const run = this.helpers.get(summoner)
       if (run !== undefined) this.chargeHelper(run, run.def.onSummonDefeated)
       if (wasMarked) this.soulKills += 1
-      for (const def of this.of<DeathBlast>(enemy, 'death-blast')) {
-        const amount = (wasMarked ? def.markedHpRatio : def.hpRatio) * enemies.maxHp(enemy)
-        const toughness = wasMarked ? def.markedToughness : def.toughness
-        for (const other of [...enemies.ids]) {
-          if (other === enemy) continue
-          enemies.takeDamage(other, this.plainHit(other, def.element, amount))
-          if (toughness > 0 && enemies.has(other) && !enemies.isBroken(other) && enemies.reduceToughness(other, toughness)) this.mechanicBreak(other)
-        }
-      }
     }
+    // Death passives (the game's OnDeathrattle): any defeat by damage, whoever dealt it; not a forced one.
+    if (!forced) {
+      for (const def of this.of<DeathBlast>(enemy, 'death-blast')) this.deathBlast(enemy, def, wasMarked)
+      for (const def of this.of<DeathPunchline>(enemy, 'death-punchline')) this.deathPunchline(enemy, def, killer)
+    }
+    this.actionDamage.delete(enemy)
     // Count protection ends the first time fewer stand than it needs.
     for (const holder of [...this.counted]) {
       const def = this.of<CountProtection>(holder, 'count-protection')[0]

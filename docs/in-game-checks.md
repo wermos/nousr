@@ -472,3 +472,32 @@ Use his Technique, switch to the damage dealer, enter the fight:
    the Bondmate before it; it does not wait for his first turn.
 3. **Order at battle entry (DH-T3).** With Yao Guang's Technique too, which comes first (her Zone or his Shield)? And can an Ultimate be
    cast before his Skill? NouSR: his Skill runs after every battle-start effect, before the first Ultimate window.
+
+## Enemy death passives (local fork, 2026-12-06; framework ledger 67; checks DP1-DP6 below)
+
+`death-blast` and `death-punchline` in the stage files, decoded for any monster by `tools/gamedata/stages/death-rattle.mjs` from the
+monster's `OnDeathrattle` modifier and the ability it inserts; run by `src/battle/enemyMechanics.ts`. PF 2028: Dragonfish "Candle Flame"
+(Fire, 40% of its Max HP, 30 Toughness, DEF -30% for 2 turns at base chance 100%), Servant of Tides "River of Souls' Intolerable
+Solitude" (Ice, 15%, 30 Toughness), Furbo Journalist "Ugly Close-Up" (rating = the killing attack's DMG / its Max HP: below 30% B = 3
+Punchline and the killer Elation +10%; below 100% A = 5 and +20%; else S = 10 and +50%; the buff lasts 2 turns). Also Juvenile Sting
+"Entomon Eulogy" (Wind, 15%; its DMG-taken debuff is behind a condition and not run).
+
+1. **Whose Max HP (DP1).** `FormulaType ByMaxHP` read as the dying enemy's own Max HP (the formula Tribbie's Basic ATK uses for "of
+   Tribbie's Max HP"), after the PF wave's HP multiplier. Check: one Candle Flame hit on an add (wave 2: 0.4 x 262,630 x DEF 0.5 x RES
+   0.8 x 0.9 = about 37,800 on a Servant of Tides; more once a DEF reduction is on it).
+2. **Chains and respawns (DP2).** A kill by a death blast sets off the victim's own death passive (no killer condition in the data), and
+   every death blast of one action resolves before Pure Fiction's respawns appear (the blasts never hit the new units). Check on the I1
+   video (1:51-1:55, 2:04-2:13): do the blasts of a chain hit units that respawned during it?
+3. **Toughness (DP3).** A blast's Toughness lands only on enemies weak to its Type (Fire / Ice / Wind), like an ally attack. Check: a
+   Candle Flame on a Servant of Tides (not weak to Fire) leaves its bar alone.
+4. **DEF reduction (DP4).** Chance min(1, 100% x (1 + the Dragonfish's effect hit rate 28%) x (1 - the target's Effect RES)); one per
+   Dragonfish (Stacking ReplaceByCaster: two Dragonfish deaths give -60%); 2 of the target's turns. Priced as expected value (the
+   reduction x the chance).
+5. **The rating (DP5).** The killing attack's DMG on the Journalist is everything the killing action dealt to it, overkill included,
+   with the hits booked in reaction to that action (the game sums `MDF_HitDamage` from its last OnBeforeBeingAttacked). Not modelled:
+   the game keeps summing across a "together attack" (DamageTag 40, meaning not decoded: possibly the Aha Instant's Elation Skills as
+   one attack). Check: the rating after a kill by a single Elation Skill inside an Aha Instant (the I1 video showed S at 0:44).
+6. **Who is photographed (DP6).** The killer (a memosprite's or a battle event's hit: its creator); with no ally killer (a death blast,
+   Concordant Truce) a random ally: NouSR splits the Elation buff evenly over the standing characters. Each photo's buff is its own
+   (Stacking Multiple). Not modelled: in the data a True DMG or "Pursued" hit does not change who counts as the killer (the previous
+   hitter stays); NouSR takes the hit that brought it to 0 HP.

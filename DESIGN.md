@@ -414,6 +414,20 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   added to the monster holding the active marker, values resolved from the AddModifier's DynamicValues through the character config's
   DynamicValues (`addModifierParam`, `stackPropertyParam`, `modifierField`; interactions.mjs). IN-GAME CHECKs: docs/in-game-checks.md
   "Apocalyptic Shadow boss traits", framework assumptions AS8-AS11.
+- **Enemy death passives (2026-12-06, framework ledger 67).** "When receiving a killing blow, ..." decoded for ANY monster by
+  `tools/gamedata/stages/death-rattle.mjs` from its own files: the modifier its ability adds to itself with an `OnDeathrattle` callback,
+  the ability that callback inserts (and what that runs by `TriggerAbility`). `death-blast` (now generic; the Speartip's hand-read entry
+  keeps its marked variant): `DamageByAttackProperty` on `AllTeammate` with `ByMaxHP` = its own Max HP x a skill parameter of `DamageType`,
+  `StanceValue` Toughness, and `MCommon_DefenceRatioDown` -> `def_down` (chance x (1 + its effect hit rate) x (1 - target Effect RES),
+  priced as DEF_PEN x chance on the target, one per blasting enemy). `death-punchline`: the Punchline-gain task, behind a ladder of
+  `ByCompareDynamicValue <key> Less <param>` whose key is checked to be (DMG summed from SetDynamicValueByDamageDataProperty) / its MaxHP
+  -> tiers by the killing action's DMG / Max HP, each with the killer buff its rank marker guards (`StackProperty` Elation -> injected
+  ELATION, `LifeTime` turns). An insert behind a condition, an attack on the player's team or any other task is a `modelled: false` note.
+  Engine: any defeat that is not forced runs them, whoever dealt it (a kill by a blast chains through the normal kill path in the same
+  `settle`: PF 3% Boss HP, points, Grit, Concordant Truce Punchline; no kill Energy without a killer). Blast hits are `plainHit` (which now
+  reads DEF_PEN: DEF factor 1 / (2 - reduction)); their Toughness goes only through a Weakness to the blast's Type (the Speartip test's
+  knight is now Physical-weak). The killing action's DMG includes the hits booked in reaction to it (`Battle.creditedActionSerial`, K35)
+  and a blast's own DMG when a blast kills. IN-GAME CHECKs: docs/in-game-checks.md "Enemy death passives" (DP1-DP6).
 - **Not modelled (each a run warning, `stage-not-modelled`):** enemy mechanics other than the above (counters, crowd control on allies, damage reduction while
   unbroken outside the primitives above, HP-conversion "Corrosion", marks, heals by enemies, the Guide's Fragrance-of-Death variants;
   Max-HP DMG, ally DoTs, negative HP and retaliation are modelled since ledger 48), the next MoC's period (no module). Every kit not listed above that reads

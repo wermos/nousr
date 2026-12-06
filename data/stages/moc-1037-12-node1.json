@@ -826,6 +826,22 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "death-blast",
+          "element": "wind",
+          "hp_ratio": 0.15,
+          "toughness": 30,
+          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Passive01 adds Monster_SW_Minion01_00_Deathrattle (OnDeathrattle) -> TurnInsertAbility Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01: DamageByAttackProperty AllTeammate wind ByMaxHP PassiveSkill01[0], StanceValue PassiveSkill01[5] (tools/gamedata/stages/death-rattle.mjs)",
+          "why": "\"Entomon Eulogy\" (PassiveSkill01): When receiving a killing blow, deals Wind DMG to all friendly units, with a high chance to slightly increase their DMG received."
+        },
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "death passive Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01: not run: Monster_SW_Boss_00_DamageTakenUp on its side (behind a condition)",
+          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Passive01 adds Monster_SW_Minion01_00_Deathrattle (OnDeathrattle) -> TurnInsertAbility Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01"
+        }
+      ],
       "pattern": [
         "skill01"
       ],

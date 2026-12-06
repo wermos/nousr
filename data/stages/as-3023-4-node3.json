@@ -858,6 +858,12 @@
           "kind": "leaves-on-turn",
           "source": "Config/ConfigAbility/Monster/Monster_W2_ArgentiTotem_00_Ability_IF.json: Monster_W2_ArgentiTotem_01_IF_Skill01_Phase02: the summoner gains MMonster_W2_Argenti_IF_EX_PowerUpDark and Monster_W2_Argenti_00_IF_FlowerPower (Wreath +1, max 4), then RemoveModifier Power + ForceKill on itself",
           "text": "Status \"Wreath\": \"Every stack additionally adds one instance of DMG dealt for Undeniable Fate.\" The Honored gives it on its turn and is gone."
+        },
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "death passive Monster_W2_ArgentiTotem_01_IF_SkillP01_Insert: not run: AddModifier on ParamEntity",
+          "source": "Config/ConfigAbility/Monster/Monster_W2_ArgentiTotem_00_Ability_IF.json: Monster_W2_ArgentiTotem_01_IF_PassiveSkillInitiate adds MMonster_W2_ArgentiTotem_01_IF_Initiate (OnDeathrattle) -> TurnInsertAbility Monster_W2_ArgentiTotem_01_IF_SkillP01_Insert"
         }
       ],
       "pattern": [
@@ -1089,6 +1095,14 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "death passive Monster_W2_ArgentiTotem_02_IF_SkillP01_Insert: not run: AddModifier on ParamEntity",
+          "source": "Config/ConfigAbility/Monster/Monster_W2_ArgentiTotem_00_Ability_IF.json: Monster_W2_ArgentiTotem_02_IF_PassiveSkillInitiate adds MMonster_W2_ArgentiTotem_02_IF_Initiate (OnDeathrattle) -> TurnInsertAbility Monster_W2_ArgentiTotem_02_IF_SkillP01_Insert"
+        }
+      ],
       "pattern": [
         "skill01"
       ],

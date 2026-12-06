@@ -443,6 +443,14 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "death passive Monster_W5_Eater_00_Skill03_Phase03 behind a condition (ByTargetListIntersects): not run",
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Eater_00_Ability.json: Monster_W5_Eater_00_Skill02_Phase02 adds MMonster_W5_Eater_00_Skill02_Eater (OnDeathrattle)"
+        }
+      ],
       "pattern": [
         "skill01",
         "skill04"

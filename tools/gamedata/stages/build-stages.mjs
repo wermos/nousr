@@ -19,6 +19,7 @@ import { decodePhases } from './phases.mjs'
 import { decodeExtraTurns } from './extra-actions.mjs'
 import { decodeSkillSummons } from './summons.mjs'
 import { decodePunchline } from './punchline.mjs'
+import { decodeDeathRattle } from './death-rattle.mjs'
 import { battleEventAbilities, killEnergy } from './kill-energy.mjs'
 import { ROTATIONS } from './rotations.mjs'
 import { AS_STAGES, MOC_STAGES, PF_STAGES, STAGE_LIST } from './stage-list.mjs'
@@ -260,7 +261,11 @@ function profile(monsterId, scale, ctx) {
     initialDelayOf: (id) => v(d.templates.get(d.monsters.get(id).MonsterTemplateID).InitialDelayRatio) ?? 0,
   })
   for (const x of skillSummons) for (const c of x.covers) mechanics.delete(c)
-  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x)]
+  // On-death passives (death-rattle.mjs, decoded for any monster); a hand-read death blast (interactions.mjs: the Speartip's marked
+  // variant) takes precedence.
+  const handBlast = (inter?.interactions ?? []).some((x) => x.kind === 'death-blast')
+  const deathRattle = handBlast ? [] : decodeDeathRattle({ e, skills })
+  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...deathRattle]
   const idx = abilityIndex()
   const unresolved = e.template.JsonConfig ? configAbilityNames(readConfig(e.template.JsonConfig)).filter((n) => !idx.abilities.has(n) && !isCameraAbility(n)) : []
   const nonWeak = Object.entries(e.res).filter(([el]) => !e.weaknesses.includes(el)).map(([, r]) => r)
@@ -644,6 +649,18 @@ function checks(files) {
   for (const [what, ok] of text) {
     if (!ok) bad++
     console.log(`  ${ok ? 'ok  ' : 'MISS'} game text (ledger 56): ${what}`)
+  }
+  // Death passives (death-rattle.mjs; ledger 67): game text and the I1 recording (framework/validation/recordings/
+  // i1-pf2028-n1-cycle1-timeline.md: "Snapped a photo of SW, S rating, earned 10 Punchline"; Candle Flame chains of add kills).
+  const pf1 = (id) => byMonster(files.find((x) => x.id === 'pf-2028-4-node1'), id)
+  const death = [
+    ['Dragonfish "Candle Flame": Fire DMG to all friendly units, a high chance to reduce their DEF', (() => { const t = kind(pf1(2012010), 'death-blast'); return t?.element === 'fire' && t?.def_down?.value > 0 })()],
+    ['Servant of Tides "River of Souls’ Intolerable Solitude": Ice DMG to all friendly units', kind(pf1(4052010), 'death-blast')?.element === 'ice'],
+    ['Furbo Journalist "Ugly Close-Up": an S rating earns 10 Punchline and rewards Elation', (() => { const t = kind(pf1(501211002), 'death-punchline'); return t?.tiers?.at(-1)?.punchline === 10 && t?.tiers?.at(-1)?.buff?.stat === 'ELATION' })()],
+  ]
+  for (const [what, ok] of death) {
+    if (!ok) bad++
+    console.log(`  ${ok ? 'ok  ' : 'MISS'} game text / recording (ledger 67): ${what}`)
   }
   return bad
 }

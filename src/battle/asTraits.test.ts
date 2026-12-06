@@ -255,7 +255,8 @@ describe('skill-state, count-protection, marked-summons, death-blast, leaves-on-
   it('marked summons: the one furthest from its turn is marked; an ally kill of it gives the team DMG; a death blast hits the others', () => {
     const marks: EnemyInteraction = { kind: 'marked-summons', marks: { lance: 1 }, phaseMarks: [], teamDmgPerKill: 0.05, markedDmgDealt: 0.1, collectedBy: ['collect'] }
     const blast: EnemyInteraction = { kind: 'death-blast', element: 'Physical', hpRatio: 0.2, toughness: 30, markedHpRatio: 0.4, markedToughness: 60 }
-    const b = battle([knight([marks], [statue('s1', [blast]), statue('s2', [blast])])], striker('Fire'), { ...at('s2'), cycles: 2 })
+    // The knight is weak to the blast's Physical (a death blast's Toughness goes through a Weakness only), as the stage's Silver Knight is.
+    const b = battle([knight([marks], [statue('s1', [blast]), statue('s2', [blast])], { weaknesses: ['Fire', 'Physical'] })], striker('Fire'), { ...at('s2'), cycles: 2 })
     const dealt = hits(b)
     b.run()
     // s1 first turn after 2 gauges, s2 after 3: s2 (enemy3) is the one furthest from its turn: marked; the Basic at AV 100 defeats it.

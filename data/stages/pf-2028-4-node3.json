@@ -416,6 +416,40 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "death-punchline",
+          "ratio": "killing-attack-dmg/max-hp",
+          "tiers": [
+            {
+              "below": 0.3,
+              "punchline": 3,
+              "buff": {
+                "stat": "ELATION",
+                "value": 0.1
+              }
+            },
+            {
+              "below": 1,
+              "punchline": 5,
+              "buff": {
+                "stat": "ELATION",
+                "value": 0.2
+              }
+            },
+            {
+              "punchline": 10,
+              "buff": {
+                "stat": "ELATION",
+                "value": 0.5
+              }
+            }
+          ],
+          "buff_turns": 2,
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Limao_00_Ability.json: Monster_W5_Limao_00_PassiveSkillInitiate adds MMonster_W5_Limao_00_Deathrattle (OnDeathrattle) -> TurnInsertAbility Monster_W5_Limao_00_Skill02_Phase01: Punchline gain (JDOLDFECMPL EGFCFCBHJJP) _RankRatio < 0.3: PassiveSkillInitiate[4], killer MMonster_W5_Limao_00_ElationDamageUp ElationDamageAddedRatioConvert = PassiveSkillInitiate[7]; _RankRatio < 1: PassiveSkillInitiate[3], killer MMonster_W5_Limao_00_ElationDamageUp ElationDamageAddedRatioConvert = PassiveSkillInitiate[6]; else: PassiveSkillInitiate[2], killer MMonster_W5_Limao_00_ElationDamageUp ElationDamageAddedRatioConvert = PassiveSkillInitiate[5]; _RankRatio = (DMG summed from SetDynamicValueByDamageDataProperty over the killing attack) / the caster's MaxHP (PostfixExpr AQABAQUR); LifeTime 2 (tools/gamedata/stages/death-rattle.mjs)",
+          "why": "\"Ugly Close-Up\" (PassiveSkillInitiate): When taking a killing blow, snaps a photo and receives a rating based on the DMG dealt by the killing blow that rewards Elation. Additionally, grants the target team Punchlines."
+        }
+      ],
       "pattern": [
         "skill01"
       ],
@@ -1281,6 +1315,14 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "death passive Monster_W5_Shell_00_Deathrattle behind a condition (ByIsContainModifier): not run",
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Shell_00_Ability.json: Monster_W5_Shell_00_SkillP01 adds MMonster_W5_Shell_00_Deathrattle (OnDeathrattle)"
+        }
+      ],
       "pattern": [
         "skill01"
       ],

@@ -96,8 +96,15 @@
  *   turn first; at the start of each phase in `phaseMarks` the count per mark changes to that number. An ally defeating a marked summon
  *   gives every ally DMG +`teamDmgPerKill` (stacking, for the rest of the battle). Its attacks in `collectedBy` take the marks back.
  *   A marked summon deals `markedDmgDealt` more DMG.
- * - `death-blast` (on a summon; Speartip): defeated by an ally, it deals `hpRatio` (`markedHpRatio` when marked) x its own Max HP as
- *   DMG (mitigated: DEF x0.5 at equal level and the target's RES to `element`) and `toughness` (`markedToughness`) to every other enemy.
+ * - `death-blast` (a death passive: the Speartip, Candle Flame, River of Souls' Intolerable Solitude, Entomon Eulogy): defeated by
+ *   damage (any killer, also another enemy's death blast; not a forced defeat), it deals `hpRatio` (`markedHpRatio` when it is a marked
+ *   summon) x its own Max HP as `element` DMG (mitigated: DEF x0.5 at equal level less any DEF reduction on the target, the target's
+ *   RES, x0.9 unbroken) and `toughness` (`markedToughness`) to every other enemy weak to `element`; with `defDown`, each of them then
+ *   has DEF -`value` for `turns` of its turns at the chance min(1, `chance` x (1 + `effectHitRate`) x (1 - its Effect RES)), one per
+ *   blasting enemy (the game's ReplaceByCaster). A kill by the blast is a normal defeat (its own death passives, mode rules).
+ * - `death-punchline` (Ugly Close-Up): defeated by damage, the team gains the Punchline of the first tier whose `below` the ratio
+ *   exceeds not (ratio = the killing action's DMG on it / its Max HP when `ratio` is set; no `below`: always), and the killer gets the
+ *   tier's `buff` for `buffTurns` of its turns (each kill its own, stacking; no killer: split evenly over the standing characters).
  * - `leaves-on-turn` (on a summon; The Honored): at its first turn it leaves the field (forced: no "defeated" effects).
  * - `clear-summons`: its summons leave (forced) after its attacks in `onSkills`, after the attack that Weakness Breaks it (`onBreak`),
  *   and at its phase change (`onPhaseChange`).
@@ -334,6 +341,17 @@ export interface DeathBlast {
   toughness: number
   markedHpRatio: number
   markedToughness: number
+  defDown?: { chance: number, effectHitRate: number, value: number, turns: number }
+  source?: string
+}
+
+export interface DeathPunchline {
+  kind: 'death-punchline'
+  /** Set: tiers by the killing action's DMG on it / its Max HP. */
+  ratio?: 'killing-attack-dmg/max-hp'
+  /** In order; the first whose `below` exceeds the ratio (the last has none). */
+  tiers: { below?: number, punchline: number, buff?: { stat: 'ELATION', value: number } }[]
+  buffTurns: number
   source?: string
 }
 
@@ -352,7 +370,7 @@ export interface ClearSummons {
 
 export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | ImmunityFromSummons | SkillSummons | TimedVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
-  SkillState | CountProtection | MarkedSummons | DeathBlast | LeavesOnTurn | ClearSummons
+  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons
 
 const ELEMENTS: readonly Element[] = ['Physical', 'Fire', 'Ice', 'Lightning', 'Wind', 'Quantum', 'Imaginary']
 const element = (x: unknown): Element | undefined =>
@@ -695,13 +713,51 @@ export function parseInteractions(
       case 'death-blast': {
         const el = element(raw.element)
         if (el === undefined) problems.push(`${where}.element must be an element`)
+        let defDown: DeathBlast['defDown']
+        if (raw.def_down !== undefined) {
+          const d = isRecord(raw.def_down) ? raw.def_down : {}
+          const f = (k: string): number => {
+            const x = num(d[k])
+            if (x === undefined || x < 0) problems.push(`${where}.def_down.${k} must be a number, 0 or more`)
+            return x ?? 0
+          }
+          defDown = { chance: f('chance'), effectHitRate: f('effect_hit_rate'), value: f('value'), turns: f('turns') }
+          if (defDown.value > 1) problems.push(`${where}.def_down.value must be at most 1`)
+        }
         const e: DeathBlast = {
           kind: 'death-blast', element: el ?? 'Physical', hpRatio: need('hp_ratio'), toughness: need('toughness'),
-          markedHpRatio: num(raw.marked_hp_ratio) ?? need('hp_ratio'), markedToughness: num(raw.marked_toughness) ?? need('toughness'), ...src,
+          markedHpRatio: num(raw.marked_hp_ratio) ?? need('hp_ratio'), markedToughness: num(raw.marked_toughness) ?? need('toughness'),
+          ...(defDown !== undefined && { defDown }), ...src,
         }
         out.push(e)
-        readings.push(`${key}: defeated by an ally it deals ${round(e.hpRatio * 100)}% of its Max HP as ${e.element} DMG and ${round(e.toughness)} Toughness to every other enemy ` +
-          `(${round(e.markedHpRatio * 100)}% / ${round(e.markedToughness)} when marked)`)
+        readings.push(`${key}: defeated by damage it deals ${round(e.hpRatio * 100)}% of its Max HP as ${e.element} DMG and ${round(e.toughness)} Toughness (if weak) to every other enemy` +
+          (e.markedHpRatio !== e.hpRatio || e.markedToughness !== e.toughness ? ` (${round(e.markedHpRatio * 100)}% / ${round(e.markedToughness)} when marked)` : '') +
+          (defDown !== undefined ? `, then DEF -${round(defDown.value * 100)}% for ${round(defDown.turns)} turn(s) (base chance ${round(defDown.chance * 100)}%, effect hit rate ${round(defDown.effectHitRate * 100)}%)` : ''))
+        break
+      }
+      case 'death-punchline': {
+        const tiers = (Array.isArray(raw.tiers) ? raw.tiers : []).flatMap((t, j) => {
+          const punchline = isRecord(t) ? num(t.punchline) : undefined
+          const below = isRecord(t) ? num(t.below) : undefined
+          const b = isRecord(t) && isRecord(t.buff) ? t.buff : undefined
+          const buffValue = b !== undefined ? num(b.value) : undefined
+          if (punchline === undefined || punchline < 0 || (b !== undefined && (b.stat !== 'ELATION' || buffValue === undefined))) {
+            problems.push(`${where}.tiers[${j}] must be { below?, punchline, buff?: { stat: 'ELATION', value } }`)
+            return []
+          }
+          return [{ ...(below !== undefined && { below }), punchline, ...(buffValue !== undefined && { buff: { stat: 'ELATION' as const, value: buffValue } }) }]
+        })
+        if (tiers.length === 0 || tiers.slice(0, -1).some((t) => t.below === undefined) || tiers.at(-1)?.below !== undefined) {
+          problems.push(`${where}.tiers must list tiers with \`below\` in order and a last one without`)
+        }
+        if (tiers.length > 1 && raw.ratio !== 'killing-attack-dmg/max-hp') problems.push(`${where}.ratio must be "killing-attack-dmg/max-hp" for more than one tier`)
+        const e: DeathPunchline = {
+          kind: 'death-punchline', ...(raw.ratio === 'killing-attack-dmg/max-hp' && { ratio: raw.ratio }), tiers, buffTurns: num(raw.buff_turns) ?? 0, ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: defeated by damage, the team gains ${tiers.map((t) => `${round(t.punchline)} Punchline` + (t.buff !== undefined ? ` and the killer Elation +${round(t.buff.value * 100)}%` : '') +
+          (t.below !== undefined ? ` below ${round(t.below * 100)}%` : tiers.length > 1 ? ' otherwise' : '')).join('; ')}` +
+          (e.ratio !== undefined ? ' (of its Max HP dealt by the killing action)' : '') + (e.buffTurns > 0 ? `; the buff lasts ${round(e.buffTurns)} turn(s) of the killer` : ''))
         break
       }
       case 'leaves-on-turn': {

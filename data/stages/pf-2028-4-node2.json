@@ -421,6 +421,40 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "death-punchline",
+          "ratio": "killing-attack-dmg/max-hp",
+          "tiers": [
+            {
+              "below": 0.3,
+              "punchline": 3,
+              "buff": {
+                "stat": "ELATION",
+                "value": 0.1
+              }
+            },
+            {
+              "below": 1,
+              "punchline": 5,
+              "buff": {
+                "stat": "ELATION",
+                "value": 0.2
+              }
+            },
+            {
+              "punchline": 10,
+              "buff": {
+                "stat": "ELATION",
+                "value": 0.5
+              }
+            }
+          ],
+          "buff_turns": 2,
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Limao_00_Ability.json: Monster_W5_Limao_00_PassiveSkillInitiate adds MMonster_W5_Limao_00_Deathrattle (OnDeathrattle) -> TurnInsertAbility Monster_W5_Limao_00_Skill02_Phase01: Punchline gain (JDOLDFECMPL EGFCFCBHJJP) _RankRatio < 0.3: PassiveSkillInitiate[4], killer MMonster_W5_Limao_00_ElationDamageUp ElationDamageAddedRatioConvert = PassiveSkillInitiate[7]; _RankRatio < 1: PassiveSkillInitiate[3], killer MMonster_W5_Limao_00_ElationDamageUp ElationDamageAddedRatioConvert = PassiveSkillInitiate[6]; else: PassiveSkillInitiate[2], killer MMonster_W5_Limao_00_ElationDamageUp ElationDamageAddedRatioConvert = PassiveSkillInitiate[5]; _RankRatio = (DMG summed from SetDynamicValueByDamageDataProperty over the killing attack) / the caster's MaxHP (PostfixExpr AQABAQUR); LifeTime 2 (tools/gamedata/stages/death-rattle.mjs)",
+          "why": "\"Ugly Close-Up\" (PassiveSkillInitiate): When taking a killing blow, snaps a photo and receives a rating based on the DMG dealt by the killing blow that rewards Elation. Additionally, grants the target team Punchlines."
+        }
+      ],
       "pattern": [
         "skill01"
       ],
@@ -674,6 +708,22 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "death-blast",
+          "element": "wind",
+          "hp_ratio": 0.5,
+          "toughness": 30,
+          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Passive01 adds Monster_SW_Minion01_00_Deathrattle (OnDeathrattle) -> TurnInsertAbility Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01: DamageByAttackProperty AllTeammate wind ByMaxHP PassiveSkill01[0], StanceValue PassiveSkill01[5] (tools/gamedata/stages/death-rattle.mjs)",
+          "why": "\"Entomon Eulogy\" (PassiveSkill01): When receiving a killing blow, deals Wind DMG to all friendly units, with a high chance to slightly increase their DMG received."
+        },
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "death passive Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01: not run: Monster_SW_Boss_00_DamageTakenUp on its side (behind a condition)",
+          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Passive01 adds Monster_SW_Minion01_00_Deathrattle (OnDeathrattle) -> TurnInsertAbility Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01"
+        }
+      ],
       "pattern": [
         "skill01"
       ],

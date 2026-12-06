@@ -483,7 +483,7 @@ export class Battle {
    * The logged action whose `actionUsed` listeners are running: damage booked now, outside any action of its own, is a reaction
    * to it and is added to its `damage` (K35). Cleared inside a nested action's body, which books its own damage.
    */
-  private reactingTo: { damage: number } | undefined
+  private reactingTo: { damage: number, serial: number } | undefined
   /** Damage booked with no action in progress and no `actionUsed` being answered (battle start, enemy turns). */
   private unattributed = 0
   private readonly kernelCache = new Map<string, DamageResult>()
@@ -1174,6 +1174,14 @@ export class Battle {
   /** Serial of the action in progress, or undefined between actions (a bare attack). */
   get actionSerialInProgress(): number | undefined {
     return this.current?.serial
+  }
+
+  /**
+   * Serial of the action the damage booked now is credited to: a listener's reaction to an action (K35: its `actionUsed`
+   * listeners) counts as that action; otherwise the action in progress. Undefined between actions.
+   */
+  get creditedActionSerial(): number | undefined {
+    return this.reactingTo !== undefined ? this.reactingTo.serial : this.current?.serial
   }
 
   private bouncesLeftOfLastAttack: number[] = []

@@ -9,8 +9,8 @@
 import { readConfig } from './data.mjs'
 import { abilityIndex } from './phases.mjs'
 
-const PUNCHLINE_TASK = 'JDOLDFECMPL'
-const PUNCHLINE_MODE = 'EGFCFCBHJJP'
+export const PUNCHLINE_TASK = 'JDOLDFECMPL'
+export const PUNCHLINE_MODE = 'EGFCFCBHJJP'
 
 /** Every task of a skill's own ability, depth first, with whether a condition guards it (inside a PredicateTaskList / switch). */
 function* tasks(node, guarded = false) {

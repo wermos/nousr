@@ -149,6 +149,20 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "death passive Monster_XP_Elite02_03_Deathrattle_LV1 behind a condition (ByAnd): not run",
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Monster_XP_Elite02_03_PassiveSkill01_Phase02 adds Modifier_Monster_XP_Elite02_03_Deathrattle (OnDeathrattle)"
+        },
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "death passive Monster_XP_Elite02_03_Deathrattle_LV2 behind a condition (ByAnd / ByAnd): not run",
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Monster_XP_Elite02_03_PassiveSkill01_Phase02 adds Modifier_Monster_XP_Elite02_03_Deathrattle (OnDeathrattle)"
+        }
+      ],
       "opening": [
         "skill01",
         "skill02",
