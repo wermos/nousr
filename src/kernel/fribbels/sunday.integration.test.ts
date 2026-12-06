@@ -243,7 +243,8 @@ describe('what he gives a teammate reaches the price, live', () => {
       beatified: false,
       sundayCd,
       technique: false,
-      past: false,
+      // Past and Future lands at the Skill's end on the ally first in the order: the target, which his Skill advanced (EQ-1).
+      past: true,
       attackerCr: result.stats.CR,
       ...extra,
     }
@@ -262,6 +263,7 @@ describe('what he gives a teammate reaches the price, live', () => {
             talentCrBuffStacks: 1,
             e1DefPen: eidolon >= 1,
           })
+          expect(sundayIn(s.request).lightConeConditionals, `E${eidolon}`).toEqual({ postSkillDmgBuff: true })
           const live = kernel.actionDamage(s.request)
           expect(sum(s.dealt, 'BASIC', target)).toBeCloseTo(live.damage.BASIC!, 6)
           const state = stateOf(eidolon, target, s)
