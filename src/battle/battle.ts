@@ -487,6 +487,8 @@ export class Battle {
   /** Damage booked with no action in progress and no `actionUsed` being answered (battle start, enemy turns). */
   private unattributed = 0
   private readonly kernelCache = new Map<string, DamageResult>()
+  /** One number per build object sent to the kernel (`askKernel`'s cache key). */
+  private readonly buildIds = new Map<KernelBuild, number>()
   private kernelCalls = 0
   private readonly damageByCycle: number[]
   private readonly damageByMember: Record<string, number> = {}
@@ -2054,9 +2056,18 @@ export class Battle {
     })
   }
 
-  /** The kernel's answer for one request, cached by request. */
+  /**
+   * The kernel's answer for one request, cached by request. The key is the request's JSON with the build (half of the text, and
+   * the same object for every request of one member) replaced by a number per build object of this battle: equal keys still mean
+   * equal requests (local fork, 2026-12-06; framework/optimizer/perf-2026-12.md).
+   */
   private askKernel(request: DamageRequest): DamageResult {
-    const key = JSON.stringify(request)
+    let buildId = this.buildIds.get(request.build)
+    if (buildId === undefined) {
+      buildId = this.buildIds.size
+      this.buildIds.set(request.build, buildId)
+    }
+    const key = JSON.stringify({ ...request, build: buildId })
     let result = this.kernelCache.get(key)
     if (!result) {
       result = this.setup.kernel.actionDamage(request)
