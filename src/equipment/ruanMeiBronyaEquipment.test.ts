@@ -121,10 +121,12 @@ describe("But the Battle Isn't Over", () => {
     expect(() => wearerSetup(6)).toThrow(/superimposition must be 1 to 5/)
   })
 
-  it('the Skill: the next ally character taking action (not the wearer) gets postSkillDmgBuff for that turn only', () => {
+  it('the Skill: the ally character first in the order (not the wearer) gets postSkillDmgBuff at once, until its turn ends', () => {
     const { battle, told, act } = wearerSetup()
     act.skill!.use()
-    expect(told('dps')).toBe(false)
+    // At the Skill's end (config: OnAfterSkillUse -> ByIsTopActionDelayTarget), before dps's turn: an Ultimate now would get it.
+    expect(told('dps')).toBe(true)
+    expect(told('sup')).toBe(false)
     const during: Record<string, boolean[]> = { dps: [], sup: [] }
     battle.timeline.bus.on('actionUsed', (a) => {
       if (a.actor === 'dps' || a.actor === 'sup') during[a.actor]!.push(told(a.actor) as boolean)
@@ -149,6 +151,17 @@ describe("But the Battle Isn't Over", () => {
     expect(sp()).toBe(2)
   })
 
+  it('the Skill Point cooldown ends at the next Ultimate of any kind, on an ally or not (config: MEquip_23003_TriggerCD)', () => {
+    const { battle, act } = wearerSetup()
+    battle.spendSkillPoints(3)
+    act.ultimate!.use('dps')
+    expect(battle.skillPoints).toBe(1)
+    act.ultimate!.use()
+    expect(battle.skillPoints).toBe(1)
+    act.ultimate!.use('dps')
+    expect(battle.skillPoints).toBe(2)
+  })
+
   it('with Bronya: her Skill target is the ally that gets the boost, her Ultimate on the team counts as on an ally', () => {
     const bronya: MemberSetup = {
       key: 'bronya',
@@ -162,6 +175,8 @@ describe("But the Battle Isn't Over", () => {
     const battle = battleOf([bronya, member('dps', 90, makeAlly()), member('sup', 120, makeAlly())], { toughness: 480, cycles: 1 })
     const told = (key: string) => battle.member('bronya').equipmentInstances[0]!.teammateState!(battle.member(key), battle.primary).lightConeConditionals!.postSkillDmgBuff
     battle.member('bronya').instance.actions.skill!.use('dps')
+    // SetActionDelay 0 puts dps at the front, so it holds the boost from the Skill's end (an Ultimate before its turn gets it).
+    expect(told('dps')).toBe(true)
     const first: EngineEvents['actionUsed'][] = []
     let boosted: boolean | undefined
     battle.timeline.bus.on('actionUsed', (a) => {

@@ -571,6 +571,12 @@ cooldown is a lifetime-1 modifier on her; the Technique is first-wave only.
 8. **E2 timing (BR3).** The SPD +30% comes after the target's next action of any kind (its Ultimate included); on herself, right after
    that Skill.
 9. **Party DEF (BR4).** Battlefield's DEF +20% reaches the kernel (`battleStartDefBuff`) but not the party's DEF against enemy hits.
-10. **But the Battle Isn't Over (EQ1, EQ2).** The Skill Point on the 1st, 3rd, 5th... Ultimate (not the 2nd, 4th...), and Bronya's
-    all-ally Ultimate counts as "on an ally". Check: Skill Points after her first two Ultimates.
+10. **Past and Future / But the Battle Isn't Over: can a memosprite get the DMG boost?** Settled by the configs (`Ability21025` /
+    `Ability23003`, framework review EQ-1, 2026-12-06): at the wearer's Skill end the boost goes at once to the ally first in the action
+    order (`ByIsTopActionDelayTarget` over `AllTeammate`, wearer excluded, `MaxNumber 1`), lifetime 1, so an Ultimate that ally casts
+    before its turn gets it. Open: NouSR picks characters only; `AllTeammate` may include a memosprite on the order. Check: Sunday (or
+    Ruan Mei) with Past and Future, a memosprite owner (Castorice with Netherwing, Hyacine with Little Ica) whose memosprite is first in
+    the order at the Skill's end: does the memosprite's buff list show the light cone's DMG boost? Also settled by the config, no check
+    needed: the Skill Point comes on the 1st, 3rd, 5th... Ultimate on an ally (the cooldown ends at the wearer's next Ultimate of any
+    kind), and Bronya's all-ally Ultimate counts as "on an ally" (its targets are team members).
 11. **Thief of Shooting Meteor (EQ3).** The 4-piece's 3 energy is ERR-scaled and comes per enemy broken.
