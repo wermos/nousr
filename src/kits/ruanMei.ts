@@ -21,12 +21,17 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   by 1 + the kernel's `breakEfficiency` (K7), so the +50% reaches every teammate's toughness damage from that one switch.
  *   Candle Lights on Still Waters (B3): "for every 10% of Ruan Mei's Break Effect that exceeds 120%, her Skill additionally increases
  *   allies' DMG by 6%, up to 36%": Fribbels' teammate slider `teamDmgBuff`, given floor((BE - 120%) / 10%) x 6% (Fribbels' own formula,
- *   `finalizeCalculations`), only while Overtone holds ("her Skill additionally"), with her Break Effect as last read.
+ *   `finalizeCalculations`), only while Overtone holds ("her Skill additionally"), with her Break Effect as last read (it is read again
+ *   right before her Basic ATK, so her own hit sees her current Break Effect, as Fribbels' finalize does).
  * - Ultimate (Petals to Stream, Repose in Dream): costs 130, +5 energy. A Zone for 2 turns, counted at the start of her turns
  *   (`ZONE_MODIFIER` on her): all allies' All-Type RES PEN +25% (E3: 27%), Fribbels' `ultFieldActive` (and E1's DEF ignore, which
  *   Fribbels gates on the same switch), and allies' attacks apply Thanatoplum Rebloom to the enemies hit (below).
  * - Talent (Somatotypical Helix): every teammate's SPD +10% (E3: 10.4%) while she is on the field (a timeline modifier on each other
- *   character, `SPD_MODIFIER`; Fribbels `teamSpdBuff` for the kernel's SPD). When an ally breaks an enemy's Weakness she deals Break
+ *   character and on every memosprite, `SPD_MODIFIER`; Fribbels `teamSpdBuff` for the kernel's SPD). Decoded config:
+ *   `MAvatar_RuanMei_Passive` `OnStack` -> `MAvatar_RuanMei_Passive_SpeedUp` on `AllTeammate`, and `OnListenCharacterCreate` with
+ *   `ByTargetTeam TeamLight` -> the same on an ally entity created later, so a memosprite summoned during the battle gets it when it is
+ *   added (`memospriteAdded`). The engine has no character revive; a revived ally would get it the same way. Robin Summeretto's
+ *   Songbirds take 180% of her (buffed) SPD as their base, so this +10% counts in both there (that kit's IN-GAME CHECK). When an ally breaks an enemy's Weakness she deals Break
  *   DMG of 120% (E3: 132%) of her Ice Break DMG to it: her own kernel `BREAK` number against that enemy (the toughness factor and the
  *   broken state included, as for every Break DMG here), times the multiple, booked as `TALENT_BREAK` (`Battle.dealFlatDamage`).
  * - Thanatoplum Rebloom (decoded config: `MAvatar_RuanMei_PassiveArea` applies it `OnListenAfterAttack` of any ally to the attack's
@@ -36,7 +41,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   Rebloom would recover at its turn start, the engine's recovery hold (`Enemies.addRecoveryHold`) keeps it broken: the turn passes
  *   without an action, she deals 50% (E3: 54%) of her Ice Break DMG to it (`THANATOPLUM_BREAK`), and its next turn comes after
  *   20% x her Break Effect + 10% of a full gauge (the config's `MDF_BreakAttackToDelay`, `ModifyActionDelay`). Rebloom is then used
- *   up and the enemy is blocked until it recovers (`toughnessRecovered`).
+ *   up and the enemy is blocked until it recovers (`toughnessRecovered`). A break that a mechanic ends (`Enemies.resetToughness`) also
+ *   triggers it (`MAvatar_RuanMei_PassiveArea_Enemy` `OnEndBreak` -> `Avatar_RuanMei_TriggerImprintEffect`, then `RemoveSelfModifier`):
+ *   the same Break DMG at once, Rebloom gone, no delay (`MDF_BreakAttackToDelay` is only set on the break-extend path).
  * - Technique (Silken Serenade): with her technique on (K31), her Skill is inserted at battle entry (K37, `Battle.insertAtBattleStart`;
  *   decoded config: `TurnInsertAction ControlSkill02 AutoCast`, `BPNeed` x 0): an action of hers of kind 'skill' with no Skill Point,
  *   the Skill's 30 energy (the Skill's `ModifySPNew AddRatio 1`) and Overtone, counted down from her first turn. Equipment that reacts to
@@ -60,12 +67,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   threshold on an expected value: the engine cannot put Rebloom on part of an enemy). Every single, blast and AoE hit is certain.
  * - The held turn (Rebloom) counts as a turn of the enemy's: durations on it tick, as at a frozen turn (`Enemies.addRecoveryHold`).
  * - Days Wane's 5 energy (`ModifySPNew AddValue`) is scaled by Energy Regeneration Rate.
- * - The Talent's SPD goes to the other characters, not to memosprites.
  *
  * NOT MODELLED:
  * - E2 and above (the kit stops with an error).
- * - A Rebloom enemy whose break a mechanic ends (`resetToughness`): the config triggers Rebloom at that break end too (`OnEndBreak`);
- *   here Rebloom stays on it until a later break.
  * - The Technique's Simulated Universe / Divergent Universe effect.
  */
 
@@ -159,13 +163,24 @@ export const RuanMei: Kit = {
     }
 
     // ---------------------------------------------------------------- Talent: teammates' SPD
+    const giveSpd = (unit: UnitId) => modifiers.apply({ id: SPD_MODIFIER, target: unit, source: me, spdPct: s.talentSpd })
     const setSpd = (on: boolean) => {
       for (const member of battle.members) {
-        if (member.key === me) continue
-        if (on && !party.get(member.key).downed) modifiers.apply({ id: SPD_MODIFIER, target: member.key, source: me, spdPct: s.talentSpd })
-        else modifiers.remove(member.key, SPD_MODIFIER)
+        if (member.key !== me) {
+          if (on && !party.get(member.key).downed) giveSpd(member.key)
+          else modifiers.remove(member.key, SPD_MODIFIER)
+        }
+        for (const memosprite of battle.memospritesOf(member.key)) {
+          if (on) giveSpd(memosprite)
+          else modifiers.remove(memosprite, SPD_MODIFIER)
+        }
       }
     }
+    // OnListenCharacterCreate (TeamLight): a memosprite put on the field later gets it too, while she is on the field.
+    let started = false
+    timeline.bus.on('memospriteAdded', ({ unit }) => {
+      if (started && alive()) giveSpd(unit)
+    })
 
     timeline.bus.on('unitDowned', ({ unit }) => {
       if (unit !== me) return
@@ -212,7 +227,14 @@ export const RuanMei: Kit = {
       dealBreak(enemy, s.rebloomBreak, THANATOPLUM_BREAK)
       return rebloomDelay(be)
     })
-    timeline.bus.on('toughnessRecovered', ({ enemy }) => blocked.delete(enemy))
+    timeline.bus.on('toughnessRecovered', ({ enemy }) => {
+      blocked.delete(enemy)
+      // A break a mechanic ended (`resetToughness`; a recovery at the enemy's turn only happens when no hold fired, so Rebloom is
+      // gone by then): OnEndBreak triggers Rebloom's Break DMG and removes it, without a delay.
+      if (!rebloom.delete(enemy) || !alive() || !battle.enemies.has(enemy)) return
+      readBe()
+      dealBreak(enemy, s.rebloomBreak, THANATOPLUM_BREAK)
+    })
     timeline.bus.on('enemyDefeated', ({ enemy }) => {
       rebloom.delete(enemy)
       blocked.delete(enemy)
@@ -250,6 +272,8 @@ export const RuanMei: Kit = {
             battle.performAction(me, 'basic', 'basic', () => {
               battle.gainSkillPoints(1)
               party.gainEnergy(me, BASIC_ENERGY)
+              // Candle Lights on her own hit follows her Break Effect now (Fribbels' finalize reads it live).
+              readBe()
               battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC }] })
             }),
         },
@@ -310,6 +334,7 @@ export const RuanMei: Kit = {
       },
 
       onBattleStart: ({ techniques }) => {
+        started = true
         setSpd(true)
         readBe()
         if (techniques) {

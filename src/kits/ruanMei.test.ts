@@ -22,7 +22,8 @@ const ENEMY_SPD = 158.4
 const noBuild = { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet: '', planarSphere: '', linkRope: '', substatRolls: {} }
 const RM_BREAK = 1000
 
-function makeKernel(be: number, requests: DamageRequest[] = []): DamageKernel {
+/** `be` may depend on her own request (a test that needs her Break Effect to move without an action of hers). */
+function makeKernel(be: number | ((request: DamageRequest) => number), requests: DamageRequest[] = []): DamageKernel {
   return {
     actionDamage(request) {
       requests.push(request)
@@ -30,7 +31,7 @@ function makeKernel(be: number, requests: DamageRequest[] = []): DamageKernel {
       if (request.attacker.characterId === '1303') {
         return fakeResult(
           { BASIC: [{ damage: 100, scaling: 1 }], BREAK: [{ damage: broken ? RM_BREAK : RM_BREAK * 0.9 }] },
-          { ...ZERO_STATS, BE: be },
+          { ...ZERO_STATS, BE: typeof be === 'number' ? be : be(request) },
         )
       }
       const rm = request.teammates.find((t) => t.characterId === '1303')
@@ -84,7 +85,7 @@ const basics: Rule[] = [
 ]
 
 function setup(o: {
-  eidolon?: number, rmSpd?: number, dpsSpd?: number, toughness?: number, be?: number, enemies?: number, parts?: () => HitPart[],
+  eidolon?: number, rmSpd?: number, dpsSpd?: number, toughness?: number, be?: number | ((request: DamageRequest) => number), enemies?: number, parts?: () => HitPart[],
   techniques?: boolean, energyRegen?: number, cycles?: number, policy?: Rule[], enemySpd?: number
 } & Partial<Pick<BattleSetup, 'start'>> = {}) {
   const requests: DamageRequest[] = []
@@ -250,6 +251,36 @@ describe('Ruan Mei: Talent', () => {
     expect(s.told()).toMatchObject({ teamSpdBuff: false, teamBEBuff: false })
   })
 
+  it('memosprites get the SPD too, at battle start and when added later; gone when she is downed (config: OnListenCharacterCreate)', () => {
+    const s = setup({ rmSpd: 100, dpsSpd: 120 })
+    const memo = (id: string) => ({ id, owner: 'dps', name: 'x', maxHp: 100, baseAggro: 4, baseSpd: 200, takeTurn: () => undefined })
+    s.battle.addMemosprite(memo('dps.a'))
+    s.battle.member('rm').instance.onBattleStart!({ techniques: false })
+    expect(s.battle.timeline.spd('dps.a')).toBeCloseTo(220, 9)
+    s.battle.addMemosprite(memo('dps.b'))
+    expect(s.battle.timeline.spd('dps.b')).toBeCloseTo(220, 9)
+    s.battle.party.knockDown('rm')
+    expect(s.battle.timeline.spd('dps.a')).toBeCloseTo(200, 9)
+    s.battle.removeMemosprite('dps.b')
+    s.battle.addMemosprite(memo('dps.b'))
+    expect(s.battle.timeline.spd('dps.b')).toBeCloseTo(200, 9)
+  })
+
+  it('her Basic ATK reads her Break Effect right before the hit (Candle Lights taken back at the current value)', () => {
+    // Her Break Effect is 130% while the Zone is up, 180% without it.
+    const s = setup({ be: (r) => (r.attacker.characterConditionals?.ultFieldActive === true ? 1.3 : 1.8) })
+    s.battle.member('rm').instance.onBattleStart!({ techniques: false })
+    s.ult()
+    expect(s.read('break_effect')).toBeCloseTo(1.3, 12)
+    // The Zone goes without an action of hers: her Break Effect is 180% again, but the last read is still 130%.
+    s.battle.timeline.modifiers.remove('rm', ZONE_MODIFIER)
+    s.requests.length = 0
+    s.act.basic!.use()
+    const basic = s.requests.filter((r) => r.attacker.characterId === '1303' && r.injectedBuffs !== undefined)
+    // The last request is the hit's (the read before it asks for her stats with the old value, which does not change her BE).
+    expect(basic.at(-1)!.injectedBuffs).toEqual([expect.objectContaining({ stat: 'DMG_PERCENT', value: -0.36 })])
+  })
+
   it('an ally\'s break: she deals 120% of her Ice Break DMG to that enemy (her kernel BREAK against it, broken)', () => {
     const s = setup({ toughness: 30, enemies: 3, parts: () => [{ shape: 'aoe', scaling: 1, hit: 0, toughness: 30 }] })
     s.battle.member('dps').instance.actions.basic!.use()
@@ -335,6 +366,24 @@ describe('Ruan Mei: Thanatoplum Rebloom', () => {
     s.battle.timeline.modifiers.remove('rm', ZONE_MODIFIER)
     s.battle.run()
     expect(s.breaks(THANATOPLUM_BREAK)).toHaveLength(1)
+  })
+
+  it('a break a mechanic ends (resetToughness): its Break DMG at once, Rebloom gone, no delay (config: OnEndBreak)', () => {
+    const s = rebloomSetup()
+    s.battle.member('dps').instance.actions.basic!.use()
+    expect(s.read('rebloom_count')).toBe(1)
+    const gauge = s.battle.timeline.gauge('enemy1')
+    s.battle.enemies.resetToughness('enemy1')
+    const rebloom = s.breaks(THANATOPLUM_BREAK)
+    expect(rebloom).toHaveLength(1)
+    // The break has ended when it is dealt: her Break DMG against an enemy that is not broken.
+    expect(rebloom[0]!.damage).toBeCloseTo(0.5 * RM_BREAK * 0.9, 9)
+    expect(s.read('rebloom_count')).toBe(0)
+    expect(s.battle.timeline.gauge('enemy1')).toBe(gauge)
+    // The next break is a normal one (Rebloom is applied again by that attack in the Zone, and holds at the recovery once).
+    s.battle.run()
+    expect(s.breaks(THANATOPLUM_BREAK)).toHaveLength(2)
+    expect(s.log.filter((l) => l.detail === 'break-extended')).toHaveLength(1)
   })
 
   it('is removed when she is downed (RemoveWhenCasterDead): no hold, no Break DMG', () => {

@@ -189,6 +189,34 @@ describe('Enemies.addRecoveryHold', () => {
     expect(s.log.some((l) => l.detail === 'sublimation')).toBe(false)
   })
 
+  it('keeps no hold on an enemy that the rule (its own Break DMG) defeated (review RM-5)', () => {
+    const tough = { ...generic, toughness: 30, hp: 1e6 }
+    const battle = new Battle({
+      members: [member('Fire')],
+      policy: [{ unit: 'a', use: 'basic', when: [] }],
+      profile: tough,
+      enemyCount: 1,
+      weaknesses: 'all',
+      cycles: 1,
+      start: { energy: 0, skillPoints: 3, techniques: false },
+      kernel,
+      stage: { id: 'hold', waves: [[{ profile: tough, name: 'x', weaknesses: ['Fire'], rank: 'minion' }], [{ profile: tough, name: 'y', weaknesses: ['Fire'], rank: 'minion' }]], targeting: 'highest-hp' },
+    })
+    battle.enemies.addRecoveryHold((enemy) => {
+      battle.enemies.loseHp(enemy, 1e9)
+      return 0.3
+    })
+    const heldAtTurn: boolean[] = []
+    battle.timeline.bus.on('turnStart', (turn) => {
+      if (turn.unit === 'enemy1') heldAtTurn.push(battle.enemies.isHeld('enemy1'))
+    }, { priority: -100 })
+    battle.member('a').instance.actions.basic!.use()
+    expect(battle.enemies.isBroken('enemy1')).toBe(true)
+    battle.run()
+    expect(heldAtTurn).toEqual([false])
+    expect(battle.enemies.has('enemy1')).toBe(false)
+  })
+
   it('refuses a negative delay', () => {
     const s = setup()
     s.battle.enemies.addRecoveryHold(() => -0.1)
