@@ -10,7 +10,10 @@
 // Skill02 summons its four Eagles unless it holds `Monster_W4_Griffin_00_NoSummon`.
 // A SummonMonster without DelayRatio: the summon's own MonsterTemplateConfig.InitialDelayRatio (B7; absent = 0) - inferred, IN-GAME CHECK.
 //
-// Only attacks that are not already a `kind: summon` turn get one (those keep the engine's summon-turn reading, stage.ts `summonCount`).
+// A `kind: summon` turn gets one too (2026-12-07, framework ledger 76: the Judge's Pheasants act ~0.1 gauge after Execution in Place, not
+// a full gauge later): the engine then summons through the interaction (each summon's own first-turn delay) instead of its summon-turn
+// reading (a full gauge). A guard "its side has fewer than N units" (ByCompareCharacterNumber AllTeamMember Less N, N <= 5) is the
+// engine's own field cap (5: `Enemies.summonOne`), so it is known.
 import { readConfig } from './data.mjs'
 import { abilityIndex, predicate } from './phases.mjs'
 import { gameHash } from './interactions.mjs'
@@ -19,6 +22,12 @@ import { v } from '../lib.mjs'
 const type = (x) => (typeof x?.$type === 'string' ? x.$type.replace('RPG.GameCore.', '') : undefined)
 /** Branch guards whose normal-battle default (phases.mjs `predicate`) is known to hold; any other guard makes the summon unmodelled. */
 const KNOWN_GUARDS = new Set(['ByIsContainModifier', 'ByCompareMonsterPhase'])
+/** The engine's field cap (src/battle/enemies.ts MAX_FIELD): a "fewer than N units" guard with N at most this always holds there. */
+const FIELD_CAP = 5
+const guardName = (p) => type(p) === 'ByCompareCharacterNumber' && p.TargetType?.Alias === 'AllTeamMember' && p.CompareType === 'Less' &&
+  fixedNumber(p.CompareNumber) <= FIELD_CAP ? 'field-cap' : type(p)
+/** A fixed number: { IsDynamic: false, FixedValue: { Value } }, { Value }, or a plain number. */
+const fixedNumber = (x) => (x?.IsDynamic === false ? v(x.FixedValue) : v(x))
 
 /** Walks a task list down the branches phases.mjs's defaults pick, calling `visit(task, guards)` with the guard types passed. */
 function walk(tasks, visit, guards = [], depth = 0) {
@@ -28,7 +37,7 @@ function walk(tasks, visit, guards = [], depth = 0) {
     visit(t, guards)
     if (type(t) === 'PredicateTaskList') {
       const ok = predicate(t.Predicate, 1)
-      walk(ok === false ? t.FailedTaskList : t.SuccessTaskList, visit, [...guards, type(t.Predicate)], depth + 1)
+      walk(ok === false ? t.FailedTaskList : t.SuccessTaskList, visit, [...guards, guardName(t.Predicate)], depth + 1)
     } else for (const key of ['TaskList', 'SuccessTaskList', 'OnSuccess']) if (Array.isArray(t[key])) walk(t[key], visit, guards, depth + 1)
   }
 }
@@ -76,7 +85,7 @@ export function decodeSkillSummons({ e, skills, attacks, keyOf, initialDelayOf }
     if (!/^Skill\d+$/.test(s.Skill)) continue
     const id = s.Skill.toLowerCase()
     const attack = attacks.find((a) => a.id === id)
-    if (!attack || attack.kind === 'summon') continue
+    if (!attack) continue
     const summons = []
     const notes = []
     let replace = false
@@ -89,7 +98,7 @@ export function decodeSkillSummons({ e, skills, attacks, keyOf, initialDelayOf }
         if (k === 'ForceKill' && t.TargetType?.Alias === 'CasterSummonedMinions' && summons.length === 0) replace = true
         if (k !== 'SummonMonster') return
         found.push(`${hit.file}: ${name}`)
-        const unknown = guards.filter((g) => !KNOWN_GUARDS.has(g))
+        const unknown = guards.filter((g) => !KNOWN_GUARDS.has(g) && g !== 'field-cap')
         if (unknown.length) { notes.push(`${name}: a SummonMonster behind ${unknown.join(' / ')} (a branch the generator does not evaluate)`); return }
         const delay = delayOf(t, config, skills)
         for (const entry of t.SummonMonsterDataList ?? []) {
@@ -103,6 +112,8 @@ export function decodeSkillSummons({ e, skills, attacks, keyOf, initialDelayOf }
       })
     }
     if (summons.length === 0 && notes.length === 0) continue
+    // A summon turn not fully decoded keeps the engine's summon-turn reading (no interaction, no warning: as before 2026-12-07).
+    if (attack.kind === 'summon' && notes.length > 0) continue
     out.push({
       kind: 'skill-summons',
       skill: id,

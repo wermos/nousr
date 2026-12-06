@@ -3,10 +3,11 @@ import { ACTION_GAUGE } from '../engine/timeline'
 import type { InjectedBuff } from '../kernel/types'
 import type { Element } from '../scenario/types'
 import type {
-  AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, DeathPunchline, EnemyCountAura, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
-  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WeaknessCountDmg,
+  AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, DeathPunchline, DmgTakenReduction, EnemyCountAura, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
+  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WeaknessCountDmg,
   WeaknessFromSummons,
 } from '../stage/interactions'
+import { DMG_TAKEN_ATTACK_TYPES } from '../stage/interactions'
 import type { Battle } from './battle'
 import { BREAK_BASE_DELAY } from './enemies'
 import type { EnemyAttack } from '../enemy/profile'
@@ -44,6 +45,14 @@ interface TallyRun {
   inState: boolean
   tally: number
   debuffTurns: number
+}
+
+/** A `StackCounter` enemy's run: its stacks, the allies that set off a counter in this turn, the counters due after the attack. */
+interface CounterRun {
+  def: StackCounter
+  stacks: number
+  marked: Set<UnitId>
+  due: UnitId[]
 }
 
 /** An `AllyHelper`'s run: its Charge, whether its next full Charge takes an extra turn, counts for reports. */
@@ -91,6 +100,8 @@ interface ChargeRun {
  * - A tally state counts once per `Battle.attack` call that dealt (kernel-priced) DMG to the enemy, at the chance the call hit it; a
  *   call with an Elation DMG hit on it counts as Elation. Flat / True DMG and DoTs do not count. Its exit is resolved at the end of the
  *   attack that fills it (the game's MonsterChangeState insert).
+ * - A stack counter (`StackCounter`) is set off by a `Battle.attack` call by an ally that dealt kernel-priced DMG to it with a chance
+ *   of at least one half (the expected-value engine's "it was hit"); it is used after that call, before what reacts to the call later.
  * - A charge state's gauge counts every HP loss of a party unit (memosprites too; the game's "TeamLight" HP change) as the party
  *   books it (never more than the unit had). Its counter counts the DMG as dealt (after the enemy's own reductions) to it and its
  *   linked summons, Break DMG included.
@@ -105,6 +116,8 @@ export class EnemyMechanics {
   private readonly following = new Set<UnitId>()
   /** Enemies with a `TallyState`, and the attack in progress's hits on those in the state (chance, with Elation DMG). */
   private readonly tallies = new Map<UnitId, TallyRun>()
+  /** Enemies with a `StackCounter`. */
+  private readonly counters = new Map<UnitId, CounterRun>()
   private tallyHits = new Map<UnitId, { chance: number, elation: boolean }>()
   /** Per summoner with `PhaseSummons`: the summons it brought that way (`replace` sends them away). */
   private readonly phaseSummoned = new Map<UnitId, UnitId[]>()
@@ -134,6 +147,7 @@ export class EnemyMechanics {
       const barrierTimer = this.barrierTimers.get(enemy)
       if (barrierTimer !== undefined && timeline.has(barrierTimer)) timeline.suspend(barrierTimer)
       this.charges.delete(enemy)
+      this.counters.delete(enemy)
       if (this.tallies.delete(enemy)) {
         const summoner = enemies.summonerOf(enemy)
         if (summoner !== undefined) this.refreshImmunity(summoner)
@@ -162,6 +176,8 @@ export class EnemyMechanics {
         rage.pendingEnter = false
       }
       this.traitPhase(enemy)
+      const counter = this.counters.get(enemy)
+      if (counter !== undefined) Object.assign(counter, { stacks: 0, due: [] })
       const t = this.of<SummonTimer>(enemy, 'summon-timer')[0]
       if (t?.actsOnPhaseChange === true && timeline.has(this.timerId(enemy))) this.actsNext(this.timerId(enemy))
       // The phase change resets its linked summons' bars (Monster_ChangePhase_ParamEntity) and starts its charge state over.
@@ -179,14 +195,19 @@ export class EnemyMechanics {
       if (rage?.ownerRaging === true) this.endOwnerRage(enemy, rage)
       this.broken(enemy)
       this.traitBroken(enemy)
+      const counter = this.counters.get(enemy)
+      if (counter !== undefined && counter.stacks > 0) this.endCounter(enemy, counter)
     })
     bus.on('turnStart', ({ unit }) => {
+      // Any unit's turn start clears the marks of who set off a counter (the game's OnListenTurnBegin).
+      for (const run of this.counters.values()) run.marked.clear()
       this.negativeTurn(unit)
       const tally = this.tallies.get(unit)
       if (tally !== undefined && tally.debuffTurns > 0) tally.debuffTurns -= 1
     })
     bus.on('enemyAttackDone', ({ enemy }) => this.rageEnemyAttack(enemy))
     bus.on('enemyAction', ({ enemy, attack }) => {
+      this.counterAction(enemy, attack)
       this.tallyEntered(enemy, attack)
       this.traitAction(enemy, attack)
       this.skillSummons(enemy, attack)
@@ -204,6 +225,7 @@ export class EnemyMechanics {
       this.damaged(enemy, damage)
       this.noteActionDamage(enemy, damage, battle.creditedActionSerial ?? -1)
       if (kind === undefined) this.noteRetaliation(attacker, enemy, chance)
+      if (kind === undefined) this.noteCounter(attacker, enemy, chance)
       if (kind === undefined && chance > 0 && this.tallies.get(enemy)?.inState === true) {
         const before = this.tallyHits.get(enemy)
         this.tallyHits.set(enemy, { chance: Math.max(before?.chance ?? 0, Math.min(1, chance)), elation: (before?.elation ?? false) || elation === true })
@@ -214,6 +236,7 @@ export class EnemyMechanics {
       this.breakPending()
       this.retaliate()
       this.tallyAttack()
+      this.counterAttacks()
     })
     enemies.setStateProbe((enemy) => this.charges.get(enemy)?.mode === 'state')
     enemies.onSettle(() => this.afterAction())
@@ -479,6 +502,8 @@ export class EnemyMechanics {
     run.inState = true
     run.tally = 0
     run.debuffTurns = 0
+    // The state's entry is its `enteredBy` skill's abilities, however it came (the game's Skill03 inserts remove OneMorePerTurn).
+    enemies.applySkillOneMore(enemy, run.def.enteredBy)
     if (run.def.toughnessProtection) enemies.setToughnessProtection(enemy, true)
     enemies.setRotation(enemy, { opening: [], pattern: this.attacksOf(enemy, run.def.statePattern) })
     const summoner = enemies.summonerOf(enemy)
@@ -503,6 +528,7 @@ export class EnemyMechanics {
     const { enemies, timeline } = this.battle
     run.inState = false
     run.tally = 0
+    if (run.def.exitedBy !== undefined) enemies.applySkillOneMore(enemy, run.def.exitedBy)
     if (run.def.toughnessProtection) enemies.setToughnessProtection(enemy, false)
     const summoner = enemies.summonerOf(enemy)
     if (summoner !== undefined) this.refreshImmunity(summoner)
@@ -515,6 +541,57 @@ export class EnemyMechanics {
       else if (now < target) timeline.delay(enemy, (target - now) / ACTION_GAUGE)
     }
     enemies.setRotation(enemy, { opening: this.attacksOf(enemy, run.def.exitRotation), pattern: this.attacksOf(enemy, run.def.statePattern) })
+  }
+
+  /** Its `StackCounter`: its `enteredBy` attack gives the stacks; using its `release` attack ends the state. */
+  private counterAction(enemy: UnitId, attack: string): void {
+    const run = this.counters.get(enemy)
+    if (run === undefined) return
+    if (attack === run.def.enteredBy) run.stacks = run.def.stacks
+    else if (attack === run.def.release) run.stacks = 0
+  }
+
+  /** An ally's hit on a `StackCounter` enemy holding stacks: a counter after the attack, once per ally per turn. */
+  private noteCounter(attacker: UnitId, enemy: UnitId, chance: number): void {
+    const run = this.counters.get(enemy)
+    if (run === undefined || run.stacks <= 0 || !(chance >= 0.5) || !this.battle.party.has(attacker)) return
+    // The game's trigger asks that it is not controlled, disabled or broken (no mark, no stack spent otherwise).
+    const { enemies } = this.battle
+    if (!enemies.canActOutOfTurn(enemy) || enemies.isBroken(enemy) || enemies.isFrozen(enemy)) return
+    if (run.marked.has(attacker)) return
+    run.marked.add(attacker)
+    run.due.push(attacker)
+  }
+
+  /** The end of an attack: each counter it set off, while the enemy can act and still holds stacks. */
+  private counterAttacks(): void {
+    const { enemies } = this.battle
+    for (const [enemy, run] of this.counters) {
+      const due = run.due.length
+      run.due = []
+      for (let i = 0; i < due; i++) {
+        // Not while it cannot act (Weakness Broken, Frozen, or a state that disables it: `Enemies.canActOutOfTurn`).
+        if (!enemies.canActOutOfTurn(enemy) || run.stacks <= 0 || enemies.isBroken(enemy) || enemies.isFrozen(enemy)) break
+        run.stacks -= 1
+        enemies.useAttack(enemy, run.def.counter)
+        if (run.stacks <= 0) this.endCounter(enemy, run)
+      }
+    }
+  }
+
+  /** The stacks run out or a break ends the state: its release is skipped, its OneMorePerTurn back (`restartsExtraActions`). */
+  private endCounter(enemy: UnitId, run: CounterRun): void {
+    const { enemies } = this.battle
+    run.stacks = 0
+    run.due = []
+    if (!enemies.known(enemy)) return
+    if (run.def.restartsExtraActions) enemies.restartOneMore(enemy)
+    enemies.skipStep(enemy, run.def.release)
+  }
+
+  /** The stacks of a `StackCounter` enemy, for reports and tests (undefined: it has none). */
+  counterOf(enemy: UnitId): number | undefined {
+    return this.counters.get(enemy)?.stacks
   }
 
   /** The charge state of `enemy` (`ChargeState`), for reports and tests: mode, gauge, counter left. */
@@ -568,6 +645,11 @@ export class EnemyMechanics {
     }
     const tally = this.of<TallyState>(enemy, 'tally-state')[0]
     if (tally !== undefined && !this.tallies.has(enemy)) this.tallies.set(enemy, { def: tally, inState: false, tally: 0, debuffTurns: 0 })
+    const counter = this.of<StackCounter>(enemy, 'stack-counter')[0]
+    if (counter !== undefined && !this.counters.has(enemy)) {
+      for (const id of [counter.enteredBy, counter.counter, counter.release]) this.attackOf(enemy, id)
+      this.counters.set(enemy, { def: counter, stacks: 0, marked: new Set(), due: [] })
+    }
     if (this.battle.enemies.phaseOf(enemy) === 1) this.phaseSummons(enemy, 1)
     const charge = this.of<ChargeState>(enemy, 'charge-state')[0]
     if (charge !== undefined) {
@@ -1010,6 +1092,14 @@ export class EnemyMechanics {
     if (l !== undefined && l.left > 0) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -Math.min(0.99, l.left * l.perLayer), target: 'team', label: 'Lasting Antibac (DMG reduction per layer)' })
     const st = this.stanceOf(enemy)
     if (st !== undefined && st.dmgReduction > 0) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -st.dmgReduction, target: 'team', label: `${st.name} (stance DMG reduction)` })
+    for (const def of this.of<DmgTakenReduction>(enemy, 'dmg-taken-reduction')) {
+      if (!(def.reduction > 0)) continue
+      const exceptAbilityKinds = Object.entries(DMG_TAKEN_ATTACK_TYPES).filter(([t]) => !def.attackTypes.includes(t)).flatMap(([, kinds]) => kinds)
+      out.push({
+        stat: 'FINAL_DMG_MULTIPLY', value: -def.reduction, target: 'team', label: 'DMG-taken reduction by attack type',
+        ...(exceptAbilityKinds.length > 0 && { exceptAbilityKinds }), ...(!def.attackTypes.includes('ElationDamage') && { exceptElation: true }),
+      })
+    }
     return out
   }
 
@@ -1050,7 +1140,8 @@ export class EnemyMechanics {
     let final = 0
     let mult = 1
     for (const b of [...this.battle.modeBuffsOn(enemy), ...this.injectedBuffs(enemy, element)]) {
-      if (b.damageType !== undefined || b.abilityKind !== undefined) continue
+      // A hit no kit prices is none of the AttackTypes a gated reduction lists (a death blast, the helper's True DMG).
+      if (b.damageType !== undefined || b.abilityKind !== undefined || b.exceptAbilityKinds !== undefined || b.exceptElation === true) continue
       if (b.stat === 'RES_PEN') resPen += b.value
       else if (b.stat === 'DEF_PEN') defPen += b.value
       else if (b.stat === 'VULNERABILITY') vuln += b.value

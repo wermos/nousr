@@ -195,6 +195,13 @@ export interface InjectedBuff {
   damageType?: InjectedDamageType
   /** Free text for error messages, e.g. the ability the buff belongs to. */
   label?: string
+  /**
+   * FINAL_DMG_MULTIPLY only (applied by the battle after the kernel): not on the hits of these kernel ability kinds ('BREAK',
+   * 'SUPER_BREAK', 'DOT', ...) nor, with `exceptElation`, on Elation DMG hits. The game's reductions gated by AttackType
+   * (`DmgTakenReduction.attackTypes`, src/stage/interactions.ts).
+   */
+  exceptAbilityKinds?: readonly string[]
+  exceptElation?: boolean
 }
 
 /** The kernel's ability kind for the hits a request's `extraHits` name, in the order the request lists them. */

@@ -127,9 +127,9 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  * - What "unable to take action" does block: while Sublimation holds (Control RES 0, no Endurance flag: `Endurance`,
  *   `EnduranceLogicOnly`, `EnduranceEnemyOnly`, `EnduranceEnemyLogicOnly`), the enemy has `DisableAction`, so an action it would
  *   take outside its own turn (a counter such as the Winged Serpent's Torque Counter, an inserted skill, a summon acting at once)
- *   should not happen until its turn starts. The engine's out-of-turn enemy actions (`Enemies.useAttack`) do not ask; the kit
- *   keeps the `anaxa.sublimation` debuff on the enemy for such a rule to read. IN-GAME CHECK AN-C6: an enemy counter or inserted
- *   action between his Ultimate and that enemy's turn (none is expected).
+ *   should not happen until its turn starts: the kit registers that rule (`Enemies.addActionBlock`; out-of-turn enemy actions,
+ *   `Enemies.useAttack` and stack counters, ask `canActOutOfTurn`). IN-GAME CHECK AN-C6: an enemy counter or inserted action
+ *   between his Ultimate and that enemy's turn (none is expected).
  * - (Waves: since 2026-12-04 a stage's later waves get E2 and the Technique on entering, `entering`.)
  * - Dispelling or replacing implants. Defeated enemies (S6).
  */
@@ -237,6 +237,9 @@ export const Anaxa: Kit = {
     // ---------------------------------------------------------------- Weakness Types (K28)
 
     const sublimated = (enemy: UnitId) => timeline.modifiers.has(enemy, SUBLIMATION)
+    // "Unable to take action" (`DisableAction`, Control RES 0): no action outside its own turn until that turn starts (a counter, an
+    // inserted skill: `Enemies.canActOutOfTurn`). The Endurance flags are not modelled (header). IN-GAME CHECK AN-C6.
+    battle.enemies.addActionBlock((enemy) => sublimated(enemy) && battle.enemies.profileOf(enemy).controlRes <= 0)
     /**
      * The extra Skill is cast only in the states where its designated enemy has 5 or more Types, so while it resolves that enemy's
      * Type distribution is the one conditioned on that (E[damage] = P(cast) x E[damage | cast], K21/K22): `dist` is P(k Types |

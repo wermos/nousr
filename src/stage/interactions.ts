@@ -252,9 +252,14 @@ export interface TallyState {
   count: number
   perAttack: number
   perElationAttack: number
-  /** Attack id of its own that puts it in the state. */
+  /**
+   * Attack id of its own that puts it in the state; however the state is entered (that attack, a teammate's with scope 'all', a summon
+   * `PhaseSummons.enterState`), the game runs that skill's abilities, so its `OneMorePerTurn.stops` / `restarts` apply.
+   */
   enteredBy: string
   enterScope: 'self' | 'all'
+  /** Attack id of its own whose abilities the full tally inserts (Daybreak Dispersal): its `OneMorePerTurn.stops` / `restarts` apply. */
+  exitedBy?: string
   exitHpLoss: number
   exitActionGauge: number
   debuffTurns: number
@@ -264,6 +269,42 @@ export interface TallyState {
   statePattern: string[]
   exitRotation: string[]
   source?: string
+}
+
+/**
+ * A counter while it holds stacks (local fork 2026-12-07, framework ledger 76; the Winged Serpent's Whirl and Torque Counter): its
+ * `enteredBy` attack gives it `stacks` stacks; while it holds any and is not Weakness Broken or Frozen, the first attack of each ally
+ * that hits it in a unit's turn (the game's per-attacker mark, cleared at every turn start) makes it use `counter` at once after that
+ * attack, one stack each. At 0 stacks, or a Weakness Break, the state ends: its `release` attack (the charge's payoff, its next step)
+ * is skipped, and with `restartsExtraActions` its OneMorePerTurn comes back. Using `release` itself also ends it.
+ */
+export interface StackCounter {
+  kind: 'stack-counter'
+  enteredBy: string
+  stacks: number
+  counter: string
+  release: string
+  restartsExtraActions: boolean
+  source?: string
+}
+
+/**
+ * A standing DMG-taken reduction gated by the attack's type (local fork 2026-12-07; the Decaying Shadow's "Fleeting Veil",
+ * tools/gamedata/stages/damage-reduce.mjs): every hit on it of the game AttackTypes `attackTypes` deals x(1 - `reduction`), a separate
+ * multiplier (the game's Defender_AllDamageReduce). The engine maps the AttackTypes NOT listed to the hits it skips
+ * (`DMG_TAKEN_ATTACK_TYPES`; Elation DMG when 'ElationDamage' is not listed); hits of a kind no AttackType names (memosprite, UNIQUE)
+ * are reduced (IN-GAME CHECK DR-T1).
+ */
+export interface DmgTakenReduction {
+  kind: 'dmg-taken-reduction'
+  reduction: number
+  attackTypes: string[]
+  source?: string
+}
+
+/** The game's AttackType names to the kernel ability kinds of their hits (src/kernel/types.ts); Pursued = Additional DMG ('EXTRA'). */
+export const DMG_TAKEN_ATTACK_TYPES: Readonly<Record<string, readonly string[]>> = {
+  Normal: ['BASIC'], BPSkill: ['SKILL'], Ultra: ['ULT'], Insert: ['FUA'], DOT: ['DOT'], Break: ['BREAK'], SuperBreak: ['SUPER_BREAK'], Pursued: ['EXTRA'],
 }
 
 export interface ImmunityFromSummons {
@@ -418,7 +459,7 @@ export interface RageState {
 }
 
 export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
-  PhaseSummons | TallyState | ImmunityFromSummons | SkillSummons | TimedVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
+  PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
   SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState
 
 const ELEMENTS: readonly Element[] = ['Physical', 'Fire', 'Ice', 'Lightning', 'Wind', 'Quantum', 'Imaginary']
@@ -666,7 +707,8 @@ export function parseInteractions(
           perElationAttack: need('per_elation_attack'), enteredBy: typeof raw.entered_by === 'string' ? raw.entered_by : '',
           enterScope: scope === 'all' ? 'all' : 'self', exitHpLoss: need('exit_hp_loss'), exitActionGauge: need('exit_action_gauge'),
           debuffTurns: need('debuff_turns'), debuffDmgTaken: need('debuff_dmg_taken'), debuffResDown: need('debuff_res_down'),
-          statePattern: ids('state_pattern'), exitRotation: ids('exit_rotation'), ...src,
+          statePattern: ids('state_pattern'), exitRotation: ids('exit_rotation'),
+          ...(typeof raw.exited_by === 'string' && { exitedBy: raw.exited_by }), ...src,
         }
         if (!(e.count > 0)) problems.push(`${where}.count must be above 0`)
         if (e.dmgReduction >= 1) problems.push(`${where}.dmg_reduction must be below 1`)
@@ -676,6 +718,30 @@ export function parseInteractions(
           `${round(e.count)} tallies (${round(e.perAttack)} per attack that hits it, ${round(e.perElationAttack)} with Elation DMG): -${round(e.exitHpLoss * 100)}% Max HP, ` +
           `+${round(e.debuffDmgTaken * 100)}% DMG taken and -${round(e.debuffResDown * 100)}% ${e.immune.join(' / ')} RES for ${round(e.debuffTurns)} turns, ` +
           `action gauge ${round(e.exitActionGauge)}, then ${e.exitRotation.join(', ')}; in the state it uses (${e.statePattern.join(' ')}) repeating`)
+        break
+      }
+      case 'stack-counter': {
+        const ids = ['entered_by', 'counter', 'release'].map((f) => {
+          if (typeof raw[f] !== 'string') problems.push(`${where}.${f} must be an attack id`)
+          return typeof raw[f] === 'string' ? raw[f] as string : ''
+        })
+        const e: StackCounter = {
+          kind: 'stack-counter', enteredBy: ids[0]!, stacks: need('stacks', 1), counter: ids[1]!, release: ids[2]!,
+          restartsExtraActions: raw.restarts_extra_actions === true, ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: ${e.enteredBy} gives it ${round(e.stacks)} stacks; while it holds any (not Weakness Broken or Frozen), the first attack of each ` +
+          `ally that hits it in a turn makes it use ${e.counter} at once (one stack); at 0 stacks or a break the state ends and ${e.release} is skipped` +
+          `${e.restartsExtraActions ? ', and its extra action every turn comes back' : ''}`)
+        break
+      }
+      case 'dmg-taken-reduction': {
+        const types = Array.isArray(raw.attack_types) ? raw.attack_types.filter((x): x is string => typeof x === 'string') : []
+        if (types.length === 0) problems.push(`${where}.attack_types must list the game's AttackTypes`)
+        const e: DmgTakenReduction = { kind: 'dmg-taken-reduction', reduction: need('reduction'), attackTypes: types, ...src }
+        if (e.reduction >= 1) problems.push(`${where}.reduction must be below 1`)
+        out.push(e)
+        readings.push(`${key}: DMG taken -${round(e.reduction * 100)}% from ${types.join(' / ')} attacks (a separate multiplier)`)
         break
       }
       case 'immunity-from-summons': {
