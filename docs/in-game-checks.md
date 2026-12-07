@@ -397,6 +397,25 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
   is not in the data), deals 90% less DMG (a separate multiplier) and has -50% Break Efficiency; it falls at the start of its third turn
   still below 0. Check: the lowest negative HP number shown, and how many turns an ally acts in Death Rattle.
 
+## Silver Wolf LV.999: the kill continuation (local fork, 2026-12-07; `src/kits/silverWolfLv999.ts`, `fieldSettled`)
+
+Decoded from `Avatar_SilverWolf999_00_Ability.json` (header of the kit): an Enhanced Basic ATK that leaves no enemy standing (dead, or
+held by a phase change's HP lock) after a bounce segment or a box ends at once, keeps its bounces and boxes, extends her buffs by 1
+turn (once per turn) and continues on an extra turn as soon as attackable enemies appear (next wave, reinforcements, next phase), before
+any other turn. Seen: the user's I1 recording (PF 2028 node 1) twice, both on wave-1 reinforcements, in segment 2, the continuation
+~0.5 s after the new enemies with nothing in between, the 3 boxes and one Final Hit in all, one Godmode use; a creator's MoC 12 node 2
+clear (wave 2 start, Yabuli 100 -> 55%; phase change, 100 -> 87%, after phase 2's immediate action). Open:
+1. **Phase change (KC1).** The engine spends the rest of the segment's bounces on an enemy held by its HP lock (`ByHaveEnemyAlive` is
+   true for it). Check: an Enhanced Basic ATK that ends a boss phase early in a segment; the bounces of the continuation (or the boss's
+   HP drop in it) tell spent from kept.
+2. **Buff extension (KC2).** "+1 turn on all buffs" at the kill: not visible on her hourglass buff in I1 (3 -> 2 at the wipe). Check:
+   a buff with a turn count on her (Pearl's, Yao Guang's) before and after a wipe.
+3. **The Talent's 40% in the Enhanced Basic ATK (KC3).** The config has no such hit (only bounces, boxes and the Final Hit); the kit
+   keeps it with the Final Hit. Check: with Certified Banger, count the damage numbers after the Final Hit on 2+ enemies.
+4. **A barrier's HP floor (KC4).** Yabuli's Blood-Brain Barrier floor keeps it on the field here: no kill-all. If the floor is the HP lock
+   mark too, the game would continue after the barrier appears. Check: an Enhanced Basic ATK that reaches the barrier threshold.
+5. **Zone box with nobody standing (KC5).** Held until enemies appear (the next wave or reinforcements), else lost at the next turn.
+
 ## Fatal damage and bounces (local fork, 2026-12-05; framework ledger 45, assumptions EN5)
 
 - A bounce that kills an add part-way: do the remaining bounces all land on the other enemies (engine: yes, shared hit by hit in expected value)? Cheap test: Silver Wolf LV.999 Enhanced Basic ATK (or Rin Tohsaka's Skill) on a boss plus one low-HP add; compare the boss's HP drop with and without the add.

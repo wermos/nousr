@@ -54,7 +54,34 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   split evenly among all enemies (toughness 30 each). Its DMG is Elation DMG at the same multiples (Talent), and +15% per 60 Hidden
  *   MMR held, at most +30%. Fribbels prices bounces and Final Hit as one Elation hit of (240% + 100%) / enemies x that factor, with
  *   Certified Banger as Punchline [BASIC 0 with `godmodePlayer`, `hiddenMmr`]; the parts here are the text's shapes priced from it.
- *   The Talent's 40% reaches every enemy (all are attacked) [BASIC 1].
+ *   The Talent's 40% reaches every enemy (all are attacked) [BASIC 1]; it is dealt with the Final Hit (see the config note below).
+ *   Order (`Avatar_SilverWolf999_00_Skill11_*`, template `SilverWolf999_00_Skill11_Shoot`): bounce segments of ceil(bounce total / box
+ *   total) while more than one box is left, else every bounce left, each followed by a box: 34 / box / 34 / box / 32 / box, then the
+ *   Final Hit (`Skill11_End_Phase02`, which also spends the use: UltraAttackCount - 1). Each segment and each box is its own attack.
+ *   CONFIG vs TEXT / FRIBBELS: the Enhanced Basic ATK's config deals no Talent 40% hit at all (its only damage tasks: the bounces in
+ *   `SilverWolf999_00_Skill11_SingleShoot`, the boxes, the Final Hit; Skill01 / Skill02 have their 40% task). The kit keeps the hit
+ *   (Fribbels has it; framework decision pending), dealt once per completed use with the Final Hit. IN-GAME CHECK.
+ * - Kill continuation (Enhanced Basic ATK text: "When dealing fatal damage to all enemies on the field, this ability ends. After attackable
+ *   enemy targets appear, gains 1 extra turn and uses this ability again based on the remaining number of bounces and Top Loot Box
+ *   triggers. The first time this effect triggers in each turn, extends the duration of all buffs on this unit by 1 turn."). Decoded:
+ *   - The check (`SilverWolf999_00_Skill11_DamagePerformFinishOnKillAll`) runs after every bounce segment and after every box: no enemy
+ *     left that is not held by the HP lock of a phase change (`MCommon_LockHPThresholdReached_Mark`). Here: the field is empty (the
+ *     engine's limbo covers deaths and phase changes). Bounces stop when no enemy is alive (`ByHaveEnemyAlive`): the unfired ones stay
+ *     (`Battle.bouncesLeft`); an enemy held by its HP lock is alive, so the segment's bounces go on and are spent.
+ *   - The ability then ends (`SilverWolf999_00_Skill11_QuitOnKillAll`): no further box, no Final Hit, no use spent; the bounces and
+ *     boxes left are kept (`Skill11_Shoot_LeftCount` / `Skill11_Item_LeftCount`). Godmode cannot end while it waits
+ *     (`TAvatar_SilverWolf999_CheckUltraEnd`). The turn in progress ends with it (seen in I1: Pearl's +60 Punchline left at the wipe).
+ *   - Buff extension: every buff on her with turns left gets +1 (`Remodifier` StatusTypeMask Buff, LifeTime + 1), once per turn of hers
+ *     (`_M_SilverWolf999_00_Skill11_AddBuffLifetime_CD`, removed OnPhase1).
+ *   - The extra turn (`_M_SilverWolf999_00_IsStackingSkill11Succession`): an inserted action (`TurnInsertAction`, Character_ChainSkill)
+ *     as soon as an attackable enemy stands: on a new wave (OnWaveMonster), the HP lock's removal (the phase change done), another
+ *     unit's inserted ability finishing (Pure Fiction's reinforcement insert, a phase change's insert), a custom event. Lost if a turn
+ *     is allowed first (OnListenAllowAction). Here: the engine's `fieldSettled` after the action (the next wave, the reinforcements, a
+ *     boss's next phase and its entry actions are on the field), the extra turn queued before any other turn; a kill-all still waiting
+ *     at the next turn start is dropped and the use in progress is forgotten (the next Enhanced Basic ATK is a fresh one).
+ *   - The continuation (`_M_SilverWolf999_00_IsSkill11Succession`, `Skill11_Entry`): the Enhanced Basic ATK again (Godmode turns use it:
+ *     `_M_SilverWolf999_00_AutoSkill11`; her Skill is not usable in it), with the totals set to what was left (so its segments are
+ *     ceil(left / boxes left)); with no box left, only the Final Hit. Action name `alpha_wolf_instant_continued`. It can end early again.
  * - Elation Skill (Pro-Gamer Move), outside Godmode: gains 15 Hidden MMR. No damage.
  * - Enhanced Elation Skill (Honkai-DMG Demo), in Godmode: 6 instances of 90% Imaginary Elation DMG (94.5% / 99% with E3 / E3+E5) on
  *   random enemies, toughness 30 each, priced with the Punchline taken into account [ELATION_SKILL 0, `punchlineStacks`]; then the
@@ -97,16 +124,22 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - A new Ultimate (a new Zone) starts the Top Loot Box chance at 100% again; only Honkai-DMG Demo resets it inside one Zone.
  * - The 3 boxes of the Enhanced Basic ATK always trigger (no chance, no Certified Banger needed) and do not lower the Zone's chance.
  * - "Kaboom Eggsplosion" recovers its 2 Skill Points during the Enhanced Basic ATK too ("cannot recover Skill Points" read as its own +1).
- * - The Enhanced Basic ATK's 3 boxes come after all bounces, before the Final Hit (order only matters through the boxes' Punchline /
- *   Hidden MMR).
+ * - The Enhanced Basic ATK's 3 boxes come after each bounce segment (34 / 34 / 32), from the config; settled.
+ * - Kill continuation: an enemy held by its phase change's HP lock takes the rest of the segment's bounces (they are spent); a barrier's
+ *   HP floor and a Voracity revive keep the enemy on the field, so they end nothing. The buff extension was not visible on the
+ *   hourglass buff in I1. The Zone box held for a new target waits until the next turn starts at most.
  *
  * KNOWN APPROXIMATIONS (DESIGN.md, "Known approximations"): Punchline is an expected value (Sparxie's gifts, the boxes), so Hidden MMR
  * is one too, and its thresholds (60 for the Ultimate, 60 / 120 for the Enhanced Basic ATK's bonus, 20 / 40 for True Ending, 120 for
  * E2) are taken on the expected value.
  *
+ * - Zone Top Loot Box "If the target is defeated before it triggers, it will instead trigger on a newly entering enemy target" (the box is an
+ *   inserted ability, `Avatar_SilverWolf999_00_Item_Insert`; on abort `_M_SilverWolf999_00_ItemInsertCheck` inserts it again on
+ *   OnWaveMonster etc.): a box that finds no enemy standing (the triggering action already took the whole field) is held and dealt
+ *   when attackable enemies appear (`fieldSettled`); dropped at the next turn start or outside Godmode. Other boxes are dealt at the
+ *   Skill Point's consumption, not after the action as the game's insert is (KNOWN APPROXIMATION).
+ *
  * NOT MODELLED:
- * - Kills: "When dealing fatal damage to all enemies ... gains 1 extra turn", the buff extension tied to it, and "If the target is
- *   defeated before it triggers" (enemies never die, DESIGN.md S6).
  * - Crowd Control immunity in Godmode (allies are never crowd-controlled in NouSR).
  * - The Technique's damage. Aeon Aha's "Faces of Elation" ascension (Hidden MMR cap 360 / 999, +40% CRIT DMG): no kit for 1511.
  * - Ability levels below the maximum (no level table for 1506): the kit runs at its eidolon's maximum levels.
@@ -292,6 +325,23 @@ export const SilverWolfLv999: Kit = {
     let e2Given = 0
     const odds = new LootBoxOdds()
     const roll = new LootBoxDraw()
+    /**
+     * The Enhanced Basic ATK use in progress, kept when "fatal damage to all enemies" ended it early (`Skill11_Shoot_LeftCount` /
+     * `Skill11_Item_LeftCount`): the bounces and Top Loot Boxes left for the continuation. Undefined between uses.
+     */
+    let progress: { shots: number, boxes: number } | undefined
+    /** A kill-all is waiting for attackable enemies to appear (`_M_SilverWolf999_00_IsStackingSkill11Succession`). */
+    let continuationWaiting = false
+    /** The continuation was granted as an extra turn: how many of her extra turns queued before it come first. */
+    let continuationQueued: { ahead: number } | undefined
+    /** Her turn in progress is the continuation (`_M_SilverWolf999_00_IsSkill11Succession`). */
+    let inContinuation = false
+    /** The buff extension has been given in her turn in progress (`_M_SilverWolf999_00_Skill11_AddBuffLifetime_CD`). */
+    let extendedThisTurn = false
+    /** Kill-alls so far (each one a continuation asked for). */
+    let kills = 0
+    /** Zone Top Loot Boxes that found no enemy standing, each with its chance: dealt when attackable enemies appear. */
+    const heldBoxes: number[] = []
 
     const alive = () => !party.get(me).downed
     const holdsCb = () => elation.holdsCertifiedBanger(me)
@@ -357,36 +407,132 @@ export const SilverWolfLv999: Kit = {
       while (left > 1e-9) {
         const weight = Math.min(1, left)
         left -= weight
-        lootBox(odds.draw(weight), true)
+        const p = odds.draw(weight)
+        // "If the target is defeated before it triggers, it will instead trigger on a newly entering enemy target": the box is an
+        // inserted ability; on abort `_M_SilverWolf999_00_ItemInsertCheck` inserts it again when enemies appear.
+        if (battle.enemies.mortal && battle.enemies.ids.length === 0) heldBoxes.push(p)
+        else lootBox(p, true)
       }
+    })
+
+    // Attackable enemies appeared (the next wave, a reinforcement, a boss's next phase): the continuation's extra turn
+    // (`InsertRetarget` on OnWaveMonster / the HP lock's removal / another unit's insert ability finishing), and the held boxes.
+    timeline.bus.on('fieldSettled', ({ standing }) => {
+      if (!(standing > 0) || !alive()) return
+      if (continuationWaiting) {
+        continuationWaiting = false
+        continuationQueued = { ahead: timeline.pendingExtraTurns().filter((u) => u === me).length }
+        battle.grantExtraTurn(me)
+      }
+      if (heldBoxes.length > 0) {
+        const held = heldBoxes.splice(0)
+        if (godmode) {
+          for (const p of held) lootBox(p, true)
+          battle.enemies.settle()
+        }
+      }
+    })
+
+    timeline.bus.on('turnStart', (turn) => {
+      // OnListenAllowAction: a kill-all still waiting when the next turn begins is lost, and so are the held boxes; the use in
+      // progress is forgotten (the next Enhanced Basic ATK starts afresh: `Skill11_Phase02` without the succession mark).
+      if (continuationWaiting) {
+        continuationWaiting = false
+        progress = undefined
+      }
+      heldBoxes.length = 0
+      if (turn.unit !== me) return
+      extendedThisTurn = false
+      if (turn.extra === true && continuationQueued !== undefined) {
+        if (continuationQueued.ahead > 0) continuationQueued.ahead -= 1
+        else {
+          continuationQueued = undefined
+          inContinuation = true
+        }
+      }
+    })
+    timeline.bus.on('turnEnd', (turn) => {
+      if (turn.unit === me) inContinuation = false
     })
 
     const exitGodmode = () => {
       godmode = false
+      progress = undefined
       enhancedLeft = 0
       e2Gained = 0
       e2Given = 0
       mmr = e >= 1 ? tidy(mmr * E1_RETAIN) : 0
     }
 
+    /**
+     * "When dealing fatal damage to all enemies on the field, this ability ends" (`SilverWolf999_00_Skill11_DamagePerformFinishOnKillAll`,
+     * checked after every bounce segment and every box): every enemy on the field took fatal damage (defeated, or held by the HP lock
+     * of its phase change). The use stays in progress (no use spent, no Final Hit); the first time in her turn, every buff on her lasts
+     * 1 more turn; the extra turn comes when attackable enemies appear (`fieldSettled`).
+     */
+    const wiped = () => battle.enemies.mortal && battle.enemies.ids.length === 0
+    const killAll = () => {
+      kills += 1
+      continuationWaiting = true
+      if (!extendedThisTurn) {
+        extendedThisTurn = true
+        for (const m of modifiers.on(me)) if (!m.debuff && m.turnsLeft !== undefined) m.turnsLeft += 1
+      }
+    }
+
+    /**
+     * The Enhanced Basic ATK (`Avatar_SilverWolf999_00_Skill11_*`). A fresh use: 100 bounces and 3 boxes; a continuation: what is left.
+     * Segments (`SilverWolf999_00_Skill11_Shoot`): while more than one box is left, ceil(bounce total / box total) bounces, else every
+     * bounce left, then a box (34 / box / 34 / box / 32 / box for a fresh use; a continuation's totals are what was left). Bounces stop
+     * when no enemy stands (`ByHaveEnemyAlive`) and the rest stay for the continuation; with an enemy held by its phase change's HP
+     * lock the segment's bounces go on (on the held enemy) and are spent. After the last box, the Final Hit, and the use is spent
+     * (`Skill11_End_Phase02`: UltraAttackCount - 1).
+     */
     const enhancedBasic = () => {
-      const n = battle.enemies.ids.length
+      const continuing = inContinuation && progress !== undefined
       const factor = mmrDamageFactor(mmr)
-      battle.performAction(me, 'alpha_wolf_instant', 'basic', () => {
-        const parts: HitPart[] = [
-          {
-            shape: 'bounce',
-            scaling: (s.enhancedBounces * factor) / ENHANCED_BOUNCES,
-            hits: ENHANCED_BOUNCES,
-            hit: 0,
-            toughness: TOUGHNESS_ENHANCED_BOUNCES / ENHANCED_BOUNCES,
-          },
-          { shape: 'aoe', scaling: (s.enhancedFinal * factor) / n, hit: 0, toughness: TOUGHNESS_ENHANCED_FINAL },
-        ]
+      battle.performAction(me, continuing ? 'alpha_wolf_instant_continued' : 'alpha_wolf_instant', 'basic', () => {
+        if (!continuing) progress = { shots: ENHANCED_BOUNCES, boxes: ENHANCED_LOOT_BOXES }
+        const use = progress!
+        const shotTotal = use.shots
+        const boxTotal = use.boxes
+        while (use.boxes > 0) {
+          let segment = use.boxes > 1 ? Math.ceil(shotTotal / boxTotal - 1e-9) : Math.max(0, use.shots)
+          if (use.boxes > 1 && segment <= 0 && use.shots > 0) segment = 1
+          if (segment > 0 && !wiped()) {
+            battle.attack({
+              attacker: me,
+              ability: 'BASIC',
+              parts: [{
+                shape: 'bounce',
+                scaling: (s.enhancedBounces * factor) / ENHANCED_BOUNCES,
+                hits: segment,
+                hit: 0,
+                toughness: TOUGHNESS_ENHANCED_BOUNCES / ENHANCED_BOUNCES,
+              }],
+            })
+            const unfired = battle.bouncesLeft[0] ?? 0
+            const held = battle.enemies.limbo.some((id) => battle.enemies.changesPhase(id))
+            use.shots -= held ? segment : segment - unfired
+          }
+          if (wiped()) {
+            killAll()
+            return
+          }
+          use.boxes -= 1
+          lootBox(1, false)
+          if (wiped()) {
+            killAll()
+            return
+          }
+        }
+        const n = battle.enemies.ids.length
+        const parts: HitPart[] = [{ shape: 'aoe', scaling: (s.enhancedFinal * factor) / Math.max(1, n), hit: 0, toughness: TOUGHNESS_ENHANCED_FINAL }]
         if (holdsCb()) parts.push({ shape: 'aoe', scaling: s.talent, hit: 1 })
         battle.attack({ attacker: me, ability: 'BASIC', parts })
-        for (let i = 0; i < ENHANCED_LOOT_BOXES; i++) lootBox(1, false)
+        progress = undefined
       })
+      if (progress !== undefined) return
       enhancedLeft -= 1
       if (enhancedLeft <= 0) exitGodmode()
     }
@@ -433,7 +579,8 @@ export const SilverWolfLv999: Kit = {
 
         skill: {
           kind: 'skill',
-          canUse: () => battle.skillPoints >= 1 - 1e-9,
+          // The continuation is the Enhanced Basic ATK again (`_M_SilverWolf999_00_AutoSkill11`: Godmode turns use Skill11).
+          canUse: () => battle.skillPoints >= 1 - 1e-9 && !inContinuation,
           use: () =>
             battle.performAction(me, 'skill', 'skill', () => {
               battle.spendSkillPoints(Math.min(1, battle.skillPoints), me)
@@ -473,6 +620,7 @@ export const SilverWolfLv999: Kit = {
         hidden_mmr: () => mmr,
         godmode: () => godmode,
         enhanced_basic_left: () => enhancedLeft,
+        kill_continuations: () => kills,
         loot_box_chance: () => (godmode ? odds.chance : 0),
       },
 

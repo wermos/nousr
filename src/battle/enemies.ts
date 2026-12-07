@@ -292,6 +292,13 @@ export interface Killer {
   memosprite: boolean
 }
 
+/**
+ * HP left at or below this share of Max HP (at least of 1 HP) after a hit counts as 0. Game HP is a whole number; the engine's
+ * expected values are not, and a bounce shared out exactly up to an enemy's HP (`shareBounces`) can stop ~1e-16 short (seen at HP 1,
+ * 10 and 100), which kept the enemy on the field until the next hit. 1e-9 x Max HP is under 1 HP for any enemy below 1e9 HP.
+ */
+export const HP_ROUNDING = 1e-9
+
 /** At most this many enemies stand on the field; a summon past it does not happen. */
 export const MAX_FIELD = 5
 /**
@@ -607,6 +614,23 @@ export class Enemies {
   /** Fatal damage taken in the action in progress, not resolved yet (`settle`): off the field, but its own hits still land (wasted). */
   inLimbo(id: UnitId): boolean {
     return this.states.get(id)?.limbo === true
+  }
+
+  /** The enemies waiting in limbo (fatal damage in the action in progress, not resolved yet), in standing order. */
+  get limbo(): UnitId[] {
+    return [...this.states.entries()].filter(([, s]) => s.alive && s.limbo === true).sort((a, b) => a[1].order - b[1].order).map(([id]) => id)
+  }
+
+  /**
+   * Whether an enemy waiting in limbo will come back in its next phase (a multi-phase enemy or a phase-refill boss) rather than be
+   * defeated: the game's HP lock (`MCommon_LockHPThresholdReached_Mark`), under which it stays alive until its phase change.
+   */
+  changesPhase(id: UnitId): boolean {
+    const state = this.states.get(id)
+    if (state === undefined || !state.alive || state.limbo !== true) return false
+    const phases = state.spec.phases
+    if (phases !== undefined) return state.phase < phases.length
+    return state.spec.phaseRefill === true && state.phase < (state.spec.maxPhase ?? 1)
   }
 
   /** Any enemy the battle has had, defeated ones included. */
@@ -1180,6 +1204,13 @@ export class Enemies {
   }
 
   private hpLoss(enemy: UnitId, state: EnemyState, amount: number, elationShare: number): void {
+    this.hpLossRaw(enemy, state, amount, elationShare)
+    // Expected-value arithmetic (a bounce shared out up to an enemy's HP, `shareBounces`) can leave float dust above 0: none is HP.
+    const left = this.currentHp.get(enemy)!
+    if (left > 0 && left <= HP_ROUNDING * Math.max(1, state.maxHp ?? 1)) this.currentHp.set(enemy, 0)
+  }
+
+  private hpLossRaw(enemy: UnitId, state: EnemyState, amount: number, elationShare: number): void {
     const hp = this.currentHp.get(enemy)!
     const c = state.corrosion
     if (state.revivedAt === undefined || c === undefined) {
@@ -1208,6 +1239,13 @@ export class Enemies {
    * (`stageCleared`). The battle calls this after every action and every turn, so overkill inside one action is wasted.
    */
   settle(): void {
+    if (!this.mortal || this.cleared) return
+    this.settlePass()
+    this.timeline.bus.emit('fieldSettled', { at: this.timeline.now, standing: this.field.length })
+  }
+
+  /** One `settle` pass (it repeats itself while a pass changes anything). */
+  private settlePass(): void {
     if (!this.mortal || this.cleared) return
     for (const hook of this.settleHooks) hook()
     // A barrier whose threshold was crossed comes after the action that crossed it (`Barrier`).
@@ -1269,12 +1307,12 @@ export class Enemies {
     }
     // A defeat in this pass can take another enemy to 0 HP (a summon's defeat costs its summoner HP): resolve again.
     if ([...this.states.values()].some((s) => s.alive && s.limbo === true)) {
-      this.settle()
+      this.settlePass()
       return
     }
     // A mode's rules on what this pass resolved (respawns, a Boss losing HP per kill): resolve again when they changed anything.
     if (this.controller?.afterSettle() === true) {
-      this.settle()
+      this.settlePass()
       return
     }
     if (this.field.length > 0) return

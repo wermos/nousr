@@ -170,7 +170,7 @@ describe('her actions, priced as Fribbels prices them', () => {
     }
   })
 
-  it('Enhanced Basic ATK on 1, 3 and 5 enemies: BASIC hit 0 is (2.4 + 1.0) / n x the Hidden MMR factor; every enemy gets Fribbels\' total', () => {
+  it('Enhanced Basic ATK on 1, 3 and 5 enemies: BASIC hit 0 is (2.4 + 1.0) / n x the Hidden MMR factor; every enemy gets its share of it, in segments', () => {
     for (const enemies of [1, 3, 5]) {
       const { battle, act, spy, dealt, give } = setup(0, { enemies })
       battle.elation.onBattleStart()
@@ -187,7 +187,17 @@ describe('her actions, priced as Fribbels prices them', () => {
       expect(expected.hits.BASIC![0]!.scaling).toBeCloseTo((3.4 / enemies) * mmrDamageFactor(140), 12)
       expect(expected.hits.BASIC![1]!.scaling).toBeCloseTo(0.4, 12)
       const mine = dealt.slice(before)
-      for (const enemy of battle.enemies.ids) closeTo(sum(mine, 'BASIC', enemy), expected.damage.BASIC!)
+      // The use is 3 bounce segments (34 / 34 / 32, each followed by a box whose Funky Munch Bean moves Hidden MMR, so the later ones
+      // are priced afresh), then the Final Hit with the Talent's 40%. Per enemy: the multiples add up to Fribbels' hits, and the first
+      // segment (34 of the 100 bounces of 2.4 x 1.3, spread over n) is priced at this request's BASIC hit 0.
+      const hit0 = expected.hits.BASIC![0]!
+      const hit0Scaling = hit0.scaling!
+      for (const enemy of battle.enemies.ids) {
+        const events = mine.filter((d) => d.ability === 'BASIC' && d.enemy === enemy)
+        expect(events.length).toBe(4)
+        closeTo(events.reduce((s, d) => s + d.scaling, 0), hit0Scaling + 0.4)
+        closeTo(events[0]!.damage, (hit0.damage / hit0Scaling) * ((2.4 * 1.3 * 0.34) / enemies))
+      }
     }
   })
 

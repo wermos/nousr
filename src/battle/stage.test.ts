@@ -250,6 +250,21 @@ describe('a stage: enemies die and waves follow', () => {
     expect(result.actions[0]!.damage).toBeCloseTo(4000, 6)
   })
 
+  // The expected-value split can stop a hair short of an enemy's HP (1e-16 left from float rounding): HP within HP_ROUNDING of 0 is 0.
+  it.each([1, 10, 100, 37, 1 / 3, 4321.987])('a bounce that takes exactly the HP of an enemy (%d) defeats it, with nothing left', (hp) => {
+    const { b, events } = stageBattle([[spec('x', hp), spec('y', 1e9)]], { policy: use('bounce'), cycles: 1 })
+    b.run()
+    expect(events[0]).toBe('defeated enemy1')
+    expect(b.enemies.has('enemy1')).toBe(false)
+    expect(b.bouncesLeft).toEqual([0])
+  })
+
+  it.each([1, 10, 100, 37])('bounces that take exactly the HP of every enemy (%d each) clear the wave in that action', (hp) => {
+    const { b, events } = stageBattle([[spec('x', hp), spec('y', hp), spec('z', hp)], [spec('w', 1e9)]], { policy: use('bounce'), cycles: 1 })
+    b.run()
+    expect(events.slice(0, 4)).toEqual(['defeated enemy1', 'defeated enemy2', 'defeated enemy3', 'wave 2: enemy4'])
+  })
+
   it('a later attack in the same action does not hit an enemy already brought to 0 HP; the action\'s own later single hits on it are wasted', () => {
     // Single 2,000 on x (1,500): 500 wasted and x leaves; the AoE that follows hits only y (old engine: x too, 1,000 more wasted).
     const { b } = stageBattle([[spec('x', 1500), spec('y', 1200)]], { policy: use('killThenSweep'), cycles: 1 })
