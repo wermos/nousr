@@ -9,8 +9,13 @@ import type { LightConeModule } from './equipment'
  * Applied once the Ultimate has resolved (its `actionUsed`), so the advance cannot shorten a gauge that
  * the Ultimate's own actions are still using.
  *
- * IN-GAME CHECK: "all allies" read as every party member including the wearer. Memosprites are not allies
- * of this model yet (K6).
+ * "All allies" includes memosprites (2026-12-07, framework policy-study-moc1036-n1.md E3): the config
+ * (EquipmemtAbility.json `Ability21018`, modifier `MEquip_21018_Main`) runs, OnAfterSkillUse of an Ultra skill,
+ * `ModifyActionDelay` on `AllLightTeam` (the whole player side, where Robin's "all teammates" uses `AllTeammate`);
+ * two creator clears of MoC 1036 node 1 show Mem advanced 24% (72 -> 55, 60 -> 41).
+ *
+ * IN-GAME CHECK (K6): summons with a turn of their own (Lightning-Lord, countdowns) are not advanced; whether
+ * `AllLightTeam` reaches them is not settled.
  */
 
 const ADVANCE_BY_SUPERIMPOSITION = [0.16, 0.18, 0.2, 0.22, 0.24] as const
@@ -29,8 +34,10 @@ export const DanceDanceDance: LightConeModule = {
     battle.timeline.bus.on('actionUsed', (action) => {
       if (action.actor !== me || action.kind !== 'ultimate') return
       for (const member of battle.members) {
-        if (battle.party.get(member.key).downed || !battle.timeline.has(member.key)) continue
-        battle.timeline.advance(member.key, advance)
+        if (battle.party.get(member.key).downed) continue
+        for (const unit of [member.key, ...battle.memospritesOf(member.key)]) {
+          if (battle.timeline.has(unit)) battle.timeline.advance(unit, advance)
+        }
       }
     })
     return {}
