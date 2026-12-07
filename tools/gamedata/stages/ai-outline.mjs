@@ -5,6 +5,7 @@
 //        (paths relative to .gamedata-stages/ are accepted, e.g. Config/ConfigAI/Monster_W4_Serpent_00_AI.json)
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { datamineFile } from '../lib.mjs'
 
 export const STAGES_DIR = resolve(import.meta.dirname, '../../../.gamedata-stages')
 
@@ -88,7 +89,7 @@ export function outline(json) {
 
 if (import.meta.url === `file://${process.argv[1].replace(/\\/g, '/')}` || process.argv[1]?.endsWith('ai-outline.mjs')) {
   for (const p of process.argv.slice(2)) {
-    const path = existsSync(p) ? p : resolve(STAGES_DIR, p)
+    const path = existsSync(p) ? p : datamineFile(resolve(STAGES_DIR, p), p)
     console.log(outline(JSON.parse(readFileSync(path, 'utf8'))))
     console.log()
   }

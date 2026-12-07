@@ -2,11 +2,11 @@
 // Usage: node tools/gamedata/lc-text.mjs <lightConeId> [dataDir]          e.g. 23024 for Along the Passing Shore
 //        node tools/gamedata/lc-text.mjs --set <setId> [dataDir]          e.g. 117 for Pioneer Diver of Dead Waters
 // A light cone prints its passive at every superimposition. A set prints its 2-piece and 4-piece text.
-// Needs EquipmentConfig, EquipmentSkillConfig, RelicSetConfig and RelicSetSkillConfig in .gamedata/. When one is
-// missing it is downloaded from the commit named in .gamedata/SOURCE.txt (lib.mjs `download`, like fetch.mjs).
+// Needs EquipmentConfig, EquipmentSkillConfig, RelicSetConfig and RelicSetSkillConfig in .gamedata/ (or .gamedata-full/, fetch.mjs
+// --full). When one is in neither it is downloaded from the commit named in .gamedata/SOURCE.txt (lib.mjs `download`, like fetch.mjs).
 import { existsSync, readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { DEFAULT_DIR, download, fill, open, v, writeAtomic } from './lib.mjs'
+import { DEFAULT_DIR, datamineFile, download, fill, open, v, writeAtomic } from './lib.mjs'
 
 const USAGE = 'usage: node tools/gamedata/lc-text.mjs [--set] <id> [dataDir]'
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { set: { type: 'boolean', default: false } } })
@@ -17,7 +17,7 @@ const dir = positionals[1] ?? DEFAULT_DIR
 /** The tables this script reads, fetched at the same commit as the rest when they are not there yet. */
 async function ensure(name) {
   const file = `${dir}/${name}.json`
-  if (existsSync(file)) return
+  if (existsSync(datamineFile(file, `ExcelOutput/${name}.json`, dir))) return
   const ref = readFileSync(`${dir}/SOURCE.txt`, 'utf8').split(' ')[0]
   console.error(`${name}.json is not in ${dir}; downloading it from DimbreathBot/TurnBasedGameData at ${ref.slice(0, 10)}`)
   writeAtomic(file, await download(`ExcelOutput/${name}.json`, ref))
