@@ -437,6 +437,9 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   `StanceValue` Toughness, and `MCommon_DefenceRatioDown` -> `def_down` (chance x (1 + its effect hit rate) x (1 - target Effect RES),
   priced as DEF_PEN x chance on the target, one per blasting enemy). `death-punchline`: the Punchline-gain task, behind a ladder of
   `ByCompareDynamicValue <key> Less <param>` whose key is checked to be (DMG summed from SetDynamicValueByDamageDataProperty) / its MaxHP
+  (both read after its death: **Max HP at death** (DP1, 2026-12-08) = `Enemies.maxHpAtDeath` = Max HP x `EnemyProfile.deathHpRatio`; the
+  game drops a dying unit's modifiers without `KeepOnDeathrattle`, so Pure Fiction's wave HP (`wave_ability.hp_kept_at_death: false`,
+  decoded by build-stages.mjs `waveHpKeptAtDeath`) is gone: PF sets the ratio to 1 / (1 + p2); recording: 10,636 = 50% of the Sting's base HP)
   -> tiers by the killing action's DMG / Max HP, each with the killer buff its rank marker guards (`StackProperty` Elation -> injected
   ELATION, `LifeTime` turns). An insert behind a condition, an attack on the player's team or any other task is a `modelled: false` note.
   Engine: any defeat that is not forced runs them, whoever dealt it (a kill by a blast chains through the normal kill path in the same

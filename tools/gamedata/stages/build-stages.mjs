@@ -552,6 +552,26 @@ function respawnDelay(ev) {
   return undefined
 }
 
+/**
+ * Whether the HP a Pure Fiction wave ability adds stays on an enemy when it dies (framework DP1, 2026-12-08). The ability's
+ * modifier that does `StackProperty HPAddedRatio` on the enemy keeps it only with the BehaviorFlag `KeepOnDeathrattle`: the game
+ * drops every other modifier of a dying unit before its death passive (`OnDeathrattle` -> TurnInsertAbility) runs. The flag exists
+ * for exactly that (the monsters' own Deathrattle / damage-tally modifiers carry it; FightFest_Level_Ability.json's
+ * StageAbility_3122004_Modifier_Control_KillSummon keeps an HPAddedRatio with it). Without it a death passive reads the unscaled Max
+ * HP: recording 2026-12-07 (PF 2028 node 2, wave 2 HP x10): a Juvenile Sting's Entomon Eulogy (50% x ByMaxHP) hit for 50% x its
+ * base 39,394 (framework validation/recordings/h1-h2-herta.md).
+ */
+function waveHpKeptAtDeath(abilityName) {
+  const file = 'Config/ConfigAbility/BattleEvent/FantasticStory_Wave_Ability.json'
+  const ability = (readConfig(file).AbilityList ?? []).find((a) => a.Name === abilityName)
+  if (!ability) throw new Error(`${file} has no ${abilityName}`)
+  const stacksHp = (m) => JSON.stringify(m._CallbackList ?? []).includes('"Property":"HPAddedRatio"')
+  const mods = Object.entries(ability.Modifiers ?? {}).filter(([, m]) => stacksHp(m))
+  if (mods.length === 0) throw new Error(`${file} ${abilityName}: no modifier stacks HPAddedRatio`)
+  const kept = mods.every(([, m]) => (m.BehaviorFlagList ?? []).includes('KeepOnDeathrattle'))
+  return { kept, note: `${file} ${abilityName}: ${mods.map(([k, m]) => `${k} BehaviorFlagList [${(m.BehaviorFlagList ?? []).join(', ')}]`).join('; ')}: ${kept ? 'KeepOnDeathrattle: the added HP stays when it dies' : 'no KeepOnDeathrattle: the added HP is gone when it dies, so its death passives (ByMaxHP, MaxHP reads) see the unscaled Max HP'} (build-stages.mjs waveHpKeptAtDeath)` }
+}
+
 function buildPf(def) {
   const stage = d.stages.get(def.stage)
   const cfg = stageConfigData(stage)
@@ -571,7 +591,16 @@ function buildPf(def) {
       spawn_queue: queue,
       max_on_field: w.MaxTeammateCount,
       max_monster_count: w.MaxMonsterCount,
-      wave_ability: { name: w.Ability, params: (w.ParamList ?? []).map(v), note: `FantasticStory_Wave_Ability.json ${w.Ability}: StackProperty AttackAddedRatio = #ADF_1 (params[0]) and HPAddedRatio = #ADF_2 (params[1]) on every enemy of the wave (DynamicHashes 462955996 / 59671469, named with the game's string hash): ATK x${+(1 + v((w.ParamList ?? [])[0] ?? 0)).toFixed(4)}, HP x${+(1 + v((w.ParamList ?? [])[1] ?? 0)).toFixed(4)}` },
+      wave_ability: (() => {
+        const atDeath = waveHpKeptAtDeath(w.Ability)
+        return {
+          name: w.Ability,
+          params: (w.ParamList ?? []).map(v),
+          hp_kept_at_death: atDeath.kept,
+          note: `FantasticStory_Wave_Ability.json ${w.Ability}: StackProperty AttackAddedRatio = #ADF_1 (params[0]) and HPAddedRatio = #ADF_2 (params[1]) on every enemy of the wave (DynamicHashes 462955996 / 59671469, named with the game's string hash): ATK x${+(1 + v((w.ParamList ?? [])[0] ?? 0)).toFixed(4)}, HP x${+(1 + v((w.ParamList ?? [])[1] ?? 0)).toFixed(4)}`,
+          hp_kept_at_death_source: atDeath.note,
+        }
+      })(),
     }
   })
   // StageConfig lists the opening field (wave 1) and one enemy per later wave; scaled with the wave's EliteGroup.
@@ -798,6 +827,10 @@ function checks(files) {
     ['Servant of Tides "River of Souls’ Intolerable Solitude": Ice DMG to all friendly units', kind(pf1(4052010), 'death-blast')?.element === 'ice'],
     ['Furbo Journalist "Ugly Close-Up": an S rating earns 10 Punchline and rewards Elation', (() => { const t = kind(pf1(501211002), 'death-punchline'); return t?.tiers?.at(-1)?.punchline === 10 && t?.tiers?.at(-1)?.buff?.stat === 'ELATION' })()],
   ]
+  // DP1 (2026-12-08): the PF wave HP is not kept at death (recording h1-h2-herta.md: the Sting's blast = 50% of its base Max HP).
+  death.push(['PF 2028 wave HP (HPAddedRatio) is gone at death: a Juvenile Sting blast on the Pegasus = 50% x base 39,394 (10,636 seen)',
+    PF_STAGES.length > 0 && files.filter((f) => f.mode === 'pf').every((f) => f.pf.waves.every((w) => w.wave_ability.hp_kept_at_death === false)) &&
+      byMonster(files.find((x) => x.id === 'pf-2028-4-node2'), 8022010)?.hp === 39394])
   for (const [what, ok] of death) {
     if (!ok) bad++
     console.log(`  ${ok ? 'ok  ' : 'MISS'} game text / recording (ledger 67): ${what}`)
