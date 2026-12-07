@@ -79,14 +79,14 @@ const makeAlly = (path: Path): Kit => ({
 const locked = (...off: (1 | 2 | 3)[]) =>
   new LevelView(undefined, { abilities: {}, majorTraces: [1, 2, 3].map((n) => !off.includes(n as 1 | 2 | 3)), minorTraces: [], source: 'scenario', abilityVersion: 0 }, 0)
 
-const emc = (eidolon: number, options: { kit?: Kit, levels?: LevelView, lightCone?: boolean } = {}): MemberSetup => {
+const emc = (eidolon: number, options: { kit?: Kit, levels?: LevelView, lightCone?: boolean, energyRegen?: number } = {}): MemberSetup => {
   const unit = { characterId: EMC, lightConeId: options.lightCone ? '24006' : 'x', eidolon, superimposition: 5 }
   return {
     key: 'emc',
     kit: options.kit ?? TrailblazerElation,
     eidolon,
     affinitiveEidolon: false,
-    stats: { maxHp: 1e9, def: 1000, baseSpd: 100 },
+    stats: { maxHp: 1e9, def: 1000, baseSpd: 100, ...(options.energyRegen !== undefined && { energyRegen: options.energyRegen }) },
     kernel: { unit, build: noBuild },
     ...(options.levels && { levels: options.levels }),
     ...(options.lightCone && { equipment: { lightCone: ElationBrimmingWithBlessings, sets: [] } }),
@@ -149,6 +149,12 @@ describe('Basic ATK and the Talent after an attack', () => {
     expect(battle.skillPoints).toBe(3)
     expect(battle.party.get('emc').energy).toBeCloseTo(30, 9)
     expect(battle.elation.punchline - before).toBeCloseTo(3, 9)
+  })
+
+  it("the Talent's 10 energy is fixed: with 20% ERR a Basic ATK gives 20 x 1.2 + 10 = 34", () => {
+    const { battle, act } = setup({ members: [emc(6, { energyRegen: 0.2 }), ally('a')] })
+    act('emc').basic!.use()
+    expect(battle.party.get('emc').energy).toBeCloseTo(34, 9)
   })
 })
 
@@ -271,6 +277,10 @@ describe('Ultimate on an ally with an Elation Skill', () => {
     e0.act('emc').ultimate!.use('a')
     expect(cbStates(e0.battle, 'a')).toContain(10)
     expect(e0.battle.timeline.modifiers.has('a', E2_ELATION_MODIFIER)).toBe(false)
+    const e1 = setup({ eidolon: 1 })
+    e1.battle.party.setEnergy('emc', 160)
+    e1.act('emc').ultimate!.use('a')
+    expect(e1.battle.timeline.modifiers.has('a', E2_ELATION_MODIFIER)).toBe(false)
   })
 })
 
@@ -381,6 +391,14 @@ describe('Elation Brimming With Blessings', () => {
     expect(lc.teammateState!(battle.member('a'), battle.primary).lightConeConditionals).toEqual({ elationBuff: true })
     expect(lc.teammateState!(battle.member('h'), battle.primary).lightConeConditionals).toEqual({ elationBuff: false })
     expect(lc.attackerState!(battle.primary).lightConeConditionals).toEqual({ elationBuff: false })
+  })
+
+  it('only after a Skill or an Ultimate: an ally-targeted action of another kind gives nothing', () => {
+    const { battle } = setup({ members: [emc(6, { lightCone: true }), ally('a')] })
+    battle.performAction('emc', 'aimed_basic', 'basic', () => battle.targetAlly('emc', 'a'))
+    expect(battle.timeline.modifiers.has('a', ELATION_BRIMMING_MODIFIER)).toBe(false)
+    battle.performAction('emc', 'aimed_skill', 'skill', () => battle.targetAlly('emc', 'a'))
+    expect(battle.timeline.modifiers.has('a', ELATION_BRIMMING_MODIFIER)).toBe(true)
   })
 
   it('on herself the wearer gets it; a Basic ATK or Skill on enemies gives nothing', () => {
