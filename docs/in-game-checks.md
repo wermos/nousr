@@ -702,7 +702,11 @@ light cone's +100% covers Mem's half of the Enhanced Basic ATK too (Fribbels giv
     OnEnterBattle, gated only by `ByIsMazeSkillAffectCurrentWave`), and two showcase recordings show it at Memory of Chaos wave 2 (Hoolay's
     first turn at 57 = 1.5 x 37.9 AV, plus a small Ice hit): NouSR delays every new enemy 50% at each later wave of a Memory of Chaos stage
     (`Battle.techniqueAffectsWave`). Open: Pure Fiction and Apocalyptic Shadow later waves (NouSR: no). Techniques whose config also checks
-    `ByCompareWaveCount` (Archer's Charge, Fu Xuan's, her A2) stay first-wave only. The wave-2 Ice hit is not modelled.
+    `ByCompareWaveCount` (Archer's Charge, Fu Xuan's, her A2) stay first-wave only. Her Technique's hit (config `MAvatar_PlayerBoy_30_Maze_Damage`:
+    100% ATK Ice on all enemies, AttackType Maze, no Toughness) comes at every wave the delay does (2026-12-07, framework
+    policy-study-moc1036-n1.md E4): dealt outside any action (`Battle.techniqueAttack`) and priced on her plain Basic ATK request (Fribbels
+    has no Technique hit, so Basic ATK DMG bonuses would apply: none in this kit). Archer's Talent follows up on it (the recordings: SP
+    6 -> 7 at battle start, a follow-up at wave 2). Check: the hit's number (6-cost creator clear, wave 2: 1,428 on Hoolay, their build).
 13. **Mem's place in the line (RMC-13).** Mem is targetable (aggro 100, 4 points) and stands just right of her (`MemospriteSpec.position`
     default: owner + 0.5) for blasts and sweeps. In the recordings it stood at the right end of the line (a fifth slot after Rin, with her in
     slot 3); NouSR would put it between her and Rin. With her in the last slot (the node-1 scenario) both readings agree. Check: a

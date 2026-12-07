@@ -308,6 +308,21 @@ describe("Talent: a follow-up after a teammate's attack", () => {
     expect(damages(t, 'FUA')).toHaveLength(1)
   })
 
+  it("after a teammate's Technique hit (techniqueAttack, outside any action): a follow-up, not for his own and not without a Charge", () => {
+    const t = setup({ withAlly: true, techniques: true })
+    t.start()
+    t.battle.techniqueAttack({ attacker: 'ally', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1, hit: 0, toughness: 0 }] }, 1)
+    expect(damages(t, 'FUA')).toEqual([2000])
+    expect(t.q('charge')).toBe(1)
+    expect(t.battle.skillPoints).toBe(4)
+    t.battle.techniqueAttack({ attacker: 'archer', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1, hit: 0, toughness: 0 }] }, 1)
+    expect(damages(t, 'FUA')).toEqual([2000])
+    t.battle.techniqueAttack({ attacker: 'ally', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1, hit: 0, toughness: 0 }] }, 2)
+    t.battle.techniqueAttack({ attacker: 'ally', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1, hit: 0, toughness: 0 }] }, 2)
+    expect(damages(t, 'FUA')).toEqual([2000, 2000])
+    expect(t.q('charge')).toBe(0)
+  })
+
   it('not after an action with no attack, a bare Additional DMG hit, or his own attack', () => {
     const t = setup({ withAlly: true })
     t.start()

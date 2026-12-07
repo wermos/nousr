@@ -58,7 +58,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Technique (Memories Back as Echoes): at the start of battle all enemies are delayed 50%, and again at the start of each later wave
  *   a Technique reaches (`Battle.techniqueAffectsWave`: every wave of a Memory of Chaos stage). Config `MAvatar_PlayerBoy_30_Maze` /
  *   `_Maze_Damage`: OnEnterBattle (every wave entry) gated only by `ByIsMazeSkillAffectCurrentWave`, no wave-count check (unlike her A2
- *   or Archer's Technique); seen at wave 2 in two showcase recordings. Its 100% ATK AoE (each such wave) is NOT MODELLED.
+ *   or Archer's Technique); seen at wave 2 in two showcase recordings. Its 100% ATK Ice AoE at each such wave is dealt outside any
+ *   action (`Battle.techniqueAttack`, no Toughness), priced on her plain Basic ATK request (Fribbels has no Technique hit).
  * - Traces: Rhapsode's Scepter (battle start, first wave only: her action advances 30%; the first summon +40% Charge, config
  *   `ListenFirstSummon`), Petite Parable (Baddies! Trouble! +5% Charge, before its hits), Magnets and Long Chains (the A6 above),
  *   Unfinished Epilogue (special trace, PointSpecial1: Epic after each Ultimate, max 2, and the Enhanced Basic ATK).
@@ -90,10 +91,11 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - A downed `support_target` is replaced by the first other standing member (then herself). In game the player picks at each cast.
  * - Mem stands just right of her for blasts and sweeps (`MemospriteSpec.position` default); the recordings show it at the line's right end.
  * - The Technique at later Pure Fiction / Apocalyptic Shadow waves (`Battle.techniqueAffectsWave`: no).
+ * - The Technique's hit: its DMG bonuses read as her Basic ATK's (Fribbels has no Technique hit). Check: the 6-cost creator clear's
+ *   wave-2 hit of 1,428 on Hoolay (their build); the account's own number at battle start.
  * - E4's +3% before Lemme! Help You! is wiped by its reset (config order: the listener runs before the skill's own tasks).
  *
  * NOT MODELLED:
- * - The Technique's 100% ATK AoE at each wave it reaches (Fribbels has no hit for it); its 50% delay is modelled.
  * - The Enhanced Basic ATK's "dispel all Crowd Control debuffs on Mem" and the Skill's dispel (allies carry no debuffs here).
  * - Lemme! Help You! on Mem itself, or on a memosprite (the option names party members only).
  * - E2's trigger by "insert abilities" of memosprites that are not actions in this engine.
@@ -130,6 +132,8 @@ const SUPPORT_ADVANCE = 1
 const DEATH_ADVANCE = 0.25
 const BATTLE_START_ADVANCE = 0.3
 const TECHNIQUE_DELAY = 0.5
+/** The Technique's hit: 100% of her ATK to all enemies (text; config DamagePercentage). */
+const TECHNIQUE_ATK = 1
 const MAX_EPIC = 2
 const E2_ENERGY = 8
 /** A6 (PointB3 [100, 10, 0.02, 0.2]): above 100 Max Energy, per whole 10, up to the cap. */
@@ -358,6 +362,17 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
         return value > 0 ? [{ stat: 'TRUE_DMG', value, target, label: "Mem's Support: Magnets and Long Chains (A6)" }] : []
       }
 
+      /**
+       * The Technique's hit at a wave it reaches. Config `MAvatar_PlayerBoy_30_Maze_Damage` (OnEnterBattle, behind
+       * ByIsMazeSkillAffectCurrentWave like the delay): `DamageByAttackProperty` on AllEnemy, Ice, AttackType Maze, DamagePercentage =
+       * the Technique's 100% ATK, no Toughness. Fribbels has no Technique hit, so it is priced per 100% ATK on her plain Basic ATK
+       * request (hit 0, `enhancedBasic` off): Basic ATK DMG bonuses would wrongly apply (none in her kit). A teammate's attack for
+       * Archer's Talent (`techniqueAttack`): creator clears show his follow-up at battle start (SP 6 -> 7) and at wave 2.
+       */
+      const techniqueHit = (wave: number) => {
+        battle.techniqueAttack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'aoe', scaling: TECHNIQUE_ATK, hit: 0, toughness: 0 }] }, wave)
+      }
+
       // ---------------------------------------------------------------- actions
 
       return {
@@ -474,12 +489,15 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
           if (timeline.has(me)) timeline.advance(me, BATTLE_START_ADVANCE)
           if (!techniques) return
           for (const enemy of battle.enemies.ids) if (timeline.has(enemy)) timeline.delay(enemy, TECHNIQUE_DELAY)
+          // Its 100% ATK Ice hit on all enemies, after every battle-start effect (Archer's Charges are set by then).
+          battle.insertAtBattleStart(() => techniqueHit(1))
           // The Technique's delay has no wave check of its own (`MAvatar_PlayerBoy_30_Maze`: OnEnterBattle -> only
           // ByIsMazeSkillAffectCurrentWave), so it comes again at each later wave the engine says a Technique reaches. After the
           // battle's own wave-start listener (priority 1000: the Memory of Chaos gauge reset and the enemies' first-turn delay).
           timeline.bus.on('waveStarted', ({ wave, enemies }) => {
             if (party.get(me).downed || !battle.techniqueAffectsWave(wave)) return
             for (const enemy of enemies) if (timeline.has(enemy)) timeline.delay(enemy, TECHNIQUE_DELAY)
+            techniqueHit(wave)
           })
         },
       }

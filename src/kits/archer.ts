@@ -48,8 +48,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   state up.
  * - E1 counts Skills "within one turn" (his turn), at the 3rd; its 2 Skill Points come inside the 3rd Skill's action. Rin Tohsaka's
  *   "3 or fewer Skill Points" check reads the pool from before them (in game: ledger row 19), so 5 -> 3 -> 5 still triggers her Joint.
- * - Talent: a teammate's attack is any action of another ally (character or memosprite) with a non-Additional attack part. Rin
- *   Tohsaka's Joint ATK counts as her attack (one follow-up of his, if he has a Charge). An attack by a summon is credited to its owner.
+ * - Talent: a teammate's attack is any action of another ally (character or memosprite) with a non-Additional attack part, or a
+ *   teammate's Technique hit at a wave start (`techniqueAttack`). Rin Tohsaka's Joint ATK counts as her attack (one follow-up of his,
+ *   if he has a Charge). An attack by a summon is credited to its owner.
  * - Guardian: "after allies gain a Skill Point" needs Skill Points actually gained: a gain at the cap (delta 0) does not trigger it.
  *   1 turn of his own, counted at the end of his turn; applied during his own turn it lasts to the end of his next one.
  * - The Joint ATK gives him no energy (it is Rin's talent).
@@ -200,6 +201,14 @@ export const Archer: Kit = {
       const hadAttack = attacked.delete(action.serial)
       if (!hadAttack || action.actor === me || !battle.isAlly(action.actor) || battle.ownerOf(action.actor) === me) return
       if (charge < 1 || party.get(me).downed) return
+      followUp()
+    })
+    // A teammate's Technique hit at a wave start is an attack too (config: MAvatar_Archer_00_AttackListner's OnAfterAttack has no
+    // attack-type filter; creator clears of MoC 1036 node 1: his follow-up right after the Trailblazer (Remembrance)'s Technique hit,
+    // SP 6 -> 7 at battle start, and at wave 2).
+    timeline.bus.on('techniqueAttack', ({ attacker }) => {
+      if (attacker === me || !battle.isAlly(attacker) || battle.ownerOf(attacker) === me) return
+      if (charge < 1 || party.get(me).downed || !timeline.has(me)) return
       followUp()
     })
 
