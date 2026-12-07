@@ -26,6 +26,12 @@ export interface ModifierSpec {
   spdPct?: number
   /** Flat SPD. */
   spdFlat?: number
+  /**
+   * CRIT DMG the modifier adds to the target's game property `CriticalDamageBase` (0.3 is +30%), for effects that read a unit's live
+   * `CriticalDamageBase` (local fork, 2026-12-07: Mem's Friends! Together! scales on Mem's). It prices nothing itself: the kernel
+   * gets CRIT DMG through the conditionals. `ModifierStore.critDmgBase` sums it, at each modifier's presence probability.
+   */
+  critDmgBase?: number
   /** Stack count, for kits to read back. The engine does not multiply anything by it. */
   stacks?: number
   /** True for a debuff, which effects such as "against debuffed enemies" look for. Default false. */
@@ -50,6 +56,7 @@ export interface Modifier {
   readonly source: UnitId
   readonly spdPct: number
   readonly spdFlat: number
+  readonly critDmgBase: number
   readonly stacks: number
   readonly debuff: boolean
   /** Presence probability (see `ModifierSpec.chance`). 1 for a deterministic modifier. */
@@ -101,6 +108,7 @@ export class ModifierStore {
       source: spec.source,
       spdPct: spec.spdPct ?? 0,
       spdFlat: spec.spdFlat ?? 0,
+      critDmgBase: spec.critDmgBase ?? 0,
       stacks: spec.stacks ?? 1,
       debuff: spec.debuff ?? false,
       chance,
@@ -165,6 +173,11 @@ export class ModifierStore {
 
   spdFlat(target: UnitId): number {
     return this.on(target).reduce((sum, m) => sum + m.spdFlat * m.chance, 0)
+  }
+
+  /** The unit's in-battle `CriticalDamageBase` buffs (`ModifierSpec.critDmgBase`), each at its presence probability. */
+  critDmgBase(target: UnitId): number {
+    return this.on(target).reduce((sum, m) => sum + m.critDmgBase * m.chance, 0)
   }
 
   /** Counts down every duration clocked on this unit's turn, at the given phase. Called by the timeline. */

@@ -477,6 +477,10 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   kill energy), and `attackResolved` carries it, so "the memosprite attacks" effects see it (Hero of Triumphant Song). No number changes.
   Tests: `src/battle/killEnergy.test.ts`. Kit, light cone (Fly Into a Pink Tomorrow) and set (Hero of Triumphant Song):
   docs/in-game-checks.md "Trailblazer (Remembrance)".
+- **Recorded CRIT DMG buffs (2026-12-07).** `ModifierSpec.critDmgBase`: the CRIT DMG a modifier adds to its target's game property
+  `CriticalDamageBase`, summed by `ModifierStore.critDmgBase` at each modifier's presence probability. It prices nothing (the kernel gets
+  CRIT DMG from the conditionals); it lets an effect that reads a unit's live `CriticalDamageBase` see buffs without knowing who gave them
+  (Mem's team CRIT DMG reads Mem's; Hero of Triumphant Song records its +30%). Tests: `src/engine/modifiers.test.ts`.
 - **Not modelled (each a run warning, `stage-not-modelled`):** enemy mechanics other than the above (counters other than `retaliation` / `stack-counter`, crowd control on allies, damage reduction while
   unbroken outside the primitives above, HP-conversion "Corrosion", marks, heals by enemies, the Guide's Fragrance-of-Death variants;
   Max-HP DMG, ally DoTs, negative HP and retaliation are modelled since ledger 48), the next MoC's period (no module). Every kit not listed above that reads

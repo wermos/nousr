@@ -94,6 +94,8 @@ const member = (key: string, kit: Kit, eidolon: number, baseSpd: number, id: str
 })
 
 interface Options {
+  /** Max Energy of ally 'a' (default 220). */
+  aEnergy?: number
   kit?: Kit
   techniques?: boolean
   battleStart?: boolean
@@ -104,7 +106,7 @@ function setup(eidolon = 6, options: Options = {}) {
   const requests: DamageRequest[] = []
   const members = [
     member(RMC, options.kit ?? TrailblazerRemembrance, eidolon, 50, '8008', 1.5),
-    member('a', ally(220), 0, 10, 'ally'),
+    member('a', ally(options.aEnergy ?? 220), 0, 10, 'ally'),
     member('b', ally(0), 0, 10, 'ally'),
     ...(options.withOwner ? [member('o', owner, 0, 10, 'owner')] : []),
   ]
@@ -274,6 +276,8 @@ describe('Mem\'s turn', () => {
     expect(t.q('charge')).toBe(100)
     expect(t.q('mem_ready')).toBe(true)
     expect(energy(t)).toBe(40)
+    // Reached during its own turn: it acts again at once (config ModifyCurrentSkillDelayCost 0 + SetActionDelay 0).
+    expect(t.battle.timeline.gauge(MEM)).toBe(0)
   })
 
   it('E3 (no E4, Memosprite Skill Lv6): 36% / 90%, and the Charge is 93 + 5 + 1 (the 10 energy)', () => {
@@ -345,7 +349,7 @@ describe('Ultimate and Epic', () => {
     expect(t.battle.member(RMC).instance.actions.ultimate!.canUse()).toBe(false)
   })
 
-  it('Enhanced Basic ATK (Epic and Mem): Mem\'s 132% then hers on all enemies, toughness 15 each, +1 SP, +30 energy, Mem +10%, 1 Epic used', () => {
+  it('Enhanced Basic ATK (Epic and Mem): her 132% then Mem\'s on all enemies, toughness 15 each, +1 SP, +30 energy, Mem +10%, 1 Epic used', () => {
     const t = setup(6)
     t.battle.party.setEnergy(RMC, 160)
     use(t, RMC, 'ultimate')
@@ -361,8 +365,9 @@ describe('Ultimate and Epic', () => {
     expect(t.actions.at(-1)).toMatchObject({ actor: RMC, action: 'enhanced_basic', kind: 'basic' })
     const mine = t.attacks.slice(before)
     expect(mine).toEqual([
-      { attacker: RMC, ability: 'BASIC', dealtBy: MEM, parts: [{ shape: 'aoe', scaling: 1.32, hit: 1, toughness: 15 }] },
+      // Hers first (config timestamps 2.83 against Mem's 2.833), then Mem's (a Mem attack: dealtBy).
       { attacker: RMC, ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1.32, hit: 0, toughness: 15 }] },
+      { attacker: RMC, ability: 'BASIC', dealtBy: MEM, parts: [{ shape: 'aoe', scaling: 1.32, hit: 1, toughness: 15 }] },
     ])
     expect(total(t, 'BASIC')).toBeCloseTo(3 * 1.32 * (1000 + 2000), 9)
     // The kernel was told enhancedBasic during it, and is not afterwards.
@@ -411,17 +416,17 @@ describe('what the kernel is told', () => {
   it('as a teammate: the team CRIT DMG only with Mem on the field, Mem\'s CRIT DMG = her basic CRIT DMG, Support switches only for the holder', () => {
     const t = setup(6)
     use(t, 'a', 'basic')
-    expect(lastTeammate(t, 'ally')).toEqual({ teamCdBuff: false, memCDValue: 1.5, memsSupport: false, energyTrueDmgValue: true, e1CrBuff: false, e4TrueDmgBoost: false })
+    expect(lastTeammate(t, 'ally')).toEqual({ teamCdBuff: false, memCDValue: 1.5, memsSupport: false, energyTrueDmgValue: false, e1CrBuff: false, e4TrueDmgBoost: false })
     use(t, RMC, 'skill')
     use(t, RMC, 'skill')
     stepUntil(t, MEM)
     use(t, 'a', 'basic')
-    expect(lastTeammate(t, 'ally')).toEqual({ teamCdBuff: true, memCDValue: 1.5, memsSupport: true, energyTrueDmgValue: true, e1CrBuff: true, e4TrueDmgBoost: false })
+    expect(lastTeammate(t, 'ally')).toEqual({ teamCdBuff: true, memCDValue: 1.5, memsSupport: true, energyTrueDmgValue: false, e1CrBuff: true, e4TrueDmgBoost: false })
     use(t, 'b', 'basic')
     expect(lastTeammate(t, 'ally')).toMatchObject({ memsSupport: false, e1CrBuff: false })
     // Her own price: the Mem talent, E6, not the holder.
     use(t, RMC, 'basic')
-    expect(lastOwn(t)).toEqual({ enhancedBasic: false, teamCdBuff: true, e6UltCrBoost: true, memsSupport: false, energyTrueDmgValue: true, e1CrBuff: false, e4TrueDmgBoost: false })
+    expect(lastOwn(t)).toEqual({ enhancedBasic: false, teamCdBuff: true, e6UltCrBoost: true, memsSupport: false, energyTrueDmgValue: false, e1CrBuff: false, e4TrueDmgBoost: false })
   })
 
   it('E4\'s +6% for a holder with 0 Max Energy (from E4); E1\'s CRIT Rate from E1', () => {
@@ -518,6 +523,63 @@ describe('battle start', () => {
       for (const m of t.battle.members) m.instance.onBattleStart?.({ techniques })
       expect(t.battle.timeline.gauge(RMC)).toBeCloseTo(g - 3000, 6)
       t.battle.enemies.ids.forEach((id, i) => expect(t.battle.timeline.gauge(id)).toBeCloseTo(enemies[i]! + (techniques ? 5000 : 0), 6))
+    }
+  })
+})
+
+describe('review fixes (framework review RMC-R2 / R3 / R6)', () => {
+  it('R2: a Mem already at 100% goes to the front again on any further Charge gain (config: SetActionDelay 0 on every change at 100%)', () => {
+    const t = setup(6)
+    use(t, RMC, 'skill')
+    use(t, RMC, 'skill')
+    expect(t.q('mem_ready')).toBe(true)
+    expect(t.battle.timeline.gauge(MEM)).toBe(0)
+    // A wave change refills every gauge; the next 10 energy any ally regenerates moves the ready Mem to the front again.
+    t.battle.timeline.resetGauges()
+    expect(t.battle.timeline.gauge(MEM)).toBeGreaterThan(0)
+    t.battle.party.gainEnergy('a', 10)
+    expect(t.q('charge')).toBe(100)
+    expect(t.battle.timeline.gauge(MEM)).toBe(0)
+  })
+
+  it('R2: but not during its own Lemme! Help You! (E4\'s +3% before it): after that turn Mem waits a full gauge', () => {
+    const t = setup(6)
+    use(t, RMC, 'skill')
+    use(t, RMC, 'skill')
+    stepUntil(t, MEM)
+    expect(t.actions.at(-1)!.action).toBe('lemme_help_you')
+    expect(t.battle.timeline.gauge(MEM)).toBe(10_000)
+  })
+
+  it('R3: Mem\'s team CRIT DMG reads the CriticalDamageBase buffs recorded on Mem (critDmgBase), as long as they are on it', () => {
+    const t = setup(6)
+    use(t, RMC, 'skill')
+    t.battle.timeline.modifiers.apply({ id: 'some.cd', target: MEM, source: RMC, critDmgBase: 0.3 })
+    use(t, 'a', 'basic')
+    expect(lastTeammate(t, 'ally').memCDValue).toBeCloseTo(1.8, 12)
+    // A buff on her (not on Mem) does not count.
+    t.battle.timeline.modifiers.remove(MEM, 'some.cd')
+    t.battle.timeline.modifiers.apply({ id: 'some.cd', target: RMC, source: RMC, critDmgBase: 0.3 })
+    use(t, 'b', 'basic')
+    expect(lastTeammate(t, 'ally').memCDValue).toBe(1.5)
+  })
+
+  it('R6: the A6 bonus as the config computes it (floored, capped), injected as TRUE_DMG: 135 Max Energy 6%, 220 20%, 100 none', () => {
+    for (const [aEnergy, fix] of [[135, 0.06], [220, 0.2], [100, undefined], [0, undefined]] as const) {
+      const t = setup(6, { aEnergy })
+      use(t, RMC, 'skill')
+      use(t, RMC, 'skill')
+      stepUntil(t, MEM)
+      expect(t.battle.timeline.modifiers.has('a', SUPPORT_MODIFIER)).toBe(true)
+      use(t, 'a', 'basic')
+      const r = [...t.requests].reverse().find((x) => x.attacker.characterId === 'ally')!
+      const buffs = (r.injectedBuffs ?? []).filter((b) => b.stat === 'TRUE_DMG')
+      if (fix === undefined) expect(buffs).toEqual([])
+      else {
+        expect(buffs).toHaveLength(1)
+        expect(buffs[0]).toMatchObject({ target: 'team' })
+        expect(buffs[0]!.value).toBeCloseTo(fix, 12)
+      }
     }
   })
 })

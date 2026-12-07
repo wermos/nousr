@@ -104,6 +104,10 @@ describe('Hero of Triumphant Song', () => {
     expect(seen.at(-1)).toEqual({ ability: 'ULT', on: true })
     expect(battle.timeline.modifiers.get('rmc', HOTS_CD_MODIFIER)!.turnsLeft).toBe(2)
     expect(battle.timeline.modifiers.get(MEM, HOTS_CD_MODIFIER)!.turnsLeft).toBe(2)
+    // Both record the config's CriticalDamageBase +30%, which Mem's team CRIT DMG buff reads (her basic 150% + 30%).
+    expect(battle.timeline.modifiers.critDmgBase(MEM)).toBeCloseTo(0.3, 12)
+    expect(battle.timeline.modifiers.critDmgBase('rmc')).toBeCloseTo(0.3, 12)
+    expect(battle.member('rmc').instance.teammateState(battle.member('a'), battle.primary).characterConditionals!.memCDValue).toBeCloseTo(1.8, 12)
     // Now her own hits have it from the modifier.
     expect(set()).toBe(true)
     // Two turns of hers later it is gone (Mem taken away first: each of its attacks would refresh it).

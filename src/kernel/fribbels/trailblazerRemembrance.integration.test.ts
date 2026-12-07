@@ -154,3 +154,63 @@ describe('Fly Into a Pink Tomorrow on the Enhanced Basic ATK', () => {
     expect(perUnit(injected, 'BASIC', 0)).toBeCloseTo(perUnit(boosted, 'BASIC', 0), 6)
   })
 })
+
+describe('pinned numbers (framework review RMC-R8)', () => {
+  const archer = (rmc: { eidolon?: number, superimposition?: number, cc?: Record<string, number | boolean>, lc?: Record<string, boolean> }, injectedBuffs?: DamageRequest['injectedBuffs']): DamageRequest => ({
+    attacker: { characterId: '1015', lightConeId: '23056', eidolon: 1, superimposition: 1, characterConditionals: { cdBuff: false, skillEnhances: 0 } },
+    teammates: [{
+      ...rmcUnit(rmc.eidolon ?? 6),
+      superimposition: rmc.superimposition ?? 5,
+      characterConditionals: { teamCdBuff: false, memCDValue: 2, ...OFF, ...rmc.cc },
+      lightConeConditionals: { dmgBoost: false, ...rmc.lc },
+    }],
+    build: archerBuild,
+    setConditionals: { [Sets.GeniusOfBrilliantStars]: true, [Sets.TengokuLivestream]: false },
+    enemy: ENEMY,
+    ...(injectedBuffs && { injectedBuffs }),
+  })
+  const stats = (r: DamageRequest) => kernel.actionDamage(r).stats
+
+  it('the team CRIT DMG on a teammate: 13.2% x Mem\'s CRIT DMG + 26.4% at E3+ (memCDValue 2: +52.8%), 12% x + 24% at E0 (+48%)', () => {
+    for (const [e, gain] of [[6, 0.132 * 2 + 0.264], [0, 0.12 * 2 + 0.24]] as const) {
+      const off = stats(archer({ eidolon: e })).CD
+      const on = stats(archer({ eidolon: e, cc: { teamCdBuff: true } })).CD
+      expect(on - off).toBeCloseTo(gain, 5)
+    }
+  })
+
+  it('E1: the holder\'s CRIT Rate +10%', () => {
+    const base = stats(archer({ cc: { memsSupport: true } })).CR
+    expect(stats(archer({ cc: { memsSupport: true, e1CrBuff: true } })).CR - base).toBeCloseTo(0.1, 5)
+  })
+
+  it('E4: a holder with 0 Max Energy gets +6% True DMG (Castorice: x1.30 -> x1.36)', () => {
+    const castorice = (cc: Record<string, boolean>): DamageRequest => ({
+      attacker: { characterId: '1407', lightConeId: '23040', eidolon: 0, superimposition: 1 },
+      teammates: [{ ...rmcUnit(6), characterConditionals: { teamCdBuff: false, memCDValue: 2, ...OFF, ...cc }, lightConeConditionals: { dmgBoost: false } }],
+      build: archerBuild,
+      setConditionals: { [Sets.GeniusOfBrilliantStars]: false, [Sets.TengokuLivestream]: false },
+      enemy: ENEMY,
+    })
+    const base = perUnit(castorice({}), 'BASIC')
+    expect(perUnit(castorice({ memsSupport: true }), 'BASIC') / base).toBeCloseTo(1.3, 9)
+    expect(perUnit(castorice({ memsSupport: true, e4TrueDmgBoost: true }), 'BASIC') / base).toBeCloseTo(1.36, 9)
+    // Why the kit leaves Fribbels' A6 switch off: its metadata gives her 120 Max Energy (+4%); the config's MaxSP 0 gives 0.
+    expect(perUnit(castorice({ memsSupport: true, energyTrueDmgValue: true }), 'BASIC') / base).toBeCloseTo(1.34, 9)
+  })
+
+  it('the kit\'s A6 injection (TRUE_DMG 0.2 for Archer, 220 Max Energy) prices as Fribbels\' own switch there: x1.5', () => {
+    const base = perUnit(archer({}), 'SKILL')
+    expect(perUnit(archer({ cc: { memsSupport: true } }, [{ stat: 'TRUE_DMG', value: 0.2, target: 'team' }]), 'SKILL') / base).toBeCloseTo(1.5, 9)
+    expect(perUnit(archer({ cc: { memsSupport: true, energyTrueDmgValue: true } }), 'SKILL') / base).toBeCloseTo(1.5, 9)
+  })
+
+  it('the light cone\'s team DMG is +16% DMG at S5 (+8% at S1) on a teammate: the same as that DMG% injected', () => {
+    for (const [s, dmg] of [[5, 0.16], [1, 0.08]] as const) {
+      const lc = perUnit(archer({ superimposition: s, lc: { dmgBoost: true } }), 'SKILL')
+      const injected = perUnit(archer({ superimposition: s }, [{ stat: 'DMG_PERCENT', value: dmg, target: 'self' }]), 'SKILL')
+      expect(lc / injected).toBeCloseTo(1, 9)
+      expect(lc / perUnit(archer({ superimposition: s }), 'SKILL')).toBeGreaterThan(1)
+    }
+  })
+})

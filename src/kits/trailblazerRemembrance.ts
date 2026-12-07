@@ -1,5 +1,6 @@
 import type { Battle, HitPart, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
+import type { InjectedBuff } from '../kernel/types'
 import type { Kit, KitInstance, TeammateState } from './kit'
 
 /**
@@ -19,7 +20,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Enhanced Basic ATK (Together, We Script Tomorrow!): replaces the Basic ATK while she holds "Epic" and Mem is on the field. +30
  *   energy, +1 Skill Point, consumes 1 Epic; a Joint ATK on all enemies: 132% of her ATK and 132% of Mem's ATK, toughness 30 in all,
  *   half from each part (config: each part's StanceValue is the ability's /2); then Mem +10% Charge. Fribbels' BASIC hits 0 (hers) and
- *   1 (Mem's, `BASIC | MEMO`) with `enhancedBasic`. Mem's part is dealt first (see IN-GAME CHECKs) and carries `dealtBy` (a Mem kill).
+ *   1 (Mem's, `BASIC | MEMO`) with `enhancedBasic`. Her part is dealt first (config: `Skill11_Phase02` hits at timestamp 2.83, Mem's `Skill11_Together` at 2.833); Mem's carries
+ *   `dealtBy` (a Mem kill).
  * - Skill (I Choose You!): +30 energy, -1 Skill Point. Summons Mem; with Mem on the field instead heals Mem 66% of Mem's Max HP and
  *   gives it 10% Charge (config Skill21).
  * - Ultimate (Together, Mem!): costs 160, +5 energy. Summons Mem if needed, gives it 40% Charge (and the +5 energy, config
@@ -36,13 +38,22 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *     enemies (toughness 30); +10 energy for her (see IN-GAME CHECKs). Fribbels' MEMO_SKILL hit 0 for both, priced per 100%.
  *   - Lemme! Help You! (Memosprite Skill): Charge to 0, then advances one ally 100% (not Mem itself) and grants it "Mem's Support" for
  *     3 turns; +10 energy for her. The ally is the kit option `support_target` (default: the first other member in party order; the
- *     user plays it on Archer).
+ *     user plays it on Archer). In game the player picks the target at each cast (config `FriendSelect`), while its timing is forced
+ *     (it comes the moment Charge reaches 100%); NouSR keeps one target for the run, so it can land on a turn with no Skill Points
+ *     (framework review RMC-R4, a policy question, open).
  *   - Mem's Support: each DMG instance the holder deals adds True DMG of 30% of it (A6: +2% per 10 Max Energy above 100, at most
  *     +20%; E4: +6% for a holder with 0 Max Energy). Fribbels' teammate `memsSupport` / `energyTrueDmgValue` / `e4TrueDmgBoost`
- *     (TRUE_DMG_MODIFIER, on the holder's own Max Energy). E1: the holder's CRIT Rate +10% (`e1CrBuff`), and the Support is copied to
+ *     (TRUE_DMG_MODIFIER). The A6 bonus is the kit's, injected as TRUE_DMG: `min(floor((Max Energy - 100) / 10) x 2%, 20%)` in the
+ *     config (`TServant_PlayerBoyServant_30_RefreshDamagePercentage`), on the holder's Max Energy (Archer 220: +20%). Fribbels'
+ *     `energyTrueDmgValue` is left off: it has no floor and reads its metadata Max Energy, which for a character with no energy can be
+ *     wrong (Castorice's `max_sp` is 120 there: +4%, where the config's `MaxSP` 0 gives 0; computed with the real kernel). The injection
+ *     is a 'team' buff (a teammate's buff reaches the attacker only that way), so at E0 it also reaches the holder's memosprite, which
+ *     Fribbels' own 30% does not; the same as E1's copy from E1 on. E1: the holder's CRIT Rate +10% (`e1CrBuff`), and the Support is copied to
  *     the holder's memosprite / memomaster (a memosprite's damage is priced as its owner's, so holding it on the member covers both).
  *   - Friends! Together! (Memosprite Talent): while Mem is on the field, every ally's CRIT DMG +13.2% of Mem's CRIT DMG + 26.4%
- *     (`teamCdBuff`, the teammate value `memCDValue` = Mem's CRIT DMG: see IN-GAME CHECKs).
+ *     (`teamCdBuff`, the teammate value `memCDValue` = Mem's live `CriticalDamageBase`: her basic CRIT DMG plus the in-battle
+ *     `CriticalDamageBase` buffs recorded on Mem's modifiers, `ModifierStore.critDmgBase`, such as Hero of Triumphant Song's +30%;
+ *     config `OnAbilityPropertyChange CriticalDamageBase` re-adds the buff with the live value).
  *   - Go, Mem, Go!: summoned, +50% Charge. No... Regrets: when Mem disappears (HP to 0), her action advances 25%.
  * - Technique (Memories Back as Echoes): at the start of battle all enemies are delayed 50%. Its 100% ATK AoE is NOT MODELLED.
  * - Traces: Rhapsode's Scepter (battle start, first wave only: her action advances 30%; the first summon +40% Charge, config
@@ -59,20 +70,21 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - The Talent's "every 10 Energy" counts each whole 10 and carries the rest, and counts only while Mem is on the field (the halo's
  *   `ByCompareTargetCount CasterServant >= 1`); the text says neither.
  * - The Ultimate's 40% Charge and its +5 energy come before Mem's hit, and Epic after the whole Ultimate (`OnAfterSkillUse`).
- * - "Mem immediately takes action" at 100%: `SetActionDelay 0` (an advance to the front), not an extra turn.
+ * - "Mem immediately takes action" at 100%: `SetActionDelay 0` (an advance to the front), not an extra turn, and on every Charge change
+ *   that leaves it at 100% (a ready Mem whose gauge was reset at a wave change goes to the front again at the next Charge gain).
+ * - The Enhanced Basic ATK's halves: hers first (timestamps above), so Hero of Triumphant Song's buff from Mem's attack in the same action
+ *   does not cover her half (the earlier attacks' buff usually does).
  *
  * IN-GAME CHECK notes (also in docs/in-game-checks.md, "Trailblazer (Remembrance)", RMC-1 to RMC-11):
  * - Mem's own energy (+10 for each Memosprite Skill in the skill table) goes to her, scaled by her Energy Regeneration Rate, as Hyacine's
  *   Little Ica's does (the config's `ModifySPNew` on the servant does not say where it lands). It feeds the Talent's tally.
- * - Mem's CRIT DMG for the team buff (`memCDValue`) = her out-of-combat CRIT DMG (`stats.critDmg`, the kernel's basic stats: base,
- *   traces, light cone, relics, always-on set parts). Assumes Mem's CRIT DMG equals hers. The halo re-reads Mem's live
- *   `CriticalDamageBase` (config `OnAbilityPropertyChange`), so in-battle buffs to it would raise the team's buff: see NOT MODELLED.
+ * - Mem's base CRIT DMG for the team buff = her out-of-combat CRIT DMG (`stats.critDmg`, the kernel's basic stats: base, traces, light
+ *   cone, relics, always-on set parts). Assumes Mem's CRIT DMG equals hers. In-battle `CriticalDamageBase` buffs on Mem count when a
+ *   modifier records them (`critDmgBase`); a buff whose module does not record it is missed.
  * - A newly summoned Mem enters with a full action gauge (no text gives it an advance), unless its Charge reaches 100%.
- * - The Enhanced Basic ATK's two parts run in parallel in the config; Mem's part is dealt first, so Hero of Triumphant Song's buff from
- *   Mem's attack already covers her part.
  * - Mem's Support lasts 3 of the holder's turns, counted at the end of each (Archer's Circuit Connection Skills are one turn).
  * - The Skill's heal on Mem is 66% of Mem's Max HP with no Outgoing Healing bonus.
- * - A downed `support_target` is replaced by the first other standing member (then herself).
+ * - A downed `support_target` is replaced by the first other standing member (then herself). In game the player picks at each cast.
  * - E4's +3% before Lemme! Help You! is wiped by its reset (config order: the listener runs before the skill's own tasks).
  *
  * NOT MODELLED:
@@ -81,9 +93,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Lemme! Help You! on Mem itself, or on a memosprite (the option names party members only).
  * - E2's trigger by "insert abilities" of memosprites that are not actions in this engine.
  * - Ability levels below the maximum (no level table for her).
- * - In-battle CRIT DMG buffs on Mem in the team buff's `memCDValue` (Hero of Triumphant Song's +30% `CriticalDamageBase` on Mem would
- *   add 13.2% x 30% = 3.96% CRIT DMG to every teammate while it lasts; a kit does not read its wearer's equipment, K4). Her own and
- *   Mem's hits are priced by Fribbels with Mem's live CRIT DMG.
+ * - A target chosen per cast for Lemme! Help You! (the option is one member for the run; review RMC-R4).
  */
 
 const MAX_ENERGY = 160
@@ -117,6 +127,8 @@ const BATTLE_START_ADVANCE = 0.3
 const TECHNIQUE_DELAY = 0.5
 const MAX_EPIC = 2
 const E2_ENERGY = 8
+/** A6 (PointB3 [100, 10, 0.02, 0.2]): above 100 Max Energy, per whole 10, up to the cap. */
+const A6 = { base: 100, step: 10, per: 0.02, max: 0.2 }
 const EPSILON = 1e-9
 
 const TOUGHNESS_BASIC = 30
@@ -195,13 +207,16 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
 
       const addCharge = (n: number) => {
         if (!onField() || !(n > 0)) return
-        const before = charge
+        const reached = charge < MAX_CHARGE - EPSILON
         charge = Math.min(MAX_CHARGE, charge + n)
-        if (before < MAX_CHARGE && charge >= MAX_CHARGE - EPSILON) {
+        if (charge >= MAX_CHARGE - EPSILON) {
           charge = MAX_CHARGE
           ready = true
-          // "When the Charge reaches 100%, Mem immediately takes action" (config: SetActionDelay 0).
-          if (timeline.has(mem)) timeline.advance(mem, 1)
+          // "When the Charge reaches 100%, Mem immediately takes action": the config's `CurEnergy` change callback runs
+          // `SetActionDelay 0` on EVERY change that leaves Charge at 100%, so a Mem already ready is put at the front again (after a wave
+          // change resets its gauge, say). Not during Mem's own turn once ready (its Lemme! Help You!): the skill's delay cost overwrites
+          // it there. Reached during its own Baddies! Trouble!, it acts again at once (`ModifyCurrentSkillDelayCost 0`).
+          if (timeline.has(mem) && (reached || timeline.activeTurn?.unit !== mem)) timeline.advance(mem, 1)
         }
       }
 
@@ -307,20 +322,35 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
       // ---------------------------------------------------------------- pricing
 
       const holds = (key: string) => modifiers.has(key, SUPPORT_MODIFIER)
-      /** Mem's CRIT DMG as the team buff reads it (IN-GAME CHECK in the header). */
+      /**
+       * Mem's live `CriticalDamageBase` as the team buff reads it: her basic CRIT DMG (IN-GAME CHECK RMC-2) plus every in-battle
+       * `CriticalDamageBase` buff on Mem that a modifier records (`ModifierStore.critDmgBase`: Hero of Triumphant Song's +30%).
+       */
       const memCritDmg = (): number => {
         const sheet = self.stats.critDmg
         if (sheet === undefined) throw new Error(`${me}: Trailblazer (Remembrance) needs the member's basic CRIT DMG (stats.critDmg) for Mem's team buff`)
-        return sheet
+        return sheet + (onField() ? modifiers.critDmgBase(mem) : 0)
       }
       const supportSwitches = (key: string) => {
         const on = holds(key)
         return {
           memsSupport: on,
-          energyTrueDmgValue: true,
+          // The A6 bonus is the kit's own (`a6Buff`): Fribbels' switch would read its metadata Max Energy without the config's floor.
+          energyTrueDmgValue: false,
           e1CrBuff: e >= 1 && on,
           e4TrueDmgBoost: e >= 4 && on && party.get(key).maxEnergy <= 0,
         }
+      }
+
+      /**
+       * Magnets and Long Chains (A6) for the holder `key`, as the config computes it: min(floor((Max Energy - 100) / 10) x 2%, 20%), on the
+       * holder's Max Energy in the party (0 for a character with no energy). Injected as TRUE_DMG, added to Fribbels' 30% (+ E4's 6%).
+       */
+      const a6Buff = (key: string, target: 'self' | 'team'): InjectedBuff[] => {
+        if (!holds(key)) return []
+        const steps = Math.floor(Math.max(0, party.get(key).maxEnergy - A6.base) / A6.step + EPSILON)
+        const value = Math.min(A6.max, steps * A6.per)
+        return value > 0 ? [{ stat: 'TRUE_DMG', value, target, label: "Mem's Support: Magnets and Long Chains (A6)" }] : []
       }
 
       // ---------------------------------------------------------------- actions
@@ -337,16 +367,17 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
                   battle.gainSkillPoints(1)
                   enhancing = true
                   try {
+                    // Her half first: config `Skill11_Phase02` hits at timestamp 2.83, Mem's `Skill11_Together` at 2.833.
+                    battle.attack({
+                      attacker: me,
+                      ability: 'BASIC',
+                      parts: [{ shape: 'aoe', scaling: s.enhanced, hit: 0, toughness: TOUGHNESS_ENHANCED_PART }],
+                    })
                     battle.attack({
                       attacker: me,
                       ability: 'BASIC',
                       dealtBy: mem,
                       parts: [{ shape: 'aoe', scaling: s.enhanced, hit: 1, toughness: TOUGHNESS_ENHANCED_PART }],
-                    })
-                    battle.attack({
-                      attacker: me,
-                      ability: 'BASIC',
-                      parts: [{ shape: 'aoe', scaling: s.enhanced, hit: 0, toughness: TOUGHNESS_ENHANCED_PART }],
                     })
                   } finally {
                     enhancing = false
@@ -408,22 +439,30 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
           mem_hp: () => (onField() ? party.get(mem).hp : 0),
         },
 
-        attackerState: () => ({
-          characterConditionals: {
-            enhancedBasic: enhancing,
-            teamCdBuff: onField(),
-            e6UltCrBoost: e >= 6,
-            ...supportSwitches(me),
-          },
-        }),
+        attackerState: () => {
+          const fix = a6Buff(me, 'self')
+          return {
+            characterConditionals: {
+              enhancedBasic: enhancing,
+              teamCdBuff: onField(),
+              e6UltCrBoost: e >= 6,
+              ...supportSwitches(me),
+            },
+            ...(fix.length > 0 && { injectedBuffs: fix }),
+          }
+        },
 
-        teammateState: (attacker: Member): TeammateState => ({
-          characterConditionals: {
-            teamCdBuff: onField(),
-            memCDValue: memCritDmg(),
-            ...supportSwitches(attacker.key),
-          },
-        }),
+        teammateState: (attacker: Member): TeammateState => {
+          const fix = a6Buff(attacker.key, 'team')
+          return {
+            characterConditionals: {
+              teamCdBuff: onField(),
+              memCDValue: memCritDmg(),
+              ...supportSwitches(attacker.key),
+            },
+            ...(fix.length > 0 && { injectedBuffs: fix }),
+          }
+        },
 
         onBattleStart: ({ techniques }) => {
           // Rhapsode's Scepter: first wave only, which the battle start is.
