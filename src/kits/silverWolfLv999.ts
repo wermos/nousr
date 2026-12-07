@@ -214,29 +214,34 @@ export function beanFactor(mmr: number): number {
   return mmr >= 2 * BEAN_MMR_STEP - 1e-9 ? 0.1 : 1
 }
 
+/** `LootBoxDraw`'s merge key of a weight triple. */
+const weightKey = (w: readonly [number, number, number]): string => `${w[0].toPrecision(12)},${w[1].toPrecision(12)},${w[2].toPrecision(12)}`
+
 /**
  * The Top Loot Box roll in expected value: the exact distribution of the three persistent weights (Sword, Kaboom, Bean), which start at
  * 0. `draw(p, sp, cap, mmr)` is one box that triggered with chance `p`: it returns each effect's chance (times p) and updates the
  * distribution (unchanged with chance 1 - p).
  */
 export class LootBoxDraw {
-  private states: { w: [number, number, number], p: number }[] = [{ w: [0, 0, 0], p: 1 }]
+  // `key`: the weights to 12 significant digits, the identity two states merge on (kept with the state, so a state carried over
+  // unchanged is not keyed again: perf-2026-12.md).
+  private states: { w: [number, number, number], p: number, key: string }[] = [{ w: [0, 0, 0], p: 1, key: weightKey([0, 0, 0]) }]
 
   draw(p: number, sp: number, cap: number, mmr: number): LootBoxShares {
     if (!(p >= 0 && p <= 1 + 1e-12)) throw new Error(`LootBoxDraw.draw needs a chance in [0, 1], got ${p}`)
-    const next = new Map<string, { w: [number, number, number], p: number }>()
-    const add = (w: [number, number, number], q: number) => {
+    const next = new Map<string, { w: [number, number, number], p: number, key: string }>()
+    const add = (w: [number, number, number], q: number, known?: string) => {
       if (!(q > 1e-15)) return
-      const key = w.map((x) => x.toPrecision(12)).join(',')
+      const key = known ?? weightKey(w)
       const at = next.get(key)
-      if (at === undefined) next.set(key, { w, p: q })
+      if (at === undefined) next.set(key, { w, p: q, key })
       else at.p += q
     }
     const out = [0, 0, 0]
     const kf = kaboomFactor(sp, cap)
     const bf = beanFactor(mmr)
     for (const state of this.states) {
-      add(state.w, state.p * (1 - p))
+      add(state.w, state.p * (1 - p), state.key)
       const w: [number, number, number] = [state.w[0], state.w[1] * kf, state.w[2] * bf]
       const sum = w[0] + w[1] + w[2]
       // All weights 0 (the battle's first roll): read as the first entry, the Sword (IN-GAME CHECK in the header).

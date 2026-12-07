@@ -3,7 +3,7 @@ import { ACTION_GAUGE } from '../engine/timeline'
 import type { InjectedBuff } from '../kernel/types'
 import type { Element } from '../scenario/types'
 import type {
-  AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, DeathPunchline, DmgTakenReduction, EnemyCountAura, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
+  AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, DeathPunchline, DmgTakenReduction, EnemyCountAura, EnemyInteraction, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
   PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WeaknessCountDmg,
   WeaknessFromSummons,
 } from '../stage/interactions'
@@ -20,6 +20,9 @@ export const NEGATIVE_HP_FLOOR = 1
 
 /** The timeline modifier id of a `rage-state` enemy's SPD up in its rage. */
 export const RAGE_SPD = 'enemy-rage-spd'
+
+/** `EnemyMechanics.of` for a spec with no interactions. */
+const NO_INTERACTIONS: readonly EnemyInteraction[] = Object.freeze([])
 
 /** A `RageState` enemy's run (`EnemyMechanics` rage methods). */
 interface RageRun {
@@ -600,9 +603,27 @@ export class EnemyMechanics {
     return run === undefined ? undefined : { mode: run.mode, gauge: run.gauge, counter: run.counter, protections: run.protections }
   }
 
-  private of<T extends { kind: string }>(enemy: UnitId, kind: T['kind']): T[] {
-    return (this.battle.enemies.specOf(enemy).interactions ?? []).filter((x): x is never => x.kind === kind) as T[]
+  /**
+   * The interactions of one kind `enemy`'s spec lists, in order. Read-only: the list is kept per spec list and kind (a spec's
+   * interactions are stage data, never changed in a battle; this runs several times for every price, perf-2026-12.md).
+   */
+  private of<T extends { kind: string }>(enemy: UnitId, kind: T['kind']): readonly T[] {
+    const all = this.battle.enemies.specOf(enemy).interactions
+    if (all === undefined) return NO_INTERACTIONS as unknown as readonly T[]
+    let byKind = this.ofCache.get(all)
+    if (byKind === undefined) {
+      byKind = new Map()
+      this.ofCache.set(all, byKind)
+    }
+    let found = byKind.get(kind)
+    if (found === undefined) {
+      found = Object.freeze(all.filter((x) => x.kind === kind))
+      byKind.set(kind, found)
+    }
+    return found as unknown as readonly T[]
   }
+
+  private readonly ofCache = new WeakMap<readonly EnemyInteraction[], Map<string, readonly EnemyInteraction[]>>()
 
   /** The summons on the field that `owner` brought with `LinkedSummons`. */
   private linkedOf(owner: UnitId): UnitId[] {
