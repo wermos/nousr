@@ -995,6 +995,14 @@ export class Enemies {
     return state.maxHp - state.suppressed
   }
 
+  /**
+   * The Max HP its own death passives read (framework DP1): `maxHp` x `profile.deathHpRatio` (the Max HP that modifiers removed at its
+   * death added is gone: Pure Fiction's wave HP). IN-GAME CHECK (Voracity): whether the suppressed part (DirtyHPRatio) is also back.
+   */
+  maxHpAtDeath(enemy: UnitId): number {
+    return this.maxHp(enemy) * (this.state(this.hpHolder(enemy)).spec.profile.deathHpRatio ?? 1)
+  }
+
   /** The enemy's Voracity Corrosion, when it carries one. */
   corrosionOf(enemy: UnitId): Corrosion | undefined {
     return this.state(enemy).corrosion

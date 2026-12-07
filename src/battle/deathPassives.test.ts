@@ -8,6 +8,7 @@ import type { DamageKernel, DamageRequest, InjectedBuff } from '../kernel/types'
 import type { Kit } from '../kits/kit'
 import type { Element } from '../scenario/types'
 import type { DeathPunchline, EnemyInteraction } from '../stage/interactions'
+import { stageBattleSetup } from '../run/run'
 import { loadStage } from '../stage/stage'
 import { Battle } from './battle'
 import type { BattleSetup, MemberSetup } from './battle'
@@ -114,6 +115,17 @@ describe('death-blast', () => {
     expect(defPen(b, 'enemy3')).toBeCloseTo(0.6)
   })
 
+  it('DP1: priced on its Max HP at death (profile.deathHpRatio: the Max HP removed with its modifiers is gone)', () => {
+    // Max HP 10,000, of which a tenth is left at death: 0.4 x 1,000 x 0.5 x 0.9 = 180 on the other enemy.
+    const { b } = setup([enemy('A', 10_000, [BLAST], { profile: { ...profile('A', 10_000), deathHpRatio: 0.1 } }), enemy('C', 10_000), BOSS], 'A', 10)
+    b.enemies.loseHp('enemy1', 9_500)
+    b.run()
+    expect(b.enemies.ids).not.toContain('enemy1')
+    expect(b.enemies.maxHp('enemy1')).toBe(10_000)
+    expect(b.enemies.maxHpAtDeath('enemy1')).toBe(1_000)
+    expect(b.enemies.hp('enemy2')).toBeCloseTo(10_000 - 180)
+  })
+
   it('a forced defeat (a sweep, a summoner leaving) sets off nothing', () => {
     const { b } = setup([enemy('A', 1000, [BLAST]), enemy('C', 10_000), BOSS], 'boss')
     b.enemies.forceDefeat('enemy1')
@@ -177,6 +189,15 @@ describe('death-punchline', () => {
     expect(g[0]).toEqual({ n: 10, source: 'enemy1' })
   })
 
+  it('DP1: rated against its Max HP at death: 1,000 of 5,000 Max HP with a fifth left at death is the top tier, not the bottom', () => {
+    const { b } = setup([enemy('J', 5000, [PHOTO], { profile: { ...profile('J', 5000), deathHpRatio: 0.2 } }), BOSS], 'J', 1)
+    b.enemies.loseHp('enemy1', 4000)
+    const g = gains(b)
+    b.run()
+    expect(b.enemies.ids).not.toContain('enemy1')
+    expect(g[0]).toEqual({ n: 10, source: 'enemy1' })
+  })
+
   it('killed by a death blast: the blast is the killing attack (ratio by its DMG); no killer: split over the standing characters', () => {
     const { b } = setup([enemy('A', 1000, [BLAST]), enemy('J', 500, [PHOTO]), BOSS], 'A', 2)
     b.enemies.loseHp('enemy2', 400)
@@ -187,6 +208,41 @@ describe('death-punchline', () => {
     expect(b.enemies.ids).not.toContain('enemy2')
     expect(g[0]).toEqual({ n: 5, source: 'enemy2' })
     expect(d.slice(0, 2)).toEqual([1000, 1200])
+  })
+})
+
+describe('DP1: Pure Fiction wave HP is gone at death (recording 2026-12-07, PF 2028 node 2 wave 2, framework recordings/h1-h2-herta.md)', () => {
+  /** Wave 2's Juvenile Sting and Moonlit Pegasus as the PF mode fields them (wave ability: HP x10, ATK x1.05). */
+  function wave2() {
+    const stage = loadStage('pf-2028-4-node2')
+    expect(stage.pf).toMatchObject({ waves: [{}, { wave_ability: { params: [0.05, 9], hp_kept_at_death: false } }, {}] })
+    const field = stageBattleSetup({ stage, targeting: 'highest-hp', bigHelp: false }).waves[1]!
+    const sting = field.find((e) => e.name === 'juvenile-sting-8022010')!
+    const pegasus = field.find((e) => e.name === 'moonlit-pegasus-402302002')!
+    return { sting, pegasus }
+  }
+
+  it('the wave scales Max HP x10 but leaves its death passives 1/10 of it (the base 39,394)', () => {
+    const { sting } = wave2()
+    expect(sting.profile.hp).toBeCloseTo(393_940, 6)
+    expect(sting.profile.hp! * sting.profile.deathHpRatio!).toBeCloseTo(39_394, 6)
+    // Its spawns (Meiotic Division) carry the same wave ability.
+    expect(sting.summons?.[0]?.spec.profile.deathHpRatio).toBeCloseTo(0.1, 12)
+  })
+
+  it('Entomon Eulogy on the Pegasus: 50% x 39,394 x DEF 0.5 x Wind RES 0.8 x unbroken 0.9 x DMG taken 1.5 = 10,636 (seen: 10,636)', () => {
+    const { sting, pegasus } = wave2()
+    const { b } = setup([{ ...sting, weaknesses: ['Fire'] }, pegasus, BOSS], 'enemy1', 1)
+    // The Pegasus's two DMG-taken layers seen in the clip (+50% in all; not from this blast): as a buff on it.
+    b.modeBuffsOn = (e) => (e === 'enemy2' ? [{ stat: 'VULNERABILITY', value: 0.5, target: 'team' }] : [])
+    b.enemies.loseHp('enemy1', b.enemies.hp('enemy1') - 1)
+    const before = b.enemies.hp('enemy2')
+    b.run()
+    expect(b.enemies.ids).not.toContain('enemy1')
+    const hit = before - b.enemies.hp('enemy2')
+    expect(Math.floor(hit)).toBe(10_636)
+    // With the wave's x10 still on (the old reading) it would have been 106,364.
+    expect(hit).toBeLessThan(10_637)
   })
 })
 

@@ -83,6 +83,13 @@ export interface EnemyProfile {
   spd: number
   /** Max HP. Optional: without it the battle stops with an error only if a kit asks for enemy HP. */
   hp?: number
+  /**
+   * Stages only (framework DP1, 2026-12-08): the share of its Max HP that its own death passives read (`death-blast` ByMaxHP, the
+   * `death-punchline` rating's MaxHP). The game drops a dying unit's modifiers that lack the flag `KeepOnDeathrattle` before the
+   * death passive runs, and with them the Max HP they added: Pure Fiction's wave ability (HPAddedRatio p, not kept: 1 / (1 + p),
+   * src/modes/pureFiction.ts). Left out: 1.
+   */
+  deathHpRatio?: number
   /** Maximum toughness in internal units (3 x the in-game bar), the unit Fribbels' enemyMaxToughness uses. */
   toughness: number
   /** Damage RES to a non-weakness element. */

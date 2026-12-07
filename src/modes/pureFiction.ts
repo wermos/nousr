@@ -26,6 +26,9 @@ import { StageEffects } from './stageEffects'
  * WAVE ABILITY (FantasticStory_Wave_Ability_0001, on every enemy of the wave): StackProperty "AttackAddedRatio" = #ADF_1 (DynamicHashes
  * 462955996) and "HPAddedRatio" = #ADF_2 (59671469), the wave's ParamList[0] / [1] (hashes named with the game's string hash; datamine
  * audit 2026-12 A5): ATK x (1 + p1), Max HP x (1 + p2). This period: [0, 4|6], [0.05, 9|12], [0.12, 42|57] (nodes 1-2 | node 3).
+ * The modifier has no `KeepOnDeathrattle` flag (stage file `wave_ability.hp_kept_at_death`, decoded by the generator), so a dying enemy
+ * loses the added HP before its death passives run: they read Max HP / (1 + p2) (`EnemyProfile.deathHpRatio`; framework DP1, recording
+ * 2026-12-07: a Juvenile Sting's 50% blast in wave 2 (x10) hit for 50% of its base 39,394).
  * BOSS (FantasticStory_BaseAbility_2210, OnListenCharacterDie): every non-Boss unit defeated (not by the wave-clear sweep) deals True
  * DMG of 3% (MazeBuff 3031221 param 3) of the Boss's Max HP to one rank >= 3 enemy on the field (Elite, LittleBoss, BigBoss), or,
  * with none (wave 1), 1/20 of the Max HP of the "Fictional Ensemble" (monster 8003060, the first unit of every wave-1 queue,
@@ -173,12 +176,17 @@ interface PfWave {
   boss: { kind: 'unit', spec: EnemySpec, key: string } | { kind: 'ensemble', maxHp: number }
 }
 
-const scaleSpec = (spec: EnemySpec, atk: number, hp: number, cache: Map<EnemySpec, EnemySpec>): EnemySpec => {
+/** The wave ability on one enemy: ATK x (1 + atk), Max HP x (1 + hp); `hpKept` false: its death passives read the Max HP without it. */
+const scaleSpec = (spec: EnemySpec, atk: number, hp: number, hpKept: boolean, cache: Map<EnemySpec, EnemySpec>): EnemySpec => {
   const known = cache.get(spec)
   if (known) return known
-  const copy: EnemySpec = { ...spec, profile: { ...spec.profile, atk: spec.profile.atk * (1 + atk), hp: (spec.profile.hp ?? 0) * (1 + hp) } }
+  const deathHpRatio = (spec.profile.deathHpRatio ?? 1) * (hpKept ? 1 : 1 / (1 + hp))
+  const copy: EnemySpec = {
+    ...spec,
+    profile: { ...spec.profile, atk: spec.profile.atk * (1 + atk), hp: (spec.profile.hp ?? 0) * (1 + hp), ...(deathHpRatio !== 1 && { deathHpRatio }) },
+  }
   cache.set(spec, copy)
-  if (spec.summons) copy.summons = spec.summons.map((s) => ({ spec: scaleSpec(s.spec, atk, hp, cache), count: s.count }))
+  if (spec.summons) copy.summons = spec.summons.map((s) => ({ spec: scaleSpec(s.spec, atk, hp, hpKept, cache), count: s.count }))
   return copy
 }
 
@@ -193,6 +201,8 @@ function prepare(stage: Stage, specOf: (key: string) => EnemySpec, options: Mode
     const ability = isRecord(w.wave_ability) && Array.isArray(w.wave_ability.params) ? w.wave_ability.params : []
     const atk = typeof ability[0] === 'number' ? ability[0] : 0
     const hp = typeof ability[1] === 'number' ? ability[1] : 0
+    // DP1: absent = not kept (the game's default for a modifier without KeepOnDeathrattle); the generator always writes it.
+    const hpKept = isRecord(w.wave_ability) && w.wave_ability.hp_kept_at_death === true
     const cache = new Map<EnemySpec, EnemySpec>()
     const max = typeof w.max_monster_count === 'number' ? w.max_monster_count : queueKeys.length
     const onField = typeof w.max_on_field === 'number' ? w.max_on_field : 5
@@ -201,7 +211,7 @@ function prepare(stage: Stage, specOf: (key: string) => EnemySpec, options: Mode
     // Voracity's pattern (summoned / respawning units): which units of a kind carry it, in queue order.
     const seen = new Map<string, number>()
     const queue = queueKeys.slice(0, max).filter((k) => !isEnsemble(k)).map((k) => {
-      let spec = scaleSpec(specOf(k), atk, hp, cache)
+      let spec = scaleSpec(specOf(k), atk, hp, hpKept, cache)
       const pattern = spec.voracityPattern
       if (spec.corrosion !== undefined && pattern !== undefined && pattern.length > 0) {
         const n = seen.get(k) ?? 0
@@ -469,7 +479,7 @@ export const PureFiction: ModeModule = {
         'wave Boss in steps of 1/400 HP), Grit (+5 per kill, +2 per Punchline gain), Surging Grit (100 AV: DMG taken +50%, Aha SPD +40, Aha ' +
         'extra turn at 20 Punchline with Elation Skill DMG 50%, 5 Grit back per kill up to 30) and Concordant Truce (1 Punchline per kill; ' +
         '15 Imaginary Elation hits at 350% per Aha Instant)',
-      `The wave ability gives ATK +p1 and Max HP +p2 (FantasticStory_Wave_Ability_0001 #ADF_1 AttackAddedRatio, #ADF_2 HPAddedRatio; this node: ${waveMultipliers(pf)})`,
+      `The wave ability gives ATK +p1 and Max HP +p2 (FantasticStory_Wave_Ability_0001 #ADF_1 AttackAddedRatio, #ADF_2 HPAddedRatio; this node: ${waveMultipliers(pf)}); a dying enemy's death passives read its Max HP without the wave's added HP (DP1)`,
       'IN-GAME CHECK: the Concordant Truce hit is priced as a ' +
         'level-80 Elation DMG hit with no Elation stat or CRIT (7535 x 3.5 per hit before the Punchline factor, DEF and RES); Surging Grit ' +
         'starts at once when Grit reaches 100',

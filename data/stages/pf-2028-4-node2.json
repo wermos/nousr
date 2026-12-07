@@ -1652,7 +1652,9 @@
             0,
             4
           ],
-          "note": "FantasticStory_Wave_Ability.json FantasticStory_Wave_Ability_0001: StackProperty AttackAddedRatio = #ADF_1 (params[0]) and HPAddedRatio = #ADF_2 (params[1]) on every enemy of the wave (DynamicHashes 462955996 / 59671469, named with the game's string hash): ATK x1, HP x5"
+          "hp_kept_at_death": false,
+          "note": "FantasticStory_Wave_Ability.json FantasticStory_Wave_Ability_0001: StackProperty AttackAddedRatio = #ADF_1 (params[0]) and HPAddedRatio = #ADF_2 (params[1]) on every enemy of the wave (DynamicHashes 462955996 / 59671469, named with the game's string hash): ATK x1, HP x5",
+          "hp_kept_at_death_source": "Config/ConfigAbility/BattleEvent/FantasticStory_Wave_Ability.json FantasticStory_Wave_Ability_0001: MFantasticStory_Wave_Ability_0001_Enemy BehaviorFlagList []: no KeepOnDeathrattle: the added HP is gone when it dies, so its death passives (ByMaxHP, MaxHP reads) see the unscaled Max HP (build-stages.mjs waveHpKeptAtDeath)"
         }
       },
       {
@@ -1713,7 +1715,9 @@
             0.05,
             9
           ],
-          "note": "FantasticStory_Wave_Ability.json FantasticStory_Wave_Ability_0001: StackProperty AttackAddedRatio = #ADF_1 (params[0]) and HPAddedRatio = #ADF_2 (params[1]) on every enemy of the wave (DynamicHashes 462955996 / 59671469, named with the game's string hash): ATK x1.05, HP x10"
+          "hp_kept_at_death": false,
+          "note": "FantasticStory_Wave_Ability.json FantasticStory_Wave_Ability_0001: StackProperty AttackAddedRatio = #ADF_1 (params[0]) and HPAddedRatio = #ADF_2 (params[1]) on every enemy of the wave (DynamicHashes 462955996 / 59671469, named with the game's string hash): ATK x1.05, HP x10",
+          "hp_kept_at_death_source": "Config/ConfigAbility/BattleEvent/FantasticStory_Wave_Ability.json FantasticStory_Wave_Ability_0001: MFantasticStory_Wave_Ability_0001_Enemy BehaviorFlagList []: no KeepOnDeathrattle: the added HP is gone when it dies, so its death passives (ByMaxHP, MaxHP reads) see the unscaled Max HP (build-stages.mjs waveHpKeptAtDeath)"
         },
         "boss_from_stage_config": "moonlit-pegasus-402302002"
       },
@@ -1775,7 +1779,9 @@
             0.12,
             42
           ],
-          "note": "FantasticStory_Wave_Ability.json FantasticStory_Wave_Ability_0001: StackProperty AttackAddedRatio = #ADF_1 (params[0]) and HPAddedRatio = #ADF_2 (params[1]) on every enemy of the wave (DynamicHashes 462955996 / 59671469, named with the game's string hash): ATK x1.12, HP x43"
+          "hp_kept_at_death": false,
+          "note": "FantasticStory_Wave_Ability.json FantasticStory_Wave_Ability_0001: StackProperty AttackAddedRatio = #ADF_1 (params[0]) and HPAddedRatio = #ADF_2 (params[1]) on every enemy of the wave (DynamicHashes 462955996 / 59671469, named with the game's string hash): ATK x1.12, HP x43",
+          "hp_kept_at_death_source": "Config/ConfigAbility/BattleEvent/FantasticStory_Wave_Ability.json FantasticStory_Wave_Ability_0001: MFantasticStory_Wave_Ability_0001_Enemy BehaviorFlagList []: no KeepOnDeathrattle: the added HP is gone when it dies, so its death passives (ByMaxHP, MaxHP reads) see the unscaled Max HP (build-stages.mjs waveHpKeptAtDeath)"
         },
         "boss_from_stage_config": "cocolia-100401012"
       }
