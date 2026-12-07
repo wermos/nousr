@@ -868,6 +868,17 @@ export class Battle {
   }
 
   /**
+   * Declares that the action in progress, by `actor`, is aimed at the ally `target` (an ability "on one ally character"): emits
+   * `allyTargeted`. For equipment that reacts to it (Elation Brimming With Blessings). Must be called inside the actor's action.
+   */
+  targetAlly(actor: UnitId, target: UnitId): void {
+    const serial = this.current?.serial
+    if (serial === undefined) throw new Error(`targetAlly: ${actor} declared a target outside an action`)
+    if (!this.isAlly(target)) throw new Error(`targetAlly: ${target} is not an ally`)
+    this.timeline.bus.emit('allyTargeted', { actor, target, serial, at: this.timeline.now })
+  }
+
+  /**
    * Gives a unit (a member, a summon or a memosprite) an extra turn: taken right after the action in progress resolves, with
    * the Ultimate window around it like any turn, and without touching its gauge. For a memosprite with no SPD it is the only
    * way it acts. Several grants queue in order. A unit that has left the field by then does not take it.
