@@ -245,7 +245,6 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
         present = false
         ready = false
         charge = 0
-        tally = 0
         // No... Regrets (a Deathrattle: not when the owner's downing force-kills it).
         if (reason === 'hp' && !party.get(me).downed && timeline.has(me)) timeline.advance(me, DEATH_ADVANCE)
       })

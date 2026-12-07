@@ -425,7 +425,7 @@ describe('what the kernel is told', () => {
   })
 
   it('E4\'s +6% for a holder with 0 Max Energy (from E4); E1\'s CRIT Rate from E1', () => {
-    for (const [e, e4, e1] of [[4, true, true], [3, false, true], [0, false, false]] as const) {
+    for (const [e, e4, e1] of [[4, true, true], [3, false, true], [1, false, true], [0, false, false]] as const) {
       const t = setup(e, { kit: makeTrailblazerRemembrance({ supportTarget: 'b' }) })
       use(t, RMC, 'skill')
       use(t, RMC, 'skill')
