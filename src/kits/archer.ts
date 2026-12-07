@@ -27,7 +27,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Talent (Mind's Eye (True)): after a teammate attacks (an `actionUsed` of another ally character or memosprite with at least one
  *   non-Additional attack part), if he holds a Charge he spends 1 and launches a follow-up on the primary target: 200% (E5: 220%) ATK,
  *   toughness 30, +5 energy, +1 Skill Point. One follow-up per teammate action.
- * - Technique (Clairvoyance): +1 Charge at the start of battle (techniques on). Its 200% AoE is NOT MODELLED (no Fribbels hit).
+ * - Technique (Clairvoyance): +1 Charge at the start of battle (techniques on), and 200% ATK Quantum DMG to all enemies at battle
+ *   entry, first wave only, no Toughness (`Battle.techniqueAttack`; priced on his Basic ATK request: Fribbels has no Technique hit).
  * - Projection Magecraft (trace): the Skill Point cap +2 (`Battle.raiseSkillPointCap`), from his creation.
  * - Hero of Justice (trace): +1 Charge at the start of battle.
  * - Guardian (trace): after allies gain Skill Points (`skillPointsChanged` with a positive delta), if there are 4 or more, his CRIT DMG
@@ -59,7 +60,6 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - E2's debuff is applied before the Ultimate's hit ("when using Ultimate"), so the Ultimate itself is priced with it.
  *
  * NOT MODELLED:
- * - The Technique's 200% AoE damage (Fribbels has no hit for it); its Charge is modelled.
  * - E2's Quantum Weakness implant: an enemy is weak to Quantum only through the scenario's weaknesses. With weaknesses that leave out
  *   Quantum, an E2+ Archer stops with an error rather than price the hits as against a non-weak enemy.
  * - The talent's retarget, and Projection Magecraft's cap being lost when he leaves the field: a downed Archer keeps the raised cap.
@@ -76,6 +76,8 @@ const MAX_CHARGE = 4
 const ULT_CHARGE = 2
 const START_CHARGE = 1
 const TECHNIQUE_CHARGE = 1
+/** The Technique's hit: 200% ATK to all enemies, first wave only. */
+const TECHNIQUE_ATK = 2
 const CIRCUIT_MAX_SKILLS = 5
 const CAP_RAISE = 2
 const GUARDIAN_THRESHOLD = 4
@@ -303,6 +305,14 @@ export const Archer: Kit = {
 
       onBattleStart: ({ techniques }) => {
         charge = Math.min(MAX_CHARGE, START_CHARGE + (techniques ? TECHNIQUE_CHARGE : 0))
+        // The Technique's hit, first wave only (config MAvatar_Archer_00_Maze: OnEnterBattle behind ByIsMazeSkillAffectCurrentWave and
+        // ByCompareWaveCount Equal 1; DamageByAttackProperty on AllEnemy, Quantum, AttackType Maze, 200% ATK, no Toughness). Fribbels
+        // has no Technique hit: priced per 100% ATK on his Basic ATK request (Basic ATK DMG bonuses would apply: none in his kit).
+        if (techniques) {
+          battle.insertAtBattleStart(() => {
+            battle.techniqueAttack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'aoe', scaling: TECHNIQUE_ATK, hit: 0, toughness: 0 }] }, 1)
+          })
+        }
       },
     }
   },

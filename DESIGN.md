@@ -766,7 +766,8 @@ waits for a publication address. Still open: what Aha's extra turn does (step 7,
 assumes all three stacks for the whole Ultimate.
 
 **Technique hits (local fork, 2026-12-07):** `Battle.techniqueAttack` deals a Technique's wave-start hit outside any action and emits
-`techniqueAttack` (Archer's Talent reacts to it). Used by the Trailblazer (Remembrance), priced on her Basic ATK request per 100% ATK.
+`techniqueAttack` (Archer's Talent reacts to it). Used by the Trailblazer (Remembrance) (every MoC wave) and Archer (200%, first wave
+only), each priced on the owner's Basic ATK request per 100% ATK.
 
 **Not modelled yet:** the 200% ATK hit of Acheron's technique (Fribbels has no number for technique damage);
 the technique's Quadrivalent Ascendance stack is modelled.
