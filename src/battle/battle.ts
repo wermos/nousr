@@ -153,8 +153,21 @@ export interface SummonSpec {
   id: UnitId
   /** The member that owns it, by key. */
   owner: string
+  /**
+   * The member the game counts it as a battle event OF, when that is not `owner` (the data's battle-event owner: Dan Heng PT's
+   * Souldragon is created with `SpecifyCaster` = the Bondmate and moved with `ChangeBattleEventOwner` to each new one). Read only by
+   * `summonsHeldBy` (what leaves the field with a member: Phainon's transformation sends away "teammates `.WithBattleEvent`"); the
+   * kit that runs it, the credit for its damage, `ownerOf` and `summonsOf` stay with `owner`. Defaults to `owner`; changed with
+   * `setSummonHolder`.
+   */
+  holder?: string
   /** The SPD that percentage buffs scale from. */
   baseSpd: number
+  /**
+   * A live base SPD (`UnitInit.baseSpdFn`): Khaslana's countdown, whose speed follows E1's kills. `baseSpd` is still the value for
+   * the record. A change in what it returns keeps the gauge and rescales the time left.
+   */
+  baseSpdFn?: () => number
   spdPct?: number
   spdFlat?: number
   /** Starting gauge. Defaults to a full gauge. */
@@ -685,10 +698,12 @@ export class Battle {
     if (!this.members.some((m) => m.key === spec.owner)) throw new Error(`Summon ${spec.id}: no member "${spec.owner}" to own it`)
     if (this.party.get(spec.owner).downed) throw new Error(`Summon ${spec.id}: its owner ${spec.owner} is downed`)
     if (this.summonMap.has(spec.id) || this.timeline.has(spec.id)) throw new Error(`Summon ${spec.id}: that unit is already on the timeline`)
-    this.summonMap.set(spec.id, spec)
+    if (spec.holder !== undefined && !this.members.some((m) => m.key === spec.holder)) throw new Error(`Summon ${spec.id}: no member "${spec.holder}" to hold it`)
+    this.summonMap.set(spec.id, { ...spec })
     this.timeline.addUnit({
       id: spec.id,
       baseSpd: spec.baseSpd,
+      ...(spec.baseSpdFn !== undefined && { baseSpdFn: spec.baseSpdFn }),
       ...(spec.spdPct !== undefined && { spdPct: spec.spdPct }),
       ...(spec.spdFlat !== undefined && { spdFlat: spec.spdFlat }),
       ...(spec.gauge !== undefined && { gauge: spec.gauge }),
@@ -703,6 +718,22 @@ export class Battle {
 
   isSummon(id: UnitId): boolean {
     return this.summonMap.has(id)
+  }
+
+  /** Moves a summon to another member as its battle-event holder (`SummonSpec.holder`). A summon that is gone is ignored. */
+  setSummonHolder(id: UnitId, holder: string): void {
+    const summon = this.summonMap.get(id)
+    if (!summon) return
+    if (!this.members.some((m) => m.key === holder)) throw new Error(`Summon ${id}: no member "${holder}" to hold it`)
+    summon.holder = holder
+  }
+
+  /**
+   * The ids of the summons on the field that the game counts as `member`'s battle events (`SummonSpec.holder`, else the owner).
+   * Read-only.
+   */
+  summonsHeldBy(member: string): UnitId[] {
+    return [...this.summonMap.values()].filter((s) => (s.holder ?? s.owner) === member).map((s) => s.id)
   }
 
   /** Registers a battle-event unit (see `BattleEventSpec`). */
