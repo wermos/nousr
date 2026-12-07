@@ -81,6 +81,7 @@ Everything is on `battle.elation` (type `Elation`, `src/battle/elation.ts`) unle
 | Give Certified Banger | `grantCertifiedBanger(key, points, { turns?, indefinite?, id?, source? })` (a named `id` is replaced by the next grant with that id: Pearl's indefinite, capped CB) ; `removeCertifiedBanger(key, id)` |
 | +N turns on every CB state a member gains (Yao Guang's Felicity Ensemble) | `addCertifiedBangerDuration(key, n)` |
 | Give Aha an extra turn with a fixed amount (Yao Guang's Ultimate: 20, 40 at E1) | `grantAhaExtraTurn({ fixedPunchline, source })` |
+| Make a member use its Elation Skill at once, outside any Instant, with a fixed amount (the Elation Trailblazer's Ultimate: 20) | `useElationSkillNow(member, { fixedPunchline, source })`; `hasElationSkill(member)`. Its own action of kind 'elationSkill'; `instant.kind` 'insert'; `elationSkillStarted.insertedBy`; no Instant events, no Certified Banger, no consumption |
 | The Instant in progress (kind, fixed amount, source, participants, current) | `instant` |
 | Elation characters on the field / count / Aha's SPD | `elationCharacters()`, `elationCount()`, `ahaSpd()` |
 | Thrill-like offsets | `battle.consumeSkillPointOffset(n, by, resource)` |
@@ -95,6 +96,9 @@ Notes for the kits still to write:
 - **Pearl**: her Certified Banger lasts indefinitely with a cap of 50 and is spent as Repellency: keep one named state
   (`grantCertifiedBanger(me, points, { id: 'pearl', indefinite: true })`). The Archetype's 30 CB / 60 Punchline for one extra turn:
   `grantCertifiedBanger(..., { id })` then `removeCertifiedBanger`, `gainPunchline(60)` then `losePunchline(60)`.
+- **Trailblazer (Elation)** (8010, 2026-12-07, `src/kits/trailblazerElation.ts`): decoded from `Avatar_PlayerGirl_40_Ability.json`. Her
+  Ultimate inserts the target's Elation Skill with `useElationSkillNow` (20 Punchline) after the Ultimate resolves, and declares its
+  target with `Battle.targetAlly` (event `allyTargeted`) for Elation Brimming With Blessings. Participant ID 120.
 - **Silver Wolf LV.999**: "Skill Point consumed by an ally" includes offsets: listen to `skillPointsChanged` with `delta < 0`. Her
   enhanced Elation Skill is a `canUse`/`use` switch on her registered skill.
 

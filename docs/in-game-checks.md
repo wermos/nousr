@@ -275,6 +275,27 @@ what to look at is in [docs/elation.md](elation.md), "IN-GAME CHECKs". Biggest e
    declares them with ReadInfo None = 0), so it draws with all three at 0; read as uniform, 1/3 each (seen: one Sword, one probable
    Bean). Check: her first box in a few battles (Technique off, so the first box is a rolled one): all three effects should appear.
 
+## Trailblazer (Elation), "EMC" (8010), and Elation Brimming With Blessings (local fork, 2026-12-07)
+
+Decoded from the ability config (`Avatar_PlayerGirl_40_Ability.json`, `Equip41.json` `Ability24006`, datamine 957e082); each reading
+is marked `IN-GAME CHECK` in `src/kits/trailblazerElation.ts` or `src/equipment/elationBrimmingWithBlessings.ts`. Biggest effect first:
+
+1. **The Ultimate's inserted Elation Skill** (`Elation.useElationSkillNow`): read as one Elation Skill of the target, its own action
+   right after the Ultimate, priced with a fixed 20 Punchline, and NOT an Aha Instant: the target gets only the Ultimate's 10 Certified
+   Banger (no state for the 20, which the game gives "when the Aha Instant ends"), the pool is neither consumed nor refilled, and
+   "when an Aha Instant ends" effects (Sparxie's E1 / E2) do not trigger. Check: Ultimate on Silver Wolf LV.999 or Sparxie; read the
+   target's Certified Banger on its portrait and the Punchline count before and after the inserted skill.
+2. **The Talent's 10 energy and 3 Punchline also follow her Elation Skill** (config: `OnAfterAttack` of her passive; the Elation Skill
+   is an attack). Check: Punchline count before / after an Aha Instant in which she is the only participant change.
+3. **The Elation Skill's final split hit removes 60 toughness from every enemy** (the config's `EqualSplitInTargets` read as splitting
+   the damage only; the 8 bounces remove none). Check: toughness bars of 3 enemies before / after her Elation Skill.
+4. **The Ultimate's CRIT DMG (3 turns), E2's Elation (2 turns) and the light cone's Elation (2 turns) count the target's own turns.**
+5. **The technique's chance of "Hearty Laughter"** (+30% instead of +20% Elation): read from the overworld roll as 40% (an integer
+   0-100 at least 60), with a pity after some misses that is not decoded. Kit option `technique_roll` forces either.
+6. **The Skill's Talent hit** uses the highest Certified Banger on the team (config: `ElationPointNum` = max `ElationEchoPoint`) and
+   needs her to hold Certified Banger before the Skill's own 20 (the 20 is granted after the damage); Aha, Sic 'Em!'s 2 come first.
+   Check: with no Certified Banger and no pending Sic 'Em, her Skill shows no Elation number.
+
 ## Stages (local fork, 2026-12-04)
 
 Real stage runs (`enemies.stage`, DESIGN.md "Stages"). Each is implemented one way and marked `IN-GAME CHECK` in the code.

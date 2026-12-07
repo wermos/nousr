@@ -46,6 +46,7 @@ import { TheWindSoaringValorous } from './windSoaringValorous'
 import { IntoTheUnreachableVeil } from './intoTheUnreachableVeil'
 import { IfTimeWereAFlower } from './ifTimeWereAFlower'
 import { MushyShroomysAdventures } from './mushyShroomysAdventures'
+import { ElationBrimmingWithBlessings } from './elationBrimmingWithBlessings'
 import { EverGloriousMagicalGirl } from './everGloriousMagicalGirl'
 import { ThusBurnsTheDawn } from './thusBurnsTheDawn'
 import { AGroundedAscent } from './aGroundedAscent'
@@ -118,7 +119,7 @@ export { TheFinaleOfALie, TengokuLivestream, FlowingNightglow, SprightlyVonwacq,
 
 export { TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation }
 
-export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsntOver, TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation, WhenSheDecidedToSee, DivinerOfDistantReach, ColorsForTomorrow, DreamlitActor, WelcomeToTheCosmicCity, PunklordeStageZero, ThusBurnsTheDawn, AGroundedAscent, WavestriderCaptain, ArcadiaOfWovenDreams, MushyShroomysAdventures, EverGloriousMagicalGirl, TheFinaleOfALie, TengokuLivestream, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
+export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsntOver, TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation, WhenSheDecidedToSee, DivinerOfDistantReach, ColorsForTomorrow, DreamlitActor, WelcomeToTheCosmicCity, PunklordeStageZero, ThusBurnsTheDawn, AGroundedAscent, WavestriderCaptain, ArcadiaOfWovenDreams, MushyShroomysAdventures, ElationBrimmingWithBlessings, EverGloriousMagicalGirl, TheFinaleOfALie, TengokuLivestream, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
   GoodNightAndSleepWell, InTheNameOfTheWorld, TextureOfMemories,
   MemorysCurtainNeverFalls, PastAndFuture, TrendOfTheUniversalMarket,
   MakeFarewellsMoreBeautiful, TheStorysNextPage, ThisLoveForever, TheGreatCosmicEnterprise,

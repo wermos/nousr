@@ -26,6 +26,7 @@ import { makePearl, Pearl } from './pearl'
 import { Herta } from './herta'
 import { RuanMei } from './ruanMei'
 import { Bronya } from './bronya'
+import { makeTrailblazerElation, type TechniqueRoll, TrailblazerElation } from './trailblazerElation'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -117,6 +118,14 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     // headers, docs/in-game-checks.md and framework/validation/assumptions.md.
     { name: 'Ruan Mei', kit: RuanMei },
     { name: 'Bronya', kit: Bronya },
+    // Trailblazer (Elation), 8010 (Stelle), on the Elation core: local fork 2026-12-07, decoded from the ability config; independent
+    // review pending. The Ultimate's inserted Elation Skill is `Elation.useElationSkillNow`.
+    {
+      name: 'Trailblazer (Elation)',
+      kit: TrailblazerElation,
+      configure: (o: KitOptions) =>
+        makeTrailblazerElation({ ...(o.technique_roll !== undefined && { techniqueRoll: o.technique_roll as TechniqueRoll }) }),
+    },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
 

@@ -341,6 +341,49 @@ describe('an extra Aha turn with a fixed amount', () => {
   })
 })
 
+describe('an Elation Skill used at once outside an Instant (useElationSkillNow)', () => {
+  it('runs the skill now as its own elationSkill action at the fixed amount; no Instant events, no Certified Banger, pool untouched', () => {
+    const seen: Array<{ taken: number, kind: string, participants: string[], current: string | undefined }> = []
+    const kit = testKit('Elation', { onSkill: ({ taken, instant }) => seen.push({ taken, kind: instant.kind, participants: [...instant.participants], current: instant.current }) })
+    const { battle, events, requests } = setup([member('e1', kit, 100), member('e2', kit, 120)])
+    battle.elation.gainPunchline(7)
+    const cbBefore = battle.elation.certifiedBanger('e1')
+    expect(battle.elation.hasElationSkill('e1')).toBe(true)
+    expect(battle.elation.useElationSkillNow('e1', { fixedPunchline: 20, source: 'e2' })).toBe(true)
+    expect(seen).toEqual([{ taken: 20, kind: 'insert', participants: ['e1'], current: 'e1' }])
+    // Priced at 20 (100 x 20 per 100%), whatever the pool (7).
+    expect(requests.at(-1)!.attacker.characterConditionals!.punchlineStacks).toBe(20)
+    expect(ofType(events, 'actionUsed').map((a) => `${a.actor}:${a.kind}`)).toEqual(['e1:elationSkill'])
+    expect(ofType(events, 'elationSkillStarted')).toEqual([expect.objectContaining({ member: 'e1', insertedBy: 'e2' })])
+    expect(ofType(events, 'ahaInstantStarted')).toEqual([])
+    expect(ofType(events, 'ahaInstantEnded')).toEqual([])
+    expect(battle.elation.punchline).toBe(7)
+    expect(battle.elation.certifiedBanger('e1')).toBe(cbBefore)
+    expect(battle.elation.instant).toBeUndefined()
+    expect(battle.elation.punchlineTakenIntoAccount()).toBe(7)
+  })
+
+  it('does nothing for a member with no Elation Skill, a downed one, or during an Aha Instant; refuses a negative amount', () => {
+    const inner: boolean[] = []
+    const kit = testKit('Elation', {
+      onSkill: ({ member: who }) => {
+        if (who === 'e1') inner.push(battle.elation.useElationSkillNow('e2', { fixedPunchline: 20, source: 'e1' }))
+      },
+    })
+    const { battle, events } = setup([member('e1', kit, 100), member('e2', kit, 120), member('h', testKit('Harmony'), 90)])
+    expect(battle.elation.hasElationSkill('h')).toBe(false)
+    expect(battle.elation.useElationSkillNow('h', { fixedPunchline: 20, source: 'e1' })).toBe(false)
+    expect(() => battle.elation.useElationSkillNow('e1', { fixedPunchline: -1, source: 'x' })).toThrow(/non-negative/)
+    battle.elation.gainPunchline(5)
+    battle.timeline.advance(AHA_ID, 1)
+    battle.timeline.step((turn) => (battle as unknown as { takeTurn: (t: unknown) => void }).takeTurn(turn))
+    expect(inner).toEqual([false])
+    ;(battle.party.get('e2') as { downed: boolean }).downed = true
+    expect(battle.elation.useElationSkillNow('e2', { fixedPunchline: 20, source: 'e1' })).toBe(false)
+    expect(ofType(events, 'elationSkillStarted').filter((e) => e.insertedBy !== undefined)).toEqual([])
+  })
+})
+
 describe('Certified Banger', () => {
   it('states add up, each lasts 2 of the holder\'s turns (counted at turn ends) and ends on its own', () => {
     const { battle } = setup([member('e1', testKit('Elation'), 100)])

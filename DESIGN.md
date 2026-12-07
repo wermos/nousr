@@ -296,6 +296,12 @@ Additive interface changes: `skillPointsChanged.offset` and `Battle.consumeSkill
 `.merrymaking`, policy quantities `team.punchline` and `<member>.certified_banger`, result kind `elation_skill`, result warning
 `elation-not-modelled`, and result `sp_before` / `sp_after` as numbers (expected Skill Points can be fractional). A team that gains
 no Punchline is unchanged. First kit: Sparxie (1501), with Mushy Shroomy's Adventures and Ever-Glorious Magical Girl.
+**Trailblazer (Elation), 8010 (local fork, 2026-12-07).** Decoded from her ability config (kit header). Two additive engine
+primitives: `Elation.useElationSkillNow(member, { fixedPunchline, source })`, an Elation Skill used at once outside an Aha Instant (its
+own 'elationSkill' action, `AhaInstant.kind` 'insert', `elationSkillStarted.insertedBy`; no Instant events, Certified Banger,
+consumption or refill), and `Battle.targetAlly(actor, target)` with the event `allyTargeted` (an ability "on one ally", read by
+Elation Brimming With Blessings; only her Ultimate emits it so far). Kit option `technique_roll`. Not modelled: Aeon Aha's Plot Armor,
+the insert saved for a newly entering wave.
 
 ## Stages (local fork, 2026-12-04)
 
