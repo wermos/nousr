@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:nousr:kit-options:8008",
+  "title": "NouSR kit options: Trailblazer (Remembrance) (8008)",
+  "description": "A scenario member's kit_options for Trailblazer (Remembrance) (DESIGN.md K25). Every option has a finite domain, so an optimizer can enumerate it from this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "support_target": {
+      "type": "string",
+      "x-nousr-domain": { "member_keys": true },
+      "x-nousr-computed-default": "The first other member in party order (by NouSR's convention the main damage dealer).",
+      "description": "The ally Mem's \"Lemme! Help You!\" targets: it is advanced 100% (unless it is Mem) and gets \"Mem's Support\" for 3 turns. A member key of the team (the Trailblazer herself is allowed). If that member is downed when Mem acts, the first other standing member gets it."
+    },
+    "notes": { "type": "string" }
+  }
+}

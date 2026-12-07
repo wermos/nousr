@@ -42,6 +42,8 @@ import { TheFinaleOfALie } from './theFinaleOfALie'
 import { TengokuLivestream } from './tengokuLivestream'
 import { FlowingNightglow } from './flowingNightglow'
 import { SprightlyVonwacq } from './sprightlyVonwacq'
+import { FlyIntoAPinkTomorrow } from './flyIntoAPinkTomorrow'
+import { HeroOfTriumphantSong } from './heroOfTriumphantSong'
 import { TheWindSoaringValorous } from './windSoaringValorous'
 import { IntoTheUnreachableVeil } from './intoTheUnreachableVeil'
 import { IfTimeWereAFlower } from './ifTimeWereAFlower'
@@ -124,4 +126,5 @@ export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsnt
   MakeFarewellsMoreBeautiful, TheStorysNextPage, ThisLoveForever, TheGreatCosmicEnterprise,
   TheAshblazingGrandDuke, RutilantArena, TheWondrousBananAmusementPark, ScholarLostInErudition, GeniusOfBrilliantStars, WarriorGoddessOfSunAndThunder, BrokenKeel, SacerdosRelivedOrdeal, SelfEnshroudedRecluse, LushakaTheSunkenSeas, BoneCollectionsSereneDemesne, PoetOfMourningCollapse, GiantTreeOfRaptBrooding, WorldRemakingDeliverer, AmphoreusTheEternalLand,
   GuardOfWutheringSnow, EagleOfTwilightLine, LongevousDisciple, MessengerTraversingHackerspace, WatchmakerMasterOfDreamMachinations, FleetOfTheAgeless, PanCosmicCommercialEnterprise,
+  FlyIntoAPinkTomorrow, HeroOfTriumphantSong,
 ])

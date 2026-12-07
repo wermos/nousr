@@ -17,7 +17,7 @@ const profile = (id: string, hp: number): EnemyProfile =>
 const enemy = (name: string, hp: number): EnemySpec => ({ profile: profile(name, hp), name, weaknesses: ['Fire'], rank: 'minion' })
 
 /** One Basic of the given kernel ability (BASIC: the character's own hit; MEMO_SKILL: its memosprite's), no Energy of its own. */
-const striker = (ability: 'BASIC' | 'MEMO_SKILL'): Kit => ({
+const striker = (ability: 'BASIC' | 'MEMO_SKILL', dealtBy?: string): Kit => ({
   characterId: 'striker',
   path: 'Hunt',
   element: 'Fire',
@@ -29,7 +29,7 @@ const striker = (ability: 'BASIC' | 'MEMO_SKILL'): Kit => ({
         canUse: () => true,
         use: () => battle.performAction(self.key, 'basic', 'basic', () => {
           battle.gainSkillPoints(1)
-          battle.attack({ attacker: self.key, ability, parts: [{ shape: 'single', scaling: 1, hit: 0 }] })
+          battle.attack({ attacker: self.key, ability, parts: [{ shape: 'single', scaling: 1, hit: 0 }], ...(dealtBy !== undefined && { dealtBy }) })
         }),
       },
       skill: { kind: 'skill', canUse: () => false, use: () => undefined },
@@ -70,6 +70,25 @@ describe('kill energy', () => {
   it('a stage changes the amount (Pure Fiction: 5); a memosprite\'s kill gives none', () => {
     expect(energyAfterFirstKill(striker('BASIC'), 0.194, { value: 5, scaledByErr: true })).toBeCloseTo(5.97)
     expect(energyAfterFirstKill(striker('MEMO_SKILL'), 0.194)).toBe(0)
+  })
+
+  it('an attack that names the memosprite dealing it (`dealtBy`, priced on a non-MEMO ability) is a memosprite kill: none', () => {
+    // Trailblazer (Remembrance)'s Ultimate is Mem's attack priced as her ULT (local fork, 2026-12-07).
+    expect(energyAfterFirstKill(striker('BASIC', 'a.mem'), 0.194)).toBe(0)
+  })
+
+  it('attackResolved carries dealtBy when the attack names one, and leaves it out otherwise', () => {
+    const seen: (string | undefined)[] = []
+    for (const kit of [striker('BASIC', 'a.mem'), striker('BASIC')]) {
+      const b = new Battle({
+        members: [member(kit, 0)], policy: [{ unit: 'a', use: 'basic', when: [] }],
+        profile: profile('x', 1e9), enemyCount: 1, weaknesses: ['Fire'], cycles: 1,
+        start: { energy: 0, skillPoints: 3, techniques: false }, kernel,
+      })
+      b.timeline.bus.on('attackResolved', (e) => seen.push(e.dealtBy))
+      b.member('a').instance.actions.basic!.use()
+    }
+    expect(seen).toEqual(['a.mem', undefined])
   })
 
   it('a forced defeat (a wave-clear sweep) gives none, also for a Voracity enemy whose first fatal hit was credited before its revive', () => {
