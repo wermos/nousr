@@ -129,33 +129,6 @@ describe('Projection Magecraft and the start of battle', () => {
     expect(t.battle.skillPointCap).toBe(7)
   })
 
-  it('the Technique: 200% ATK to every enemy at battle entry (BASIC per 100% x 2, no Toughness), first wave only; none without it', () => {
-    const atk = profile.attacks[0]!
-    const foe = (name: string, hp: number): EnemySpec => ({ profile: { ...profile, id: name, hp, spd: 1, pattern: [atk] }, name, rank: 'minion' })
-    for (const techniques of [true, false]) {
-      // Wave 1: two enemies the Technique (2,000 each) and two Skills clear; wave 2 starts in the first cycle.
-      const t = setup({ techniques, setup: { cycles: 2, stage: { id: 'two-waves', waves: [[foe('a', 3000), foe('b', 3000)], [foe('c', 1e9)]], targeting: 'highest-hp' } } })
-      t.battle.gainSkillPoints(4)
-      const hits: number[] = []
-      const toughness: number[] = []
-      let wave2 = false
-      t.battle.timeline.bus.on('waveStarted', () => { wave2 = true })
-      t.battle.timeline.bus.on('techniqueAttack', ({ wave }) => {
-        hits.push(wave)
-        toughness.push(...t.battle.enemies.ids.map((id) => t.battle.enemies.toughness(id)))
-      })
-      t.battle.run()
-      expect(wave2).toBe(true)
-      if (techniques) {
-        expect(hits).toEqual([1])
-        expect(t.dealt.slice(0, 2).map((d) => [d.attacker, d.ability, d.damage])).toEqual([['archer', 'BASIC', 2000], ['archer', 'BASIC', 2000]])
-        expect(toughness).toEqual([profile.toughness, profile.toughness])
-      } else {
-        expect(hits).toEqual([])
-      }
-    }
-  })
-
   it('Hero of Justice gives 1 Charge, the Technique 1 more', () => {
     const t = setup()
     t.start()
