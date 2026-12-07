@@ -652,8 +652,9 @@ data: a layer emptied before the last deals the attacker's Break DMG of its own 
 `TriggerStanceCountDown_Monster`, GlobalTaskListTemplate `StanceCountDown_<element>`) and nothing else; a phase change restores every
 layer (Monster_ChangePhase: ResetStance, SetStanceCount).
 
-1. **Carry-over (TL1).** Toughness reduction past what a layer has left is lost; the next layer starts full (one layer per reduction at
-   most). The configs do not show the countdown itself (engine code). J3 at 301.4-302.0 s does not settle it: the x4 layer empties
+1. **Carry-over (TL1).** The sim reads it as CARRY-OVER (`TOUGHNESS_LAYER_CARRY_OVER = true`, framework ledger 84): Toughness reduction
+   past what a layer has left goes into the next layer, so one big reduction can empty several (each its Break DMG). Chosen because both
+   anchored Judge fights match it (below); the other reading (the next layer starts full) makes both 2 cycles slow. The configs do not show the countdown itself (engine code). J3 at 301.4-302.0 s does not settle it: the x4 layer empties
    (x3 at 301.7 s), the new bar shows full at 301.9 s, then about 3% of it goes at 302.0 s with the Break popup (an excess carried
    over, or the attack's next hit). Sensitivity: with carry-over the sim clears J3 in NouSR cycle 11 (game 11) instead of 12, and Phainon MoC 12 node 3 in 10 (game 10, the anchor) instead of 12; at 337-338 s (Dan Heng PT's Ultimate, 60 on a layer with about 60 left) the next layer shows full, which fits either. Check:
    a single big Toughness hit (an Ultimate) on the Judge when its current layer is nearly empty; does the next layer start full?

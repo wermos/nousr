@@ -156,6 +156,23 @@ describe('advance and delay', () => {
     expect(turns2.slice(0, 4).map((s) => s.unit)).toEqual(['b', 'a', 'b', 'a'])
   })
 
+  // Review TL-3: one ability advancing several already-ready units (Robin's Ultimate, Dance! Dance! Dance!) keeps their order.
+  it('one ability advancing several units already at 0 keeps their previous order, whatever order it loops in', () => {
+    const t = new Timeline()
+    for (const id of ['a', 'b', 'c']) t.addUnit({ id, baseSpd: 100 })
+    t.advance('b', 0.5)
+    t.advance('a', 0.3)
+    t.newAdvanceGroup()
+    for (const id of ['a', 'b']) t.advance(id, 1) // both ready: b (50 AV left) ahead of a (70)
+    expect(t.order().map((o) => o.unit).slice(0, 2)).toEqual(['b', 'a'])
+    t.newAdvanceGroup() // a team-wide advance, looping a then b then c
+    for (const id of ['a', 'b', 'c']) t.advance(id, 0.24)
+    expect(t.order().map((o) => o.unit).slice(0, 2)).toEqual(['b', 'a'])
+    t.newAdvanceGroup() // the same, looping in the other order
+    for (const id of ['c', 'b', 'a']) t.advance(id, 0.24)
+    expect(t.order().map((o) => o.unit).slice(0, 2)).toEqual(['b', 'a'])
+  })
+
   it('an advanced unit goes before one that reached 0 by waiting', () => {
     const t = new Timeline()
     t.addUnit({ id: 'first', baseSpd: 100 })

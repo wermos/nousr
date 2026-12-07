@@ -23,8 +23,8 @@ import { ModifierStore } from './modifiers'
  *   Robin's Ultimate on two lineups kept the bar order; an ally already at 0 stayed ahead of one Dance! Dance! Dance! pushed
  *   to 0 later. (This replaced "the most recently advanced first", which the game contradicted.) Otherwise the unit added
  *   to the timeline earlier goes first (compareOrder).
- * - An advance on a unit ALREADY at 0 puts it in front of every other ready unit, the latest such advance first (on the unit whose
- *   turn is starting it is wasted: the refill clears it). Seen in game (framework ledger 80, J1 attempt 2, bar frames 0:52.5 -> 0:54.5): Robin's Ultimate made Rin
+ * - An advance on a unit ALREADY at 0 puts it in front of every other ready unit, the latest ability's first; units moved by one
+ *   ability keep their previous order (on the unit whose turn is starting it is wasted: the refill clears it). Seen in game (framework ledger 80, J1 attempt 2, bar frames 0:52.5 -> 0:54.5): Robin's Ultimate made Rin
  *   and Archer ready (Rin ahead), then Sparkle's Skill on Archer moved him in front of Rin. Consistent with ledger row 20 (Archer,
  *   already ready, advanced again by Dance! Dance! Dance!, acted first). IN-GAME CHECK: two such units, newest or oldest first.
  * - A suspended unit (`suspend`) is outside the order: its gauge neither drains nor produces a turn. Advance and delay on it
@@ -121,8 +121,11 @@ export class Timeline {
   private cycleStartPending = true
   private nextSlot = 0
   private advanceGroup = 1
-  /** Stamps for an advance on a unit already at 0: negative and decreasing, so the latest one sorts first (header). */
+  /** Stamps for an advance on a unit already at 0: negative and decreasing, so the latest ability's sorts first (header). */
   private frontStamp = 0
+  /** The advance group the current front stamp belongs to, and the order just before that ability's first such advance. */
+  private frontGroup = 0
+  private frontOrder: UnitId[] = []
   private turnSerial = 0
   private active: TurnInfo | undefined
   private extraQueue: UnitId[] = []
@@ -253,9 +256,15 @@ export class Timeline {
       u.advancedStamp = this.advanceGroup
       u.advancedFromAv = avBefore
     } else if (before === 0 && fraction > 0) {
-      // Already ready: to the front of the ready units (header).
-      u.advancedStamp = --this.frontStamp
-      u.advancedFromAv = 0
+      // Already ready: to the front of the ready units (header). Units moved by the same ability share one stamp and keep the
+      // order they had before it (EN1, ledger rows 20 / 23; review-engine-2026-12-07 TL-3), whatever order the kit loops in.
+      if (this.frontGroup !== this.advanceGroup) {
+        this.frontGroup = this.advanceGroup
+        this.frontStamp -= 1
+        this.frontOrder = this.order().map((o) => o.unit)
+      }
+      u.advancedStamp = this.frontStamp
+      u.advancedFromAv = this.frontOrder.indexOf(id)
     }
     if (u.gauge !== before) this.bus.emit('gaugeChanged', { unit: id, before, after: u.gauge, cause: 'advance' })
   }

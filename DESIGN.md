@@ -488,7 +488,8 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   MonsterTemplateConfig `StanceCount` > 1, with the table in its `notes`; the loader takes a whole number, 1 or more) = that many bars of
   `toughness` each (`EnemySpec.toughnessLayers`; the game's bar shows "xN"). In the current stage files only the Judge of Oblivion has
   any (4; J3: x4 -> x3 -> x2 -> x1 -> Weakness Break in both phases, x4 again after recovery). `Enemies.reduceToughness`: emptying a
-  layer before the last puts the next one in full (no carry-over, `TOUGHNESS_LAYER_CARRY_OVER`, IN-GAME CHECK TL1) and emits
+  layer before the last brings in the next one, which takes the excess (carry-over, `TOUGHNESS_LAYER_CARRY_OVER = true`, chosen on the
+  two anchored Judge fights, framework ledger 84; IN-GAME CHECK TL1; one big reduction can empty several layers) and emits
   `toughnessLayerDepleted` - no break, delay, break effect or `weaknessBroken`; `Battle.attack` then deals the attacker's Break DMG
   (`layerBreak`: the kernel's BREAK against the unbroken enemy; data: Avatar_Common_Ability `TriggerStanceCountDown_Monster` ->
   GlobalTaskListTemplate `StanceCountDown_<element>`, ByBreakDamage with the Weakness Break's element multipliers and MaxStance;

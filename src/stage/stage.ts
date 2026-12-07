@@ -536,7 +536,7 @@ function parseStageEnemy(
   }
   const toughnessLayers = typeof layers === 'number' && Number.isInteger(layers) && layers > 1 ? layers : undefined
   if (toughnessLayers !== undefined) {
-    assumptions.push(`${key}: ${toughnessLayers} Toughness layers of ${toughness} each; emptying one before the last deals the attacker's Break DMG and is no break (decoded from game data); Toughness reduction past a layer's rest is lost (IN-GAME CHECK TL1)`)
+    assumptions.push(`${key}: ${toughnessLayers} Toughness layers of ${toughness} each; emptying one before the last deals the attacker's Break DMG and is no break (decoded from game data); Toughness reduction past a layer's rest carries into the next layer, each emptied layer its Break DMG (chosen on the two Judge anchors; IN-GAME CHECK TL1)`)
   }
   const level = num(raw.level) ?? stageLevel
 
