@@ -471,6 +471,12 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   next turn comes after that share of a gauge counted from 0. The rule does the rest of the effect (Break DMG); an enemy that Break DMG
   defeats gets no hold, and an enemy taken to 0 HP at its own turn start leaves (or revives) before its turn (`Battle.takeTurn`). Tests:
   `src/battle/recoveryHold.test.ts`. Kits Ruan Mei (1303) and Bronya (1101) and their equipment: docs/in-game-checks.md.
+- **Memosprite attacks priced on an owner's ability (2026-12-07, Trailblazer (Remembrance)).** `AttackSpec.dealtBy`: the memosprite that
+  deals an attack the kernel prices as an ability of the owner that is not a `MEMO_` one (her Ultimate is Mem's `ULT` hit; Mem's half of
+  her Enhanced Basic ATK is her `BASIC` hit 1). The owner stays the attacker and is credited; a kill by it is a memosprite's kill (no
+  kill energy), and `attackResolved` carries it, so "the memosprite attacks" effects see it (Hero of Triumphant Song). No number changes.
+  Tests: `src/battle/killEnergy.test.ts`. Kit, light cone (Fly Into a Pink Tomorrow) and set (Hero of Triumphant Song):
+  docs/in-game-checks.md "Trailblazer (Remembrance)".
 - **Not modelled (each a run warning, `stage-not-modelled`):** enemy mechanics other than the above (counters other than `retaliation` / `stack-counter`, crowd control on allies, damage reduction while
   unbroken outside the primitives above, HP-conversion "Corrosion", marks, heals by enemies, the Guide's Fragrance-of-Death variants;
   Max-HP DMG, ally DoTs, negative HP and retaliation are modelled since ledger 48), the next MoC's period (no module). Every kit not listed above that reads

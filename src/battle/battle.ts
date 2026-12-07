@@ -403,6 +403,15 @@ export interface AttackSpec {
    * Skill Point): mechanics that count per game attack count it apart from the action's other hits (`EnemyMechanics.tallyAttack`).
    */
   standalone?: boolean
+  /**
+   * The memosprite that deals this attack in game, when the kernel prices it as an ability of the owner that is not a `MEMO_` one
+   * (local fork, 2026-12-07: Trailblazer (Remembrance)'s Ultimate is Mem's attack, priced as her `ULT`; the Mem half of her Enhanced
+   * Basic ATK is her `BASIC` hit 1). `attacker` stays the owner, who is credited. It changes no number: a kill by it is a
+   * memosprite's kill (no kill energy, `KILL_ENERGY`), as a `MEMO_` ability's is, and `attackResolved` carries it so that effects
+   * on "the memosprite attacks" (Hero of Triumphant Song) see it. Left out: the attack is the attacker's own, unless its ability
+   * starts with `MEMO_`.
+   */
+  dealtBy?: UnitId
 }
 
 /**
@@ -1273,7 +1282,7 @@ export class Battle {
     const ids = [...this.enemies.ids]
     if (ids.length === 0 && !this.enemies.inLimbo(this.primary)) {
       // A stage whose last wave is cleared: nothing left to hit.
-      this.timeline.bus.emit('attackResolved', { attacker: spec.attacker, ability: spec.ability, parts: spec.parts })
+      this.timeline.bus.emit('attackResolved', { attacker: spec.attacker, ability: spec.ability, parts: spec.parts, ...(spec.dealtBy !== undefined && { dealtBy: spec.dealtBy }) })
       return 0
     }
     /** Per enemy: the multiple each kernel hit is asked for, plain and with a debuff-state weight (`HitPart.worldWeight`). */
@@ -1471,7 +1480,7 @@ export class Battle {
         if (broke) total += this.weaknessBreak(attacker, enemy)
       }
     }
-    this.timeline.bus.emit('attackResolved', { attacker: spec.attacker, ability: spec.ability, parts: spec.parts })
+    this.timeline.bus.emit('attackResolved', { attacker: spec.attacker, ability: spec.ability, parts: spec.parts, ...(spec.dealtBy !== undefined && { dealtBy: spec.dealtBy }) })
     return total
   }
 
@@ -1532,7 +1541,7 @@ export class Battle {
   ): void {
     // `enemyHpChanged` (HP-threshold effects): only for an enemy whose profile has HP.
     const hpBefore = this.enemies.specOf(this.enemies.hpHolder(enemy)).profile.hp === undefined ? undefined : this.enemies.hp(enemy)
-    this.enemies.takeDamage(enemy, damage, elationShare, { unit: attacker.key, memosprite: ability.startsWith('MEMO_') })
+    this.enemies.takeDamage(enemy, damage, elationShare, { unit: attacker.key, memosprite: ability.startsWith('MEMO_') || this.attackSpecInProgress?.dealtBy !== undefined })
     this.damageByMember[attacker.key]! += damage
     const byAbility = this.damageByAbility[attacker.key]!
     byAbility[ability] = (byAbility[ability] ?? 0) + damage
