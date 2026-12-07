@@ -55,7 +55,10 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *     `CriticalDamageBase` buffs recorded on Mem's modifiers, `ModifierStore.critDmgBase`, such as Hero of Triumphant Song's +30%;
  *     config `OnAbilityPropertyChange CriticalDamageBase` re-adds the buff with the live value).
  *   - Go, Mem, Go!: summoned, +50% Charge. No... Regrets: when Mem disappears (HP to 0), her action advances 25%.
- * - Technique (Memories Back as Echoes): at the start of battle all enemies are delayed 50%. Its 100% ATK AoE is NOT MODELLED.
+ * - Technique (Memories Back as Echoes): at the start of battle all enemies are delayed 50%, and again at the start of each later wave
+ *   a Technique reaches (`Battle.techniqueAffectsWave`: every wave of a Memory of Chaos stage). Config `MAvatar_PlayerBoy_30_Maze` /
+ *   `_Maze_Damage`: OnEnterBattle (every wave entry) gated only by `ByIsMazeSkillAffectCurrentWave`, no wave-count check (unlike her A2
+ *   or Archer's Technique); seen at wave 2 in two showcase recordings. Its 100% ATK AoE (each such wave) is NOT MODELLED.
  * - Traces: Rhapsode's Scepter (battle start, first wave only: her action advances 30%; the first summon +40% Charge, config
  *   `ListenFirstSummon`), Petite Parable (Baddies! Trouble! +5% Charge, before its hits), Magnets and Long Chains (the A6 above),
  *   Unfinished Epilogue (special trace, PointSpecial1: Epic after each Ultimate, max 2, and the Enhanced Basic ATK).
@@ -75,7 +78,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - The Enhanced Basic ATK's halves: hers first (timestamps above), so Hero of Triumphant Song's buff from Mem's attack in the same action
  *   does not cover her half (the earlier attacks' buff usually does).
  *
- * IN-GAME CHECK notes (also in docs/in-game-checks.md, "Trailblazer (Remembrance)", RMC-1 to RMC-11):
+ * IN-GAME CHECK notes (also in docs/in-game-checks.md, "Trailblazer (Remembrance)", RMC-1 to RMC-13):
  * - Mem's own energy (+10 for each Memosprite Skill in the skill table) goes to her, scaled by her Energy Regeneration Rate, as Hyacine's
  *   Little Ica's does (the config's `ModifySPNew` on the servant does not say where it lands). It feeds the Talent's tally.
  * - Mem's base CRIT DMG for the team buff = her out-of-combat CRIT DMG (`stats.critDmg`, the kernel's basic stats: base, traces, light
@@ -85,10 +88,12 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Mem's Support lasts 3 of the holder's turns, counted at the end of each (Archer's Circuit Connection Skills are one turn).
  * - The Skill's heal on Mem is 66% of Mem's Max HP with no Outgoing Healing bonus.
  * - A downed `support_target` is replaced by the first other standing member (then herself). In game the player picks at each cast.
+ * - Mem stands just right of her for blasts and sweeps (`MemospriteSpec.position` default); the recordings show it at the line's right end.
+ * - The Technique at later Pure Fiction / Apocalyptic Shadow waves (`Battle.techniqueAffectsWave`: no).
  * - E4's +3% before Lemme! Help You! is wiped by its reset (config order: the listener runs before the skill's own tasks).
  *
  * NOT MODELLED:
- * - The Technique's 100% ATK AoE (Fribbels has no hit for it); its 50% delay is modelled.
+ * - The Technique's 100% ATK AoE at each wave it reaches (Fribbels has no hit for it); its 50% delay is modelled.
  * - The Enhanced Basic ATK's "dispel all Crowd Control debuffs on Mem" and the Skill's dispel (allies carry no debuffs here).
  * - Lemme! Help You! on Mem itself, or on a memosprite (the option names party members only).
  * - E2's trigger by "insert abilities" of memosprites that are not actions in this engine.
@@ -465,9 +470,17 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
         },
 
         onBattleStart: ({ techniques }) => {
-          // Rhapsode's Scepter: first wave only, which the battle start is.
+          // Rhapsode's Scepter: first wave only, which the battle start is (config `ByCompareWaveCount Equal 1`).
           if (timeline.has(me)) timeline.advance(me, BATTLE_START_ADVANCE)
-          if (techniques) for (const enemy of battle.enemies.ids) if (timeline.has(enemy)) timeline.delay(enemy, TECHNIQUE_DELAY)
+          if (!techniques) return
+          for (const enemy of battle.enemies.ids) if (timeline.has(enemy)) timeline.delay(enemy, TECHNIQUE_DELAY)
+          // The Technique's delay has no wave check of its own (`MAvatar_PlayerBoy_30_Maze`: OnEnterBattle -> only
+          // ByIsMazeSkillAffectCurrentWave), so it comes again at each later wave the engine says a Technique reaches. After the
+          // battle's own wave-start listener (priority 1000: the Memory of Chaos gauge reset and the enemies' first-turn delay).
+          timeline.bus.on('waveStarted', ({ wave, enemies }) => {
+            if (party.get(me).downed || !battle.techniqueAffectsWave(wave)) return
+            for (const enemy of enemies) if (timeline.has(enemy)) timeline.delay(enemy, TECHNIQUE_DELAY)
+          })
         },
       }
     },

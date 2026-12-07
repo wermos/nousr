@@ -633,7 +633,7 @@ her; the Technique is first-wave only (framework review 2026-12, RM-1 / RM-2 / B
     kind), and Bronya's all-ally Ultimate counts as "on an ally" (its targets are team members).
 11. **Thief of Shooting Meteor (EQ3).** The 4-piece's 3 energy is ERR-scaled and comes per enemy broken.
 
-## Trailblazer (Remembrance) (8008), Fly Into a Pink Tomorrow and Hero of Triumphant Song (local fork, 2026-12-07; checks RMC-1 to RMC-11)
+## Trailblazer (Remembrance) (8008), Fly Into a Pink Tomorrow and Hero of Triumphant Song (local fork, 2026-12-07; checks RMC-1 to RMC-13)
 
 Kit `src/kits/trailblazerRemembrance.ts` (game text + the decoded ability configs `Avatar_PlayerBoy_30_Ability.json` /
 `Servant_PlayerBoyServant_30_Ability.json`, parameters through their ConfigCharacter files); modules `src/equipment/flyIntoAPinkTomorrow.ts`
@@ -671,7 +671,17 @@ light cone's +100% covers Mem's half of the Enhanced Basic ATK too (Fribbels giv
     panel in battle before and after the summon.
 11. **Mem's Support True DMG (RMC-11).** Priced by Fribbels as True DMG = 30% (+ the A6 bonus: Archer 220 Max Energy, +20%) of every
     damage instance of the holder, crits included. Check: one of Archer's Skill hits with Mem's Support: the True DMG number next to it
-    should be 50% of the hit.
+    should be 50% of the hit. Seen in three showcase recordings (framework/validation/showcases: Archer's Skill 324,619 + 162,309 True
+    DMG), and pinned with the real kernel (x1.5): settled.
+12. **The Technique at later waves (RMC-12).** Her Technique's 50% delay has no wave check in the config (`MAvatar_PlayerBoy_30_Maze`:
+    OnEnterBattle, gated only by `ByIsMazeSkillAffectCurrentWave`), and two showcase recordings show it at Memory of Chaos wave 2 (Hoolay's
+    first turn at 57 = 1.5 x 37.9 AV, plus a small Ice hit): NouSR delays every new enemy 50% at each later wave of a Memory of Chaos stage
+    (`Battle.techniqueAffectsWave`). Open: Pure Fiction and Apocalyptic Shadow later waves (NouSR: no). Techniques whose config also checks
+    `ByCompareWaveCount` (Archer's Charge, Fu Xuan's, her A2) stay first-wave only. The wave-2 Ice hit is not modelled.
+13. **Mem's place in the line (RMC-13).** Mem is targetable (aggro 100, 4 points) and stands just right of her (`MemospriteSpec.position`
+    default: owner + 0.5) for blasts and sweeps. In the recordings it stood at the right end of the line (a fifth slot after Rin, with her in
+    slot 3); NouSR would put it between her and Rin. With her in the last slot (the node-1 scenario) both readings agree. Check: a
+    line-up with her not last, where a sweep's or blast's three units would differ.
 
 ## Death risk (local fork, 2026-12-06; framework ledger 68; `nousr run --death-risk`, src/battle/deathRisk.ts)
 

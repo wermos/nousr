@@ -583,3 +583,35 @@ describe('review fixes (framework review RMC-R2 / R3 / R6)', () => {
     }
   })
 })
+
+describe('the Technique at later waves (config: OnEnterBattle gated only by ByIsMazeSkillAffectCurrentWave)', () => {
+  const stageEnemy = (name: string, hp: number) => ({ profile: { ...profile, id: name, hp, spd: 100 }, name, weaknesses: ['Ice' as const], rank: 'minion' as const })
+  /** A Memory of Chaos stage (no mode) of two waves; wave 1 dies to her first Basic ATK. Returns wave 2's enemy gauge after the change. */
+  function wave2Gauge(techniques: boolean): number {
+    const requests: DamageRequest[] = []
+    const battle = new Battle({
+      members: [member(RMC, TrailblazerRemembrance, 6, 50, '8008', 1.5), member('a', ally(220), 0, 10, 'ally')],
+      policy: [], profile, enemyCount: 1, weaknesses: 'all', cycles: 1,
+      start: { energy: 0, skillPoints: 3, techniques }, kernel: makeKernel(requests),
+      stage: { id: 'two-waves', waves: [[stageEnemy('x', 100)], [stageEnemy('y', 1e9)]], targeting: 'highest-hp' },
+    })
+    let gauge: number | undefined
+    battle.timeline.bus.on('waveStarted', ({ enemies }) => {
+      gauge = battle.timeline.gauge(enemies[0]!)
+    }, { priority: -1000 })
+    for (const m of battle.members) m.instance.onBattleStart?.({ techniques })
+    battle.member(RMC).instance.actions.basic!.use()
+    if (gauge === undefined) throw new Error('wave 2 did not start')
+    return gauge
+  }
+
+  it('wave 2 of a Memory of Chaos stage: every new enemy delayed 50% again (after the wave\'s gauge reset)', () => {
+    expect(wave2Gauge(true) - wave2Gauge(false)).toBeCloseTo(5000, 6)
+  })
+
+  it('the engine rule: wave 1 always; later waves only on a stage with no mode module (MoC)', () => {
+    const t = setup(6)
+    expect(t.battle.techniqueAffectsWave(1)).toBe(true)
+    expect(t.battle.techniqueAffectsWave(2)).toBe(false)
+  })
+})

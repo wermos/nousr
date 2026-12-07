@@ -477,6 +477,11 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   kill energy), and `attackResolved` carries it, so "the memosprite attacks" effects see it (Hero of Triumphant Song). No number changes.
   Tests: `src/battle/killEnergy.test.ts`. Kit, light cone (Fly Into a Pink Tomorrow) and set (Hero of Triumphant Song):
   docs/in-game-checks.md "Trailblazer (Remembrance)".
+- **Techniques at later waves (2026-12-07).** `Battle.techniqueAffectsWave(wave)`: whether a Technique effect the config gates on
+  `ByIsMazeSkillAffectCurrentWave` (an `OnEnterBattle` callback, run at every wave entry) reaches that wave: wave 1 always; a Memory of
+  Chaos stage's later waves yes (two showcase recordings, Trailblazer (Remembrance)'s 50% delay at wave 2); a Pure Fiction / Apocalyptic
+  Shadow stage's later waves no (IN-GAME CHECK). Kits ask it for effects without a `ByCompareWaveCount` check; 54 avatar configs use the
+  predicate, most with a wave-1 check as well, so the other kits stay as they are until each is decoded.
 - **Recorded CRIT DMG buffs (2026-12-07).** `ModifierSpec.critDmgBase`: the CRIT DMG a modifier adds to its target's game property
   `CriticalDamageBase`, summed by `ModifierStore.critDmgBase` at each modifier's presence probability. It prices nothing (the kernel gets
   CRIT DMG from the conditionals); it lets an effect that reads a unit's live `CriticalDamageBase` see buffs without knowing who gave them

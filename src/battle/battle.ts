@@ -818,6 +818,20 @@ export class Battle {
     this.timeline.bus.emit('memospriteRemoved', { unit: id, owner: spec.owner, reason, at: this.timeline.now })
   }
 
+  /**
+   * Whether a Technique effect the config gates on `ByIsMazeSkillAffectCurrentWave` reaches wave `wave` (1 = the first) (local fork,
+   * 2026-12-07). Such effects sit in an `OnEnterBattle` callback, which the game runs at every wave's entry; a kit whose config also
+   * checks `ByCompareWaveCount` (Archer's Charge, Fu Xuan's Matrix, her A2 trace) stays first-wave only, while one with only this
+   * predicate (Trailblazer (Remembrance)'s 50% delay) asks here for each later wave. Wave 1: always. A later wave of a Memory of Chaos
+   * stage (no mode module): yes, seen in two showcase recordings (framework/validation/showcases archer-3cost-hoolay /
+   * archer-6cost-hoolay: Hoolay's first turn at 57 = 1.5 x 37.9 AV at wave 2, and the Technique's Ice hit). A Pure Fiction or
+   * Apocalyptic Shadow stage's later waves: no (not seen; IN-GAME CHECK). A battle with no stage has one wave.
+   */
+  techniqueAffectsWave(wave: number): boolean {
+    if (wave <= 1) return true
+    return this.setup.stage !== undefined && this.setup.stage.mode === undefined
+  }
+
   /** Whether enemies can choose the memosprite from now on (the per-memosprite switch; see `UNTARGETABLE_MEMOSPRITES`). */
   setMemospriteTargetable(id: UnitId, targetable: boolean): void {
     if (!this.memospriteMap.has(id)) throw new Error(`${id} is not a memosprite on the field`)
