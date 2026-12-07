@@ -3,6 +3,8 @@ import { parseScenario, ScenarioError } from '../scenario/load'
 import { stageBattleSetup } from '../run/run'
 import { transformRatio } from '../kits/phainon'
 import { loadStage, parseStage, StageError, stageEnemyCount, VORACITY_PARAMS } from './stage'
+// @ts-expect-error: a plain .mjs generator module (no types)
+import { battleEventSpd } from '../../tools/gamedata/stages/interactions.mjs'
 
 /** A small stage in the generator's format (framework/endgame/data-report.md). */
 function file(over: Record<string, unknown> = {}, enemies: Record<string, unknown> = {}) {
@@ -474,6 +476,28 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     const stage = loadStage('moc-1036-12-node2')
     expect(stage.enemies['blood-of-the-fallen-god-yabuli-5034010']!.mechanics).not.toContain('barrier:blood-brain')
     expect(stage.unmodelled.some((l) => l.startsWith('blood-of-the-fallen-god-yabuli-5034010:') && l.includes('no summon attack'))).toBe(false)
+  })
+
+  // E1 (framework policy-study-moc1036-n1.md): a battle event's `Speed` field is not HardLevel scaled; its BaseSpeed override is.
+  it("battle event SPD (interactions.mjs battleEventSpd): BaseSpeed override x HardLevel SPD; the Speed field unscaled", () => {
+    const ratios = { hardLevel: { spd: 1.32 } }
+    expect(battleEventSpd({ Speed: { Value: 105 }, HardLevel: true }, ratios).spd).toBe(105)
+    expect(battleEventSpd({ OverrideProperty: [{ PropertyType: 'BaseSpeed', Value: { Value: 100 } }], HardLevel: true }, ratios).spd).toBeCloseTo(132, 9)
+    expect(battleEventSpd({ OverrideProperty: [{ PropertyType: 'BaseSpeed', Value: { Value: 100 } }] }, ratios).spd).toBe(100)
+    // The override wins over the field: 61015 has Speed 100 and BaseSpeed 75.757576 = 100 / 1.32 (dead data if the field won); 60014 has
+    // Speed 100 and BaseSpeed 60 -> 79.2.
+    expect(battleEventSpd({ Speed: { Value: 100 }, OverrideProperty: [{ PropertyType: 'BaseSpeed', Value: { Value: 75.757576 } }], HardLevel: true }, ratios).spd).toBeCloseTo(100, 4)
+    expect(battleEventSpd({ Speed: { Value: 100 }, OverrideProperty: [{ PropertyType: 'BaseSpeed', Value: { Value: 60 } }], HardLevel: true }, ratios).spd).toBeCloseTo(79.2, 9)
+    expect(battleEventSpd({ HardLevel: true }, ratios)).toBeUndefined()
+  })
+
+  it("Hoolay (generated): Summon the Pack (20008, Speed 105) and the Moon Rage countdown (20009, Speed 105) act at SPD 105 (ST3)", () => {
+    const h = of('moc-1036-12-node1', 'borisin-warhead-hoolay-2034010')
+    const timer = h.find((x) => x.kind === 'summon-timer')!
+    expect(timer).toMatchObject({ spd: 105, count: 1, fieldBelow: 5 })
+    expect(h.find((x) => x.kind === 'rage-state')).toMatchObject({ countdownSpd: 105 })
+    // Three creator clears: its second turn at 96 / ~97 / ~99 AV of wave 2 (it acts at once at 0); a full gauge is 10,000 / SPD.
+    expect(10_000 / (timer as { spd: number }).spd).toBeCloseTo(95.24, 2)
   })
 
   it('reads the squad kinds (phase-summons, tally-state, immunity-from-summons) and the boss traits', () => {

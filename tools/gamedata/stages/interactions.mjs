@@ -63,9 +63,29 @@ function addModifierTask(file, modifier) {
 
 /** BattleEventConfig rows by id (ExcelOutput, .gamedata-stages). */
 let events
-function battleEvent(id) {
+export function battleEvent(id) {
   events ??= new Map(JSON.parse(readFileSync(datamineFile(`${EXTRA_DIR}/ExcelOutput/BattleEventConfig.json`, 'ExcelOutput/BattleEventConfig.json'), 'utf8').replace(/^﻿/, '')).map((e) => [e.BattleEventID, e]))
   return events.get(id)
+}
+
+/**
+ * A battle event's SPD (BattleEventConfig row `ev`; `ratios`: the stage's, enemyStats().ratios): { spd, from }.
+ * - The `BaseSpeed` OverrideProperty is a base stat: times the stage's HardLevelGroup SpeedRatio when `HardLevel` is set, like BaseHP /
+ *   BaseAttack. Datamine: 61015 / 61016 set BaseSpeed 75.757576 = 100 / 1.32 (next to Speed 100), the base that gives SPD 100 at the
+ *   level-95 ratio 1.32.
+ * - The `Speed` field (no BaseSpeed override) is NOT scaled, whatever `HardLevel` says. Three creator clears of MoC 1036 node 1
+ *   (framework/validation/showcases/archer-*.md; policy-study-moc1036-n1.md E1): Hoolay's "Summon the Pack" (20008, Speed 105,
+ *   HardLevel) took its second turn at 96 / ~97 / ~99 AV of wave 2 (10,000 / 105 = 95.2; scaled it would be 72.2), and its countdown
+ *   read 39 at Hoolay's first turn (57 AV). IN-GAME CHECK ST3 (docs/in-game-checks.md).
+ */
+export function battleEventSpd(ev, ratios) {
+  const base = ev?.OverrideProperty?.find((p) => p.PropertyType === 'BaseSpeed')?.Value?.Value
+  if (typeof base === 'number') {
+    const scaled = ev.HardLevel === true
+    return { spd: scaled ? base * (ratios?.hardLevel?.spd ?? 1) : base, from: `BaseSpeed ${base}${scaled ? ' x HardLevel SPD' : ''}` }
+  }
+  const spd = ev?.Speed?.Value
+  return typeof spd === 'number' ? { spd, from: `Speed ${spd} (not HardLevel scaled)` } : undefined
 }
 
 /** BattleEventSkillConfig rows by id (ExcelOutput, .gamedata-stages). */
@@ -124,7 +144,7 @@ export const INTERACTIONS = {
         `(+ ModifyCurrentSkillDelayCost 0), MMonster_W2_LycanKing_00_RageStatus (SpeedAddedRatio SkillP01[0], phase 2 RageStatusPhase2 SkillP01[3]; AIFlag 5 = the AI's ` +
         `5-10 loop), BloodRage (Irate: OnStack SkillP02[1]; OnAfterAttack +1 and OnListenAfterAttack TeamDark +1, TeamLight -1 below the max; at ` +
         `WolfBoss_BloodRageMaxCount = SkillP02[0] TurnInsertAbility Skill05 at its aggro target if not STAT_CTRL / Break / DisableAction (AbortBehaviorFlags the same; else the count stays at the max and the next enemy attack asks again), which sets the count 0; from above 0 to 0: insert StanceDamage = ` +
-        `ModifyActionDelay SkillP02[4], DamageStance SkillP02[2] forced, count SkillP02[3]); BattleEvent 20009 (Speed x HardLevel) BattleEventAbility_Monster_Lycan_Rage: OnAdd ` +
+        `ModifyActionDelay SkillP02[4], DamageStance SkillP02[2] forced, count SkillP02[3]); BattleEvent 20009 (Speed, not HardLevel scaled: battleEventSpd) BattleEventAbility_Monster_Lycan_Rage: OnAdd ` +
         `SetActionDelay 1 (first turn after a full gauge), the summon event's ActionDelay + 0.1, OnPhase1 inserts RageFinish (RageMarkV2 and RageStatus removed); ` +
         `RageMarkV2 OnBeingBreak removes itself (its own part ends); Hoolay's RageListener OnListenCharacterCreate gives its wolftroopers RageStatusEnhance, whose rage ` +
         `modifier (MMonster_W2_Lycan_0x_RageStatusEnhance) adds OneMorePerTurn on OnStack, removes it on OnDestroy; PassiveSkill_Insert (phase change) ends it, Wolf_AttackCount 0`,
@@ -631,10 +651,9 @@ export function resolveInteractions({
       return val
     }
     if (x?.battleEventSpeed !== undefined) {
-      const ev = battleEvent(x.battleEventSpeed)
-      const base = ev?.OverrideProperty?.find((p) => p.PropertyType === 'BaseSpeed')?.Value?.Value ?? ev?.Speed?.Value
-      if (typeof base !== 'number') problems.push(`${what}: BattleEventConfig ${x.battleEventSpeed} BaseSpeed / Speed not found`)
-      return ev?.HardLevel === true ? base * (ratios?.hardLevel?.spd ?? 1) : base
+      const s = battleEventSpd(battleEvent(x.battleEventSpeed), ratios)
+      if (s === undefined) problems.push(`${what}: BattleEventConfig ${x.battleEventSpeed} BaseSpeed / Speed not found`)
+      return s?.spd
     }
     if (x?.battleEventParam) {
       const [id, i] = x.battleEventParam
