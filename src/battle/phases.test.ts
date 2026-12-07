@@ -122,7 +122,7 @@ describe('boss phases: the next phase at 0 HP (generic, from the stage data)', (
   it('refills to the phase\'s toughness bar (stanceRatio, PhaseStanceRatio) and gives the kernel that bar for Break DMG', () => {
     // Listed bar 60, phase 2 x1.75 = 105: three Basics (30 each) after the change leave 15 of it, not a break at the 2nd.
     const seen: number[] = []
-    const spy: DamageKernel = { actionDamage: (req) => { seen.push(req.enemy.maxToughness); return kernel.actionDamage(req) } }
+    const spy: DamageKernel = { actionDamage: (req) => { seen.push(req.enemy?.maxToughness ?? Number.NaN); return kernel.actionDamage(req) } }
     const { b } = battle([[boss(2500, { stanceRatio: 1.75, hpRatio: 2 }, {}, {}, { spd: 1, toughness: 60 })]], { cycles: 6, kernel: spy })
     expect(b.enemies.maxToughness('enemy1')).toBe(60)
     b.run()
