@@ -52,7 +52,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   E3 / E5 levels. E4: +3% Charge when an ally target with 0 Max Energy uses an ability (Mem itself counts, see the config note), and
  *   the +6% above. E6: the Ultimate's CRIT Rate 100%.
  *
- * Text against config (the config is followed; ledger row of 2026-12-07):
+ * Text against config (the config is followed):
  * - E4: the text's "an ally target with 0 Max Energy actively uses an ability" includes Mem: `M_PlayerBoy_30_Rank04` listens to
  *   `OnListenBeforeSkillUse` of `AllTeamMemberWithUnselectable.WithServantAndDummyCharacter` with `MaxSP <= 0`, which Mem is. So each
  *   of Mem's own actions gives +3% (before the action; Lemme! Help You! then sets Charge to 0, so only Baddies! Trouble! keeps it).
@@ -61,7 +61,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - The Ultimate's 40% Charge and its +5 energy come before Mem's hit, and Epic after the whole Ultimate (`OnAfterSkillUse`).
  * - "Mem immediately takes action" at 100%: `SetActionDelay 0` (an advance to the front), not an extra turn.
  *
- * IN-GAME CHECK notes (also in docs/in-game-checks.md, RMC-1 ...):
+ * IN-GAME CHECK notes (also in docs/in-game-checks.md, "Trailblazer (Remembrance)", RMC-1 to RMC-11):
  * - Mem's own energy (+10 for each Memosprite Skill in the skill table) goes to her, scaled by her Energy Regeneration Rate, as Hyacine's
  *   Little Ica's does (the config's `ModifySPNew` on the servant does not say where it lands). It feeds the Talent's tally.
  * - Mem's CRIT DMG for the team buff (`memCDValue`) = her out-of-combat CRIT DMG (`stats.critDmg`, the kernel's basic stats: base,
