@@ -19,7 +19,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   same turn, so the policy chooses another `skill` or `end`. Each Skill used in Circuit Connection adds one stack of Skill DMG +100%
  *   (E3: 108%), 2 stacks (E6: 3), kept until he leaves it: Skill k of the state is priced with min(k - 1, cap) stacks (Fribbels'
  *   `skillEnhances`). He leaves it after 5 Skills, or when the Skill Points left after a Skill (and everything it set off: Rin Tohsaka's
- *   Joint ATK, his own follow-ups) are fewer than 2. Leaving takes the stacks away and the turn ends.
+ *   Joint ATK, his own follow-ups) are fewer than 2, or when the next wave's enemies appear (the Skill cleared the wave: config
+ *   `MAvatar_Archer_00_BonusTrigger` OnWaveMonster). Leaving takes the stacks away and the turn ends.
  * - End (the "End" skill, id 101509): leaves Circuit Connection and ends the turn. No action, no energy, no Skill Point; it is not an
  *   attack (no `actionUsed`), so nothing that reacts to his actions sees it. Usable only in Circuit Connection.
  * - Ultimate (Unlimited Blade Works): costs 220, +5 energy, 1000% (E5: 1080%) ATK to one enemy, toughness 90, +2 Charge (max 4).
@@ -47,8 +48,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   state up.
  * - E1 counts Skills "within one turn" (his turn), at the 3rd; its 2 Skill Points come inside the 3rd Skill's action. Rin Tohsaka's
  *   "3 or fewer Skill Points" check reads the pool from before them (in game: ledger row 19), so 5 -> 3 -> 5 still triggers her Joint.
- * - Talent: a teammate's attack is any action of another ally (character or memosprite) with a non-Additional attack part. Rin
- *   Tohsaka's Joint ATK counts as her attack (one follow-up of his, if he has a Charge). An attack by a summon is credited to its owner.
+ * - Talent: a teammate's attack is any action of another ally (character or memosprite) with a non-Additional attack part, or a
+ *   teammate's Technique hit at a wave start (`techniqueAttack`). Rin Tohsaka's Joint ATK counts as her attack (one follow-up of his,
+ *   if he has a Charge). An attack by a summon is credited to its owner.
  * - Guardian: "after allies gain a Skill Point" needs Skill Points actually gained: a gain at the cap (delta 0) does not trigger it.
  *   1 turn of his own, counted at the end of his turn; applied during his own turn it lasts to the end of his next one.
  * - The Joint ATK gives him no energy (it is Rin's talent).
@@ -57,11 +59,14 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - E2's debuff is applied before the Ultimate's hit ("when using Ultimate"), so the Ultimate itself is priced with it.
  *
  * NOT MODELLED:
- * - The Technique's 200% AoE damage (Fribbels has no hit for it); its Charge is modelled.
+ * - The Technique's 200% AoE damage; its Charge is modelled. Config `MAvatar_Archer_00_Maze`: OnEnterBattle, first wave only
+ *   (ByCompareWaveCount Equal 1), Quantum, AttackType Maze, 200% ATK, no Toughness; `Battle.techniqueAttack` could deal it, but at
+ *   AS 3023 node 2 the hit on the Long Arms sets off their Corrosive Retaliation at battle entry and the recorded clear (ledger 56,
+ *   game 3,293) becomes a wipe. In game that Reflex modifier comes from the Guide's PassiveSkill_Insert, likely after the
+ *   OnEnterBattle hits: settle that order before adding it.
  * - E2's Quantum Weakness implant: an enemy is weak to Quantum only through the scenario's weaknesses. With weaknesses that leave out
  *   Quantum, an E2+ Archer stops with an error rather than price the hits as against a non-weak enemy.
- * - "After all enemy targets have been defeated in each wave, exits Circuit Connection", the talent's retarget, and Projection
- *   Magecraft's cap being lost when he leaves the field: enemies do not die (S6) and a downed Archer keeps the raised cap.
+ * - The talent's retarget, and Projection Magecraft's cap being lost when he leaves the field: a downed Archer keeps the raised cap.
  * - Ability levels below the maximum: there is no level table for him yet.
  */
 
@@ -167,6 +172,13 @@ export const Archer: Kit = {
       // The turn is over: whatever kept the state up, it does not reach his next turn.
       exitCircuit()
     })
+    // "After all enemy targets have been defeated in each wave, exits Circuit Connection." Config (Avatar_Archer_00_Ability.json): the
+    // state is the modifier MAvatar_Archer_00_BonusTrigger (added by every Skill, Avatar_Archer_00_Skill02_Phase02); its OnWaveMonster
+    // callback is RemoveSelfModifier, and its OnDestroy removes Avatar_Archer_00_BonusSkill02Ready and the Skill DMG stacks
+    // (MAvatar_Archer_00_BPSkill_AddDamagePercentage) and sets MDF_Skill02UseCountInCaps / MDF_InBonus to 0: when the next wave's
+    // enemies appear the chain and its stacks are gone, and the turn ends after the Skill that cleared the wave. Creator clears of MoC
+    // 1036 node 1 (framework showcases archer-3cost 1:38, archer-5cost 2:04): no further Skill after the wave-1 kill.
+    timeline.bus.on('waveStarted', () => exitCircuit())
 
     // Guardian.
     timeline.bus.on('skillPointsChanged', (change) => {
@@ -193,6 +205,14 @@ export const Archer: Kit = {
       const hadAttack = attacked.delete(action.serial)
       if (!hadAttack || action.actor === me || !battle.isAlly(action.actor) || battle.ownerOf(action.actor) === me) return
       if (charge < 1 || party.get(me).downed) return
+      followUp()
+    })
+    // A teammate's Technique hit at a wave start is an attack too (config: MAvatar_Archer_00_AttackListner's OnAfterAttack has no
+    // attack-type filter; creator clears of MoC 1036 node 1: his follow-up right after the Trailblazer (Remembrance)'s Technique hit,
+    // SP 6 -> 7 at battle start, and at wave 2).
+    timeline.bus.on('techniqueAttack', ({ attacker }) => {
+      if (attacker === me || !battle.isAlly(attacker) || battle.ownerOf(attacker) === me) return
+      if (charge < 1 || party.get(me).downed || !timeline.has(me)) return
       followUp()
     })
 

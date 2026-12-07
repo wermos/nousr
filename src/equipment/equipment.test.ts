@@ -288,6 +288,23 @@ describe('Dance! Dance! Dance!', () => {
     expect(run(3, false)).toEqual([])
   })
 
+  it('advances memosprites too (config: ModifyActionDelay on AllLightTeam; Mem 72 -> 55 in a creator clear)', () => {
+    const { kernel } = recordingKernel()
+    const battle = battleOf(
+      [member('wearer', prober(1, 'Harmony', true), lc(DanceDanceDance), 100), member('friend', prober(1), undefined, 120)],
+      [rule('wearer', 'ultimate'), rule('wearer', 'basic'), rule('friend', 'basic')],
+      kernel,
+    )
+    battle.addMemosprite({ id: 'friend.memo', owner: 'friend', name: 'memo', maxHp: 500, baseAggro: 4, baseSpd: 90, takeTurn: () => {} })
+    const seen: Record<string, number> = {}
+    battle.timeline.bus.on('gaugeChanged', (g) => {
+      if (g.cause === 'advance' && seen[g.unit] === undefined) seen[g.unit] = (g.before - g.after) / 10_000
+    })
+    battle.run()
+    expect(seen['friend.memo']).toBeCloseTo(0.16, 9)
+    expect(seen.friend).toBeCloseTo(0.16, 9)
+  })
+
   it('has no conditionals for Fribbels', () => {
     const { kernel, requests } = recordingKernel()
     battleOf([member('a', prober(1), lc(DanceDanceDance))], [rule('a', 'basic')], kernel, { cycles: 1 }).run()

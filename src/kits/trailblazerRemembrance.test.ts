@@ -5,6 +5,7 @@ import type { EngineEvents, TurnInfo } from '../engine'
 import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
 import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest } from '../kernel/types'
+import { Archer } from './archer'
 import type { Kit } from './kit'
 import {
   makeTrailblazerRemembrance,
@@ -607,6 +608,56 @@ describe('the Technique at later waves (config: OnEnterBattle gated only by ByIs
 
   it('wave 2 of a Memory of Chaos stage: every new enemy delayed 50% again (after the wave\'s gauge reset)', () => {
     expect(wave2Gauge(true) - wave2Gauge(false)).toBeCloseTo(5000, 6)
+  })
+
+  it('her Technique hit: 100% ATK to every enemy at battle entry and at each later MoC wave, outside any action, no Toughness', () => {
+    const run = (techniques: boolean) => {
+      const requests: DamageRequest[] = []
+      const battle = new Battle({
+        members: [member(RMC, TrailblazerRemembrance, 6, 50, '8008', 1.5), member('a', ally(220), 0, 10, 'ally')],
+        policy: [{ unit: RMC, use: 'basic', when: [] }, { unit: 'a', use: 'basic', when: [] }], profile, enemyCount: 1, weaknesses: 'all', cycles: 4,
+        start: { energy: 0, skillPoints: 3, techniques }, kernel: makeKernel(requests),
+        // Wave 1: two enemies of 1,500 HP (the Technique's 1,000 each, then her Basic ATK finishes one at a time).
+        stage: { id: 'two-waves', waves: [[stageEnemy('x', 1500), stageEnemy('x2', 1500)], [stageEnemy('y', 1e9)]], targeting: 'highest-hp' },
+      })
+      const hits: Array<{ wave: number, at: number }> = []
+      const dealt: EngineEvents['damageDealt'][] = []
+      const toughness: number[] = []
+      battle.timeline.bus.on('techniqueAttack', ({ attacker, wave, at }) => {
+        expect(attacker).toBe(RMC)
+        hits.push({ wave, at })
+        toughness.push(...battle.enemies.ids.map((id) => battle.enemies.toughness(id)))
+      })
+      battle.timeline.bus.on('damageDealt', (d) => dealt.push(d))
+      const r = battle.run()
+      return { hits, dealt, toughness, r }
+    }
+    const on = run(true)
+    expect(on.hits.map((h) => h.wave)).toEqual([1, 2])
+    expect(on.hits[0]!.at).toBe(0)
+    // Battle entry: 1,000 (BASIC hit 0 per 100%, x 1) on each of the two enemies, before any action is logged; no Toughness.
+    expect(on.dealt.slice(0, 2).map((d) => [d.attacker, d.ability, d.damage])).toEqual([[RMC, 'BASIC', 1000], [RMC, 'BASIC', 1000]])
+    expect(on.r.actions[0]!.at).toBeGreaterThan(0)
+    expect(on.toughness.every((x) => x === 600)).toBe(true)
+    expect(run(false).hits).toEqual([])
+  })
+
+  it("Archer's Talent follow-up on her battle-entry Technique hit, even when she comes first in the line (after his Charges are set)", () => {
+    const requests: DamageRequest[] = []
+    const base = makeKernel(requests)
+    const kernel: DamageKernel = {
+      actionDamage: (request) => request.attacker.characterId === '1015'
+        ? fakeResult({ BASIC: [{ damage: 1000, scaling: 1 }], SKILL: [{ damage: 3600, scaling: 3.6 }], FUA: [{ damage: 2000, scaling: 2 }] })
+        : base.actionDamage(request),
+    }
+    const battle = new Battle({
+      members: [member(RMC, TrailblazerRemembrance, 6, 50, '8008', 1.5), member('archer', Archer, 0, 10, '1015')],
+      policy: [{ unit: RMC, use: 'basic', when: [] }, { unit: 'archer', use: 'basic', when: [] }], profile, enemyCount: 1, weaknesses: 'all', cycles: 1,
+      start: { energy: 0, skillPoints: 3, techniques: true }, kernel,
+    })
+    const r = battle.run()
+    expect(r.actions[0]).toMatchObject({ actor: 'archer', action: 'talent_follow_up', at: 0, skillPointsAfter: 4 })
+    expect(r.actions.filter((a) => a.action === 'talent_follow_up' && a.at === 0)).toHaveLength(1)
   })
 
   it('the engine rule: wave 1 always; later waves only on a stage with no mode module (MoC)', () => {

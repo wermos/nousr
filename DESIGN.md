@@ -316,6 +316,8 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   The stage's period applies when `battle.period` is left out (an unregistered period id is a warning, the run has none). `battle.cycles`
   is the simulation cap; the result says the cycle the stage was cleared in. A policy rule may carry `enemy_target` (a strategy, a unit
   id `enemyN` — numbered across the stage in wave order, summons after — or a stage enemy key) to choose the primary for that action.
+  The policy quantity `battle.wave` is the wave in progress (from 1; 1 for an enemy profile), so a rule can hold an Ultimate for a
+  later wave's opening (local fork 2026-12-07, framework `validation/policy-study-moc1036-n1.md`).
 - **Enemies** have their own profile, weaknesses (toughness and the kernel's weakness flag per enemy), RES per element, effect RES,
   level and ATK. The kernel's enemy count is the number standing in the wave. `Battle.weaknesses` is the stage's common list (every
   enemy weak to it); `Battle.weaknessesOf(enemy)` / `isWeakTo` are per enemy.
@@ -762,6 +764,9 @@ waits for a publication address. Still open: what Aha's extra turn does (step 7,
 **Settled in game (Smitty, 2026-11-15):** Thunder Core's +30% does not apply to the Rainblade that grants it. Implemented as
 "from the next hit on", so the first Rainblade is unbuffed and its Crimson Knot detonation is buffed. Fribbels
 assumes all three stacks for the whole Ultimate.
+
+**Technique hits (local fork, 2026-12-07):** `Battle.techniqueAttack` deals a Technique's wave-start hit outside any action and emits
+`techniqueAttack` (Archer's Talent reacts to it). Used by the Trailblazer (Remembrance), priced on her Basic ATK request per 100% ATK.
 
 **Not modelled yet:** the 200% ATK hit of Acheron's technique (Fribbels has no number for technique damage);
 the technique's Quadrivalent Ascendance stack is modelled.
