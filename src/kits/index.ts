@@ -26,6 +26,7 @@ import { makePearl, Pearl } from './pearl'
 import { Herta } from './herta'
 import { RuanMei } from './ruanMei'
 import { Bronya } from './bronya'
+import { makeTrailblazerRemembrance, TrailblazerRemembrance } from './trailblazerRemembrance'
 import { makeTrailblazerElation, type TechniqueRoll, TrailblazerElation } from './trailblazerElation'
 
 /**
@@ -118,8 +119,16 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     // headers, docs/in-game-checks.md and framework/validation/assumptions.md.
     { name: 'Ruan Mei', kit: RuanMei },
     { name: 'Bronya', kit: Bronya },
+    // Trailblazer (Remembrance) (8008, Stelle), with the ability configs decoded (local fork, 2026-12-07); independent review pending.
+    // IN-GAME CHECKs in the kit header and docs/in-game-checks.md (RMC-1 ...).
+    {
+      name: 'Trailblazer (Remembrance)',
+      kit: TrailblazerRemembrance,
+      configure: (o: KitOptions) =>
+        makeTrailblazerRemembrance({ ...(o.support_target !== undefined && { supportTarget: o.support_target as string }) }),
+    },
     // Trailblazer (Elation), 8010 (Stelle), on the Elation core: local fork 2026-12-07, decoded from the ability config; independent
-    // review pending. The Ultimate's inserted Elation Skill is `Elation.useElationSkillNow`.
+    // review done (framework review-emc-8010.md). The Ultimate's inserted Elation Skill is `Elation.useElationSkillNow`.
     {
       name: 'Trailblazer (Elation)',
       kit: TrailblazerElation,

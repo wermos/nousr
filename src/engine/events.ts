@@ -199,7 +199,8 @@ export interface EngineEvents {
    * (local fork, 2026-12-05: Apocalyptic Shadow's Finality's Axiom). `owner` as in `actionUsed`. Nothing has resolved yet.
    */
   actionStarted: { actor: UnitId, owner?: UnitId, action: string, kind: EngineEvents['actionUsed']['kind'], serial: number, at: number }
-  attackResolved: { attacker: UnitId, ability: string, parts: readonly HitPart[] }
+  /** `dealtBy`: the memosprite that dealt it, when the attack names one (`AttackSpec.dealtBy`). */
+  attackResolved: { attacker: UnitId, ability: string, parts: readonly HitPart[], dealtBy?: UnitId }
   /** One enemy's damage from one part of an attack. `scaling` is the ATK multiple that produced it. */
   damageDealt: {
     attacker: UnitId

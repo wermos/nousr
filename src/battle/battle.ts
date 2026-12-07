@@ -403,6 +403,15 @@ export interface AttackSpec {
    * Skill Point): mechanics that count per game attack count it apart from the action's other hits (`EnemyMechanics.tallyAttack`).
    */
   standalone?: boolean
+  /**
+   * The memosprite that deals this attack in game, when the kernel prices it as an ability of the owner that is not a `MEMO_` one
+   * (local fork, 2026-12-07: Trailblazer (Remembrance)'s Ultimate is Mem's attack, priced as her `ULT`; the Mem half of her Enhanced
+   * Basic ATK is her `BASIC` hit 1). `attacker` stays the owner, who is credited. It changes no number: a kill by it is a
+   * memosprite's kill (no kill energy, `KILL_ENERGY`), as a `MEMO_` ability's is, and `attackResolved` carries it so that effects
+   * on "the memosprite attacks" (Hero of Triumphant Song) see it. Left out: the attack is the attacker's own, unless its ability
+   * starts with `MEMO_`.
+   */
+  dealtBy?: UnitId
 }
 
 /**
@@ -807,6 +816,20 @@ export class Battle {
     }
     if (this.party.has(id)) this.party.remove(id)
     this.timeline.bus.emit('memospriteRemoved', { unit: id, owner: spec.owner, reason, at: this.timeline.now })
+  }
+
+  /**
+   * Whether a Technique effect the config gates on `ByIsMazeSkillAffectCurrentWave` reaches wave `wave` (1 = the first) (local fork,
+   * 2026-12-07). Such effects sit in an `OnEnterBattle` callback, which the game runs at every wave's entry; a kit whose config also
+   * checks `ByCompareWaveCount` (Archer's Charge, Fu Xuan's Matrix, her A2 trace) stays first-wave only, while one with only this
+   * predicate (Trailblazer (Remembrance)'s 50% delay) asks here for each later wave. Wave 1: always. A later wave of a Memory of Chaos
+   * stage (no mode module): yes, seen in two showcase recordings (framework/validation/showcases archer-3cost-hoolay /
+   * archer-6cost-hoolay: Hoolay's first turn at 57 = 1.5 x 37.9 AV at wave 2, and the Technique's Ice hit). A Pure Fiction or
+   * Apocalyptic Shadow stage's later waves: no (not seen; IN-GAME CHECK). A battle with no stage has one wave.
+   */
+  techniqueAffectsWave(wave: number): boolean {
+    if (wave <= 1) return true
+    return this.setup.stage !== undefined && this.setup.stage.mode === undefined
   }
 
   /** Whether enemies can choose the memosprite from now on (the per-memosprite switch; see `UNTARGETABLE_MEMOSPRITES`). */
@@ -1284,7 +1307,7 @@ export class Battle {
     const ids = [...this.enemies.ids]
     if (ids.length === 0 && !this.enemies.inLimbo(this.primary)) {
       // A stage whose last wave is cleared: nothing left to hit.
-      this.timeline.bus.emit('attackResolved', { attacker: spec.attacker, ability: spec.ability, parts: spec.parts })
+      this.timeline.bus.emit('attackResolved', { attacker: spec.attacker, ability: spec.ability, parts: spec.parts, ...(spec.dealtBy !== undefined && { dealtBy: spec.dealtBy }) })
       return 0
     }
     /** Per enemy: the multiple each kernel hit is asked for, plain and with a debuff-state weight (`HitPart.worldWeight`). */
@@ -1482,7 +1505,7 @@ export class Battle {
         if (broke) total += this.weaknessBreak(attacker, enemy)
       }
     }
-    this.timeline.bus.emit('attackResolved', { attacker: spec.attacker, ability: spec.ability, parts: spec.parts })
+    this.timeline.bus.emit('attackResolved', { attacker: spec.attacker, ability: spec.ability, parts: spec.parts, ...(spec.dealtBy !== undefined && { dealtBy: spec.dealtBy }) })
     return total
   }
 
@@ -1543,7 +1566,7 @@ export class Battle {
   ): void {
     // `enemyHpChanged` (HP-threshold effects): only for an enemy whose profile has HP.
     const hpBefore = this.enemies.specOf(this.enemies.hpHolder(enemy)).profile.hp === undefined ? undefined : this.enemies.hp(enemy)
-    this.enemies.takeDamage(enemy, damage, elationShare, { unit: attacker.key, memosprite: ability.startsWith('MEMO_') })
+    this.enemies.takeDamage(enemy, damage, elationShare, { unit: attacker.key, memosprite: ability.startsWith('MEMO_') || this.attackSpecInProgress?.dealtBy !== undefined })
     this.damageByMember[attacker.key]! += damage
     const byAbility = this.damageByAbility[attacker.key]!
     byAbility[ability] = (byAbility[ability] ?? 0) + damage
