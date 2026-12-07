@@ -242,32 +242,60 @@ describe('Apocalyptic Shadow in a battle', () => {
   })
   const basic: Rule[] = [{ unit: 'a', use: 'basic', when: [] }]
 
-  it('Steadfast Safeguard [0.5, 1, 1.5] = RES -50% unbroken, DMG taken +100% once broken, +150% delay on the break; Energy filled', () => {
+  it('Steadfast Safeguard [0.5, 1, 1.5] = DMG x0.5 unbroken (outside the kernel, not RES), DMG taken +100% once broken, +150% delay on the break; Energy filled', () => {
     // Ledger row 45: the configs name the params Common_Defence / WeaknessDMGUpRatio / BreakDelay; the in-game text says +100%.
+    // The 50% feeds MCommon_SuperArmor_IF's StackProperty AllDamageReduce (framework validation/conductor-dmg-gap.md): a separate
+    // multiplier applied after the kernel, so the kernel never sees it (no RES_PEN an attacker's RES PEN could offset).
     const { battle, kernel } = battleOn(asStage(1e9), basic, 3)
     const delays: number[] = []
+    const dealt: { damage: number, broken: boolean }[] = []
     battle.timeline.bus.on('gaugeChanged', (g) => { if (g.cause === 'delay' && battle.enemies.known(g.unit)) delays.push(g.after - g.before) })
+    // The Basics only (the fake kernel's Break DMG is 0).
+    battle.timeline.bus.on('damageDealt', (d) => { if (d.damage > 0) dealt.push({ damage: d.damage, broken: battle.enemies.isBroken(d.enemy) }) })
     battle.run()
     expect(delays).toContainEqual(15000)
     expect(kernel.requests.some((r) => (r.injectedBuffs ?? []).some((b) => b.stat === 'VULNERABILITY' && b.value === 1.5))).toBe(false)
     const first = kernel.requests[0]!
-    expect(first.injectedBuffs).toContainEqual(expect.objectContaining({ stat: 'RES_PEN', value: -0.5 }))
+    expect(first.injectedBuffs?.some((b) => b.label?.startsWith('Steadfast Safeguard') === true && b.stat !== 'VULNERABILITY')).toBe(false)
+    expect(first.injectedBuffs?.some((b) => b.stat === 'RES_PEN')).toBe(false)
+    // The fake kernel answers 1,000 per Basic whatever the buffs: x0.5 on the first (unbroken) hit; the third lands on the broken
+    // Boss (2 x 30 Toughness on 60), whose +100% is a kernel VULNERABILITY the fake kernel ignores: 1,000.
+    expect(dealt.map((d) => d.damage)).toEqual([500, 500, 1000])
+    expect(dealt.map((d) => d.broken)).toEqual([false, false, true]) // at each hit (the 2nd breaks it after its damage)
     expect(first.injectedBuffs).toContainEqual(expect.objectContaining({ stat: 'VULNERABILITY', value: 0.25, damageType: 'SKILL' }))
     expect(first.injectedBuffs).toContainEqual(expect.objectContaining({ stat: 'VULNERABILITY', value: 0.15, damageType: 'ELATION' }))
     expect(kernel.requests.some((r) => (r.injectedBuffs ?? []).some((b) => b.stat === 'VULNERABILITY' && b.value === 1 && b.label === 'Steadfast Safeguard (broken)'))).toBe(true)
     expect(battle.party.get('a').energy).toBe(100)
   })
 
+  it('Steadfast Safeguard is on the Boss only: one blast deals x0.5 to the Boss and the full amount to an add', () => {
+    const stage = parseStage({
+      format: 'nousr-stage', version: 1, id: 'as-test-add', mode: 'as', name: 'AS test node 1', level: 90,
+      cycles: { first: 150, later: 100 },
+      waves: [{ enemies: ['add', 'boss', 'add'] }],
+      enemies: { boss: enemy({ rank: 'LittleBoss', hp: 1e9, toughness: 600, max_phase: 2, spd: 10 }), add: enemy({ hp: 1e9, toughness: 600 }) },
+      period_buff: { id: 3110018, params: [0.25, 0.15] },
+      as: { boss: 'boss', steadfast_safeguard: { params: [0.5, 1, 1.5] }, score_targets: [{ value: 4000 }, { value: 5200 }, { value: 6600 }] },
+    })
+    const { battle } = battleOn(stage, skillAt('enemy2'), 1)
+    const dealt = new Map<string, number>()
+    battle.timeline.bus.on('damageDealt', (d) => { if (d.damage > 0) dealt.set(d.enemy, (dealt.get(d.enemy) ?? 0) + d.damage) })
+    battle.run()
+    expect(Object.fromEntries(dealt)).toEqual({ enemy1: 1000, enemy2: 500, enemy3: 1000 })
+  })
+
   it('the Boss refills its HP for phase 2; defeated at AV t it scores 2,000 + 2,000 x (2,000 - t) / 2,000', () => {
-    // 1,000 per Basic: 3 Basics per phase (2,500 HP), the 6th at AV 600 defeats it.
+    // The fake kernel's 1,000 per Basic, x0.5 (Steadfast) until the 2nd Basic breaks the Boss (2 x 30 Toughness on 60), then 1,000
+    // (the broken +100% is a kernel VULNERABILITY the fake kernel ignores): 500 + 500 + 1,000 + 1,000 per phase (2,500 HP; phase 2
+    // starts with a full Toughness bar), the 8th Basic at AV 800 defeats it.
     const { battle } = battleOn(asStage(2500), basic, 20)
     const result = battle.run()
     const boss = result.stage!.enemies[0]!
     expect(boss.phase).toBe(2)
-    expect(boss.defeatedAt).toBe(600)
+    expect(boss.defeatedAt).toBe(800)
     const score = result.stage!.score!
-    expect(score.points).toBe(2000 + 1400)
-    expect(score.stars).toBe(3)
+    expect(score.points).toBe(2000 + 1200)
+    expect(score.stars).toBe(2)
   })
 
   it('the timer ends the battle at 2,000 AV; a standing Boss scores its HP share over both phases', () => {
@@ -275,9 +303,10 @@ describe('Apocalyptic Shadow in a battle', () => {
     const result = battle.run()
     expect(Math.max(...result.actions.map((a) => a.at))).toBeLessThanOrEqual(AS_TIMER_AV)
     expect(result.actions).toHaveLength(20)
-    // 20 Basics: phase 1 (15,000) and 5,000 of phase 2 = 20,000 of 30,000 (two phases of 15,000): 1,333 points.
+    // 20 Basics, 500 each until the Boss is broken (2nd Basic of each phase; Steadfast x0.5), then 1,000: phase 1 = 500 + 500 + 14 x
+    // 1,000 = 15,000 (16 Basics); phase 2: 500 + 500 + 2 x 1,000 = 3,000. 18,000 of 30,000 (two phases of 15,000): 1,200 points.
     expect(result.stage!.enemies[0]!.phase).toBe(2)
-    expect(result.stage!.score!.points).toBe(1333)
+    expect(result.stage!.score!.points).toBe(1200)
     expect(result.stage!.score!.parts[1]!.points).toBe(0)
   })
 })
