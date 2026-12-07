@@ -202,15 +202,62 @@ describe('tally-state', () => {
   it('leaves after `count` attacks that hit it (perAttack each), at the end of the filling attack', () => {
     const b = battle(one(tally(['Fire'])), striker('Ice'), { ...at('guard'), cycles: 3 })
     const states: [number, boolean][] = []
-    b.timeline.bus.on('attackResolved', () => states.push([b.timeline.now, mechanics(b).tallyOf('enemy2')!.inState]))
+    // Counted once per attack when the action ends (T1: the game's OnAfterBeingAttackedEnd): read at the ally's turn end.
+    b.timeline.bus.on('turnEnd', ({ unit }) => { if (unit === 'a') states.push([b.timeline.now, mechanics(b).tallyOf('enemy2')!.inState]) })
     b.run()
     expect(states.slice(0, 3)).toEqual([[100, true], [200, true], [300, false]])
+  })
+
+  it('one attack counts once however many Battle.attack calls it makes; a follow-up action and a standalone attack count on their own; a chance-p attack counts p (K3, T1 / T2)', () => {
+    // Game: MMonster_W5_Ranger_00_Shield_IF counts at OnAfterBeingAttackedEnd once per attack (+1, or +2 with any Elation hit).
+    const multi = (calls: number, extra?: (battle: Battle, key: string) => void): Kit => ({
+      ...striker('Ice'),
+      create: (battle, self) => ({
+        ...striker('Ice').create(battle, self),
+        actions: {
+          basic: {
+            kind: 'basic',
+            canUse: () => true,
+            use: () => battle.performAction(self.key, 'basic', 'basic', () => {
+              for (let i = 0; i < calls; i++) battle.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0 }] })
+              extra?.(battle, self.key)
+            }),
+          },
+          skill: { kind: 'skill', canUse: () => false, use: () => undefined },
+          ultimate: { kind: 'ultimate', canUse: () => false, use: () => undefined },
+        },
+      }),
+    })
+    const after = (kit: Kit) => {
+      const b = battle(one(tally(['Fire'], { count: 100 })), kit, { ...at('guard'), cycles: 1 })
+      let counted = -1
+      b.timeline.bus.on('turnEnd', ({ unit }) => { if (unit === 'a' && counted < 0) counted = mechanics(b).tallyOf('enemy2')!.tally })
+      b.run()
+      return counted
+    }
+    expect(after(multi(3))).toBe(1)
+    // A follow-up (its own action inside this one) is its own attack: 2.
+    expect(after(multi(1, (battle, key) => battle.performAction(key, 'fua', 'followUp', () => battle.attack({ attacker: key, ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0 }] }))))).toBe(2)
+    // A standalone attack that happened with chance 0.25 (a Top Loot Box): 1 + 0.25; inside the attack (not standalone) it adds nothing.
+    const box = (standalone: boolean) => multi(1, (battle, key) => battle.attack({ attacker: key, ability: 'BASIC', parts: [{ shape: 'single', scaling: 0.25, hit: 0 }], chance: 0.25, ...(standalone && { standalone: true }) }))
+    expect(after(box(true))).toBeCloseTo(1.25, 12)
+    expect(after(box(false))).toBe(1)
+  })
+
+  it('AttackSpec.chance: the hit chance of every enemy it reaches is times that (damageDealt.chance)', () => {
+    const b = battle(one(tally(['Fire'], { count: 100 })), striker('Ice'), { ...at('guard'), cycles: 1 })
+    const seen: number[] = []
+    b.timeline.bus.on('damageDealt', (d) => seen.push(d.chance))
+    b.run()
+    b.attack({ attacker: 'a', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 0.1, hit: 0 }], chance: 0.1 })
+    expect(seen.slice(-2).map((c) => +c.toFixed(12))).toEqual([0.1, 0.1])
+    expect(() => b.attack({ attacker: 'a', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 0.1, hit: 0 }], chance: 2 })).toThrow(/chance must be in \[0, 1\]/)
   })
 
   it('an attack with Elation DMG counts perElationAttack', () => {
     const b = battle(one(tally(['Fire'], { count: 4 })), striker('Ice'), { ...at('guard'), cycles: 2, elation: true })
     const states: [number, boolean, number][] = []
-    b.timeline.bus.on('attackResolved', () => { const t = mechanics(b).tallyOf('enemy2')!; states.push([b.timeline.now, t.inState, t.tally]) })
+    b.timeline.bus.on('turnEnd', ({ unit }) => { if (unit !== 'a') return; const t = mechanics(b).tallyOf('enemy2')!; states.push([b.timeline.now, t.inState, t.tally]) })
     b.run()
     expect(states.slice(0, 2)).toEqual([[100, true, 2], [200, false, 0]])
   })
@@ -241,7 +288,7 @@ describe('tally-state', () => {
     const used: [number, string][] = []
     b.timeline.bus.on('enemyAction', (a) => { if (a.enemy === 'enemy2') used.push([b.timeline.now, a.attack]) })
     let hpAfterExit = 0
-    b.timeline.bus.on('attackResolved', () => { if (b.timeline.now === 100) hpAfterExit = b.enemies.hp('enemy2') })
+    b.timeline.bus.on('turnEnd', ({ unit }) => { if (unit === 'a' && b.timeline.now === 100) hpAfterExit = b.enemies.hp('enemy2') })
     b.run()
     // 100,000 - 250 (the hit in the state) - 30% of Max HP (30,000). Allies win AV ties, so the AV 200 and 300 hits come before its
     // own turns there: with the debuff (2 turns) they deal 1,300; its 2nd turn (AV 300) ends it, so the AV 400 hit deals 1,000.

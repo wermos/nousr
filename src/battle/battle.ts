@@ -379,6 +379,17 @@ export interface AttackSpec {
   /** Kernel ability kind whose hits the parts name: 'BASIC', 'SKILL', 'ULT', 'FUA', ... */
   ability: string
   parts: HitPart[]
+  /**
+   * The chance the attack happened at all (a proc in expected value: Silver Wolf LV.999's Top Loot Box; default 1). The parts already
+   * state the expected damage and Toughness; this lowers every enemy's hit chance (`damageDealt.chance`, the action's hit record) to
+   * chance x that, so what counts hits by chance (a tally state, a counter's 50% cut) sees a box that triggered with 8% as 8% of a hit.
+   */
+  chance?: number
+  /**
+   * An attack of its own inside another action (Silver Wolf LV.999's Top Loot Box from the Zone, during the ally action that spent the
+   * Skill Point): mechanics that count per game attack count it apart from the action's other hits (`EnemyMechanics.tallyAttack`).
+   */
+  standalone?: boolean
 }
 
 /**
@@ -1374,15 +1385,19 @@ export class Battle {
       }
     }
 
-    /** The probability that none of this attack's parts hit the enemy (K17). */
+    if (spec.chance !== undefined && !(spec.chance >= 0 && spec.chance <= 1 + 1e-12)) throw new Error(`${spec.attacker}'s ${spec.ability} attack: chance must be in [0, 1], got ${spec.chance}`)
+    const happens = Math.min(1, spec.chance ?? 1)
+    /** The probability that none of this attack's parts hit the enemy (K17), with the chance the attack happened at all (`chance`). */
     const missChance = (enemy: UnitId): number => {
-      if (certain.has(enemy)) return 0
-      let miss = 1
-      for (const group of randomGroups.values()) {
-        const perHit = group.perHit.get(enemy)
-        if (perHit !== undefined) miss *= (1 - Math.min(1, perHit)) ** group.hits
+      let miss = certain.has(enemy) ? 0 : 1
+      if (!certain.has(enemy)) {
+        for (const group of randomGroups.values()) {
+          const perHit = group.perHit.get(enemy)
+          if (perHit !== undefined) miss *= (1 - Math.min(1, perHit)) ** group.hits
+        }
       }
-      return miss
+      // Exactly the old value for an attack that surely happened (no rounding moves an existing result).
+      return happens === 1 ? miss : 1 - (1 - miss) * happens
     }
 
     const toughness = this.toughnessByEnemy(attacker, spec.parts, bounceHits)

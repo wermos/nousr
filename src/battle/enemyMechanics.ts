@@ -120,7 +120,17 @@ export class EnemyMechanics {
   private readonly tallies = new Map<UnitId, TallyRun>()
   /** Enemies with a `StackCounter`. */
   private readonly counters = new Map<UnitId, CounterRun>()
+  /**
+   * The hits of the ATTACK in progress on enemies in their tally state, per enemy (the largest chance, with Elation DMG if any hit had it).
+   * One game attack counts once however many `Battle.attack` calls it is made of (K3, coordinator T1): the Daybreak rangers'
+   * MMonster_W5_Ranger_00_Shield_IF sets MDF_isBeingAttacked on OnBeforeBeingHit (only if 0), MDF_HasElationDamage on OnBeforeBeingHitAll if
+   * any hit is ElationDamage, and OnAfterBeingAttackedEnd adds +2 (Elation) or +1 once and resets both. An attack here is an ally action
+   * with everything booked before the next one starts (its bounces, procs and reactions: `tallyAttack` runs at the next action / Elation
+   * Skill / turn / enemy action start and when the action settles); a `standalone` attack inside an action counts on its own (`tallyOwn`).
+   */
   private tallyHits = new Map<UnitId, { chance: number, elation: boolean }>()
+  /** The hits of a `standalone` `Battle.attack` in progress (Silver Wolf LV.999's Top Loot Box from the Zone), counted at its end. */
+  private tallyOwn = new Map<UnitId, { chance: number, elation: boolean }>()
   /** Per summoner with `PhaseSummons`: the summons it brought that way (`replace` sends them away). */
   private readonly phaseSummoned = new Map<UnitId, UnitId[]>()
   /** Per summoner and attack id with `SkillSummons`: the summons that attack brought last (`replace` sends them away). */
@@ -199,7 +209,11 @@ export class EnemyMechanics {
       const counter = this.counters.get(enemy)
       if (counter !== undefined && counter.stacks > 0) this.endCounter(enemy, counter)
     })
+    // A new attack begins: the one before it is counted (T1, `tallyHits`).
+    bus.on('actionStarted', () => this.tallyAttack())
+    bus.on('elationSkillStarted', () => this.tallyAttack())
     bus.on('turnStart', ({ unit }) => {
+      this.tallyAttack()
       // Any unit's turn start clears the marks of who set off a counter (the game's OnListenTurnBegin).
       for (const run of this.counters.values()) run.marked.clear()
       this.negativeTurn(unit)
@@ -208,6 +222,7 @@ export class EnemyMechanics {
     })
     bus.on('enemyAttackDone', ({ enemy }) => this.rageEnemyAttack(enemy))
     bus.on('enemyAction', ({ enemy, attack }) => {
+      this.tallyAttack()
       this.counterAction(enemy, attack)
       this.tallyEntered(enemy, attack)
       this.traitAction(enemy, attack)
@@ -228,15 +243,16 @@ export class EnemyMechanics {
       if (kind === undefined) this.noteRetaliation(attacker, enemy, chance)
       if (kind === undefined) this.noteCounter(attacker, enemy, chance)
       if (kind === undefined && chance > 0 && this.tallies.get(enemy)?.inState === true) {
-        const before = this.tallyHits.get(enemy)
-        this.tallyHits.set(enemy, { chance: Math.max(before?.chance ?? 0, Math.min(1, chance)), elation: (before?.elation ?? false) || elation === true })
+        const into = battle.attackInProgress?.standalone === true ? this.tallyOwn : this.tallyHits
+        const before = into.get(enemy)
+        into.set(enemy, { chance: Math.max(before?.chance ?? 0, Math.min(1, chance)), elation: (before?.elation ?? false) || elation === true })
       }
     })
     bus.on('attackResolved', ({ attacker }) => {
       this.rageAllyAttack(attacker)
       this.breakPending()
       this.retaliate()
-      this.tallyAttack()
+      if (battle.attackInProgress?.standalone === true) this.tallyAttack(true)
       this.counterAttacks()
     })
     enemies.setStateProbe((enemy) => this.charges.get(enemy)?.mode === 'state')
@@ -513,11 +529,12 @@ export class EnemyMechanics {
     if (summoner !== undefined) this.refreshImmunity(summoner)
   }
 
-  /** The end of an attack: each enemy in its tally state that it hit counts it; a full tally ends the state. */
-  private tallyAttack(): void {
-    if (this.tallyHits.size === 0) return
-    const hits = this.tallyHits
-    this.tallyHits = new Map()
+  /** The end of an attack (`tallyHits`; `own`: a standalone one): each enemy in its tally state that it hit counts it once; a full tally ends the state. */
+  private tallyAttack(own = false): void {
+    const hits = own ? this.tallyOwn : this.tallyHits
+    if (hits.size === 0) return
+    if (own) this.tallyOwn = new Map()
+    else this.tallyHits = new Map()
     for (const [enemy, { chance, elation }] of hits) {
       const run = this.tallies.get(enemy)
       if (run?.inState !== true || !this.battle.enemies.has(enemy)) continue
@@ -946,6 +963,7 @@ export class EnemyMechanics {
   private afterAction(): void {
     const { enemies } = this.battle
     this.breakPending()
+    this.tallyAttack()
     this.ragePending()
     for (const owner of this.pendingClear) this.clearSummons(owner)
     this.pendingClear.clear()

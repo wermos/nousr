@@ -425,6 +425,20 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
    Basic gains 5 Punchline; its Enhanced Basic ATK (80 Charge) takes 100 Toughness (300 internal) off the Conductor through Weakness
    Protected and removes one Lasting Antibac. Check on a recording: the Pommy's place on the bar, and the Conductor's bar after one
    Enhanced Basic ATK. Its Quantum DMG is priced without CRIT (small: ~0.3% of a bar).
+   **Pommy turns per ranger death (AH2, 2026-12-07).** K3 shows 4 Enhanced Basics before the break at 253 AV (4:43, 5:13, 5:48, 5:58);
+   the sim gives about one per ranger death. Data read (`Avatar_AvatarChange_W5_PamPart_00_Ability.json`): each ranger killed by
+   TeamLight adds `MAvatar_W5_PamPart_ExtraAction_Mark` = +80 Charge; `MAvatar_W5_PamPart_PassiveSkill` OnDynamicValueChange queues one
+   `TurnInsertAction` when Charge >= 80 and `MDF_InsertMark` is 1, setting it to 0; the Enhanced Basic (`Avatar_W5_PamPart_Skill02_Phase02(_IF)`)
+   sets `MDF_InsertMark` 1 BEFORE it subtracts its 80, so that subtraction's change queues the next insert at once when 80 or more is
+   left. NouSR follows this (one pending insert; surplus Charge chains). The 4-vs-8 gap is open: candidates are kills that are not
+   "by TeamLight" (an Aha Instant, a forced Dispersal), the mark's OnStack not firing for a second ranger in one AoE, or an insert queued
+   during the Pommy's own insert being dropped. Check: two rangers killed by one AoE (count the Pommy turns), and a ranger killed by an
+   Aha Instant.
+   **Daybreak tally per attack (TS1, 2026-12-07).** `MMonster_W5_Ranger_00_Shield_IF` counts once per attack at OnAfterBeingAttackedEnd
+   (+2 with any Elation hit, else +1). NouSR counts one ally action with everything booked before the next action (its bounces, Pearl's
+   proc, reactions) as one attack; a follow-up action and each Silver Wolf LV.999 Zone Top Loot Box (at its chance) on its own; the 3
+   boxes of her Enhanced Basic inside it. The Technique box at battle start (seen at 0:22, +2 per ranger) is not counted (its damage is
+   not priced). Check: a Zone box during a teammate's Skill (does the tally move twice?).
 4. **Steam Wash.** 2 x 44% (phase 1) / 4 x 22% (phase 2) DMG reduction as a separate multiplier (88% at full stacks); removing the last
    stack costs the Conductor 10% of its Max HP (True DMG).
 5. **Enemy attacks that grant Punchline**: the Conductor's Skill02 / 04 / 06 give the team 3 / 2 / 8 Punchline (also for a team without
