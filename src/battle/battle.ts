@@ -1417,8 +1417,12 @@ export class Battle {
         // Weakness Break Efficiency raises what the attack removes (K7). Toughness vulnerability is not modelled.
         const removed = base * (1 + (result.stats.breakEfficiency ?? 0))
         const layers = this.enemies.has(enemy) ? this.enemies.toughnessLayersLeft(enemy) : 0
-        if (this.enemies.reduceToughness(enemy, removed)) total += this.weaknessBreak(attacker, enemy)
-        else if (this.enemies.has(enemy) && this.enemies.toughnessLayersLeft(enemy) < layers) total += this.layerBreak(attacker, enemy)
+        const broke = this.enemies.reduceToughness(enemy, removed)
+        // Every layer emptied before the last is its own countdown and Break DMG (with carry-over one attack can empty several).
+        const after = broke || !this.enemies.has(enemy) ? 0 : this.enemies.toughnessLayersLeft(enemy)
+        const layerBreaks = broke ? layers - 1 : Math.max(0, layers - after)
+        for (let i = 0; i < layerBreaks; i++) total += this.layerBreak(attacker, enemy)
+        if (broke) total += this.weaknessBreak(attacker, enemy)
       }
     }
     this.timeline.bus.emit('attackResolved', { attacker: spec.attacker, ability: spec.ability, parts: spec.parts })

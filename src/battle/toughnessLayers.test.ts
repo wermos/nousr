@@ -10,7 +10,7 @@ import type { EnemySpec } from './enemies'
 
 // Toughness layers (local fork 2026-12-07; EnemySpec.toughnessLayers, the game's MonsterTemplateConfig StanceCount): N bars of the
 // profile's toughness; a layer emptied before the last is the attacker's Break DMG and nothing else; only the last is a Weakness Break;
-// recovery and a phase change refill every layer; reduction past a layer's rest is lost (TOUGHNESS_LAYER_CARRY_OVER).
+// recovery and a phase change refill every layer; reduction past a layer's rest carries into the next (TOUGHNESS_LAYER_CARRY_OVER).
 
 const atk = (id: string, over: Partial<EnemyAttack> = {}): EnemyAttack => ({ id, target: 'single', multiplier: 0, adjacentMultiplier: 0, hits: 1, energy: 0, ...over })
 
@@ -129,17 +129,23 @@ describe('toughness layers', () => {
     expect(s.log).toEqual(['layer 2', 'layer 1', 'broken'])
   })
 
-  it('no carry-over: reduction past what a layer has left is lost, the next layer starts full', () => {
+  it('carry-over: reduction past what a layer has left goes into the next layer', () => {
     const s = battle(boss({}, { toughness: 50 }))
     s.hit()
     expect(s.state().left).toBe(20)
-    s.hit()
-    expect(s.state()).toEqual({ left: 50, layers: 2, broken: false })
-    // A reduction bigger than a whole layer empties one layer only.
+    s.hit() // 30 on 20 left: 10 carries into the next layer
+    expect(s.state()).toEqual({ left: 40, layers: 2, broken: false })
+    // Exactly a layer and a half: one layer emptied, the next at half.
+    const half = battle(boss({}, { toughness: 50 }), { toughness: 75 })
+    half.hit()
+    expect(half.state()).toEqual({ left: 25, layers: 2, broken: false })
+    expect(half.log).toEqual(['layer 2'])
+    // A reduction bigger than every layer left empties them all, each its Break DMG, and breaks.
     const big = battle(boss({}, { toughness: 50 }), { toughness: 500 })
     big.hit()
-    expect(big.state()).toEqual({ left: 50, layers: 2, broken: false })
-    expect(big.log).toEqual(['layer 2'])
+    expect(big.state().broken).toBe(true)
+    expect(big.log).toEqual(['layer 2', 'layer 1', 'broken'])
+    expect(big.breakDmg).toHaveLength(3)
   })
 
   it('recovery at its turn refills every layer', () => {
@@ -166,13 +172,15 @@ describe('toughness layers', () => {
 
   it('Toughness lost to a mechanic (no attacker) crosses layers the same way, without Break DMG', () => {
     const s = battle(boss())
-    expect(s.b.enemies.reduceToughness('enemy1', 200)).toBe(false)
-    expect(s.state()).toEqual({ left: 60, layers: 2, broken: false })
+    expect(s.b.enemies.reduceToughness('enemy1', 90)).toBe(false) // 60 + 30 carried into the next layer
+    expect(s.state()).toEqual({ left: 30, layers: 2, broken: false })
     expect(s.log).toEqual(['layer 2'])
     expect(s.breakDmg).toEqual([])
-    s.b.enemies.reduceToughness('enemy1', 60)
-    expect(s.b.enemies.reduceToughness('enemy1', 60)).toBe(true)
+    s.b.enemies.reduceToughness('enemy1', 60) // 30 + 30 into the last layer
+    expect(s.state()).toEqual({ left: 30, layers: 1, broken: false })
+    expect(s.b.enemies.reduceToughness('enemy1', 30)).toBe(true)
     expect(s.state()).toEqual({ left: 0, layers: 0, broken: true })
+    expect(s.breakDmg).toEqual([])
   })
 
   it('breakNow empties every layer; resetToughness refills them', () => {

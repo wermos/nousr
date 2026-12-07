@@ -98,11 +98,13 @@ export const TOUGHNESS_EPSILON = 1e-9
  * Does Toughness reduction past what a layer has left carry into the next layer? The data does not say: the countdown is engine code
  * (`DamageStance` with `TriggerCountDown`, the `OnTriggerStanceCountDown` event); the configs only show what follows a countdown
  * (Avatar_Common_Ability `TriggerStanceCountDown_Monster`: while the target still has a layer, GlobalTaskListTemplate
- * `StanceCountDown_<element>` deals the attacker's Break DMG). Read as NO: the excess is lost and the next layer starts full, so one
- * reduction empties one layer at most. Documentation only: the code has no carry-over branch.
+ * `StanceCountDown_<element>` deals the attacker's Break DMG). Read as YES (framework ledger 84): the excess goes into the next layer,
+ * so one big reduction can empty several layers (each its Break DMG) and break. Chosen on the recordings: both anchored Judge
+ * fights match it exactly (J3: cycle 11 with carry-over, 12 without, game 11; the Phainon MoC 12 node 3 anchor: 10 vs 12, game 10);
+ * the J3 frames themselves are inconclusive (301.4-302.0 s, 337-338 s). `false` is the other reading (one layer per reduction).
  * IN-GAME CHECK TL1 (docs/in-game-checks.md): a big Toughness hit on the Judge of Oblivion with little left on a layer.
  */
-export const TOUGHNESS_LAYER_CARRY_OVER = false
+export const TOUGHNESS_LAYER_CARRY_OVER = true
 
 /**
  * How a stage picks the primary target (the enemy single-target and blast attacks aim at, `Battle.primary`; local fork,
@@ -774,7 +776,8 @@ export class Enemies {
    * Removes `amount` (internal units, already scaled by the attacker's Weakness Break Efficiency) and returns
    * true if this is the reduction that broke the enemy. A broken enemy has nothing left to remove; nor has a defeated one.
    * On an enemy with a layer left after the current one, emptying the current layer is no break: the next layer comes in full
-   * (`TOUGHNESS_LAYER_CARRY_OVER`), `toughnessLayerDepleted` is emitted and this returns false; compare `toughnessLayersLeft` before
+   * (with the excess: `TOUGHNESS_LAYER_CARRY_OVER`), `toughnessLayerDepleted` is emitted per layer emptied and this returns false
+   * unless the last one empties too; compare `toughnessLayersLeft` before
    * and after to tell (the battle deals the layer's Break DMG).
    */
   reduceToughness(enemy: UnitId, amount: number, options: { throughProtection?: boolean } = {}): boolean {
@@ -790,13 +793,18 @@ export class Enemies {
       this.toughnessLeft.set(enemy, left)
       return false
     }
-    const layers = this.layersLeft.get(enemy)!
-    if (layers > 1) {
-      // Not the last layer: the next one, full; the excess is lost (TOUGHNESS_LAYER_CARRY_OVER).
-      this.layersLeft.set(enemy, layers - 1)
-      this.toughnessLeft.set(enemy, this.maxToughness(enemy))
-      this.timeline.bus.emit('toughnessLayerDepleted', { enemy, layersLeft: layers - 1, at: this.timeline.now })
-      return false
+    // Not the last layer: the next one comes in; with carry-over (TOUGHNESS_LAYER_CARRY_OVER) it takes the excess, which can empty
+    // it too, else it starts full.
+    let rest = left
+    let layers = this.layersLeft.get(enemy)!
+    while (layers > 1) {
+      layers -= 1
+      rest = TOUGHNESS_LAYER_CARRY_OVER ? rest + this.maxToughness(enemy) : this.maxToughness(enemy)
+      const emptied = rest <= TOUGHNESS_EPSILON
+      this.layersLeft.set(enemy, layers)
+      this.toughnessLeft.set(enemy, emptied ? 0 : rest)
+      this.timeline.bus.emit('toughnessLayerDepleted', { enemy, layersLeft: layers, at: this.timeline.now })
+      if (!emptied) return false
     }
     this.emptyToughness(enemy)
     return true
