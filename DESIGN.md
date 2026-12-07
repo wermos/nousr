@@ -345,7 +345,9 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   wave's enemies), Robin (Technique energy per wave), When She Decided to See (15 energy per wave).
 - **Boss phases (2026-12-05), generic and data-driven.** The stage generator decodes every multi-phase monster from its own files
   (`tools/gamedata/stages/phases.mjs`; no per-boss code): Max HP ratio per phase (character config `PhaseList[].PhaseMaxHPRatio`, a
-  skill parameter when dynamic), the trigger (a modifier's `OnLimboWaitHeal` callback running `SetMonsterPhase` = HP reached 0), and
+  skill parameter when dynamic), the toughness bar ratio the same way (`PhaseStanceRatio` -> `stance_ratio`, only when given:
+  `Enemies.maxToughness` = listed bar x the current phase's ratio, also the bar the kernel prices Break DMG with; the AS Conductor's
+  phase 2 is x1.75, local fork 2026-12-07), the trigger (a modifier's `OnLimboWaitHeal` callback running `SetMonsterPhase` = HP reached 0), and
   what the inserted phase-change ability does (`Monster_ChangePhase` template = full HP of the new phase and a full, unbroken bar;
   `SetActionDelay` 0 = acts at once; `DispelStatus` = its debuffs removed; `ForceKill` of its summons; its own skills inserted). Turn
   patterns per phase come from the rotations (hand or AI walk); a phase with no action takes no turns (off the action order). The

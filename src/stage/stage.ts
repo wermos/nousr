@@ -72,6 +72,11 @@ export const VORACITY_PARAMS: Readonly<Record<CorrosionLevel, Omit<Corrosion, 'l
 export interface EnemyPhase {
   /** Max HP in this phase as a multiple of the listed (phase 1) Max HP (character config `PhaseMaxHPRatio`; 1 when not given). */
   hpRatio: number
+  /**
+   * The toughness bar in this phase as a multiple of the listed bar (character config `PhaseStanceRatio`; absent = 1). Break DMG
+   * scales with it too (the kernel gets the phase's bar).
+   */
+  stanceRatio?: number
   /** Actions used once on entering, before `pattern` repeats (the AI restarts on entering a phase). */
   opening: EnemyAttack[]
   pattern: EnemyAttack[]
@@ -854,6 +859,14 @@ function parsePhases(
       unmodelled.push(`${key}: phase ${i + 1}'s Max HP ratio is not decoded (${String(raw.hp_ratio_source ?? 'no hp_ratio')}); it uses the listed Max HP`)
       hpRatio = 1
     }
+    let stanceRatio: number | undefined
+    if (raw.stance_ratio !== undefined) {
+      stanceRatio = num(raw.stance_ratio)
+      if (stanceRatio === undefined || !(stanceRatio > 0)) {
+        unmodelled.push(`${key}: phase ${i + 1}'s toughness ratio is not decoded (${String(raw.stance_ratio_source ?? 'stance_ratio')}); it uses the listed toughness`)
+        stanceRatio = undefined
+      }
+    }
     const ids = (field: string): EnemyAttack[] | undefined => {
       const v = raw[field]
       if (v === undefined) return undefined
@@ -868,7 +881,7 @@ function parsePhases(
     // `acts: false`, or nothing to use: no turns in this phase.
     const acts = raw.acts !== false && opening.length + pattern.length > 0
     prev = { opening, pattern }
-    const phase: EnemyPhase = { hpRatio, opening, pattern, acts }
+    const phase: EnemyPhase = { hpRatio, ...(stanceRatio !== undefined && stanceRatio !== 1 && { stanceRatio }), opening, pattern, acts }
     if (i > 0) {
       const e = isRecord(raw.enter) ? raw.enter : {}
       if (e.trigger !== 'hp-zero') {
@@ -884,6 +897,7 @@ function parsePhases(
       phase.enter = { trigger: 'hp-zero', ...(actionDelay !== undefined && { actionDelay }), dispel: e.dispel === true, killSummons: e.kill_summons === true, actions }
       const what = [
         `Max HP x${hpRatio}`,
+        ...(phase.stanceRatio !== undefined ? [`toughness x${phase.stanceRatio}`] : []),
         'full HP and a full, unbroken toughness bar',
         actionDelay === 0 ? 'it acts at once' : actionDelay !== undefined ? `its gauge set to ${actionDelay * 100}%` : 'its gauge kept',
         ...(e.dispel === true ? ['the debuffs on it removed'] : []),

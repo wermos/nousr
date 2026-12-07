@@ -737,6 +737,17 @@ function checks(files) {
     if (!ok) bad++
     console.log(`  ${ok ? 'ok  ' : 'MISS'} recording (ledger 48): ${what}`)
   }
+  // Recording 2026.12.07 01.17.24.50 (K3, AS node 1): each Alloy Pommy Enhanced Basic ATK (300 Toughness) took 12% of the Conductor's
+  // phase-2 bar (4:39-6:52): 300 / (1,440 x PhaseStanceRatio 1.75) = 11.9%.
+  const conductor = byMonster(files.find((x) => x.id === 'as-3023-4-node1'), 501402404)
+  const k3 = [
+    ["Conductor: phase 2's toughness bar x1.75 (PhaseStanceRatio = PassiveSkill03[1]), phase 1's as listed",
+      conductor?.phases?.[1]?.stance_ratio === 1.75 && conductor.phases[0].stance_ratio === undefined && conductor.toughness === 1440],
+  ]
+  for (const [what, ok] of k3) {
+    if (!ok) bad++
+    console.log(`  ${ok ? 'ok  ' : 'MISS'} recording (K3): ${what}`)
+  }
   // Recording 2026.12.07 01.11.22.49 (ledger 74): Hoolay's and the Rebel's "Extra Action" (OneMorePerTurn holders), the Rebel's
   // Performance Rehearsal as its extra action with Time to Rock! alone the next turn, the Decaying Shadow attacking on its first turn.
   const n1 = files.find((x) => x.id === 'moc-1036-12-node1')

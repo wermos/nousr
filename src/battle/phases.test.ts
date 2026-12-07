@@ -119,6 +119,23 @@ describe('boss phases: the next phase at 0 HP (generic, from the stage data)', (
     expect(b.enemies.toughness('enemy1')).toBe(60)
   })
 
+  it('refills to the phase\'s toughness bar (stanceRatio, PhaseStanceRatio) and gives the kernel that bar for Break DMG', () => {
+    // Listed bar 60, phase 2 x1.75 = 105: three Basics (30 each) after the change leave 15 of it, not a break at the 2nd.
+    const seen: number[] = []
+    const spy: DamageKernel = { actionDamage: (req) => { seen.push(req.enemy?.maxToughness ?? Number.NaN); return kernel.actionDamage(req) } }
+    const { b } = battle([[boss(2500, { stanceRatio: 1.75, hpRatio: 2 }, {}, {}, { spd: 1, toughness: 60 })]], { cycles: 6, kernel: spy })
+    expect(b.enemies.maxToughness('enemy1')).toBe(60)
+    b.run()
+    expect(b.enemies.phaseOf('enemy1')).toBe(2)
+    expect(b.enemies.maxToughness('enemy1')).toBeCloseTo(105, 9)
+    // Hits 4-6 (AV 400-600) land in phase 2: 105 - 3 x 30 = 15 left, unbroken.
+    expect(b.enemies.isBroken('enemy1')).toBe(false)
+    expect(b.enemies.toughness('enemy1')).toBeCloseTo(15, 9)
+    // The kernel saw the listed bar in phase 1 and the phase's bar after the change.
+    expect(seen[0]).toBe(60)
+    expect(seen.at(-1)).toBeCloseTo(105, 9)
+  })
+
   it('restarts its turns on the new phase\'s opening and pattern', () => {
     // Boss SPD 100 (the ally first on ties): turns at AV 100, 200, ... Phase 1 (2,000 HP) ends with the ally's 2nd Basic at AV 200,
     // so the boss's AV-200 turn is phase 2's first: the opening roar, then slam repeating (phase 2 has 6,000 HP).
