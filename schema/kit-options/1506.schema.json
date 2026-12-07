@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:nousr:kit-options:1506",
+  "title": "NouSR kit options: Silver Wolf LV.999 (1506)",
+  "description": "A scenario member's kit_options for Silver Wolf LV.999 (DESIGN.md K25). Every option has a finite domain, so an optimizer can enumerate it from this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "enhanced_basic_talent_hit": {
+      "type": "boolean",
+      "default": false,
+      "description": "Whether her Enhanced Basic ATK (Godmode) also deals the Talent's 40% Imaginary Elation DMG to every enemy, once per completed use with the Final Hit, while she holds Certified Banger. false (default): the ability config has no such hit (Avatar_SilverWolf999_00_Ability.json: the Talent multiplier is used only by Skill01 and Skill02; framework review-sw-kill-turn.md SWK-R1). true: Fribbels' reading (BASIC hit 1 whenever Certified Banger is held). Not a play choice: set it after the in-game check (docs/in-game-checks.md KC3)."
+    },
+    "notes": { "type": "string" }
+  }
+}

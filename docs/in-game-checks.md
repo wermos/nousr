@@ -431,15 +431,25 @@ any other turn. Seen: the user's I1 recording (PF 2028 node 1) twice, both on wa
 ~0.5 s after the new enemies with nothing in between, the 3 boxes and one Final Hit in all, one Godmode use; a creator's MoC 12 node 2
 clear (wave 2 start, Yabuli 100 -> 55%; phase change, 100 -> 87%, after phase 2's immediate action). Open:
 1. **Phase change (KC1).** The engine spends the rest of the segment's bounces on an enemy held by its HP lock (`ByHaveEnemyAlive` is
-   true for it). Check: an Enhanced Basic ATK that ends a boss phase early in a segment; the bounces of the continuation (or the boss's
-   HP drop in it) tell spent from kept.
+   true for it). Decoded since (framework review SWK-R3): the shared `Bounce_SelectTarget` (ConfigGlobalTaskListTemplate) picks at random
+   among the targets with HP > 0, limbo included, and only when none is alive among all of them; a locked boss (HP held above 0) stays a
+   target, so every bounce (any kit's) after the lock may land on it, wasted. The engine does that for every stage bounce. Check: an
+   Enhanced Basic ATK that ends a boss phase early in a segment with an add standing; the add's HP drop after the lock.
 2. **Buff extension (KC2).** "+1 turn on all buffs" at the kill: not visible on her hourglass buff in I1 (3 -> 2 at the wipe). Check:
    a buff with a turn count on her (Pearl's, Yao Guang's) before and after a wipe.
-3. **The Talent's 40% in the Enhanced Basic ATK (KC3).** The config has no such hit (only bounces, boxes and the Final Hit); the kit
-   keeps it with the Final Hit. Check: with Certified Banger, count the damage numbers after the Final Hit on 2+ enemies.
+3. **The Talent's 40% in the Enhanced Basic ATK (KC3).** The config has no such hit (only bounces, boxes and the Final Hit; the
+   multiplier is used only by Skill01 / Skill02; review SWK-R1). Kit option `enhanced_basic_talent_hit`, default false (the config); true
+   is Fribbels' reading. It moves the anchors (PF n1 cycle 3 with it, 4 without; MoC n2 ~54 AV). Check: with Certified Banger, on 2+
+   enemies, count the damage numbers after the Final Hit, or read the TOTAL DAMAGE counter across it (Final Hit = 100% split; the
+   Talent hit would add 40% on each enemy). Then set the default.
 4. **A barrier's HP floor (KC4).** Yabuli's Blood-Brain Barrier floor keeps it on the field here: no kill-all. If the floor is the HP lock
    mark too, the game would continue after the barrier appears. Check: an Enhanced Basic ATK that reaches the barrier threshold.
 5. **Zone box with nobody standing (KC5).** Held until enemies appear (the next wave or reinforcements), else lost at the next turn.
+6. **Summons in the kill-all check (KC6).** A summon that leaves with its summoner leaves only at `settle` here, so a wipe ending on the
+   summoner (Judge of Oblivion with Pheasants, MoC 1036 node 3) counts only if the summons are down too. Whether the game's
+   `ByCompareCharacterNumber AllEnemy` still sees them is not decoded.
+7. **Order against her other extra turns (KC7).** Her extra turns already queued (Pearl's Archetype turn, E2's) come before the
+   continuation here; the game's `Character_ChainSkill` priority against them is not decoded.
 
 ## Fatal damage and bounces (local fork, 2026-12-05; framework ledger 45, assumptions EN5)
 

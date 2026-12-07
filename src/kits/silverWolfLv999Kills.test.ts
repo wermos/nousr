@@ -67,24 +67,24 @@ const Ally: Kit = {
   }),
 }
 
-const member = (key: string, kit: Kit, characterId: string, baseSpd: number): MemberSetup => ({
+const member = (key: string, kit: Kit, characterId: string, baseSpd: number, eidolon = 0): MemberSetup => ({
   key,
   kit,
-  eidolon: 0,
+  eidolon,
   affinitiveEidolon: false,
   stats: { maxHp: 1e9, def: 1000, baseSpd },
   kernel: { unit: { characterId, lightConeId: 'x', eidolon: 0, superimposition: 1 }, build: noBuild },
 })
 
 /** SW (SPD 100) and the ally (SPD 90) on a plain stage; her policy tries the Skill first. She enters Godmode at once (Hidden MMR 20). */
-function swStage(waves: EnemySpec[][], options: { certifiedBanger?: boolean } = {}) {
+function swStage(waves: EnemySpec[][], options: { certifiedBanger?: boolean, eidolon?: number } = {}) {
   const policy: Rule[] = [
     { unit: 'sw', use: 'skill', when: [] },
     { unit: 'sw', use: 'basic', when: [] },
     { unit: 'a', use: 'basic', when: [] },
   ]
   const b = new Battle({
-    members: [member('sw', SilverWolfLv999, '1506', 100), member('a', Ally, 'ally', 90)],
+    members: [member('sw', SilverWolfLv999, '1506', 100, options.eidolon ?? 0), member('a', Ally, 'ally', 90)],
     policy,
     profile: waves[0]![0]!.profile,
     enemyCount: waves.flat().length,
@@ -127,6 +127,20 @@ describe('the Enhanced Basic ATK in segments (SilverWolf999_00_Skill11_Shoot)', 
     self.actions.basic!.use()
     expect(bounces).toEqual([34, 34, 32])
     expect(order).toEqual(['bounce 34', 'UNIQUE aoe', 'bounce 34', 'UNIQUE aoe', 'bounce 32', 'UNIQUE aoe', 'BASIC aoe'])
+  })
+})
+
+describe('the Hidden MMR factor, read per segment (OnBeforeHitAll)', () => {
+  it('a Funky Munch Bean from box 1 that takes Hidden MMR to 120 raises the next segments to x1.3', () => {
+    const { b, self, q, dealt } = swStage([[spec('w1', 1e9)]])
+    // Hidden MMR 20 after the Ultimate; +99.5 makes 119.5 (factor 1.15). Box 1 (the first roll, uniform) is a Bean with 1/3: +1.
+    b.elation.gainPunchline(99.5, 'test')
+    b.elation.losePunchline(99.5, 'test')
+    expect(q('hidden_mmr')).toBeCloseTo(119.5, 9)
+    self.actions.basic!.use()
+    const basic = dealt.filter((d) => d.ability === 'BASIC').map((d) => d.damage)
+    close(basic[0]!, 34 * 24 * 1.15)
+    close(basic[1]!, 34 * 24 * 1.3)
   })
 })
 
@@ -191,7 +205,9 @@ describe('the kill continuation (DamagePerformFinishOnKillAll, IsStackingSkill11
     expect(lastAction(b)).toBe('alpha_wolf_instant_continued')
     // 66 bounces left (not 100 - 500 / 24): 22, 22, 22.
     expect(bounces).toEqual([34, 22, 22, 22])
-    close(on('enemy1', 'BASIC'), 500 + 66 * 24 + 1000)
+    // The boss under its lock still takes its share of the segment (Bounce_SelectTarget: HP > 0): all 34 land on it, 316 of them
+    // wasted; then the 66 left and the Final Hit in phase 2.
+    close(on('enemy1', 'BASIC'), 34 * 24 + 66 * 24 + 1000)
   })
 
   it('an extra turn of hers queued before the kill comes first and is not the continuation; the continuation follows', () => {
@@ -222,6 +238,21 @@ describe('the kill continuation (DamagePerformFinishOnKillAll, IsStackingSkill11
     expect(bounces).toEqual([34, 34, 34, 32])
   })
 
+  it("E2: an extra turn earned while a kill-all waits comes after the continuation (Rank02InsertRetarget waits for it)", () => {
+    const { b, self, q } = swStage([[spec('w1', 500)], [spec('w2', 1e9)]], { eidolon: 2 })
+    // Inside another action the field settles only at its end: the kill-all waits while 110 Hidden MMR come (E2: 20 + 110 >= 120).
+    b.performAction('a', 'outer', 'skill', () => {
+      self.actions.basic!.use()
+      b.elation.gainPunchline(110, 'test')
+      b.elation.losePunchline(110, 'test')
+      expect(b.timeline.pendingExtraTurns()).toEqual([])
+    })
+    expect(b.timeline.pendingExtraTurns()).toEqual(['sw', 'sw'])
+    expect(q('enhanced_basic_left')).toBe(4)
+    step(b)
+    expect(lastAction(b)).toBe('alpha_wolf_instant_continued')
+  })
+
   it('no continuation after the last wave: the stage is cleared', () => {
     const { b, self, q } = swStage([[spec('w1', 500)]])
     self.actions.basic!.use()
@@ -249,12 +280,24 @@ describe('the kill continuation (DamagePerformFinishOnKillAll, IsStackingSkill11
 })
 
 describe('a Zone Top Loot Box with no enemy standing ("it will instead trigger on a newly entering enemy target")', () => {
-  it('waits for the next wave', () => {
-    const { b, on, dealt } = swStage([[spec('w1', 500)], [spec('w2', 1e9)]], { certifiedBanger: true })
+  it('waits for the next wave; the field settles again after it, not inside the first event', () => {
+    const { b, on, dealt } = swStage([[spec('w1', 500)], [spec('w2', 900)], [spec('w3', 1e9)]], { certifiedBanger: true })
+    let depth = 0
+    let deepest = 0
+    const standing: number[] = []
+    b.timeline.bus.on('fieldSettled', (e) => {
+      depth += 1
+      deepest = Math.max(deepest, depth)
+      standing.push(e.standing)
+    }, { priority: 1000 })
+    b.timeline.bus.on('fieldSettled', () => { depth -= 1 }, { priority: -1000 })
     b.member('a').instance.actions.killThenSpend!.use()
     expect(dealt.filter((d) => d.ability === 'UNIQUE' && d.enemy === 'enemy1')).toEqual([])
-    expect(b.enemies.wave).toBe(2)
+    // The held box (900 on its own) defeats wave 2 when it lands: wave 3 is on the field after the same action.
     close(on('enemy2', 'UNIQUE'), 900)
+    expect(b.enemies.wave).toBe(3)
+    expect(deepest).toBe(1)
+    expect(standing).toEqual([1, 1])
   })
 
   it('is lost when no enemy comes', () => {

@@ -1430,16 +1430,23 @@ export class Battle {
         const before = multiples.has(enemy) ? priceAsked(enemy, multiples.get(enemy)!).damage : 0
         room.set(enemy, this.enemies.damageToFatal(enemy, elation) - before)
       }
+      // An enemy held by its phase change's HP lock stays a bounce target (`Bounce_SelectTarget`, ConfigGlobalTaskListTemplate: a
+      // random target among those with HP > 0, limbo included; the lock keeps its HP above 0): one already held takes bounces with no
+      // room left, and one this bounce takes to its lock stays among the targets. Its hits are wasted (framework review SWK-R3).
+      const lockedBefore = this.enemies.limbo.filter((enemy) => this.enemies.changesPhase(enemy))
+      for (const enemy of lockedBefore) room.set(enemy, 0)
+      const targets = [...ids, ...lockedBefore]
+      const held = new Set(targets.filter((enemy) => lockedBefore.includes(enemy) || this.enemies.locksAtZero(enemy)))
       for (const part of stageBounces) {
         if (part.shape !== 'bounce') continue
         const perHit = new Map<UnitId, number>()
-        for (const enemy of ids) {
+        for (const enemy of targets) {
           const one = new Map<number, Asked>([[part.hit, part.worldWeight === undefined
             ? { plain: part.scaling, weighted: [] }
             : { plain: 0, weighted: [{ scaling: part.scaling, weight: part.worldWeight }] }]])
           perHit.set(enemy, priceAsked(enemy, one).damage)
         }
-        const { hits: landed, left } = shareBounces(part.hits, ids, perHit, room)
+        const { hits: landed, left } = shareBounces(part.hits, targets, perHit, room, held)
         bounceHits.set(part, landed)
         this.bouncesLeftOfLastAttack.push(left)
         const group = `bounce:${spec.parts.indexOf(part)}`
@@ -2286,23 +2293,29 @@ export class Battle {
  * with equal chance, and an enemy leaves once the damage it took reaches its `room` (what takes it off the field, from
  * `Enemies.damageToFatal`, less what the attack's other parts deal it; Infinity = never). `perHit` is one hit's damage on each enemy.
  * Mean-field: the expected damage is treated as certain, so an enemy leaves at the hit where its expected damage reaches its room.
+ * An enemy in `held` (a phase change's HP lock) stays a target once its room is used: it takes its share of the later hits (wasted).
  * Returns the expected hits per enemy and the hits left when no enemy stands (`room` is lowered by what each enemy took).
+ * Tolerance: an enemy leaves at room <= 1e-9 x one hit's damage on it; `Enemies.hpLoss` treats HP <= 1e-9 x Max HP as 0
+ * (`HP_ROUNDING`). Both only remove float dust; they can disagree only when one hit is far larger than the enemy's Max HP (SWK-R9).
  */
 export function shareBounces(
   hits: number,
   targets: readonly UnitId[],
   perHit: ReadonlyMap<UnitId, number>,
   room: Map<UnitId, number>,
+  held: ReadonlySet<UnitId> = new Set(),
 ): { hits: Map<UnitId, number>, left: number } {
   const landed = new Map<UnitId, number>(targets.map((t) => [t, 0]))
-  let standing = targets.filter((t) => (room.get(t) ?? Infinity) > 1e-9)
+  const roomLeft = (t: UnitId) => (room.get(t) ?? Infinity) > 1e-9 * Math.max(1, perHit.get(t) ?? 0)
+  let standing = targets.filter((t) => (room.get(t) ?? Infinity) > 1e-9 || held.has(t))
   let left = hits
-  // Each pass either uses up the hits or takes at least one enemy off (the guard only stops a float edge from looping).
-  for (let pass = 0; left > 1e-12 && standing.length > 0 && pass <= targets.length; pass++) {
+  // Each pass either uses up the hits or takes at least one enemy off or to its lock (the guard only stops a float edge from looping).
+  for (let pass = 0; left > 1e-12 && standing.length > 0 && pass <= targets.length + 1; pass++) {
     const k = standing.length
-    // Hits (of all those still to come) until each standing enemy has taken its room: it gets 1 / k of them.
+    // Hits (of all those still to come) until a standing enemy with room left has taken it: it gets 1 / k of them.
     let first = Infinity
     for (const t of standing) {
+      if (!roomLeft(t)) continue
       const d = perHit.get(t) ?? 0
       const r = room.get(t) ?? Infinity
       const until = d > 0 ? (r * k) / d : Infinity
@@ -2315,7 +2328,7 @@ export function shareBounces(
       if (Number.isFinite(r)) room.set(t, r - ((perHit.get(t) ?? 0) * step) / k)
     }
     left -= step
-    standing = standing.filter((t) => (room.get(t) ?? Infinity) > 1e-9 * Math.max(1, perHit.get(t) ?? 0))
+    standing = standing.filter((t) => roomLeft(t) || held.has(t))
   }
   return { hits: landed, left: Math.max(0, left) }
 }

@@ -20,7 +20,7 @@ import { RinTohsaka } from './rinTohsaka'
 import { Robin } from './robin'
 import { Sparxie } from './sparxie'
 import { Phainon } from './phainon'
-import { SilverWolfLv999 } from './silverWolfLv999'
+import { makeSilverWolfLv999, SilverWolfLv999 } from './silverWolfLv999'
 import { YaoGuang } from './yaoGuang'
 import { makePearl, Pearl } from './pearl'
 import { Herta } from './herta'
@@ -104,7 +104,12 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     // Phainon (1408): local fork 2026-12-04; Coreflame-while-transformed verified in game (none gained); independent review done (Scourge cap fixed).
     { name: 'Phainon', kit: Phainon },
     // Silver Wolf LV.999 (1506) on the Elation core: local fork 2026-12-04; review pending.
-    { name: 'Silver Wolf LV.999', kit: SilverWolfLv999 },
+    {
+      name: 'Silver Wolf LV.999',
+      kit: SilverWolfLv999,
+      configure: (o: KitOptions) =>
+        makeSilverWolfLv999({ ...(o.enhanced_basic_talent_hit !== undefined && { enhancedBasicTalentHit: o.enhanced_basic_talent_hit as boolean }) }),
+    },
     // Yao Guang (1502) and Pearl (1503) on the Elation core: local fork 2026-12-04; Pearl and Yao Guang reviewed (no defects). Pearl's Elation DMG on other
     // members' stats is priced through K23 Elation extra hits (2026-12-04).
     { name: 'Yao Guang', kit: YaoGuang },

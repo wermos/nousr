@@ -626,8 +626,13 @@ export class Enemies {
    * defeated: the game's HP lock (`MCommon_LockHPThresholdReached_Mark`), under which it stays alive until its phase change.
    */
   changesPhase(id: UnitId): boolean {
+    return this.states.get(id)?.limbo === true && this.locksAtZero(id)
+  }
+
+  /** Whether this enemy, alive, will be held by its phase change's HP lock at 0 HP (more phases to come) rather than be defeated. */
+  locksAtZero(id: UnitId): boolean {
     const state = this.states.get(id)
-    if (state === undefined || !state.alive || state.limbo !== true) return false
+    if (state === undefined || !state.alive) return false
     const phases = state.spec.phases
     if (phases !== undefined) return state.phase < phases.length
     return state.spec.phaseRefill === true && state.phase < (state.spec.maxPhase ?? 1)
@@ -1241,8 +1246,25 @@ export class Enemies {
   settle(): void {
     if (!this.mortal || this.cleared) return
     this.settlePass()
-    this.timeline.bus.emit('fieldSettled', { at: this.timeline.now, standing: this.field.length })
+    // A listener may change the field (Silver Wolf LV.999's held box) and call `settle` again: that call resolves at once but its
+    // event follows this one instead of nesting inside it.
+    if (this.emittingSettled) {
+      this.settledAgain = true
+      return
+    }
+    this.emittingSettled = true
+    try {
+      do {
+        this.settledAgain = false
+        this.timeline.bus.emit('fieldSettled', { at: this.timeline.now, standing: this.field.length })
+      } while (this.settledAgain && !this.cleared)
+    } finally {
+      this.emittingSettled = false
+    }
   }
+
+  private emittingSettled = false
+  private settledAgain = false
 
   /** One `settle` pass (it repeats itself while a pass changes anything). */
   private settlePass(): void {
