@@ -146,6 +146,21 @@ describe('the enemy\'s own order', () => {
     expect(log).toEqual(['100 glower', '100 b', '100 c', '200 d', '200 glower', '200 b', '200 c'])
   })
 
+  it("extraTurns by branch: a holder's skill gives `first` as the turn's first action, `other` later; holdsAfter covers the next action (review EA-2)", () => {
+    // Monster_W4_Serpent_01_Skill03_Phase02 (Glower): holds OneMore -> OneMore LifeTime 2, OneMoreCount 2; else OneMore, OneMoreCount 1.
+    const glower = { first: 2, other: 1, holdsAfter: { first: 1, other: 0 } }
+    const [a, g, b2, c, d] = [atk('a'), atk('glower'), atk('b'), atk('c'), atk('d')]
+    // Second action of the turn: 1 extra action after it (a, glower, b), not 2.
+    const second = battle(boss([a, g, b2, c, d], { oneMorePerTurn: { extra: 1 }, extraTurns: { glower } }), 1)
+    second.b.run()
+    expect(second.log).toEqual(['100 a', '100 glower', '100 b'])
+    // First action: 2 extra; the action after it still holds OneMore (a "first?" branch takes `then`), the one after that does not.
+    const step = (id: string): EnemyAttack => ({ ...atk(id, { target: 'none' }), branch: { when: 'first-action', then: atk(`${id}-then`), else: atk(`${id}-else`) } })
+    const first = battle(boss([g, step('p'), step('q')], { oneMorePerTurn: { extra: 1 }, extraTurns: { glower } }), 1)
+    first.b.run()
+    expect(first.log).toEqual(['100 glower', '100 p-then', '100 q-else'])
+  })
+
   it("oneMorePerTurn: endsTurn ends the turn's extra actions; stops ends them until a restarts attack (the Rocking Rebel)", () => {
     const [s1, s3, s4, s2, s5] = [atk('s1'), atk('s3'), atk('s4'), atk('s2'), atk('s5')]
     // Rebel: Sweep + Performance Rehearsal (removes OneMorePerTurn), Time to Rock! alone (adds it back for the next turn), Sweep + Get Hyped!
@@ -326,5 +341,18 @@ describe('retaliation, negative HP, a charge state\'s entry attack', () => {
     const r = battle(spec, 1, { members: [ally('a', 999)], ...at('boss') })
     r.b.run()
     expect(r.log).toEqual(['100 boom'])
+  })
+
+  it('charge-state enterAttack is a state change: an action block (Sublimation) does not stop it, unlike an inserted attack (review EA-4)', () => {
+    // The Guide's Fragrance of Death is inserted at MonsterChangePhase priority with no AbortBehaviorFlags (Monster_W4_Pollux_00_IF).
+    const enter: ChargeState = { ...charging, fill: 2, enterAttack: 'boom' }
+    const spec = guide([linked, enter], [atk('idle'), atk('boom', { target: 'aoe', multiplier: 1 })])
+    spec.profile = { ...spec.profile, pattern: [spec.profile.attacks[0]!] }
+    const r = battle(spec, 1, { members: [ally('a', 999)], ...at('boss') })
+    r.b.enemies.addActionBlock(() => true)
+    r.b.run()
+    expect(r.log).toEqual(['100 boom'])
+    expect(r.b.enemies.useAttack('enemy1', 'boom')).toBe(false)
+    expect(r.b.enemies.useAttack('enemy1', 'boom', { unblockable: true })).toBe(true)
   })
 })

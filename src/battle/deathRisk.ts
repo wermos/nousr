@@ -20,7 +20,9 @@ import type { CombatantKind, Party } from './party'
  *    - bounce: each hit on its own, by aggro (option `bounce: 'uniform'`: every standing ally alike; see below);
  *    - AoE: every standing ally; `randomTargets` N: N different allies, uniformly; `mainMultiplier`: the main one by aggro.
  *    Damage goes through the trial's own shields (as `Party`: absorbed up to the largest, every shield loses the hit), then HP. An ally at
- *    0 HP is downed and drops out of every later draw; heals and shields on it are lost.
+ *    0 HP is downed and drops out of every later draw; heals and shields on it are lost. Where the run allowed negative HP at that
+ *    moment (`Party.allowNegativeHp`, a stage's `negative-hp`: AS 3023 node 2), DMG takes HP down to that floor (-100% Max HP) and downs
+ *    no one, as in the engine; the fall at the start of an ally's third turn below 0 is not replayed (a trace note says so; review DR-1).
  *
  * Approximations (each reported with the result):
  * - The expected-value timeline and every action are kept as they were: a death, or an ally lower or higher on HP, changes nothing
@@ -59,6 +61,8 @@ export interface TraceAttack {
   randomTargets?: number
   sweep?: EnemyAttack['sweep']
   forced?: UnitId
+  /** Negative HP allowed when it came (`Party.negativeHpAllowed`: the floor as a share of Max HP): its DMG downs no one. */
+  negativeHpFloor?: number
   /** Allies that could be hit, left to right, with one hit's damage of each kind (`PlannedTarget`). */
   allies: (PlannedTarget & { maxHp: number })[]
 }
@@ -67,7 +71,7 @@ export type TraceStep =
   | TraceAttack
   | ({ type: 'unit', at: number } & TraceUnit)
   /** HP lost outside an enemy attack, after shields (`hpLost`). */
-  | { type: 'loss', at: number, unit: UnitId, amount: number, cause: 'damage' | 'consume' }
+  | { type: 'loss', at: number, unit: UnitId, amount: number, cause: 'damage' | 'consume', negativeHpFloor?: number }
   /** `amount`: the heal asked for (restored + overheal); `maxHp` at that moment. */
   | { type: 'heal', at: number, unit: UnitId, amount: number, maxHp: number }
   /** The value now under `key` (0: removed). */
@@ -98,6 +102,12 @@ export class DeathRiskRecorder {
     const { party, timeline } = src
     this.units = party.alive().map((id) => unitOf(party, id))
     const bus = timeline.bus
+    const floor = (): { negativeHpFloor: number } | undefined => {
+      const f = party.negativeHpAllowed()
+      if (f === undefined) return undefined
+      this.notes.add(`negative HP allowed (a negative-hp stage): DMG takes HP down to -${Math.round(f * 100)}% Max HP and downs no one in a trial, as in the run; the fall at the start of an ally's third turn below 0 is not replayed`)
+      return { negativeHpFloor: f }
+    }
     bus.on('enemyAttackPlanned', (e) => {
       this.inAttack += 1
       this.steps.push({
@@ -113,6 +123,7 @@ export class DeathRiskRecorder {
         ...(e.attack.randomTargets !== undefined && { randomTargets: e.attack.randomTargets }),
         ...(e.attack.sweep !== undefined && { sweep: e.attack.sweep }),
         ...(e.forced !== undefined && { forced: e.forced }),
+        ...floor(),
         allies: e.allies.map((a) => ({ ...a, maxHp: party.get(a.unit).maxHp })),
       })
     })
@@ -122,7 +133,7 @@ export class DeathRiskRecorder {
     // HP lost inside an enemy attack is that attack's (the replay draws it); outside, it is replayed as it was.
     bus.on('hpLost', (e) => {
       if (this.inAttack > 0) return
-      this.steps.push({ type: 'loss', at: timeline.now, unit: e.unit, amount: e.amount, cause: e.cause })
+      this.steps.push({ type: 'loss', at: timeline.now, unit: e.unit, amount: e.amount, cause: e.cause, ...(e.cause === 'damage' ? floor() : undefined) })
     })
     bus.on('healed', (e) => {
       this.steps.push({ type: 'heal', at: timeline.now, unit: e.unit, amount: e.amount + e.overheal, maxHp: party.get(e.unit).maxHp })
@@ -330,7 +341,7 @@ class Trial {
           // HP an ally spends on itself stops at 1 HP (`Party.consumeHp`).
           const hp = this.hp.get(step.unit)!
           this.setHp(step.unit, Math.max(Math.min(1, hp), hp - step.amount), index)
-        } else this.setHp(step.unit, this.hp.get(step.unit)! - step.amount, index)
+        } else this.setHp(step.unit, this.hp.get(step.unit)! - step.amount, index, step.negativeHpFloor)
         return
       case 'attack':
         this.attack(step, index)
@@ -390,13 +401,13 @@ class Trial {
       if (!this.up(r.to)) continue
       const moved = own * r.share
       own -= moved
-      this.hit(r.to, moved * r.factor, index)
+      this.hit(r.to, moved * r.factor, index, a.negativeHpFloor)
     }
-    this.hit(unit, own, index)
+    this.hit(unit, own, index, a.negativeHpFloor)
   }
 
   /** A hit: the shields absorb up to the largest and every shield loses the amount (as `Party`), the rest comes off HP. */
-  private hit(unit: UnitId, amount: number, index: number): void {
+  private hit(unit: UnitId, amount: number, index: number, negativeHpFloor?: number): void {
     if (!this.up(unit) || !(amount > 0)) return
     const shields = this.shields.get(unit)!
     const absorbed = Math.min(amount, Math.max(0, ...shields.values()))
@@ -404,10 +415,17 @@ class Trial {
       if (value - amount > EPSILON) shields.set(key, value - amount)
       else shields.delete(key)
     }
-    this.setHp(unit, this.hp.get(unit)! - (amount - absorbed), index)
+    this.setHp(unit, this.hp.get(unit)! - (amount - absorbed), index, negativeHpFloor)
   }
 
-  private setHp(unit: UnitId, hp: number, index: number): void {
+  /** `negativeHpFloor`: negative HP allowed (to -that x Max HP), so no down (the engine's `Party.takeDamage` under `allowNegativeHp`). */
+  private setHp(unit: UnitId, hp: number, index: number, negativeHpFloor?: number): void {
+    if (negativeHpFloor !== undefined) {
+      const next = Math.max(hp, -negativeHpFloor * this.maxHp.get(unit)!)
+      this.hp.set(unit, next)
+      this.lowest.set(unit, Math.min(this.lowest.get(unit) ?? Infinity, next))
+      return
+    }
     const next = hp <= EPSILON ? 0 : hp
     this.hp.set(unit, next)
     this.lowest.set(unit, Math.min(this.lowest.get(unit) ?? Infinity, next))

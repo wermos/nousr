@@ -118,9 +118,9 @@ describe('rage-state', () => {
     const irate: number[] = []
     b.timeline.bus.on('enemyAttackDone', () => irate.push(rageOf(b, 'enemy1')!.irate), { priority: -1 })
     b.run()
-    // a at 100 starts the rage (3). r1 at once: 5, then at 166.7: 7, 233.3: 8 = max -> chase at once (not counted), 0.
+    // a at 100 starts the rage (3, right after that attack: review EA-5). r1 at once: 5, then at 166.7: 7, 233.3: 8 = max -> chase at once (not counted), 0.
     expect(log.slice(0, 6)).toEqual(['100 a', '100 r1', '166.7 r1', '233.3 r1', '233.3 chase', '300 r1'])
-    expect(irate.slice(0, 6)).toEqual([0, 5, 7, 8, 8, 2])
+    expect(irate.slice(0, 6)).toEqual([3, 5, 7, 8, 8, 2])
   })
 
   it('counter: each ally action that attacks takes 1 off below the max; taken to 0: Toughness lost, delayed, reset', () => {
@@ -161,6 +161,65 @@ describe('rage-state', () => {
     expect(log).toContain('200 enemy2:bite')
     expect(rageOf(b, 'enemy1')).toMatchObject({ ownerRaging: false })
     expect(b.timeline.modifiers.on('enemy1').some((m) => m.id === RAGE_SPD)).toBe(false)
+  })
+
+  it('the count reached while it is Weakness Broken still starts the rage, with its own part: it acts at once (review EA-1)', () => {
+    // RageControllerV2: Hoolay's Skill07 only when not broken, else the level's RageStart; both give every Moon Rage unit RageMarkV2 and the
+    // RageListener gives the owner its part with no Break check (SetActionDelay 0, RageStatus, BloodRage).
+    const [a, r1] = [atk('a'), atk('r1')]
+    const minion: EnemySpec = { profile: { id: 'wolf', level: 95, atk: 100, spd: 100, hp: 1e6, toughness: 90, res: 0.2, controlRes: 0, attacks: [atk('bite')], pattern: [atk('bite')] }, name: 'wolf', weaknesses: ['Fire'], rank: 'minion' }
+    const spec = boss([a, r1], [a], [rage({ triggerAttacks: 1, pattern: ['r1'], countdownSpd: 1 })], {}, { spd: 50, toughness: 60 })
+    const b = new Battle({
+      members: [ally(200, true, 30)],
+      policy: [{ unit: 'a', use: 'basic', when: [] }],
+      profile: spec.profile,
+      enemyCount: 1,
+      weaknesses: ['Fire'],
+      cycles: 1,
+      start: { energy: 0, skillPoints: 3, techniques: false },
+      kernel,
+      stage: { id: 'rage', waves: [[spec, minion]], targeting: 'highest-hp' },
+    })
+    const log: string[] = []
+    let brokenAtRage: boolean | undefined
+    b.timeline.bus.on('enemyAction', (e) => {
+      log.push(`${Math.round(b.timeline.now * 10) / 10} ${e.enemy === 'enemy1' ? '' : `${e.enemy}:`}${e.attack}`)
+      if (e.enemy === 'enemy2' && brokenAtRage === undefined) brokenAtRage = b.enemies.isBroken('enemy1')
+    })
+    b.run()
+    // The ally (SPD 200, 30 Toughness a hit) breaks the boss at AV 100; the wolf's bite at 100 is the count: the boss, broken, rages and
+    // acts at once (its turn ends the break), in its rage pattern.
+    expect(brokenAtRage).toBe(true)
+    expect(log.slice(0, 2)).toEqual(['100 enemy2:bite', '100 r1'])
+    expect(rageOf(b, 'enemy1')).toMatchObject({ raging: true, ownerRaging: true, count: 0 })
+  })
+
+  it("the rage starts right after the attack that reaches the count, before the next action of the attacker's turn (review EA-5)", () => {
+    const [a, b2, r1] = [atk('a'), atk('b'), atk('r1')]
+    const { b, log } = run(boss([a, b2, r1], [a, b2], [rage({ triggerAttacks: 1, pattern: ['r1'], countdownSpd: 1 })], { oneMorePerTurn: { extra: 1 } }), 1)
+    const spdAt: number[] = []
+    b.timeline.bus.on('enemyAction', () => spdAt.push(b.timeline.spd('enemy1')), { priority: -1 })
+    b.run()
+    // Two actions a turn: 'a' at 100 starts the rage, so its extra action is already the rage pattern at the rage SPD; then it acts at once.
+    expect(log.slice(0, 4)).toEqual(['100 a', '100 r1', '100 r1', '100 r1'])
+    expect(spdAt.slice(0, 2)).toEqual([100, 150])
+  })
+
+  it('counter at its max while an action block holds it: no Lupine Chase and the count stays at the max; the next enemy attack after the block sets it off (review EA-3)', () => {
+    const [a, r1, chase] = [atk('a'), atk('r1'), atk('chase')]
+    const def = rage({
+      triggerAttacks: 1, pattern: ['r1'], countdownSpd: 1,
+      counter: { start: 3, max: 8, perEnemyAttack: 1, perOwnAttack: 1, perAllyAttack: 1, attack: 'chase', atZero: { toughness: 0, delay: 0, reset: 4 } },
+    })
+    const { b, log } = run(boss([a, r1, chase], [a], [def]), 3)
+    b.enemies.addActionBlock(() => b.timeline.now < 250)
+    const irate: string[] = []
+    b.timeline.bus.on('enemyAttackDone', (e) => irate.push(`${e.attack} ${rageOf(b, 'enemy1')!.irate}`), { priority: -1 })
+    b.run()
+    // As in the counter test, the max is reached at 233.3, but blocked: no chase, still 8. The next attack (300) asks again: chase, then 0.
+    expect(log.slice(0, 6)).toEqual(['100 a', '100 r1', '166.7 r1', '233.3 r1', '300 r1', '300 chase'])
+    expect(irate.slice(0, 6)).toEqual(['a 3', 'r1 5', 'r1 7', 'r1 8', 'r1 8', 'chase 8'])
+    expect(rageOf(b, 'enemy1')!.irate).toBeLessThan(8)
   })
 
   it('the summon timer is pushed back by summonTimerDelay when the rage starts', () => {

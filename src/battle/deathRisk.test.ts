@@ -171,6 +171,18 @@ describe('simulateDeathRisk: HP, heals, shields', () => {
     expect(lowest(spent, 'a')).toBe(1)
   })
 
+  it('negative HP allowed (a negative-hp stage, AS 3023 node 2): DMG takes HP to the floor and downs no one (review DR-1)', () => {
+    // 1,500 DMG on 1,000 HP: downed without the floor; with -100% Max HP allowed it stops at -1,000 and stays up. A DoT the same.
+    const base = attack('single', { a: 1500 })
+    const hit = { ...base, allies: base.allies.map((x) => ({ ...x, maxHp: 1000 })) }
+    expect(pDown(run(trace([unit('a', 1000)], [hit]), 20), 'a')).toBe(1)
+    const floored = run(trace([unit('a', 1000)], [{ ...hit, negativeHpFloor: 1 }, { ...hit, at: 20, negativeHpFloor: 1 }]), 20)
+    expect(pDown(floored, 'a')).toBe(0)
+    expect(lowest(floored, 'a')).toBe(-1000)
+    const dot = run(trace([unit('a', 100)], [{ type: 'loss', at: 1, unit: 'a', amount: 150, cause: 'damage', negativeHpFloor: 1 }]), 20)
+    expect([pDown(dot, 'a'), lowest(dot, 'a')]).toEqual([0, -50])
+  })
+
   it('a redirect moves its share to the receiver before the hit lands', () => {
     const hit = attack('single', { a: 200, f: 200 }, {}, { forced: 'a' })
     hit.allies[0]!.redirects = [{ to: 'f', share: 0.65, factor: 0.5 }]
@@ -306,6 +318,26 @@ describe('DeathRiskRecorder', () => {
     expect(heals.length).toBeGreaterThan(0)
     expect(heals[0]).toEqual(expect.objectContaining({ unit: 'b', amount: 5000, maxHp: 1000 }))
     expect(t.steps.some((s) => s.type === 'loss')).toBe(false)
+  })
+
+  it('records the negative-HP floor on attacks while the party allows it, with a note (review DR-1)', () => {
+    const members = [member('a', 'Hunt')]
+    const plain = recorded([atk('hit')], members)
+    expect(plain.t.steps.some((s) => s.type === 'attack' && s.negativeHpFloor !== undefined)).toBe(false)
+    const profile: EnemyProfile = { id: 'boss', level: 95, atk: 100, spd: 150, hp: 1e12, toughness: 600, res: 0.2, controlRes: 0, attacks: [atk('hit')], pattern: [atk('hit')] }
+    const b = new Battle({
+      members, policy: [{ unit: 'a', use: 'basic', when: [] }], profile, enemyCount: 1, weaknesses: ['Fire'], cycles: 1,
+      start: { energy: 0, skillPoints: 3, techniques: false }, kernel,
+      stage: { id: 'risk', waves: [[{ profile, name: 'boss', weaknesses: ['Fire'], rank: 'boss' }]], targeting: 'highest-hp' },
+    })
+    const rec = new DeathRiskRecorder(b)
+    b.party.allowNegativeHp(1)
+    b.run()
+    const t = rec.trace()
+    const attacks = t.steps.filter((s): s is TraceAttack => s.type === 'attack')
+    expect(attacks.length).toBeGreaterThan(0)
+    expect(attacks.every((x) => x.negativeHpFloor === 1)).toBe(true)
+    expect(t.notes.join(' ')).toMatch(/negative HP allowed/)
   })
 
   it('records shields set and removed', () => {

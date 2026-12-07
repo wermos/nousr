@@ -116,11 +116,13 @@ export const INTERACTIONS = {
       },
       covers: ['moon-rage'],
       source: `${LYCAN}: MMonster_W2_Lycan_RageControllerV2 (added by Hoolay's PassiveSkillInitiate, MaxAttackCount = SkillP01[2]): OnListenAfterAttack of TeamDark ` +
-        `while the level has no MMonster_W2_Lycan_RageStatus: Wolf_AttackCount +1; at Wolf_MaxAttackCount: 0 and the rank-4 Moon Rage unit not broken inserts ` +
-        `${LYCANKING} Skill07 (RageMarkV2 on every Moon Rage unit, CreateBattleEvent 20009, level RageStatus); Hoolay's RageListener on RageMarkV2: SetActionDelay 0 ` +
+        `while the level has no MMonster_W2_Lycan_RageStatus: Wolf_AttackCount +1; at Wolf_MaxAttackCount: 0, then (TurnInsertAbility at MonsterChangeState, ` +
+        `right after that attack) the rank-4 Moon Rage unit if not STAT_CTRL / Break / DisableAction inserts ${LYCANKING} Skill07, else (no rank-3 unit) the level ` +
+        `inserts BattleEventAbility_Monster_Lycan_RageStart on the attacker or a random Moon Rage unit; both: RageMarkV2 on every Moon Rage unit (no Break ` +
+        `filter), CreateBattleEvent 20009, level RageStatus; Hoolay's RageListener OnModifierAdd RageMarkV2 (no Break check): SetActionDelay 0 ` +
         `(+ ModifyCurrentSkillDelayCost 0), MMonster_W2_LycanKing_00_RageStatus (SpeedAddedRatio SkillP01[0], phase 2 RageStatusPhase2 SkillP01[3]; AIFlag 5 = the AI's ` +
         `5-10 loop), BloodRage (Irate: OnStack SkillP02[1]; OnAfterAttack +1 and OnListenAfterAttack TeamDark +1, TeamLight -1 below the max; at ` +
-        `WolfBoss_BloodRageMaxCount = SkillP02[0] TurnInsertAbility Skill05 at its aggro target, which sets the count 0; from above 0 to 0: insert StanceDamage = ` +
+        `WolfBoss_BloodRageMaxCount = SkillP02[0] TurnInsertAbility Skill05 at its aggro target if not STAT_CTRL / Break / DisableAction (AbortBehaviorFlags the same; else the count stays at the max and the next enemy attack asks again), which sets the count 0; from above 0 to 0: insert StanceDamage = ` +
         `ModifyActionDelay SkillP02[4], DamageStance SkillP02[2] forced, count SkillP02[3]); BattleEvent 20009 (Speed x HardLevel) BattleEventAbility_Monster_Lycan_Rage: OnAdd ` +
         `SetActionDelay 1 (first turn after a full gauge), the summon event's ActionDelay + 0.1, OnPhase1 inserts RageFinish (RageMarkV2 and RageStatus removed); ` +
         `RageMarkV2 OnBeingBreak removes itself (its own part ends); Hoolay's RageListener OnListenCharacterCreate gives its wolftroopers RageStatusEnhance, whose rage ` +

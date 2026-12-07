@@ -7,8 +7,10 @@
 // action (LifeTime 1, it steps at the end of the action phase); `OneMorePerTurn` adds `OneMore` to its owner at the start of each of
 // its turns (OnPhase1) and holds `OneMoreCount`, the extra actions still owed (OnActionEnd -1, reset at the turn's end; added with no
 // value it starts at 0). A skill that gives extra actions adds `OneMore` and/or sets `OneMorePerTurn.OneMoreCount` to n
-// (SetModifierDynamicValue). Several skills branch on "already holds OneMore" (ByIsContainModifier OneMore): the branch read is the one
-// a monster is in when it uses the skill as the FIRST action of its turn: holding OneMore when it holds `OneMorePerTurn`, not otherwise.
+// (SetModifierDynamicValue). Several skills branch on "already holds OneMore" (ByIsContainModifier OneMore): for a holder of
+// `OneMorePerTurn` both branches are read and the entry is `{ first, other }` when they differ (the turn's first action holds OneMore; a
+// later one does not, unless a skill before it added a `OneMore` with a LifeTime that covers it: `holds_after`; review EA-2, the Judge's
+// Glower: 2 / 1, Monster_W4_Serpent_01_Skill03_Phase02); a monster without `OneMorePerTurn` reads the "does not hold" branch.
 //
 // Reading (2026-12-07, framework ledger 74): a holder of OneMorePerTurn takes `HOLDER_EXTRA_ACTIONS_PER_TURN` extra action(s) every
 // turn, each the next step of its own order, and max(that, n) after a skill that sets OneMoreCount n; a skill (or the AI decision that
@@ -72,28 +74,63 @@ function countIn(list) {
   return n
 }
 
-/** The extra actions a skill's abilities give, with the OneMore branch chosen by `holdsAtStart`. */
+/** The longest LifeTime (in actions; 1 when not given) of a `OneMore` a task list adds to the caster, 0 when it adds none. */
+function lifeIn(list) {
+  let life = 0
+  for (const t of tasksOf(list)) {
+    if (type(t) === 'AddModifier' && named(t.ModifierName) === 'OneMore' && onSelf(t)) {
+      const x = fixed(t.LifeTime) ?? (typeof t.LifeTime === 'number' ? t.LifeTime : undefined)
+      life = Math.max(life, typeof x === 'number' && x >= 1 ? x : 1)
+    }
+  }
+  return life
+}
+
+/**
+ * The extra actions a skill's abilities give (`n`, undefined when none), with the OneMore branch chosen by `holdsAtStart`, and `holds`:
+ * how many of the actions after it still hold `OneMore` (the LifeTime of a `OneMore` it adds, less the action that adds it; the Judge's
+ * Glower adds one with LifeTime 2 in its "holds OneMore" branch, so the action after it holds it too).
+ */
 function skillCount(abilities, holdsAtStart) {
   let n
+  let life = 0
+  const take = (list) => {
+    const c = countIn(list)
+    if (c !== undefined) n = Math.max(n ?? 0, c)
+    life = Math.max(life, lifeIn(list))
+  }
   const visit = (list, depth = 0) => {
     if (!Array.isArray(list) || depth > 12) return
     for (const t of list) {
       if (!t || typeof t !== 'object') continue
       if (type(t) === 'PredicateTaskList' && type(t.Predicate) === 'ByIsContainModifier' && named(t.Predicate.ModifierName) === 'OneMore') {
         const yes = t.Predicate.Inverse === true ? !holdsAtStart : holdsAtStart
-        const c = countIn(yes ? t.SuccessTaskList : t.FailedTaskList)
-        if (c !== undefined) n = Math.max(n ?? 0, c)
+        take(yes ? t.SuccessTaskList : t.FailedTaskList)
         continue
       }
-      if (['SetModifierDynamicValue', 'AddModifier'].includes(type(t))) {
-        const c = countIn([t])
-        if (c !== undefined) n = Math.max(n ?? 0, c)
-      }
+      if (['SetModifierDynamicValue', 'AddModifier'].includes(type(t))) take([t])
       for (const k of ['TaskList', 'SuccessTaskList', 'FailedTaskList', 'OnSuccess']) if (Array.isArray(t[k])) visit(t[k], depth + 1)
     }
   }
   for (const a of abilities) visit(a.OnStart)
-  return n
+  return { n, holds: Math.max(0, life - 1) }
+}
+
+/**
+ * A skill's `extra_turns` entry: a plain count when the skill gives the same whether or not the action holds `OneMore`, else (a holder
+ * whose skill branches on it: review EA-2, the Judge's Glower 2 as a turn's first action, 1 otherwise, Monster_W4_Serpent_01_Skill03_Phase02)
+ * `{ first, other }` (the "holds OneMore" and the other branch), with `holds_after` `{ first, other }` when the branch leaves `OneMore` on
+ * the next action(s). A non-holder never holds OneMore at its first action: its plain count.
+ */
+function extraTurnsEntry(abilities, holder) {
+  const yes = skillCount(abilities, holder)
+  if (!holder) return yes.n !== undefined && yes.n > 0 ? yes.n : undefined
+  const no = skillCount(abilities, false)
+  const first = yes.n ?? 0
+  const other = no.n ?? 0
+  if (first === other && yes.holds === 0 && no.holds === 0) return first > 0 ? first : undefined
+  if (first === 0 && other === 0) return undefined
+  return { first, other, ...((yes.holds > 0 || no.holds > 0) && { holds_after: { first: yes.holds, other: no.holds } }) }
 }
 
 /** A modifier's callbacks for `events` (ability Modifiers or an ability file's GlobalModifiers: phases.mjs abilityIndex). */
@@ -161,8 +198,8 @@ export function decodeExtraTurns(jsonConfig, { aiPath, phaseEntries = [] } = {})
     if (!/^Skill\d+$/.test(s.Skill)) continue
     const key = s.Skill.toLowerCase()
     const abilities = own(s.AbilityList ?? [])
-    const n = skillCount(abilities, perTurnHolder)
-    if (n !== undefined && n > 0) extraTurns[key] = n
+    const entry = extraTurnsEntry(abilities, perTurnHolder)
+    if (entry !== undefined) extraTurns[key] = entry
     const gone = [...abilities.flatMap((a) => removed(a.OnStart)), ...(byAi.get(key) ?? [])]
     const brought = abilities.flatMap((a) => added(a.OnStart)).filter((m) => m !== 'OneMore' && m !== 'OneMorePerTurn')
     if (gone.includes('OneMorePerTurn') || brought.some((m) => onAdd(m) === 'removes')) stops.add(key)
@@ -187,7 +224,7 @@ export function decodeExtraTurns(jsonConfig, { aiPath, phaseEntries = [] } = {})
     extraTurns,
     perTurn,
     perTurnHolder,
-    source: `${jsonConfig}: ${Object.keys(extraTurns).length ? `skill abilities set OneMorePerTurn.OneMoreCount or add OneMore (${Object.entries(extraTurns).map(([k, n]) => `${k} ${n}`).join(', ')}); ` : ''}` +
-      `branch "holds OneMore" read as ${perTurnHolder ? 'true (its passive adds OneMorePerTurn)' : 'false'} (tools/gamedata/stages/extra-actions.mjs)`,
+    source: `${jsonConfig}: ${Object.keys(extraTurns).length ? `skill abilities set OneMorePerTurn.OneMoreCount or add OneMore (${Object.entries(extraTurns).map(([k, n]) => `${k} ${typeof n === 'number' ? n : `${n.first} as a turn's first action, ${n.other} otherwise`}`).join(', ')}); ` : ''}` +
+      `branch "holds OneMore" read per action: ${perTurnHolder ? "the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers" : 'never (no OneMorePerTurn)'} (tools/gamedata/stages/extra-actions.mjs)`,
   }
 }

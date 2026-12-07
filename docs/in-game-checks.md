@@ -530,7 +530,11 @@ these readings; the IDs are the reviews' (framework `validation/review-inherited
    icons left. NouSR: a new Type with chance 4/7 per hit; the data may give 1.0 (one step not decoded).
    **AN-C6 Sublimation and out-of-turn enemy actions.** Between his Ultimate and an enemy's own turn, does that enemy (Control RES 0)
    counter or take an inserted action (e.g. the Winged Serpent's Torque Counter after an ally's attack)? Data: `DisableAction` while
-   Sublimation holds, so none is expected. NouSR models no such block (`Enemies.useAttack` does not ask; the kit's debuff is there to read).
+   Sublimation holds, so none is expected. NouSR blocks them (`Enemies.addActionBlock`; review EA-4, 2026-12-07): the game's inserted
+   ATTACKS carry `AbortBehaviorFlags` [STAT_CTRL, Break, DisableAction] (Hoolay's Lupine Chase, the Winged Serpent's Torque Counter), so a
+   blocked insert is dropped, not queued; Lupine Chase is asked again at the next enemy attack (its Irate stays at the max). State changes
+   inserted without those flags (the Guide's Fragrance of Death, a charge-state entry) still run. Check: Hoolay at Irate 7 under
+   Sublimation, an enemy attack: no Lupine Chase until the next enemy attack after Hoolay's turn starts (Sublimation gone).
 4. **TB-C1 Glass Ball.** All four characters' Max HP from the character screen (no Hyacine). Tribbie's Ultimate, then her non-crit Basic
    ATK on one enemy: NouSR now adds 9% of the sum including her own Max HP (about 5% more than without it).
 5. **TB-C2 Two Ultimates in a row.** Two allies with full energy, the second Ultimate queued as the first animation starts. Count her
@@ -611,7 +615,7 @@ her; the Technique is first-wave only (framework review 2026-12, RM-1 / RM-2 / B
 3. **Extra action at Decaying Shadow's opener (DR3).** Settled (framework ledger 74): it attacked on its first turn (0:07.3, ~44 AV).
    The generator now reads a bare `OneMore` a skill adds to the caster as 1 extra action (`extra_turns.skill01: 1`).
 
-## Extra actions, summon timers and Moon Rage (local fork, 2026-12-07; framework ledger 74; checks EA1-EA3, ST1-ST2, MR1-MR5)
+## Extra actions, summon timers and Moon Rage (local fork, 2026-12-07; framework ledger 74; checks EA1-EA4, ST1-ST2, MR1-MR6)
 
 `one_more_per_turn` (tools/gamedata/stages/extra-actions.mjs), `summon-timer` with `phases` (tools/gamedata/stages/summon-events.mjs) and
 `rage-state` (tools/gamedata/stages/interactions.mjs, Hoolay) in the stage files; run by `src/battle/enemies.ts` and
@@ -636,13 +640,21 @@ Rage after the 6th enemy attack of the wave and later uses Lupine Chase.
 7. **Irate (MR2).** +1 per enemy attack, +1 more for Hoolay's own (the game's OnAfterAttack and OnListenAfterAttack both fire for it),
    -1 per ally action that attacks (one per action), only below the threshold 8. Lupine Chase sets it to 0 and does not count itself.
    Check: the Irate number above Hoolay's bar through one rage.
-8. **Rage timing (MR3).** The rage starts after the 6th attack's action (NouSR: after the turn when it is a multi-action enemy turn); Hoolay
-   then acts at once. The countdown (BattleEvent 20009, SPD 105 x 1.32) ends it after one full gauge.
+8. **Rage timing (MR3).** The rage starts right after the 6th attack, inside the attacker's turn (review EA-5: the controller's insert at
+   MonsterChangeState priority comes before the attacker's next OneMore action); Hoolay then acts at once, and if the 6th attack was his
+   first action of a turn, his extra action is already the rage loop (Barrenness) at the rage SPD. Check: J1-type clip, which attack
+   follows Hoolay's 6th. The countdown (BattleEvent 20009, SPD 105 x 1.32) ends it after one full gauge.
 9. **Wolftroopers in Moon Rage (MR4).** With Hoolay standing they take an extra action every turn (RageStatusEnhance adds OneMorePerTurn);
    their Bleed (Sableclaw Massacre) and heal (Eclipse Gnaw) are not modelled (run warning).
 10. **Break in Moon Rage (MR5).** Hoolay's Weakness Break ends his own rage (SPD, the rage loop, Irate); the wolftroopers keep theirs until
    the countdown. Barrenness of Earth Gouged (first action of the rage loop) is an AoE of 50% that delays every ally 20%; its effect on
    Hoolay's own side is not modelled.
+11. **Rage start while Hoolay is broken or controlled (MR6).** Data (review EA-1, 2026-12-07): at the 6th attack the count goes to 0;
+   Hoolay's Skill07 is inserted only if he is not STAT_CTRL / Break / DisableAction, else the level's `BattleEventAbility_Monster_Lycan_RageStart`
+   (on the attacker or a random wolf) starts the rage all the same, and RageMarkV2 lands on Hoolay too, whose RageListener gives his own
+   part with no Break check (SetActionDelay 0: he acts at once, ending his break early; rage SPD, loop, Irate). NouSR follows that.
+   Check: break Hoolay before the 6th enemy attack (count the wolves' and his attacks); does the rage banner come, and does Hoolay act at
+   once and recover from the break?
 
 ## Toughness layers (local fork, 2026-12-07; `toughness_layers` in the stage files, `EnemySpec.toughnessLayers`; checks TL1-TL4)
 

@@ -241,6 +241,8 @@ export interface SkillSummons {
   skill: string
   summons: { key: string, delay: number }[]
   replace: boolean
+  /** Only while fewer than this many enemies stand (a "fewer than N units" guard with N below the field cap: review SU-1). */
+  fieldBelow?: number
   source?: string
 }
 
@@ -683,10 +685,12 @@ export function parseInteractions(
           return []
         })
         if (summons.length === 0) problems.push(`${where}.summons must list at least one summon`)
-        const e: SkillSummons = { kind: 'skill-summons', skill: skill ?? '', summons, replace: raw.replace === true, ...src }
+        const fieldBelow = raw.field_below === undefined ? undefined : num(raw.field_below)
+        if (raw.field_below !== undefined && (fieldBelow === undefined || !Number.isInteger(fieldBelow) || fieldBelow < 1)) problems.push(`${where}.field_below must be a whole number, 1 or more`)
+        const e: SkillSummons = { kind: 'skill-summons', skill: skill ?? '', summons, replace: raw.replace === true, ...(fieldBelow !== undefined && { fieldBelow }), ...src }
         out.push(e)
         readings.push(`${key}: each ${e.skill} summons ${summons.map((s) => `${s.key} (first turn after ${round(s.delay)} gauge)`).join(', ')}` +
-          `${e.replace ? '; the ones it brought with it before leave first' : ''}`)
+          `${e.replace ? '; the ones it brought with it before leave first' : ''}${fieldBelow !== undefined ? `, only while fewer than ${fieldBelow} enemies stand` : ''}`)
         break
       }
       case 'tally-state': {

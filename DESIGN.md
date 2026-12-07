@@ -437,7 +437,8 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   `one_more_per_turn` `{ extra, from_phase?, ends_turn?, stops?, restarts? }` (decoded for any monster by
   `tools/gamedata/stages/extra-actions.mjs`; the per-turn default is its one constant `HOLDER_EXTRA_ACTIONS_PER_TURN`) ->
   `EnemySpec.oneMorePerTurn`: every turn of a holder has `extra` more actions, each the next of its order; a skill's `extra_turns` n is SET
-  over it (the Judge's Glower: 3 actions); an `ends_turn` attack ends the turn's extra actions, a `stops` attack those of later turns too,
+  over it (the Judge's Glower: 3 actions as a turn's first action; a holder's skill that branches on "holds OneMore" is
+  `{ first, other, holds_after? }`, Glower 2 / 1, review EA-2); an `ends_turn` attack ends the turn's extra actions, a `stops` attack those of later turns too,
   until a `restarts` attack (from its next turn). `Enemies.grantOneMorePerTurn` lets a mechanic give it (wolftroopers in Moon Rage). A hand
   rotation that writes its turns (`per_turn`, OneMore chains) gets no `one_more_per_turn`. *Summon timers:* `summon-timer` gains `phases`
   (per phase of its owner, slots of ONE summon of `keys` at `odds`, first turn after `delay`; the engine picks the kind behind its odds share

@@ -599,10 +599,15 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
     const spec = stageBattleSetup({ stage: parseStage(file({}, { boss: { extra_turns: { lock: 2 }, per_turn: 'saw' } })), targeting: 'highest-hp', bigHelp: false }).waves[1]![0]!
     expect(spec.extraTurns).toEqual({ lock: 2 })
     expect(spec.perTurn?.id).toBe('saw')
+    // By branch (review EA-2): { first, other, holds_after } -> { first, other, holdsAfter }.
+    const byBranch = stageBattleSetup({ stage: parseStage(file({}, { boss: { extra_turns: { lock: { first: 2, other: 1, holds_after: { first: 1, other: 0 } }, saw: { first: 1, other: 0 } } } })), targeting: 'highest-hp', bigHelp: false }).waves[1]![0]!
+    expect(byBranch.extraTurns).toEqual({ lock: { first: 2, other: 1, holdsAfter: { first: 1, other: 0 } }, saw: { first: 1, other: 0 } })
   })
 
   it('reports bad values', () => {
     expect(() => boss({ extra_turns: { lock: 0 } })).toThrow(/extra_turns.lock must be a whole number/)
+    expect(() => boss({ extra_turns: { lock: { first: 2 } } })).toThrow(/extra_turns.lock must be a whole number from 1 to 4, or \{ first, other/)
+    expect(() => boss({ extra_turns: { lock: { first: 2, other: 1, holds_after: { first: 1 } } } })).toThrow(/extra_turns.lock must be/)
     expect(() => boss({ lock_on: { lock: { attacks: [] } } })).toThrow(/lock_on.lock must be/)
     expect(() => boss({ per_turn: 'nope' })).toThrow(/"nope" is not one of its attacks/)
     expect(() => boss({ attacks: [{ id: 'saw', target: 'single', multiplier: 6, energy: 15, random_targets: 3 }], pattern: ['saw'], opening: [], extra_actions: {}, conditional: {} })).toThrow(/need an AoE/)
@@ -622,9 +627,10 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
     ])
   })
 
-  it('the generated Judge of Oblivion: Glower gives 2 extra actions (decoded), a 3-attack lock-on at SPD +50%, 180 Toughness per shielded hit', () => {
+  it('the generated Judge of Oblivion: Glower gives 2 extra actions as the first action of a turn, 1 otherwise (decoded), a 3-attack lock-on at SPD +50%, 180 Toughness per shielded hit', () => {
     const judge = loadStage('moc-1036-12-node3').enemies['ichor-memosprite-judge-of-oblivion-4064010']!
-    expect(judge.extraTurns).toEqual({ skill03: 2, skill06: 1 })
+    // Monster_W4_Serpent_01_Skill03_Phase02: holds OneMore -> OneMore LifeTime 2 + OneMoreCount 2; else OneMoreCount 1 (review EA-2).
+    expect(judge.extraTurns).toEqual({ skill03: { first: 2, other: 1, holdsAfter: { first: 1, other: 0 } }, skill06: 1 })
     expect(judge.lockOn.skill03!.attacks.map((a) => a.id)).toEqual(['skill01', 'skill01', 'skill04'])
     expect(judge.lockOn.skill03!.spdPct).toBe(0.5)
     expect(judge.shieldToughness).toEqual({ skill01: 180, skill04: 180 })

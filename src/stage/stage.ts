@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { LockOn, OneMorePerTurn } from '../battle/enemies'
+import type { ExtraTurns, LockOn, OneMorePerTurn } from '../battle/enemies'
 import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
 import { repoPath } from '../paths'
 import type { Element } from '../scenario/types'
@@ -118,8 +118,11 @@ export interface StageEnemy {
   extraActions: Record<string, EnemyAttack[]>
   /** Attack id to the attack used instead when its condition fails. */
   conditional: Record<string, StageConditional>
-  /** After the attack with this id, this many more actions at once, each the next of its order (`extra_turns`; `EnemySpec.extraTurns`). */
-  extraTurns: Record<string, number>
+  /**
+   * After the attack with this id, this many more actions at once, each the next of its order (`extra_turns`; `EnemySpec.extraTurns`):
+   * a count, or `{ first, other, holds_after? }` by whether the action holds OneMore (review EA-2).
+   */
+  extraTurns: Record<string, ExtraTurns>
   /** Using the attack with this id locks on (`lock_on`; `EnemySpec.lockOn`). */
   lockOn: Record<string, LockOn>
   /** The attack with this id on a shielded ally costs it this much Toughness instead (`shield_toughness`). */
@@ -617,7 +620,7 @@ function parseStageEnemy(
   const opening: EnemyAttack[] = []
   const extraActions: Record<string, EnemyAttack[]> = {}
   const conditional: Record<string, StageConditional> = {}
-  const extraTurns: Record<string, number> = {}
+  const extraTurns: Record<string, ExtraTurns> = {}
   const lockOn: Record<string, LockOn> = {}
   const shieldToughness: Record<string, number> = {}
   let perTurn: EnemyAttack | undefined
@@ -646,9 +649,20 @@ function parseStageEnemy(
       }
     }
     if (isRecord(raw.extra_turns)) {
+      const count = (x: unknown, min: number): number | undefined => (num(x) !== undefined && Number.isInteger(x) && (x as number) >= min && (x as number) <= 4 ? x as number : undefined)
       for (const [after, n] of Object.entries(raw.extra_turns)) {
         resolve(after, `${at}.extra_turns`)
-        if (num(n) === undefined || !Number.isInteger(n) || (n as number) < 1 || (n as number) > 4) problems.push(`${at}.extra_turns.${after} must be a whole number from 1 to 4`)
+        if (isRecord(n)) {
+          // By branch (review EA-2): { first, other } extra actions as a turn's first action (holds OneMore) or not; holds_after per branch.
+          const h = n.holds_after
+          const first = count(n.first, 0)
+          const other = count(n.other, 0)
+          const hf = isRecord(h) ? count(h.first, 0) : undefined
+          const ho = isRecord(h) ? count(h.other, 0) : undefined
+          if (first === undefined || other === undefined || (h !== undefined && (hf === undefined || ho === undefined))) {
+            problems.push(`${at}.extra_turns.${after} must be a whole number from 1 to 4, or { first, other, holds_after?: { first, other } } with whole numbers from 0 to 4`)
+          } else extraTurns[after] = { first, other, ...(h !== undefined && { holdsAfter: { first: hf!, other: ho! } }) }
+        } else if (count(n, 1) === undefined) problems.push(`${at}.extra_turns.${after} must be a whole number from 1 to 4`)
         else extraTurns[after] = n as number
       }
     }
