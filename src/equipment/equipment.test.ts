@@ -9,7 +9,7 @@ import type { Kit } from '../kits/kit'
 import type { Rule } from '../scenario/types'
 import { AlongThePassingShore, DanceDanceDance, EQUIPMENT, PioneerDiverOfDeadWaters } from './index'
 import type { EquipmentInstance, LightConeModule, MemberEquipment, SetModule } from './index'
-import { createRegistry, lightConeWithoutBehaviour, resolveEquipment, setWithoutBehaviour } from './index'
+import { attackerEquipmentState, createRegistry, lightConeWithoutBehaviour, resolveEquipment, setWithoutBehaviour, teammateEquipmentState } from './index'
 
 const profile = loadEnemyProfile('generic-moc')
 const noBuild: KernelBuild = { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet: '', planarSphere: '', linkRope: '', substatRolls: {} }
@@ -519,5 +519,26 @@ describe('resolving a member\'s equipment', () => {
   it('a registry refuses duplicates', () => {
     const a = lightConeWithoutBehaviour({ id: '1', name: 'a', reason: 'test' })
     expect(() => createRegistry([a, a])).toThrow(/registered twice/)
+  })
+})
+
+describe('merging a member\'s modules for one request', () => {
+  const at = (states: object[]): EquipmentInstance[] => states.map((s) => ({ attackerState: () => s, teammateState: () => s }))
+  const anyone = {} as Parameters<typeof teammateEquipmentState>[1]
+  const buff = (label: string) => ({ stat: 'ATK_PERCENT' as const, value: 0.1, target: 'team' as const, label })
+
+  it('joins conditionals and buffs in module order; nothing set leaves the field out', () => {
+    expect(attackerEquipmentState(at([{ lightConeConditionals: { a: 1 }, injectedBuffs: [buff('x')] }, {}, { setConditionals: { S: 2 }, lightConeConditionals: { b: true }, injectedBuffs: [buff('y')] }]), 'e', 'm'))
+      .toEqual({ lightConeConditionals: { a: 1, b: true }, setConditionals: { S: 2 }, injectedBuffs: [buff('x'), buff('y')] })
+    expect(attackerEquipmentState(at([{}, {}]), 'e', 'm')).toEqual({})
+    expect(teammateEquipmentState(at([{ teamRelicSet: 'R' }, { teamRelicSet: 'R', teamOrnamentSet: 'O', injectedBuffs: [buff('z')] }]), anyone, 'e', 'm'))
+      .toEqual({ teamRelicSet: 'R', teamOrnamentSet: 'O', injectedBuffs: [buff('z')] })
+  })
+
+  it('stops on two modules setting one key, or giving different team sets', () => {
+    expect(() => attackerEquipmentState(at([{ setConditionals: { S: 1 } }, { setConditionals: { S: 2 } }]), 'e', 'm')).toThrow(/m sets: two equipment modules both set "S"/)
+    expect(() => teammateEquipmentState(at([{ lightConeConditionals: { a: 1 } }, { lightConeConditionals: { a: 1 } }]), anyone, 'e', 'm')).toThrow(/m light cone: two/)
+    expect(() => teammateEquipmentState(at([{ teamRelicSet: 'R' }, { teamRelicSet: 'Q' }]), anyone, 'e', 'm')).toThrow(/m: two equipment modules give different teamRelicSet: R, Q/)
+    expect(() => teammateEquipmentState(at([{ teamOrnamentSet: 'O' }, {}, { teamOrnamentSet: 'P' }]), anyone, 'e', 'm')).toThrow(/different teamOrnamentSet: O, P/)
   })
 })

@@ -241,6 +241,104 @@ describe('talking to the kernel', () => {
     // Two distinct states in the whole battle: marked and not marked.
     expect(result.kernelCalls).toBe(2)
   })
+
+  // The battle's answer cache is keyed by the parts of a request that state can change (`askKernel`, perf 2026-12-07): each part
+  // here alternates between two values from one Basic ATK to the next, so a key that missed it would reuse the first answer.
+  describe('the answer cache tells apart every part of a request that state can change', () => {
+    type Part = 'attacker-conditionals' | 'attacker-light-cone' | 'sets' | 'buffs' | 'teammate-conditionals' | 'teammate-light-cone'
+      | 'team-relic-set' | 'team-ornament-set' | 'extra-hits'
+    const run = (part: Part) => {
+      let phase = 0
+      const on = (p: Part) => part === p && phase === 1
+      const attackerKit: Kit = {
+        ...Striker,
+        create: (bt, self) => {
+          const base = Striker.create(bt, self)
+          return {
+            ...base,
+            actions: { basic: { ...base.actions.basic!, use: () => { phase = 1 - phase; base.actions.basic!.use() } } },
+            attackerState: () => ({
+              ...(on('attacker-conditionals') && { characterConditionals: { p: 1 } }),
+              ...(on('buffs') && { injectedBuffs: [{ stat: 'ATK_PERCENT', value: 0.1, target: 'self', label: 'test' }] }),
+            }),
+          }
+        },
+      }
+      const teammateKit: Kit = {
+        ...Striker,
+        create: (bt, self) => ({
+          ...Striker.create(bt, self),
+          teammateState: () => ({
+            ...(on('teammate-conditionals') && { characterConditionals: { p: 1 } }),
+            ...(on('extra-hits') && { extraHits: [{ id: 'x', damageType: 'ADDITIONAL', scalingStat: 'ATK', multiple: 1 } as ExtraHit] }),
+          }),
+        }),
+      }
+      const lightCone = (state: () => object) => ({ kind: 'lightCone' as const, id: 'lc', name: 'lc', create: () => state() })
+      const attackerGear = lightCone(() => ({
+        attackerState: () => ({ ...(on('attacker-light-cone') && { lightConeConditionals: { p: 1 } }), ...(on('sets') && { setConditionals: { S: 1 } }) }),
+      }))
+      const teammateGear = lightCone(() => ({
+        teammateState: () => ({
+          ...(on('teammate-light-cone') && { lightConeConditionals: { p: 1 } }),
+          ...(on('team-relic-set') && { teamRelicSet: 'R' }),
+          ...(on('team-ornament-set') && { teamOrnamentSet: 'O' }),
+        }),
+      }))
+      const seen = new Map<string, number>()
+      const echo: DamageKernel = {
+        actionDamage(request) {
+          // One damage per distinct request (its JSON without the build), so a reused answer shows.
+          const text = JSON.stringify({ ...request, build: undefined })
+          if (seen.has(text)) throw new Error('the battle asked the same request twice')
+          seen.set(text, seen.size)
+          return fakeResult({ BASIC: [{ damage: 1000 * (1 + seen.size), scaling: 1 }] })
+        },
+      }
+      const { b, dealt } = battle({
+        members: [
+          { ...striker('a'), kit: attackerKit, equipment: { lightCone: attackerGear, sets: [] } },
+          { ...striker('b', 1), kit: teammateKit, equipment: { lightCone: teammateGear, sets: [] } },
+        ],
+        kernel: echo,
+        cycles: 4,
+      })
+      const result = b.run()
+      return { calls: result.kernelCalls, damage: dealt.filter((d) => d.attacker === 'a').map((d) => d.damage) }
+    }
+    it('the attacker (two members whose requests differ only in who attacks)', () => {
+      const seen = new Map<string, number>()
+      const echo: DamageKernel = {
+        actionDamage(request) {
+          const text = JSON.stringify({ ...request, build: undefined })
+          if (!seen.has(text)) seen.set(text, seen.size)
+          return fakeResult({ BASIC: [{ damage: 1000 * (1 + seen.get(text)!), scaling: 1 }] })
+        },
+      }
+      const other = striker('b', 90)
+      const { b, dealt } = battle({
+        members: [striker('a'), { ...other, kernel: { ...other.kernel, unit: { ...other.kernel.unit, characterId: 'striker2' } } }],
+        policy: [...basicOnly, { unit: 'b', use: 'basic', when: [] }],
+        kernel: echo,
+        cycles: 2,
+      })
+      const result = b.run()
+      expect(result.kernelCalls).toBe(2)
+      const by = (who: string) => [...new Set(dealt.filter((d) => d.attacker === who).map((d) => d.damage))]
+      expect(by('a')).toEqual([1000])
+      expect(by('b')).toEqual([2000])
+    })
+    for (const part of ['attacker-conditionals', 'attacker-light-cone', 'sets', 'buffs', 'teammate-conditionals', 'teammate-light-cone',
+      'team-relic-set', 'team-ornament-set', 'extra-hits'] as const) {
+      it(part, () => {
+        const { calls, damage } = run(part)
+        expect(calls).toBe(2)
+        // a's Basic ATKs alternate between the two requests: 2,000 (part on, asked first) and 3,000 (b, at SPD 1, never acts).
+        expect(damage.length).toBeGreaterThanOrEqual(4)
+        damage.forEach((d, i) => expect(d).toBe(i % 2 === 0 ? 2000 : 3000))
+      })
+    }
+  })
 })
 
 /**

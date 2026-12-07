@@ -226,11 +226,37 @@ export function mergeConditionals(
   return merged
 }
 
+/**
+ * `mergeConditionals` over one field of each state, without the intermediate arrays (these run for every member at every price,
+ * perf-2026-12.md). Same result and the same error.
+ */
+function mergeField<S>(states: readonly S[], pick: (s: S) => ConditionalValues | undefined, owner: string, what: string): ConditionalValues | undefined {
+  let merged: ConditionalValues | undefined
+  for (const s of states) {
+    const part = pick(s)
+    if (!part) continue
+    merged ??= {}
+    for (const key of Object.keys(part)) {
+      if (key in merged) throw new Error(`${owner} ${what}: two equipment modules both set "${key}"`)
+      merged[key] = part[key]!
+    }
+  }
+  return merged
+}
+
+/** Each state's `injectedBuffs` in order, joined (the `flatMap` they used to be). */
+function joinBuffs(states: readonly { injectedBuffs?: InjectedBuff[] }[]): InjectedBuff[] {
+  const out: InjectedBuff[] = []
+  for (const s of states) if (s.injectedBuffs !== undefined) for (const b of s.injectedBuffs) out.push(b)
+  return out
+}
+
 export function attackerEquipmentState(instances: readonly EquipmentInstance[], enemy: UnitId, owner: string): AttackerEquipmentState {
-  const states = instances.map((i) => i.attackerState?.(enemy) ?? {})
-  const lightConeConditionals = mergeConditionals(states.map((s) => s.lightConeConditionals), `${owner} light cone`)
-  const setConditionals = mergeConditionals(states.map((s) => s.setConditionals), `${owner} sets`)
-  const injectedBuffs = states.flatMap((s) => s.injectedBuffs ?? [])
+  const states: AttackerEquipmentState[] = []
+  for (const i of instances) states.push(i.attackerState?.(enemy) ?? {})
+  const lightConeConditionals = mergeField(states, (s) => s.lightConeConditionals, owner, 'light cone')
+  const setConditionals = mergeField(states, (s) => s.setConditionals, owner, 'sets')
+  const injectedBuffs = joinBuffs(states)
   return {
     ...(lightConeConditionals && { lightConeConditionals }),
     ...(setConditionals && { setConditionals }),
@@ -244,16 +270,27 @@ export function teammateEquipmentState(
   enemy: UnitId,
   owner: string,
 ): TeammateEquipmentState {
-  const states = instances.map((i) => i.teammateState?.(attacker, enemy) ?? {})
-  const lightConeConditionals = mergeConditionals(states.map((s) => s.lightConeConditionals), `${owner} light cone`)
+  const states: TeammateEquipmentState[] = []
+  for (const i of instances) states.push(i.teammateState?.(attacker, enemy) ?? {})
+  const lightConeConditionals = mergeField(states, (s) => s.lightConeConditionals, owner, 'light cone')
   const one = (pick: (s: TeammateEquipmentState) => string | undefined, what: string) => {
-    const values = states.map(pick).filter((v): v is string => v !== undefined)
-    if (new Set(values).size > 1) throw new Error(`${owner}: two equipment modules give different ${what}: ${values.join(', ')}`)
-    return values[0]
+    let first: string | undefined
+    let differ = false
+    for (const s of states) {
+      const v = pick(s)
+      if (v === undefined) continue
+      if (first === undefined) first = v
+      else if (v !== first) differ = true
+    }
+    if (differ) {
+      const values = states.map(pick).filter((v): v is string => v !== undefined)
+      throw new Error(`${owner}: two equipment modules give different ${what}: ${values.join(', ')}`)
+    }
+    return first
   }
   const teamRelicSet = one((s) => s.teamRelicSet, 'teamRelicSet')
   const teamOrnamentSet = one((s) => s.teamOrnamentSet, 'teamOrnamentSet')
-  const injectedBuffs = states.flatMap((s) => s.injectedBuffs ?? [])
+  const injectedBuffs = joinBuffs(states)
   return {
     ...(lightConeConditionals && { lightConeConditionals }),
     ...(teamRelicSet !== undefined && { teamRelicSet }),

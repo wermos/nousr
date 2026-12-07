@@ -220,6 +220,36 @@ describe('the Top Loot Box roll (SilverWolf999_00_RollItemIndex)', () => {
     expect(() => roll.draw(1.5, 3, 5, 80)).toThrow()
   })
 
+  it('merging equal weight states changes nothing: the same shares as every path of boxes kept apart (chances below 1)', () => {
+    // The reference: each path of triggered / not triggered and effect drawn, never merged.
+    let paths: { w: [number, number, number], p: number }[] = [{ w: [0, 0, 0], p: 1 }]
+    const reference = (p: number, sp: number, cap: number, mmr: number) => {
+      const out = [0, 0, 0]
+      const next: typeof paths = []
+      for (const s of paths) {
+        next.push({ w: s.w, p: s.p * (1 - p) })
+        const w: [number, number, number] = [s.w[0], s.w[1] * kaboomFactor(sp, cap), s.w[2] * beanFactor(mmr)]
+        const sum = w[0] + w[1] + w[2]
+        const chances = sum > 0 ? w.map((x) => x / sum) : [1, 0, 0]
+        chances.forEach((c, i) => {
+          if (!(c > 0)) return
+          out[i]! += s.p * p * c
+          next.push({ w: w.map((x, j) => (j === i ? x * 0.01 : 1)) as [number, number, number], p: s.p * p * c })
+        })
+      }
+      paths = next
+      return out
+    }
+    const roll = new LootBoxDraw()
+    for (const [p, sp, mmr] of [[0.6, 3, 80], [0.5, 1, 30], [0.7, 4, 150], [0.4, 3, 80], [0.9, 5, 30], [0.3, 2, 130]] as const) {
+      const got = roll.draw(p, sp, 5, mmr)
+      const want = reference(p, sp, 5, mmr)
+      close(got.sword, want[0]!)
+      close(got.kaboom, want[1]!)
+      close(got.bean, want[2]!)
+    }
+  })
+
   it('in game (ledger 73): with 4+ Skill Points and Hidden MMR >= 120, a run of boxes alternates Sword and Bean', () => {
     const roll = new LootBoxDraw()
     const shares = [1, 2, 3, 4, 5].map(() => roll.draw(1, 5, 5, 150))
