@@ -862,11 +862,25 @@ export class Battle {
    * Queues an action the game inserts when the battle is entered (K37: `TurnInsertAction` from an `OnEnterBattle` callback, e.g. Dan
    * Heng • Permansor Terrae's Technique Skill). Call it from `onBattleStart`. The queued bodies run in queue order after every
    * member's `onBattleStart` (so after every battle-start effect a kit models there) and before the first Ultimate window and the
-   * first turn; each body performs its own action (`performAction`). It is not a turn: no gauge, no turn events.
+   * first turn; each body performs its own action (`performAction`) or a Technique hit (`techniqueAttack`). It is not a turn: no
+   * gauge, no turn events.
    */
   insertAtBattleStart(body: () => void): void {
     if (this.battleStartInserts === undefined) throw new Error('insertAtBattleStart: the battle has already started (call it from onBattleStart)')
     this.battleStartInserts.push(body)
+  }
+
+  /**
+   * An ally's Technique hit at the start of wave `wave` (the game: `DamageByAttackProperty` with AttackType Maze in an `OnEnterBattle`
+   * callback, e.g. the Trailblazer (Remembrance)'s): `spec` is dealt outside any action (its damage is unattributed: no `actionUsed`,
+   * no energy, no Skill Point), then `techniqueAttack` is emitted for kits that react to any attack of a teammate (Archer's Talent).
+   * Call it at battle entry from an `insertAtBattleStart` body (after every member's `onBattleStart`), or from a `waveStarted` listener.
+   */
+  techniqueAttack(spec: AttackSpec, wave: number): number {
+    if (this.current !== undefined) throw new Error(`techniqueAttack: ${spec.attacker}'s Technique hit came inside an action`)
+    const dealt = this.attack(spec)
+    this.timeline.bus.emit('techniqueAttack', { attacker: spec.attacker, wave, at: this.timeline.now })
+    return dealt
   }
 
   /**
@@ -2039,6 +2053,8 @@ export class Battle {
     const name = rest.join('.')
     if (owner === 'team' && name === 'skill_points') return () => this.skillPointCount
     if (owner === 'battle' && name === 'cycle') return () => this.timeline.cycle
+    // The wave in progress, from 1 (a stage's waves; 1 for an enemy profile, which has one).
+    if (owner === 'battle' && name === 'wave') return () => this.enemies.wave
     if (owner === 'team' && name === 'punchline') return () => this.elation.punchline
     const member = this.members.find((m) => m.key === owner)
     if (member) {

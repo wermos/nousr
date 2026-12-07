@@ -312,6 +312,12 @@ export interface EngineEvents {
    * settle (damage it deals) gets the event again after this one, once that pass is done.
    */
   fieldSettled: { at: number, standing: number }
+  /**
+   * An ally's Technique hit at the start of a wave (`Battle.techniqueAttack`): an attack outside any action (no `actionUsed`), the
+   * game's `DamageByAttackProperty` with AttackType Maze from an `OnEnterBattle` callback. For kits that react to a teammate's attack
+   * whatever it is (Archer's Talent). `wave` counts from 1.
+   */
+  techniqueAttack: { attacker: UnitId, wave: number, at: number }
 
   // ---- the Elation path (src/battle/elation.ts, docs/elation.md). Never emitted for a team that gains no Punchline.
   /**

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Battle } from '../battle/battle'
 import type { BattleSetup, MemberSetup } from '../battle/battle'
+import type { EnemySpec } from '../battle/enemies'
 import type { EngineEvents } from '../engine'
 import { loadEnemyProfile } from '../enemy/profile'
 import { fakeResult } from '../kernel/testing'
@@ -218,6 +219,23 @@ describe('Skill and Circuit Connection', () => {
     expect(t.q('skill_stacks')).toBe(0)
   })
 
+  it('leaves the state when the next wave appears: the Skill that clears a wave ends the turn, and the stacks go (config OnWaveMonster)', () => {
+    // Two waves of one enemy with 5,000 HP: Skill 1 (3,600) and Skill 2 (7,200, 1 stack) clear wave 1 with 3 Skill Points left.
+    const atk = profile.attacks[0]!
+    const foe = (name: string): EnemySpec => ({ profile: { ...profile, id: name, hp: 5000, spd: 1, pattern: [atk] }, name, rank: 'minion' })
+    const t = setup({ setup: { stage: { id: 'two-waves', waves: [[foe('a')], [foe('b')]], targeting: 'highest-hp' } } })
+    t.battle.gainSkillPoints(4)
+    const seq: string[] = []
+    t.battle.timeline.bus.on('turnEnd', (turn) => turn.unit === 'archer' && seq.push('end'))
+    t.battle.timeline.bus.on('waveStarted', () => seq.push('wave 2'))
+    t.battle.timeline.bus.on('actionUsed', (a) => a.actor === 'archer' && seq.push(a.action))
+    const r = t.battle.run()
+    // Turn 1 ends with the kill (no third Skill on wave 2's enemy); his next turn starts a new chain at 0 stacks.
+    expect(seq.slice(0, 5)).toEqual(['skill', 'skill', 'wave 2', 'end', 'skill'])
+    expect(skillActions(r).slice(0, 2).map((a) => a.skillPointsAfter)).toEqual([5, 3])
+    expect(damages(t, 'SKILL').slice(0, 3)).toEqual([3600, 7200, 3600])
+  })
+
   it("Basic ATK is not usable in Circuit Connection, 'end' only in it", () => {
     const t = setup({ policy: [{ unit: 'archer', use: 'skill', when: [{ what: 'archer.circuit', is: false }] }, { unit: 'archer', use: 'basic', when: [] }] })
     t.battle.gainSkillPoints(4)
@@ -288,6 +306,21 @@ describe("Talent: a follow-up after a teammate's attack", () => {
     // No Charge left: nothing.
     t.use('ally', 'basic')
     expect(damages(t, 'FUA')).toHaveLength(1)
+  })
+
+  it("after a teammate's Technique hit (techniqueAttack, outside any action): a follow-up, not for his own and not without a Charge", () => {
+    const t = setup({ withAlly: true, techniques: true })
+    t.start()
+    t.battle.techniqueAttack({ attacker: 'ally', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1, hit: 0, toughness: 0 }] }, 1)
+    expect(damages(t, 'FUA')).toEqual([2000])
+    expect(t.q('charge')).toBe(1)
+    expect(t.battle.skillPoints).toBe(4)
+    t.battle.techniqueAttack({ attacker: 'archer', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1, hit: 0, toughness: 0 }] }, 1)
+    expect(damages(t, 'FUA')).toEqual([2000])
+    t.battle.techniqueAttack({ attacker: 'ally', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1, hit: 0, toughness: 0 }] }, 2)
+    t.battle.techniqueAttack({ attacker: 'ally', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1, hit: 0, toughness: 0 }] }, 2)
+    expect(damages(t, 'FUA')).toEqual([2000, 2000])
+    expect(t.q('charge')).toBe(0)
   })
 
   it('not after an action with no attack, a bare Additional DMG hit, or his own attack', () => {

@@ -6,7 +6,8 @@
 //  1. A passive ability of the monster (character config AbilityList, or a non-SkillNN entry of SkillAbilityList) runs
 //     `CreateBattleEvent EventID=E` (with `DynamicValues`: names the event's abilities read, each a dynamic value of the monster).
 //     Branches are walked with phases.mjs's defaults (a custom-value flag off, a modifier absent).
-//  2. BattleEventConfig E: SPD = `Speed` or the `BaseSpeed` override, times the HardLevelGroup's SPD ratio when `HardLevel`;
+//  2. BattleEventConfig E: SPD = interactions.mjs `battleEventSpd` (the `BaseSpeed` override times the HardLevelGroup's SPD ratio when
+//     `HardLevel`; the `Speed` field unscaled: three videos of Hoolay's "Summon the Pack", policy-study-moc1036-n1.md E1);
 //     its ability's `OnAdd`: `SetActionDelay` 0 = it acts at once when it appears; the modifier it adds to itself runs, at the start of
 //     each of its turns (`OnPhase1`), `TurnInsertAbility X`, behind `ByCompareCharacterNumber AllDarkTeam Less N` = only while its side
 //     has fewer than N units (`field_below`).
@@ -18,22 +19,15 @@
 //     value (summons.mjs `summonedId`), also through a `DefineDynamicValue` of the passive (WolfID01 = WolfSummon01).
 // Evidence: recording 2026.12.07 01.11.22.49 (ledger 74): "Wolftroopers gather around Hoolay" at the start of wave 2 and a
 // wolftrooper acted 1.5 s in (the event acts at once, the summon's DelayRatio 0.15); later "Summon the Pack" summoned again.
-import { readFileSync } from 'node:fs'
-import { EXTRA_DIR, readConfig } from './data.mjs'
+import { readConfig } from './data.mjs'
 import { abilityIndex, predicate } from './phases.mjs'
-import { gameHash } from './interactions.mjs'
-import { datamineFile, v } from '../lib.mjs'
+import { battleEvent, battleEventSpd, gameHash } from './interactions.mjs'
+import { v } from '../lib.mjs'
 
 const type = (x) => (typeof x?.$type === 'string' ? x.$type.replace('RPG.GameCore.', '') : undefined)
 const named = (x) => (typeof x === 'string' ? x : x?.Value)
 const fixedOf = (x) => (x && typeof x === 'object' && x.IsDynamic === false ? v(x.FixedValue) : typeof x === 'number' ? x : undefined)
 const hashOf = (x) => (x?.IsDynamic && x.PostfixExpr?.OpCodes === 'AQAR' ? x.PostfixExpr.DynamicHashes?.[0] : undefined)
-
-let events
-function battleEvent(id) {
-  events ??= new Map(JSON.parse(readFileSync(datamineFile(`${EXTRA_DIR}/ExcelOutput/BattleEventConfig.json`, 'ExcelOutput/BattleEventConfig.json'), 'utf8').replace(/^﻿/, '')).map((e) => [e.BattleEventID, e]))
-  return events.get(id)
-}
 
 /** Walks tasks down the default branches (phases.mjs `predicate` with `phase`); Retarget takes TaskList when its predicate holds. */
 function walk(list, visit, phase, guards = [], depth = 0) {
@@ -167,13 +161,13 @@ export function decodeSummonEvents({ e, skills, keyOf, initialDelayOf, maxPhase 
       for (const s of slots) for (const k of s.keys) keysSeen.add(k)
       phases.push({ phase, summons: slots.map(({ from, ...s }) => s), from: slots.map((s) => s.from) })
     }
-    const spd = row.Speed?.Value ?? row.OverrideProperty?.find((p) => p.PropertyType === 'BaseSpeed')?.Value?.Value
-    if (typeof spd !== 'number') { notes.push(`BattleEventConfig ${ev.id}: no SPD`); }
+    const spd = battleEventSpd(row, ratios)
+    if (spd === undefined) notes.push(`BattleEventConfig ${ev.id}: no SPD`)
     const total = phases.reduce((n, p) => n + p.summons.length, 0)
     if (total === 0 && notes.length === 0) continue
     out.push({
       kind: 'summon-timer',
-      spd: typeof spd === 'number' ? +(row.HardLevel === true ? spd * (ratios?.hardLevel?.spd ?? 1) : spd).toFixed(4) : 0,
+      spd: spd ? +spd.spd.toFixed(4) : 0,
       count: 1,
       acts_on_phase_change: false,
       ...(fieldBelow !== undefined && { field_below: fieldBelow }),
@@ -181,7 +175,7 @@ export function decodeSummonEvents({ e, skills, keyOf, initialDelayOf, maxPhase 
       ...(notes.length && { modelled: false, text: `summon timer not run: ${[...new Set(notes)].join('; ')}` }),
       ...(!actsAtOnce && { acts_at_once: false }),
       covers: [...keysSeen].map((k) => `summon:${k}`),
-      source: `${file}: ${ev.ability} CreateBattleEvent ${ev.id} (BattleEventConfig ${row.Speed ? 'Speed' : 'BaseSpeed'} ${spd}${row.HardLevel ? ' x HardLevel SPD' : ''}; ${actsAtOnce ? 'OnAdd SetActionDelay 0: acts at once' : 'no SetActionDelay 0'}); each turn ${insert}${fieldBelow !== undefined ? ` while AllDarkTeam < ${fieldBelow}` : ''}: ` +
+      source: `${file}: ${ev.ability} CreateBattleEvent ${ev.id} (BattleEventConfig ${spd?.from ?? 'no SPD'}; ${actsAtOnce ? 'OnAdd SetActionDelay 0: acts at once' : 'no SetActionDelay 0'}); each turn ${insert}${fieldBelow !== undefined ? ` while AllDarkTeam < ${fieldBelow}` : ''}: ` +
         phases.map((p) => `phase ${p.phase}: ${p.from.join('; ') || 'none'}`).join(' / ') + ' (tools/gamedata/stages/summon-events.mjs)',
     })
   }
