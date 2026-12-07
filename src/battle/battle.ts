@@ -1982,6 +1982,8 @@ export class Battle {
     const name = rest.join('.')
     if (owner === 'team' && name === 'skill_points') return () => this.skillPointCount
     if (owner === 'battle' && name === 'cycle') return () => this.timeline.cycle
+    // The wave in progress, from 1 (a stage's waves; 1 for an enemy profile, which has one).
+    if (owner === 'battle' && name === 'wave') return () => this.enemies.wave
     if (owner === 'team' && name === 'punchline') return () => this.elation.punchline
     const member = this.members.find((m) => m.key === owner)
     if (member) {
