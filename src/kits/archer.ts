@@ -19,7 +19,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   same turn, so the policy chooses another `skill` or `end`. Each Skill used in Circuit Connection adds one stack of Skill DMG +100%
  *   (E3: 108%), 2 stacks (E6: 3), kept until he leaves it: Skill k of the state is priced with min(k - 1, cap) stacks (Fribbels'
  *   `skillEnhances`). He leaves it after 5 Skills, or when the Skill Points left after a Skill (and everything it set off: Rin Tohsaka's
- *   Joint ATK, his own follow-ups) are fewer than 2. Leaving takes the stacks away and the turn ends.
+ *   Joint ATK, his own follow-ups) are fewer than 2, or when the next wave's enemies appear (the Skill cleared the wave: config
+ *   `MAvatar_Archer_00_BonusTrigger` OnWaveMonster). Leaving takes the stacks away and the turn ends.
  * - End (the "End" skill, id 101509): leaves Circuit Connection and ends the turn. No action, no energy, no Skill Point; it is not an
  *   attack (no `actionUsed`), so nothing that reacts to his actions sees it. Usable only in Circuit Connection.
  * - Ultimate (Unlimited Blade Works): costs 220, +5 energy, 1000% (E5: 1080%) ATK to one enemy, toughness 90, +2 Charge (max 4).
@@ -60,8 +61,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - The Technique's 200% AoE damage (Fribbels has no hit for it); its Charge is modelled.
  * - E2's Quantum Weakness implant: an enemy is weak to Quantum only through the scenario's weaknesses. With weaknesses that leave out
  *   Quantum, an E2+ Archer stops with an error rather than price the hits as against a non-weak enemy.
- * - "After all enemy targets have been defeated in each wave, exits Circuit Connection", the talent's retarget, and Projection
- *   Magecraft's cap being lost when he leaves the field: enemies do not die (S6) and a downed Archer keeps the raised cap.
+ * - The talent's retarget, and Projection Magecraft's cap being lost when he leaves the field: a downed Archer keeps the raised cap.
  * - Ability levels below the maximum: there is no level table for him yet.
  */
 
@@ -167,6 +167,13 @@ export const Archer: Kit = {
       // The turn is over: whatever kept the state up, it does not reach his next turn.
       exitCircuit()
     })
+    // "After all enemy targets have been defeated in each wave, exits Circuit Connection." Config (Avatar_Archer_00_Ability.json): the
+    // state is the modifier MAvatar_Archer_00_BonusTrigger (added by every Skill, Avatar_Archer_00_Skill02_Phase02); its OnWaveMonster
+    // callback is RemoveSelfModifier, and its OnDestroy removes Avatar_Archer_00_BonusSkill02Ready and the Skill DMG stacks
+    // (MAvatar_Archer_00_BPSkill_AddDamagePercentage) and sets MDF_Skill02UseCountInCaps / MDF_InBonus to 0: when the next wave's
+    // enemies appear the chain and its stacks are gone, and the turn ends after the Skill that cleared the wave. Creator clears of MoC
+    // 1036 node 1 (framework showcases archer-3cost 1:38, archer-5cost 2:04): no further Skill after the wave-1 kill.
+    timeline.bus.on('waveStarted', () => exitCircuit())
 
     // Guardian.
     timeline.bus.on('skillPointsChanged', (change) => {
