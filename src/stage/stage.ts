@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { ExtraTurns, LockOn, OneMorePerTurn } from '../battle/enemies'
+import type { ExtraTurns, LockOn, OneMorePerTurn, OwnBreak } from '../battle/enemies'
 import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
 import { repoPath } from '../paths'
 import type { Element } from '../scenario/types'
@@ -140,6 +140,8 @@ export interface StageEnemy {
   initialDelay?: number
   /** Toughness layers when more than 1 (`toughness_layers`, MonsterTemplateConfig StanceCount; `EnemySpec.toughnessLayers`). */
   toughnessLayers?: number
+  /** Its own Break DMG for a layer its own Toughness reduction empties (`own_break`; `EnemySpec.ownBreak`). */
+  ownBreak?: OwnBreak
   maxPhase: number
   /**
    * The phases (`EnemyPhase`), phase 1 first, when the file decodes them. Left out, a multi-phase enemy fights its whole life in
@@ -539,7 +541,18 @@ function parseStageEnemy(
   }
   const toughnessLayers = typeof layers === 'number' && Number.isInteger(layers) && layers > 1 ? layers : undefined
   if (toughnessLayers !== undefined) {
-    assumptions.push(`${key}: ${toughnessLayers} Toughness layers of ${toughness} each; emptying one before the last deals the attacker's Break DMG and is no break (decoded from game data); Toughness reduction past a layer's rest carries into the next layer, each emptied layer its Break DMG (chosen on the two Judge anchors; IN-GAME CHECK TL1)`)
+    assumptions.push(`${key}: ${toughnessLayers} Toughness layers of ${toughness} each; emptying one before the last deals the attacker's Break DMG and is no break (decoded from game data); Toughness reduction past a layer's rest carries into the next layer, each emptied layer its Break DMG (measured, TL1); a layer its own Toughness reduction empties deals its own Break DMG (own_break; decoded, popups measured, TL2 / TL3), without the allies' Vulnerability / DEF reduction (approximation, TL4)`)
+  }
+  // `own_break` { element, multiplier, base_damage }: the enemy's own Break DMG for a layer its own reduction empties.
+  let ownBreak: OwnBreak | undefined
+  if (raw.own_break !== undefined) {
+    const o = raw.own_break
+    const e = isRecord(o) ? element(o.element) : undefined
+    const multiplier = isRecord(o) ? num(o.multiplier) : undefined
+    const baseDamage = isRecord(o) ? num(o.base_damage) : undefined
+    if (e === undefined || multiplier === undefined || !(multiplier > 0) || baseDamage === undefined || !(baseDamage > 0)) {
+      problems.push(`${at}.own_break must be { element, multiplier > 0, base_damage > 0 } (MonsterTemplateConfig StanceType, StanceCountDown_<element>, AvatarBreakDamage)`)
+    } else ownBreak = { element: e, multiplier, baseDamage }
   }
   const level = num(raw.level) ?? stageLevel
 
@@ -796,6 +809,7 @@ function parseStageEnemy(
     ...(voracityPattern !== undefined && voracityPattern.length > 0 && { voracityPattern }),
     ...(initialDelay !== undefined && initialDelay !== 1 && { initialDelay }),
     ...(toughnessLayers !== undefined && { toughnessLayers }),
+    ...(ownBreak !== undefined && { ownBreak }),
     maxPhase,
     ...(phases !== undefined && { phases }),
     ...(def !== undefined && { def }),

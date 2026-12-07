@@ -152,7 +152,7 @@ describe('reading a stage file', () => {
   it('reads toughness_layers (MonsterTemplateConfig StanceCount): more than 1 is kept, 1 or absent is none, anything else is a problem', () => {
     const s = parseStage(file({}, { boss: { toughness_layers: 4 } }))
     expect(s.enemies.boss!.toughnessLayers).toBe(4)
-    expect(s.assumptions).toContainEqual(expect.stringMatching(/^boss: 4 Toughness layers of 360 each; .*IN-GAME CHECK TL1/))
+    expect(s.assumptions).toContainEqual(expect.stringMatching(/^boss: 4 Toughness layers of 360 each; .*measured, TL1.*own Break DMG/))
     expect(s.enemies.grunt!.toughnessLayers).toBeUndefined()
     expect(parseStage(file({}, { boss: { toughness_layers: 1 } })).enemies.boss!.toughnessLayers).toBeUndefined()
     expect(s.unmodelled).not.toContainEqual(expect.stringMatching(/toughness_layers/))
@@ -163,6 +163,17 @@ describe('reading a stage file', () => {
     const scenarioStage = { stage: s, targeting: 'highest-hp' as const, bigHelp: false }
     expect(stageBattleSetup(scenarioStage).waves[1]![0]!.toughnessLayers).toBe(4)
     expect(stageBattleSetup(scenarioStage).waves[0]![0]!.toughnessLayers).toBeUndefined()
+  })
+
+  it('reads own_break (its own layer Break DMG: StanceType, StanceCountDown_<element> factor, AvatarBreakDamage) into the battle spec', () => {
+    const s = parseStage(file({}, { boss: { toughness_layers: 4, own_break: { element: 'imaginary', multiplier: 0.5, base_damage: 7494.3716 } } }))
+    expect(s.enemies.boss!.ownBreak).toEqual({ element: 'Imaginary', multiplier: 0.5, baseDamage: 7494.3716 })
+    expect(s.enemies.grunt!.ownBreak).toBeUndefined()
+    const scenarioStage = { stage: s, targeting: 'highest-hp' as const, bigHelp: false }
+    expect(stageBattleSetup(scenarioStage).waves[1]![0]!.ownBreak).toEqual({ element: 'Imaginary', multiplier: 0.5, baseDamage: 7494.3716 })
+    for (const bad of [{ element: 'nope', multiplier: 0.5, base_damage: 1 }, { element: 'fire', multiplier: 0, base_damage: 1 }, { element: 'fire', multiplier: 2 }, 3]) {
+      expect(() => parseStage(file({}, { boss: { own_break: bad } })), JSON.stringify(bad)).toThrow(/enemies\.boss\.own_break must be/)
+    }
   })
 
   it('reports every problem together', () => {
@@ -559,6 +570,8 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(judge.toughnessLayers).toBe(4)
     expect(judge.profile.toughness).toBe(360)
     expect(judge.notes).toMatch(/toughness_layers = MonsterTemplateConfig 4064010 StanceCount 4/)
+    // Its own Break DMG (MonsterTemplateConfig StanceType Imaginary; StanceCountDown_Imaginary 0.5; AvatarBreakDamage level 95).
+    expect(judge.ownBreak).toEqual({ element: 'Imaginary', multiplier: 0.5, baseDamage: 7494.3716 })
     const withLayers: string[] = []
     for (const id of ['moc-1036-12-node1', 'moc-1036-12-node2', 'moc-1036-12-node3', 'moc-1037-12-node1', 'moc-1037-12-node2', 'moc-1037-12-node3',
       'pf-2028-4-node1', 'pf-2028-4-node2', 'pf-2028-4-node3', 'as-3023-4-node1', 'as-3023-4-node2', 'as-3023-4-node3']) {

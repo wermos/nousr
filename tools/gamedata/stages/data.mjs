@@ -126,6 +126,8 @@ export function enemyStats(d, monsterId, { eliteGroup, hardLevelGroup, level, ex
     initialDelayRatio: v(tp.InitialDelayRatio),
     // MonsterTemplateConfig StanceCount: Toughness layers ("xN" on the bar), each a full bar of `toughness`. Absent = 1.
     stanceCount: tp.StanceCount ?? 1,
+    // MonsterTemplateConfig StanceType: its own element (the Break DMG of its own Toughness reductions, build-stages.mjs `ownBreak`).
+    stanceType: tp.StanceType,
     ratios: {
       template: { hp: v(tp.HPBase), atk: v(tp.AttackBase), def: v(tp.DefenceBase), spd: v(tp.SpeedBase), toughness: v(tp.StanceBase) },
       monster: { hp: v(m.HPModifyRatio), atk: v(m.AttackModifyRatio), def: v(m.DefenceModifyRatio), spd: v(m.SpeedModifyRatio), toughness: v(m.StanceModifyRatio), ...(flat('Speed') && { spd_value: flat('Speed') }), ...(flat('Stance') && { toughness_value: flat('Stance') }) },

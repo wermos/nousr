@@ -11,6 +11,12 @@ import type { EnemySpec } from './enemies'
 // Toughness layers (local fork 2026-12-07; EnemySpec.toughnessLayers, the game's MonsterTemplateConfig StanceCount): N bars of the
 // profile's toughness; a layer emptied before the last is the attacker's Break DMG and nothing else; only the last is a Weakness Break;
 // recovery and a phase change refill every layer; reduction past a layer's rest carries into the next (TOUGHNESS_LAYER_CARRY_OVER).
+// The enemy's own reductions (`reduceToughness` `by`: the Judge's 180 per Pheasant, its Teethgrind / Saw on a Shield) cross layers the
+// same way and deal ITS Break DMG per layer (EnemySpec.ownBreak); "not below 1" holds on the last layer only (framework ledger 89).
+
+/** Own Break DMG: 1,000 x 0.5 x (0.5 + 60 / 120) = 500, as a plain hit: DEF 0.5 (equal levels) x RES 0.8 (Imaginary, not a weakness) x 0.9 unbroken = 180. */
+const OWN_BREAK = { element: 'Imaginary' as const, multiplier: 0.5, baseDamage: 1000 }
+const OWN_BREAK_DMG = 180
 
 const atk = (id: string, over: Partial<EnemyAttack> = {}): EnemyAttack => ({ id, target: 'single', multiplier: 0, adjacentMultiplier: 0, hits: 1, energy: 0, ...over })
 
@@ -170,8 +176,8 @@ describe('toughness layers', () => {
     expect(s.state()).toEqual({ left: 60, layers: 3, broken: false })
   })
 
-  it('Toughness lost to a mechanic (no attacker) crosses layers the same way, without Break DMG', () => {
-    const s = battle(boss())
+  it('Toughness lost to a mechanic with no attacker decoded crosses layers the same way, without Break DMG', () => {
+    const s = battle(boss({ ownBreak: OWN_BREAK }))
     expect(s.b.enemies.reduceToughness('enemy1', 90)).toBe(false) // 60 + 30 carried into the next layer
     expect(s.state()).toEqual({ left: 30, layers: 2, broken: false })
     expect(s.log).toEqual(['layer 2'])
@@ -181,6 +187,43 @@ describe('toughness layers', () => {
     expect(s.b.enemies.reduceToughness('enemy1', 30)).toBe(true)
     expect(s.state()).toEqual({ left: 0, layers: 0, broken: true })
     expect(s.breakDmg).toEqual([])
+    expect(s.b.enemies.hp('enemy1')).toBe(1e9)
+  })
+
+  it("its own reduction (by itself, TL2): layers cross with carry-over, each emptied layer is ITS Break DMG, no ally's; the last can break", () => {
+    const s = battle(boss({ ownBreak: OWN_BREAK }))
+    const by: (string | undefined)[] = []
+    s.b.timeline.bus.on('toughnessLayerDepleted', (e) => by.push(e.by))
+    expect(s.b.enemies.reduceToughness('enemy1', 150, { by: 'enemy1' })).toBe(false) // 60 + 60 + 30 into the last layer
+    expect(s.state()).toEqual({ left: 30, layers: 1, broken: false })
+    expect(s.log).toEqual(['layer 2', 'layer 1'])
+    expect(by).toEqual(['enemy1', 'enemy1'])
+    expect(s.b.enemies.hp('enemy1')).toBeCloseTo(1e9 - 2 * OWN_BREAK_DMG, 6)
+    expect(s.breakDmg).toEqual([])
+    // The last layer emptied by its own reduction is a Weakness Break (no layer Break DMG: no layer is left).
+    expect(s.b.enemies.reduceToughness('enemy1', 30, { by: 'enemy1' })).toBe(true)
+    expect(s.state()).toEqual({ left: 0, layers: 0, broken: true })
+    expect(s.b.enemies.hp('enemy1')).toBeCloseTo(1e9 - 2 * OWN_BREAK_DMG, 6)
+  })
+
+  it('its own reduction without own_break data stops with an error (no silent missing Break DMG)', () => {
+    const s = battle(boss())
+    expect(() => s.b.enemies.reduceToughness('enemy1', 60, { by: 'enemy1' })).toThrow(/own_break/)
+  })
+
+  it('floor ("not below 1", TL3): layers before the last empty as usual; the last stops at the floor, never a break', () => {
+    const s = battle(boss({ ownBreak: OWN_BREAK }))
+    expect(s.b.enemies.reduceToughness('enemy1', 1000, { by: 'enemy1', floor: 1 })).toBe(false)
+    expect(s.state()).toEqual({ left: 1, layers: 1, broken: false })
+    expect(s.log).toEqual(['layer 2', 'layer 1'])
+    // Already below the floor: it stays.
+    s.b.enemies.reduceToughness('enemy1', 0.5)
+    s.b.enemies.reduceToughness('enemy1', 100, { by: 'enemy1', floor: 1 })
+    expect(s.state()).toEqual({ left: 0.5, layers: 1, broken: false })
+    // On the last layer with more than the floor left: an ordinary reduction above the floor.
+    const t = battle(boss({ ownBreak: OWN_BREAK, toughnessLayers: undefined }))
+    t.b.enemies.reduceToughness('enemy1', 20, { floor: 1 })
+    expect(t.state()).toEqual({ left: 40, layers: 1, broken: false })
   })
 
   it('breakNow empties every layer; resetToughness refills them', () => {
@@ -195,12 +238,24 @@ describe('toughness layers', () => {
     expect(s.state()).toEqual({ left: 60, layers: 3, broken: false })
   })
 
-  it('shieldToughness ("not below 1") floors on the current layer: no layer change, no break', () => {
-    const spec = boss({ shieldToughness: { teeth: 100 } }, { toughness: 60 }, [atk('teeth', { multiplier: 1 })])
-    const s = battle(spec, { spd: 1 })
+  it('shieldToughness (TL3): its own reduction, crossing layers with carry-over and its own Break DMG; not below 1 on the last layer only', () => {
+    // One Teethgrind on the shielded ally: 100 on 60 left: the layer empties, 40 carries into the next (20 left).
+    const spec = (amount: number) => boss({ shieldToughness: { teeth: amount }, ownBreak: OWN_BREAK }, { toughness: 60 }, [atk('teeth', { multiplier: 1 })])
+    const s = battle(spec(100), { spd: 1 })
     s.b.party.setShield('a', 'test', 1e6)
     s.b.run()
-    expect(s.state()).toEqual({ left: 1, layers: 3, broken: false })
-    expect(s.log).toEqual([])
+    expect(s.state()).toEqual({ left: 20, layers: 2, broken: false })
+    expect(s.log).toEqual(['layer 2'])
+    expect(s.b.enemies.hp('enemy1')).toBeCloseTo(1e9 - OWN_BREAK_DMG, 6)
+    // A reduction bigger than every layer: down to 1 on the last, no break.
+    const big = battle(spec(1000), { spd: 1 })
+    big.b.party.setShield('a', 'test', 1e6)
+    big.b.run()
+    expect(big.state()).toEqual({ left: 1, layers: 1, broken: false })
+    expect(big.log).toEqual(['layer 2', 'layer 1'])
+    // No Shield: nothing.
+    const none = battle(spec(100), { spd: 1 })
+    none.b.run()
+    expect(none.state()).toEqual({ left: 60, layers: 3, broken: false })
   })
 })

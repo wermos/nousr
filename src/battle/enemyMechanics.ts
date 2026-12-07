@@ -138,9 +138,9 @@ export class EnemyMechanics {
   /** Parts broken in the action in progress: their summoner pays after it (`PartBroken`). */
   private partBreaks: { part: UnitId, owner: UnitId, def: PartBroken }[] = []
 
-  /** Whether any enemy the stage can field has an interaction this class or `Enemies` runs. */
+  /** Whether any enemy the stage can field has an interaction this class or `Enemies` runs, or Toughness layers (`ownLayerBreak`). */
   static needed(battle: Battle): boolean {
-    return battle.enemies.anySpec((s) => (s.interactions?.length ?? 0) > 0)
+    return battle.enemies.anySpec((s) => (s.interactions?.length ?? 0) > 0 || s.ownBreak !== undefined || (s.toughnessLayers ?? 1) > 1)
   }
 
   constructor(private readonly battle: Battle) {
@@ -148,6 +148,8 @@ export class EnemyMechanics {
     const bus = timeline.bus
     for (const id of [...enemies.ids]) this.appeared(id)
     bus.on('waveStarted', ({ enemies: added }) => { for (const id of added) this.appeared(id) })
+    // A layer emptied by an enemy's own Toughness reduction: that enemy's own Break DMG (`ownLayerBreak`).
+    bus.on('toughnessLayerDepleted', ({ enemy, by }) => { if (by !== undefined) this.ownLayerBreak(by, enemy) })
     bus.on('enemyDefeated', ({ enemy, forced, killer }) => {
       this.traitDefeated(enemy, forced === true, killer !== undefined && battle.party.has(killer.unit) ? killer.unit : undefined)
       if (timeline.has(this.timerId(enemy))) timeline.suspend(this.timerId(enemy))
@@ -174,8 +176,10 @@ export class EnemyMechanics {
       for (const x of this.of<SummonDefeated>(owner, 'summon-defeated')) {
         if (x.summons.length > 0 && !x.summons.includes(name)) continue
         if (x.hpLoss !== undefined && x.hpLoss > 0) enemies.loseHp(owner, x.hpLoss * enemies.maxHp(owner), { consumeBarrier: true })
+        // Its own reduction (Monster_W4_Serpent_01_SummonDeathrattle: DamageStance on the Caster, itself, TriggerCountDown): layers
+        // cross with carry-over and each emptied layer is its own Break DMG (measured, framework ledger 89, TL2).
         if (x.toughness !== undefined && x.toughness > 0 && !(x.unlessBroken === true && enemies.isBroken(owner))) {
-          if (enemies.reduceToughness(owner, x.toughness)) this.mechanicBreak(owner)
+          if (enemies.reduceToughness(owner, x.toughness, { by: owner })) this.mechanicBreak(owner)
         }
       }
     })
@@ -1208,6 +1212,27 @@ export class EnemyMechanics {
     // DEF multiplier at equal levels: (L + 20) / ((L + 20) x (1 - DEF reduction) + (L + 20)) = 1 / (2 - DEF reduction).
     const def = 1 / (1 + Math.max(0, 1 - defPen))
     return amount * def * Math.max(0, 1 - (res - resPen)) * (1 + vuln) * Math.max(0, 1 + final) * mult * toughness
+  }
+
+  /**
+   * `attacker` (an enemy) emptied a Toughness layer of `enemy` that was not its last by its own Toughness reduction: its own Break DMG
+   * (`EnemySpec.ownBreak`). The countdown event goes to the reduction's attacker, the enemy (`DamageStance` AttackerTargetType
+   * ModifierOwnerEntity / the Caster), whose `TriggerStanceCountDown_Monster` runs GlobalTaskListTemplate `StanceCountDown_<StanceType>`:
+   * ByBreakDamage = AvatarBreakDamage(its level) x element factor x (2 + MaxStance / k) / 4 (k = 30, the unresolved hash read as for
+   * an ally, layerBreak in src/battle/battle.ts), priced as `plainHit` (DEF at equal levels, its RES to the element, the DMG taken /
+   * reduction rules on it that hold for any attacker, x0.9 unbroken). Ally debuffs (Vulnerability, DEF reduction) are not in it: they
+   * are attacker-side buffs in the kernel (an approximation; the three measured popups need the team's x1.12-1.30, TL4). Not credited to
+   * an ally (no kill credit, no energy): the game's attacker is the enemy.
+   */
+  private ownLayerBreak(attacker: UnitId, enemy: UnitId): void {
+    const { enemies } = this.battle
+    if (!enemies.has(enemy)) return
+    const own = enemies.specOf(attacker).ownBreak
+    if (own === undefined) {
+      throw new Error(`${attacker} emptied a Toughness layer of ${enemy} by its own Toughness reduction but has no own_break (stage file): its Break DMG cannot be priced`)
+    }
+    const toughnessFactor = 0.5 + enemies.maxToughness(enemy) / 120
+    enemies.takeDamage(enemy, this.plainHit(enemy, own.element, own.baseDamage * own.multiplier * toughnessFactor))
   }
 
   /** An enemy appeared: its phase clock, its ally helper (one per battle: "Allies can only have 1"). */

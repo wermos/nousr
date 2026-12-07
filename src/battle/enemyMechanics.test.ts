@@ -275,6 +275,20 @@ describe('summon-defeated details', () => {
     expect(b.enemies.hp('enemy1')).toBe(2000)
   })
 
+  it("toughness on a layered summoner (TL2): its own reduction, crossing layers with carry-over, each emptied layer its own Break DMG", () => {
+    // Layers of 100; 140 per germ (germs die at AV 100, 200). Germ 1: 100 -> layer 2 at 60; germ 2: 60 - 140 -> layer 1 at 20.
+    // Own Break DMG per layer: 1,000 x 0.5 x (0.5 + 100 / 120) = 666.7 x DEF 0.5 x RES 0.8 (Imaginary) x 0.9 = 240.
+    const timer: EnemyInteraction = { kind: 'summon-timer', spd: 1, count: 2, actsOnPhaseChange: false }
+    const boss = enemy('boss', 10_000, [timer, { kind: 'summon-defeated', summons: [], toughness: 140 }], {
+      summons: [{ spec: germ, count: 1 }], toughnessLayers: 3, ownBreak: { element: 'Imaginary', multiplier: 0.5, baseDamage: 1000 },
+    }, { toughness: 100, spd: 1 })
+    const { b } = battle([[boss]], { cycles: 2 }, 'lowest-hp-first')
+    const seen: string[] = []
+    b.timeline.bus.on('enemyDefeated', () => seen.push(`${b.enemies.toughnessLayersLeft('enemy1')} ${b.enemies.toughness('enemy1')} ${b.enemies.hp('enemy1').toFixed(3)}`))
+    b.run()
+    expect(seen.slice(0, 2)).toEqual(['2 60 9760.000', '1 20 9520.000'])
+  })
+
   it("a break by a summon's defeat delays the summoner by the base 25%", () => {
     // Boss SPD 100 (turns at AV 100, 200, ...); germs die at AV 100, 200 (the ally acts first): the 2nd breaks it before its
     // AV-200 turn, which moves to AV 225; the next at 325.

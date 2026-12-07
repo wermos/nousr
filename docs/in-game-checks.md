@@ -674,9 +674,11 @@ Rage after the 6th enemy attack of the wave and later uses Lupine Chase.
 
 The Judge of Oblivion (MonsterTemplateConfig 4064010, `StanceCount` 4) has four Toughness layers of 360 (internal; 120 on screen). Settled
 by the J3 recording: the bar reads x4 -> x3 -> x2 -> x1 -> Weakness Break in both phases and refills to x4 after recovery. Settled by the
-data: a layer emptied before the last deals the attacker's Break DMG of its own element (Avatar_Common_Ability
-`TriggerStanceCountDown_Monster`, GlobalTaskListTemplate `StanceCountDown_<element>`) and nothing else; a phase change restores every
-layer (Monster_ChangePhase: ResetStance, SetStanceCount).
+data: a layer emptied before the last deals the Break DMG of the reduction's ATTACKER, of the attacker's element, and nothing else (the
+countdown event `OnTriggerStanceCountDown` goes to the attacker: an ally's `TriggerStanceCountDown_Test` from Avatar_Common_PassiveSkill,
+an enemy's `TriggerStanceCountDown_Monster` from Monster_Common_PassiveSkill_StanceBreak_Action; both run GlobalTaskListTemplate
+`StanceCountDown_<element>` while the target still has a layer); a phase change restores every layer (Monster_ChangePhase: ResetStance,
+SetStanceCount).
 
 1. **Carry-over (TL1), SETTLED 2026-12-07** by frame measurement of the J3 and Phainon MoC 12 node 3 recordings (framework ledger 89)
    and the user's observation. Toughness reduction past what a layer has left goes into the next layer, so one big reduction can empty
@@ -686,16 +688,34 @@ layer (Monster_ChangePhase: ResetStance, SetStanceCount).
    345; J3 673.40 Tribbie's Ultimate (60) on 30 -> 330; Phainon video 591.65 Bloodthorn Ferry (18 + 42 as the adjacent target) on 20
    -> 320. Mechanic losses of 180: J3 695.10 a Pheasant kill on 90 -> 270; Phainon 404.73 / 448.77 Pheasant kills on 99 / 74 -> 281 /
    254; Phainon 223.17 / 423.17 the Judge's shield hits on 60 / 119 -> 240 / 299. No counterexample.
-2. **Mechanic losses (TL2).** The Judge's 180 Toughness per Pheasant defeated (DamageStance with `TriggerCountDown`) crosses layers like
-   an attack, with no Break DMG (no ally attacker). Check: a Pheasant kill when the current layer has less than 60 (on screen) left.
-3. **"Not below 1" (TL3).** Teethgrind / Saw on a shielded ally take Toughness off the current layer only, down to 1, never a layer
-   (the Passive_StanceDamage modifier locks its Toughness during its turn: LockStance, StanceValueRatio 0). Check: a shielded hit when
-   the current layer has less than 60 (on screen) left; does the x count drop?
-4. **Layer Break DMG (TL4), matched once.** The number: the kernel's Break DMG for the attacker against the Judge as it stands (not
-   broken: x0.9, one layer's MaxStance in the Toughness multiplier, its 50% DMG reduction while not broken). The formula's divisor (an
-   unresolved hash, read as 30 so that it is the usual 0.5 + MaxToughness / 120) is not decoded. J3: The Herta empties the first layer
-   at 301.7 s and "Break 4449" pops up at 302.0 s; the sim's first layer Break DMG is The Herta's, 4,449 (same account export). Left:
-   one more attacker or element.
+2. **Pheasant kills (TL2), SETTLED 2026-12-07** (framework ledger 89; the earlier reading "no Break DMG" was wrong). The Judge's 180
+   Toughness per Pheasant defeated (Monster_W4_Serpent_01_SummonDeathrattle: `DamageStance` on the Caster, the Judge itself, with
+   `TriggerCountDown`) crosses layers with carry-over, and a layer it empties pops a Break: J3 recording 695.10 s (Tribbie's kill, 90 left
+   -> 270, "Break 3836"); Phainon MoC 12 node 3 recording 404.73 / 448.77 s (Phainon's / Khaslana's kills, 99 / 74 -> 281 / 254,
+   "Break 3672"). WHO deals it: the data says the Judge (the reduction's attacker; `TriggerStanceCountDown_Monster` on the Judge ->
+   `StanceCountDown_Imaginary`, its StanceType), and the numbers agree: the Judge's own Imaginary Break DMG = AvatarBreakDamage(95)
+   7,494.37 x 0.5 x 3.5 x DEF 0.5 (equal levels) x RES 1 (weak to Imaginary) x 0.5 (Expedite Verdict) x 0.9 (unbroken) = 2,951, times
+   the team's Vulnerability: x1.30 (Tribbie's Ultimate zone) = 3,836 (J3, exact); x1.12 (Sparkle's 3 Figment stacks) = 3,305 (the
+   Phainon video's shield hits at 223 / 242 s, exact). The killer's Break DMG does not fit: Tribbie (Quantum x0.5, level 80, RES 20%,
+   with the zone) 1,435 x (1 + her Break Effect); Phainon (Physical x2, with the Figment stacks) 6,182 x (1 + his Break Effect).
+   Modelled: `reduceToughness` `by` + `EnemySpec.ownBreak` (`own_break` in the stage file), priced WITHOUT the allies' debuffs
+   (2,951; see TL4). Open: the Phainon video's later popups (404-449 s) are 3,672 = 3,305 x
+   10/9 (an extra x1.111 from about 250 s on: the Judge's 10% unbroken DMG reduction gone, a DEF -20%, or a phase-2 rule; not found).
+3. **"Not below 1" on shield hits (TL3), SETTLED 2026-12-07** (framework ledger 89; the earlier reading "current layer only, down to 1,
+   never a layer" was wrong). Teethgrind / Saw on a shielded ally take 180 at once (MMonster_W4_Serpent_01_Passive OnModifierAdd of
+   `_Passive_StanceDamage`: `DamageStance` on itself, attacker itself, `TriggerCountDown`) and cross layers with carry-over and a Break
+   popup (the Judge's own, as in TL2): Phainon recording 223.17 s (59 left -> next layer 240, "Break 3305"), 242.6 s (an exact empty,
+   "Break 3305"), 423.17 s (119 -> 299, "Break 3672"). "Will not reduce Toughness below 1" is read as the last layer only (never a
+   Weakness Break by itself): `reduceToughness` `floor: 1`. Not seen yet: a shield hit on the last layer with less than 60 (on screen)
+   left (does it stop at 1?). The `_Passive_StanceDamage` LockStance (StanceValueRatio 0, while it is the Judge's turn) is not modelled
+   (read as what keeps the last layer from breaking).
+4. **Layer Break DMG (TL4), matched for ally attacks and the Judge's own reductions.** An ally's: the kernel's Break DMG for the
+   attacker against the Judge as it stands (not broken: x0.9, one layer's MaxStance in the Toughness multiplier, its 50% DMG reduction
+   while not broken). The formula's divisor (an unresolved hash, read as 30 so that it is the usual 0.5 + MaxToughness / 120) is not
+   decoded. J3: The Herta empties the first layer at 301.7 s and "Break 4449" pops up at 302.0 s; the sim's first layer Break DMG is
+   The Herta's, 4,449 (same account export). The Judge's own (TL2 / TL3): `EnemyMechanics.ownLayerBreak`, 2,951 in the sim; the game
+   adds the team's Vulnerability (x1.12-1.30 in the recordings), which the sim leaves out (the debuffs are attacker-side buffs in the
+   kernel): at most ~900 per layer, under 0.1% of the Judge's HP per fight. Left: one more ally attacker or element; the 10/9 factor.
 
 ## Enemy gaps from the J3 / K3 / J1 recordings (local fork, 2026-12-07; framework ledger 76 / 77; checks BS1, TC1-TC4, RG1, PH1, RV1, FV1-FV2)
 
