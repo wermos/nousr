@@ -491,17 +491,23 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   MonsterTemplateConfig `StanceCount` > 1, with the table in its `notes`; the loader takes a whole number, 1 or more) = that many bars of
   `toughness` each (`EnemySpec.toughnessLayers`; the game's bar shows "xN"). In the current stage files only the Judge of Oblivion has
   any (4; J3: x4 -> x3 -> x2 -> x1 -> Weakness Break in both phases, x4 again after recovery). `Enemies.reduceToughness`: emptying a
-  layer before the last brings in the next one, which takes the excess (carry-over, `TOUGHNESS_LAYER_CARRY_OVER = true`, chosen on the
-  two anchored Judge fights, framework ledger 84; IN-GAME CHECK TL1; one big reduction can empty several layers) and emits
+  layer before the last brings in the next one, which takes the excess (carry-over, `TOUGHNESS_LAYER_CARRY_OVER = true`, settled by
+  frame measurement, framework ledger 89, TL1; one big reduction can empty several layers) and emits
   `toughnessLayerDepleted` - no break, delay, break effect or `weaknessBroken`; `Battle.attack` then deals the attacker's Break DMG
-  (`layerBreak`: the kernel's BREAK against the unbroken enemy; data: Avatar_Common_Ability `TriggerStanceCountDown_Monster` ->
+  (`layerBreak`: the kernel's BREAK against the unbroken enemy; data: the attacker's `TriggerStanceCountDown_Test` (Avatar_Common_PassiveSkill) ->
   GlobalTaskListTemplate `StanceCountDown_<element>`, ByBreakDamage with the Weakness Break's element multipliers and MaxStance;
   J3: The Herta's first layer "Break 4449" in game, 4,449 in the sim).
   Only the last layer emptied is the Weakness Break. Recovery, `resetToughness`, a phase change (Monster_ChangePhase: ResetStance +
-  SetStanceCount) and a respawn refill every layer; `breakNow` empties them all. Toughness lost to a mechanic (the Judge's 180 per
-  Pheasant, DamageStance `TriggerCountDown`) crosses layers the same way without Break DMG (TL2); `shieldToughness` ("not below 1")
-  floors on the current layer and never changes it (TL3). Kits read `toughness` (current layer), `toughnessLayersLeft` (0 while
-  broken) and `toughnessLayers`; the kernel's `maxToughness` stays one layer's bar.
+  SetStanceCount) and a respawn refill every layer; `breakNow` empties them all. **The enemy's own reductions** (`reduceToughness`
+  `by`: the Judge's 180 per Pheasant, Monster_W4_Serpent_01_SummonDeathrattle; its Teethgrind / Saw on a Shield, `shieldToughness`,
+  `_Passive_StanceDamage`; both `DamageStance` with `TriggerCountDown` and the Judge as attacker) cross layers the same way, and each
+  emptied layer deals ITS OWN Break DMG: the countdown event goes to the attacker, here the enemy (`TriggerStanceCountDown_Monster`
+  of Monster_Common_PassiveSkill_StanceBreak_Action -> `StanceCountDown_<StanceType>`); `own_break` in the stage file (generator:
+  StanceType, the template's element factor, AvatarBreakDamage at its level), priced by `EnemyMechanics.ownLayerBreak` as a plain hit
+  without the allies' Vulnerability / DEF reduction (TL2 / TL4; 2,951 for the Judge, the game showed 3,305-3,836 with the team's
+  debuffs). `floor` ("will not reduce Toughness below 1", the shield hits) holds on the LAST layer only: never a Weakness Break (TL3).
+  Both measured in the J3 and Phainon recordings (framework ledger 89). Kits read `toughness` (current layer), `toughnessLayersLeft`
+  (0 while broken) and `toughnessLayers`; the kernel's `maxToughness` stays one layer's bar.
 - **Stage buffs (2026-12-05, docs/stage-buffs.md).** The player-chosen Cacophony (PF) / Finality's Axiom (AS) is the scenario's
   `enemies.stage_buff` (MazeBuff id or name, one of the node's options in the stage file). It is DATA, not per-option code:
   `data/stage-buffs/options.json` (generated: every option's params, text and bound stage ability) and `data/stage-buffs/effects.json`

@@ -53,8 +53,9 @@ import type { Party } from './party'
  *
  * Toughness layers (local fork 2026-12-07, `EnemySpec.toughnessLayers`): an enemy with N layers has N bars of `profile.toughness`
  * each (the game's MonsterTemplateConfig `StanceCount`; the bar shows "xN"). Emptying a layer that is not the last puts the next one,
- * full, in its place and is no break: no delay, no break effect, no `weaknessBroken`, only `toughnessLayerDepleted` (the battle deals
- * the attacker's Break DMG for it). Only emptying the last layer is the Weakness Break. Recovery and a phase change refill every layer.
+ * full, in its place and is no break: no delay, no break effect, no `weaknessBroken`, only `toughnessLayerDepleted`, and the Break DMG
+ * of whoever reduced it: an ally attack's attacker (the battle), or the enemy itself for its own reductions (`reduceToughness` `by`,
+ * `EnemySpec.ownBreak`). Only emptying the last layer is the Weakness Break. Recovery and a phase change refill every layer.
  * See `TOUGHNESS_LAYER_CARRY_OVER`.
  */
 
@@ -96,13 +97,13 @@ export const TOUGHNESS_EPSILON = 1e-9
 
 /**
  * Does Toughness reduction past what a layer has left carry into the next layer? The data does not say: the countdown is engine code
- * (`DamageStance` with `TriggerCountDown`, the `OnTriggerStanceCountDown` event); the configs only show what follows a countdown
- * (Avatar_Common_Ability `TriggerStanceCountDown_Monster`: while the target still has a layer, GlobalTaskListTemplate
- * `StanceCountDown_<element>` deals the attacker's Break DMG). Read as YES (framework ledger 84): the excess goes into the next layer,
- * so one big reduction can empty several layers (each its Break DMG) and break. Chosen on the recordings: both anchored Judge
- * fights match it exactly (J3: cycle 11 with carry-over, 12 without, game 11; the Phainon MoC 12 node 3 anchor: 10 vs 12, game 10);
- * the J3 frames themselves are inconclusive (301.4-302.0 s, 337-338 s). `false` is the other reading (one layer per reduction).
- * IN-GAME CHECK TL1 (docs/in-game-checks.md): a big Toughness hit on the Judge of Oblivion with little left on a layer.
+ * (`DamageStance` with `TriggerCountDown`, the `OnTriggerStanceCountDown` event on the attacker); the configs only show what follows a
+ * countdown (the attacker's `TriggerStanceCountDown_Test` (Avatar_Common_PassiveSkill) or, for an enemy, `TriggerStanceCountDown_Monster`
+ * (Monster_Common_PassiveSkill_StanceBreak_Action): while the target still has a layer, GlobalTaskListTemplate
+ * `StanceCountDown_<element>` deals the attacker's Break DMG). YES, settled by measurement (framework ledger 89, TL1): the excess
+ * goes into the next layer, so one big reduction can empty several layers (each its Break DMG) and break; 10 layer changes in the J3
+ * and Phainon MoC 12 node 3 recordings showed the excess, none against, for ally attacks and the Judge's own reductions alike (first
+ * chosen on the two Judge anchors, ledger 84). `false` is the other reading (one layer per reduction).
  */
 export const TOUGHNESS_LAYER_CARRY_OVER = true
 
@@ -122,6 +123,13 @@ export type Targeting = 'middle' | TargetStrategy
 export type TargetStrategy = 'highest-hp' | 'lowest-hp-first' | 'lowest-max-hp-first'
 export const TARGET_STRATEGIES: readonly TargetStrategy[] = ['highest-hp', 'lowest-hp-first', 'lowest-max-hp-first']
 
+/** `EnemySpec.ownBreak`: the enemy's own Break DMG for a layer its own Toughness reduction empties. */
+export interface OwnBreak {
+  element: Element
+  multiplier: number
+  baseDamage: number
+}
+
 /** One enemy as a stage places it: its own profile, weaknesses, RES and behaviours. */
 export interface EnemySpec {
   profile: EnemyProfile
@@ -134,6 +142,15 @@ export interface EnemySpec {
    * Only emptying the last layer is a Weakness Break; see the Toughness notes above. Left out: 1.
    */
   toughnessLayers?: number
+  /**
+   * The Break DMG this enemy deals when a Toughness reduction of its own (the game's `DamageStance` with `TriggerCountDown`, attacker
+   * itself: the Judge's 180 per Pheasant defeated, its Teethgrind / Saw on a Shield) empties a layer that is not the last: the
+   * countdown event goes to the attacker, here the enemy, whose `TriggerStanceCountDown_Monster` (Monster_Common_PassiveSkill_StanceBreak_Action)
+   * runs GlobalTaskListTemplate `StanceCountDown_<its StanceType>`. `element`: MonsterTemplateConfig StanceType; `multiplier`: that
+   * template's element factor; `baseDamage`: AvatarBreakDamage at the enemy's level (`own_break` in the stage file). See
+   * `Enemies.reduceToughness` (`by`).
+   */
+  ownBreak?: OwnBreak
   /** DMG RES per element when not weak to it; elements left out use `profile.res`. */
   res?: Partial<Record<Element, number>>
   /** Effect RES as a fraction for the kernel; left out, the kernel's default. */
@@ -168,7 +185,10 @@ export interface EnemySpec {
   /**
    * The attack with this id, on an ally holding a Shield, costs this enemy this much Toughness (internal units) instead, never
    * below 1 (Hemotort Teethgrind / Saw: "If the target has Shield, reduce this unit's Toughness instead"). In expected value: times
-   * the share of the attack's main hits that land on shielded allies. The DMG is still dealt.
+   * the share of the attack's main hits that land on shielded allies. The DMG is still dealt. The reduction is the enemy's own
+   * (`DamageStance` with `TriggerCountDown`, MMonster_W4_Serpent_01_Passive OnModifierAdd of `_Passive_StanceDamage`): it crosses
+   * layers like any other (carry-over), each layer emptied deals its `ownBreak`, and "not below 1" holds on the last layer only (no
+   * Weakness Break). Measured: framework ledger 89, docs/in-game-checks.md TL3.
    */
   shieldToughness?: Readonly<Record<string, number>>
   /** An extra action every turn, after its own (the game's OneMorePerTurn with an "if OneMore" decision: the Guide's Skill01). */
@@ -789,9 +809,15 @@ export class Enemies {
    * On an enemy with a layer left after the current one, emptying the current layer is no break: the next layer comes in full
    * (with the excess: `TOUGHNESS_LAYER_CARRY_OVER`), `toughnessLayerDepleted` is emitted per layer emptied and this returns false
    * unless the last one empties too; compare `toughnessLayersLeft` before
-   * and after to tell (the battle deals the layer's Break DMG).
+   * and after to tell (for an ally attack the battle deals the layer's Break DMG).
+   * - `by`: the enemy whose own Toughness reduction this is (the game's `DamageStance` with `TriggerCountDown` and that enemy as the
+   *   attacker): each layer emptied carries it in `toughnessLayerDepleted` (`by`), and src/battle/enemyMechanics.ts deals its
+   *   `ownBreak`. Left out: an ally attack (the battle prices the attacker's Break DMG) or a mechanic with no Break DMG decoded.
+   * - `floor`: the reduction never takes the LAST layer below this ("will not reduce Toughness below 1"), so it is never a Weakness
+   *   Break; layers before the last still empty (with carry-over) as for any reduction (measured, framework ledger 89, TL3). Toughness
+   *   already below the floor stays.
    */
-  reduceToughness(enemy: UnitId, amount: number, options: { throughProtection?: boolean } = {}): boolean {
+  reduceToughness(enemy: UnitId, amount: number, options: { throughProtection?: boolean, by?: UnitId, floor?: number } = {}): boolean {
     this.requireEnemy(enemy)
     if (!(amount >= 0)) throw new Error(`Toughness reduction must not be negative, got ${amount}`)
     if (this.broken.has(enemy) || amount === 0 || !this.has(enemy)) return false
@@ -799,23 +825,29 @@ export class Enemies {
     if (this.barrierUp(enemy)) return false
     // Toughness Protection (`ChargeState`), unless the mechanic lifts it for this reduction (`PartBroken`).
     if (this.toughnessProtected.has(enemy) && options.throughProtection !== true) return false
-    const left = this.toughnessLeft.get(enemy)! - amount
-    if (left > TOUGHNESS_EPSILON) {
-      this.toughnessLeft.set(enemy, left)
-      return false
-    }
-    // Not the last layer: the next one comes in; with carry-over (TOUGHNESS_LAYER_CARRY_OVER) it takes the excess, which can empty
-    // it too, else it starts full.
-    let rest = left
+    const floor = options.floor ?? 0
+    let before = this.toughnessLeft.get(enemy)!
+    let rest = before - amount
     let layers = this.layersLeft.get(enemy)!
-    while (layers > 1) {
+    for (;;) {
+      // The last layer under a floor: down to the floor at most, never a break.
+      if (layers <= 1 && floor > 0) {
+        this.toughnessLeft.set(enemy, Math.max(Math.min(before, floor), rest))
+        return false
+      }
+      if (rest > TOUGHNESS_EPSILON) {
+        this.toughnessLeft.set(enemy, rest)
+        return false
+      }
+      if (layers <= 1) break
+      // Not the last layer: the next one comes in; with carry-over (TOUGHNESS_LAYER_CARRY_OVER) it takes the excess, which can empty
+      // it too, else it starts full.
       layers -= 1
-      rest = TOUGHNESS_LAYER_CARRY_OVER ? rest + this.maxToughness(enemy) : this.maxToughness(enemy)
-      const emptied = rest <= TOUGHNESS_EPSILON
+      before = this.maxToughness(enemy)
+      rest = TOUGHNESS_LAYER_CARRY_OVER ? rest + before : before
       this.layersLeft.set(enemy, layers)
-      this.toughnessLeft.set(enemy, emptied ? 0 : rest)
-      this.timeline.bus.emit('toughnessLayerDepleted', { enemy, layersLeft: layers, at: this.timeline.now })
-      if (!emptied) return false
+      this.toughnessLeft.set(enemy, Math.max(0, rest))
+      this.timeline.bus.emit('toughnessLayerDepleted', { enemy, layersLeft: layers, at: this.timeline.now, ...(options.by !== undefined && { by: options.by }) })
     }
     this.emptyToughness(enemy)
     return true
@@ -1668,12 +1700,13 @@ export class Enemies {
 
     if (this.timeline.bus.listened('enemyAttackPlanned')) this.emitPlanned(enemy, attack, allies, atk)
 
-    // "If the target has Shield, reduce this unit's Toughness instead" (`shieldToughness`), in expected value over the main hits.
+    // "If the target has Shield, reduce this unit's Toughness instead" (`shieldToughness`), in expected value over the main hits: its
+    // own reduction (layers cross, its own Break DMG per layer), "not below 1" on the last layer.
     const selfToughness = this.specOf(enemy).shieldToughness?.[attack.id]
     if (selfToughness !== undefined && selfToughness > 0) {
       const totalMain = plan.reduce((t, p) => t + p.mainHits, 0)
       const onShields = plan.reduce((t, p) => t + (p.shielded ? p.mainHits : 0), 0)
-      if (totalMain > 0 && onShields > 0) this.loseToughnessToFloor(enemy, selfToughness * (onShields / totalMain))
+      if (totalMain > 0 && onShields > 0) this.reduceToughness(enemy, selfToughness * (onShields / totalMain), { floor: 1, by: enemy })
     }
 
     for (const { ally, hits, damage, chance } of plan) {
@@ -1745,17 +1778,6 @@ export class Enemies {
   /** The chance an ally holds the enemy DoT `key` (0: none). */
   dotChance(ally: UnitId, key: string): number {
     return this.allyDots.get(ally)?.get(key)?.chance ?? 0
-  }
-
-  /**
-   * Toughness lost to the enemy's own rule, never below 1 (internal units) and never a break: on the current layer only, never
-   * emptying it, so never a layer change (the Judge's Passive_StanceDamage locks its Toughness during its own turn: LockStance,
-   * StanceValueRatio 0). IN-GAME CHECK TL3.
-   */
-  private loseToughnessToFloor(enemy: UnitId, amount: number): void {
-    if (!this.has(enemy) || this.broken.has(enemy)) return
-    const left = this.toughnessLeft.get(enemy)!
-    this.toughnessLeft.set(enemy, Math.max(Math.min(left, 1), left - amount))
   }
 
   /** The share of an enemy's damage that gets past an ally's DEF (the enemy's level; default: the first enemy's). */

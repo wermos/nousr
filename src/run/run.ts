@@ -303,6 +303,7 @@ export function stageBattleSetup(scenarioStage: ScenarioStage): StageBattleSetup
       ...(e.voracityPattern !== undefined && { voracityPattern: e.voracityPattern }),
       ...(e.initialDelay !== undefined && { initialDelay: e.initialDelay }),
       ...(e.toughnessLayers !== undefined && { toughnessLayers: e.toughnessLayers }),
+      ...(e.ownBreak !== undefined && { ownBreak: e.ownBreak }),
       ...(e.interactions.length > 0 && { interactions: e.interactions }),
     }
     specs.set(key, spec)

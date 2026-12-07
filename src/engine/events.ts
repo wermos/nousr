@@ -255,8 +255,10 @@ export interface EngineEvents {
   /**
    * A Toughness layer that was not the last emptied (`EnemySpec.toughnessLayers`): the next one, full, took its place; no break.
    * `layersLeft` counts the new one. By an ally's attack the battle deals that attacker's Break DMG right after (src/battle/battle.ts).
+   * `by`: the enemy whose own Toughness reduction emptied it (`Enemies.reduceToughness`); src/battle/enemyMechanics.ts deals that
+   * enemy's own Break DMG (`EnemySpec.ownBreak`) at once.
    */
-  toughnessLayerDepleted: { enemy: UnitId, layersLeft: number, at: number }
+  toughnessLayerDepleted: { enemy: UnitId, layersLeft: number, at: number, by?: UnitId }
   /**
    * One ally's share of an enemy attack. `hits` is the expected number of times it was hit:
    * for a single-target attack that is its chance of being the target.

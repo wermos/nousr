@@ -444,6 +444,12 @@
       "spd": 198,
       "toughness": 360,
       "toughness_layers": 4,
+      "own_break": {
+        "element": "imaginary",
+        "multiplier": 0.5,
+        "base_damage": 7494.3716,
+        "source": "MonsterTemplateConfig 4064010 StanceType Imaginary; GlobalTaskListTemplate StanceCountDown_Imaginary (element factor 0.5, via TriggerStanceCountDown_Monster of Monster_Common_PassiveSkill_StanceBreak_Action); AvatarBreakDamage level 95"
+      },
       "weaknesses": [
         "physical",
         "ice",
@@ -748,7 +754,7 @@
           "text": "Reduces DMG received when not Weakness Broken. When this unit is Weakness Broken, its action will be further delayed, and deals massive Imaginary DMG to this unit. While Weakness Broken, this unit receives increased DMG."
         }
       ],
-      "notes": "Stats = MonsterTemplateConfig 4064010 base x MonsterConfig 4064010 ratio x EliteGroup 168 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum). toughness_layers = MonsterTemplateConfig 4064010 StanceCount 4: that many layers of the toughness above (the bar shows \"x4\"); emptying one before the last deals the attacker's Break DMG (Avatar_Common_Ability TriggerStanceCountDown_Monster -> GlobalTaskListTemplate StanceCountDown_<element>), only the last is a Weakness Break; a phase change restores them (Monster_ChangePhase: ResetStance, SetStanceCount).",
+      "notes": "Stats = MonsterTemplateConfig 4064010 base x MonsterConfig 4064010 ratio x EliteGroup 168 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum). toughness_layers = MonsterTemplateConfig 4064010 StanceCount 4: that many layers of the toughness above (the bar shows \"x4\"); emptying one before the last deals the attacker's Break DMG (the attacker's TriggerStanceCountDown_Test (Avatar_Common_Ability) or TriggerStanceCountDown_Monster (Monster_Common_Ability) -> GlobalTaskListTemplate StanceCountDown_<element>): an ally's for its attacks, its own (own_break) for its own Toughness reductions (DamageStance with TriggerCountDown, itself the attacker); only the last is a Weakness Break; a phase change restores them (Monster_ChangePhase: ResetStance, SetStanceCount).",
       "source": {
         "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 4064010, MonsterTemplateConfig 4064010, EliteGroup 168, HardLevelGroup 3:95, MonsterSkillConfig 406401001/406401002/406401003/406401004/406401005/406401006/406401007/406401008",
         "ratios": {

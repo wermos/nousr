@@ -1676,8 +1676,8 @@ export class Battle {
 
   /**
    * `attacker` emptied a Toughness layer of `enemy` that was not its last (`EnemySpec.toughnessLayers`): the attacker's Break DMG and
-   * nothing else (no delay, no break effect, no `weaknessBroken`). Data: Avatar_Common_Ability `TriggerStanceCountDown_Monster`
-   * (OnTriggerStanceCountDown, while the target's StanceCount is still 1 or more) runs GlobalTaskListTemplate
+   * nothing else (no delay, no break effect, no `weaknessBroken`). Data: the attacker's `TriggerStanceCountDown_Test` (Avatar_Common_Ability
+   * Avatar_Common_PassiveSkill; OnTriggerStanceCountDown, while the target's StanceCount is still 1 or more) runs GlobalTaskListTemplate
    * `StanceCountDown_<attacker's element>`: DamageByAttackProperty ByBreakDamage, BreakDamagePercentage = element multiplier x
    * (2 + TargetStance / k) / 4 with TargetStance = the target's MaxStance (the element multipliers 2 / 2 / 1.5 / 1 / 1 / 0.5 / 0.5 of
    * a Weakness Break; with k = 30, the unresolved second hash, the usual 0.5 + MaxToughness / 120): the kernel's BREAK number, priced

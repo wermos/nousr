@@ -16,7 +16,8 @@
 // `extra_turns` {skill: n}: after `skill` the enemy takes n more actions at once, each the next of its order (merged over what
 //   extra-actions.mjs decodes from the ability files). `lock_on` {skill: {count, attack, last, spd_pct}}: using `skill` locks on;
 //   its next `count` actions are `attack` (the last one `last`), SPD +`spd_pct` meanwhile; a break or phase change ends it.
-// `shield_toughness` {skill: n}: that attack on a shielded ally costs the enemy n Toughness instead (not below 1).
+// `shield_toughness` {skill: n}: that attack on a shielded ally costs the enemy n Toughness instead: its own reduction (layers cross
+//   with carry-over, its own Break DMG per layer: `own_break`), not below 1 on the last layer (framework ledger 89, TL3).
 // Pattern ids may be OneMore chains "a+b" and branch steps "first?a:b" / "field<N?a:b" (`!` after the branch that keeps the step:
 //   ai-rotation.mjs, src/stage/stage.ts). `walk_check: true`: build-stages.mjs checks the pattern (and each phase's) against the AI walk
 //   with branch steps, so a hand rotation that only writes out the walk cannot drift from the data.

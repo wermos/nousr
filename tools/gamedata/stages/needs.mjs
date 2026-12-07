@@ -17,7 +17,12 @@ import { STAGE_LIST } from './stage-list.mjs'
 export const ABILITY_DIR = 'Config/ConfigAbility/Monster'
 export const LISTING_FILE = resolve(EXTRA_DIR, 'LISTING.json')
 /** Files every stage needs whatever its enemies: the characters' common abilities (kill Energy, kill-energy.mjs). */
-export const FIXED_FILES = ['Config/ConfigAbility/Avatar/Avatar_Common_Ability.json']
+export const FIXED_FILES = [
+  'Config/ConfigAbility/Avatar/Avatar_Common_Ability.json',
+  // A layered enemy's own Break DMG (build-stages.mjs `ownBreak`): StanceCountDown_<element>, and the Break base by level.
+  'Config/ConfigGlobalTaskListTemplate/GlobalTaskListTemplate.json',
+  'ExcelOutput/AvatarBreakDamage.json',
+]
 /** Directories whose listing the derivation needs. */
 export const LISTED_DIRS = [ABILITY_DIR]
 

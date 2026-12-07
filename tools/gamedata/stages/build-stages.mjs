@@ -12,7 +12,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { v } from '../lib.mjs'
 import { aiPhases, stepSkills, walkFlagAi } from './ai-rotation.mjs'
-import { COMMIT, buffText, enemySkills, enemyStats, loadData, readConfig, slug, stageWaves } from './data.mjs'
+import { COMMIT, ELEMENT_KEY, buffText, enemySkills, enemyStats, loadData, readConfig, slug, stageWaves } from './data.mjs'
 import { resolveInteractions } from './interactions.mjs'
 import { activeMarkers, traitInteractions, traitLines } from './traits.mjs'
 import { decodePhases } from './phases.mjs'
@@ -47,6 +47,45 @@ const d = loadData()
 
 // ------------------------------------------------------------------------------------------------ helpers
 const round = (x, n = 1) => +x.toFixed(n)
+
+/**
+ * A layered enemy's own Break DMG (`own_break`; src/battle/enemies.ts `EnemySpec.ownBreak`): when a Toughness reduction of its own
+ * (`DamageStance` with `TriggerCountDown`, the enemy as attacker) empties a layer, the countdown event goes to the enemy, whose
+ * `TriggerStanceCountDown_Monster` (Monster_Common_PassiveSkill_StanceBreak_Action, every monster) runs GlobalTaskListTemplate
+ * `StanceCountDown_<StanceType>`: DamageByAttackProperty ByBreakDamage with BreakDamagePercentage = element factor x (2 + TargetStance
+ * / k) / 4. The element factor is the expression's first FixedValue (Physical / Fire [2, 4]: the 2 is both; the others [m, 2, 4]);
+ * the base is AvatarBreakDamage at the enemy's level (the ByBreakDamage level table).
+ */
+const breakBase = new Map(d.load('AvatarBreakDamage').map((r) => [r.Level, v(r.BreakBaseDamage)]))
+const stanceCountDown = (() => {
+  const out = new Map()
+  const walk = (o) => {
+    if (Array.isArray(o)) { for (const x of o) walk(x); return }
+    if (!o || typeof o !== 'object') return
+    if (typeof o.Name === 'string' && o.Name.startsWith('StanceCountDown_') && Array.isArray(o.TaskList)) {
+      const hit = o.TaskList.find((t) => t.AttackProperty?.FormulaType === 'ByBreakDamage')
+      const factor = v(hit?.AttackProperty?.BreakDamagePercentage?.PostfixExpr?.FixedValues?.[0])
+      if (typeof factor === 'number') out.set(o.Name.slice('StanceCountDown_'.length), factor)
+      return
+    }
+    for (const x of Object.values(o)) walk(x)
+  }
+  walk(readConfig('Config/ConfigGlobalTaskListTemplate/GlobalTaskListTemplate.json'))
+  return out
+})()
+function ownBreak(e) {
+  if (e.stanceCount <= 1) return undefined
+  const multiplier = stanceCountDown.get(e.stanceType)
+  const base = breakBase.get(e.level)
+  if (multiplier === undefined) throw new Error(`${e.name}: no GlobalTaskListTemplate StanceCountDown_${e.stanceType} (MonsterTemplateConfig StanceType) for its own layer Break DMG`)
+  if (base === undefined) throw new Error(`${e.name}: AvatarBreakDamage has no level ${e.level}`)
+  return {
+    element: ELEMENT_KEY[e.stanceType],
+    multiplier,
+    base_damage: base,
+    source: `MonsterTemplateConfig ${e.template.MonsterTemplateID} StanceType ${e.stanceType}; GlobalTaskListTemplate StanceCountDown_${e.stanceType} (element factor ${multiplier}, via TriggerStanceCountDown_Monster of Monster_Common_PassiveSkill_StanceBreak_Action); AvatarBreakDamage level ${e.level}`,
+  }
+}
 const tables = {
   mocMaze: new Map(d.load('ChallengeMazeConfig').map((r) => [r.ID, r])),
   mocTierce: new Map(d.load('ChallengeMazeTierce').map((r) => [r.PHFMCACHFIJ, r])),
@@ -340,6 +379,8 @@ function profile(monsterId, scale, ctx) {
     toughness: round(e.toughness, 1),
     // MonsterTemplateConfig StanceCount when more than 1: that many layers of `toughness` (src/battle/enemies.ts `toughnessLayers`).
     toughness_layers: e.stanceCount > 1 ? e.stanceCount : undefined,
+    // Its own Break DMG for a layer its own Toughness reduction empties (`ownBreak` above).
+    own_break: ownBreak(e),
     weaknesses: e.weaknesses,
     res,
     res_by_element: e.res,
@@ -378,7 +419,7 @@ function profile(monsterId, scale, ctx) {
       `Stats = MonsterTemplateConfig ${e.template.MonsterTemplateID} base x MonsterConfig ${monsterId} ratio x EliteGroup ${e.ratios.eliteGroup.id} x HardLevelGroup ${scale.hardLevelGroup} Lv${scale.level}.`,
       ctx.summon ? `Summoned (by ${ctx.summon}); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP).` : '',
       'toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).',
-      e.stanceCount > 1 ? `toughness_layers = MonsterTemplateConfig ${e.template.MonsterTemplateID} StanceCount ${e.stanceCount}: that many layers of the toughness above (the bar shows "x${e.stanceCount}"); emptying one before the last deals the attacker's Break DMG (Avatar_Common_Ability TriggerStanceCountDown_Monster -> GlobalTaskListTemplate StanceCountDown_<element>), only the last is a Weakness Break; a phase change restores them (Monster_ChangePhase: ResetStance, SetStanceCount).` : '',
+      e.stanceCount > 1 ? `toughness_layers = MonsterTemplateConfig ${e.template.MonsterTemplateID} StanceCount ${e.stanceCount}: that many layers of the toughness above (the bar shows "x${e.stanceCount}"); emptying one before the last deals the attacker's Break DMG (the attacker's TriggerStanceCountDown_Test (Avatar_Common_Ability) or TriggerStanceCountDown_Monster (Monster_Common_Ability) -> GlobalTaskListTemplate StanceCountDown_<element>): an ally's for its attacks, its own (own_break) for its own Toughness reductions (DamageStance with TriggerCountDown, itself the attacker); only the last is a Weakness Break; a phase change restores them (Monster_ChangePhase: ResetStance, SetStanceCount).` : '',
       e.customValues.HardLevel !== undefined ? `MonsterConfig CustomValues/DynamicValues HardLevel ${e.customValues.HardLevel} (difficulty tier the ability files read).` : '',
       e.dynamicValues.HardLevel !== undefined ? `MonsterConfig DynamicValues HardLevel ${e.dynamicValues.HardLevel} (difficulty tier the ability files read).` : '',
     ].filter(Boolean).join(' '),
