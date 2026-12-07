@@ -194,6 +194,16 @@ describe('a stage: enemies die and waves follow', () => {
     })
   })
 
+  it('policies read battle.wave: the wave in progress, from 1', () => {
+    // a (SPD 100) kills wave 1's 1,000 HP with its Basic at AV 100; from wave 2 on the first rule (wave >= 2) picks the blast Skill.
+    const { b } = stageBattle([[spec('first', 1000)], [spec('second', 3000)]], {
+      policy: [{ unit: 'a', use: 'skill', when: [{ what: 'battle.wave', min: 2 }] }, { unit: 'a', use: 'basic', when: [] }],
+    })
+    const result = b.run()
+    expect(result.actions.map((x) => [x.action, x.at])).toEqual([['basic', 100], ['skill', 200], ['skill', 300], ['skill', 400]])
+    expect(result.stage).toMatchObject({ waves: [{ wave: 1, clearedAt: 100 }, { wave: 2, clearedAt: 400 }] })
+  })
+
   it('a defeated enemy takes no turns and leaves the field and the targeting', () => {
     const { b } = stageBattle([[spec('weak', 500), spec('strong', 5000, {}, { attacks: [STRIKE], pattern: [STRIKE] })]], { policy: use('skill') })
     const attacked: string[] = []

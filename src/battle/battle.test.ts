@@ -127,12 +127,12 @@ describe('policy', () => {
     const { b } = battle({
       cycles: 5,
       policy: [
-        { unit: 'a', use: 'skill', when: [{ what: 'team.skill_points', min: 3 }, { what: 'battle.cycle', max: 2 }] },
+        { unit: 'a', use: 'skill', when: [{ what: 'team.skill_points', min: 3 }, { what: 'battle.cycle', max: 2 }, { what: 'battle.wave', min: 1, max: 1 }] },
         { unit: 'a', use: 'skill', when: [{ what: 'a.marked', is: false }] },
         { unit: 'a', use: 'basic', when: [] },
       ],
     })
-    // Turn 1 (cycle 1, 3 points): first rule. After that the mark is on and points are below 3.
+    // Turn 1 (cycle 1, 3 points; an enemy profile is wave 1): first rule. After that the mark is on and points are below 3.
     expect(b.run().actions.map((x) => x.action)).toEqual(['skill', 'basic', 'basic', 'basic', 'basic'])
   })
 
