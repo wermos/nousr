@@ -253,6 +253,11 @@ export interface EngineEvents {
   /** The bar refilled at the start of the enemy's turn and the broken state ended. */
   toughnessRecovered: { enemy: UnitId, at: number }
   /**
+   * A Toughness layer that was not the last emptied (`EnemySpec.toughnessLayers`): the next one, full, took its place; no break.
+   * `layersLeft` counts the new one. By an ally's attack the battle deals that attacker's Break DMG right after (src/battle/battle.ts).
+   */
+  toughnessLayerDepleted: { enemy: UnitId, layersLeft: number, at: number }
+  /**
    * One ally's share of an enemy attack. `hits` is the expected number of times it was hit:
    * for a single-target attack that is its chance of being the target.
    */

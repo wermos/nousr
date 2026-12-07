@@ -336,6 +336,8 @@ function profile(monsterId, scale, ctx) {
     def: round(e.def, 1),
     spd: round(e.spd, 2),
     toughness: round(e.toughness, 1),
+    // MonsterTemplateConfig StanceCount when more than 1: that many layers of `toughness` (src/battle/enemies.ts `toughnessLayers`).
+    toughness_layers: e.stanceCount > 1 ? e.stanceCount : undefined,
     weaknesses: e.weaknesses,
     res,
     res_by_element: e.res,
@@ -374,6 +376,7 @@ function profile(monsterId, scale, ctx) {
       `Stats = MonsterTemplateConfig ${e.template.MonsterTemplateID} base x MonsterConfig ${monsterId} ratio x EliteGroup ${e.ratios.eliteGroup.id} x HardLevelGroup ${scale.hardLevelGroup} Lv${scale.level}.`,
       ctx.summon ? `Summoned (by ${ctx.summon}); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP).` : '',
       'toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).',
+      e.stanceCount > 1 ? `toughness_layers = MonsterTemplateConfig ${e.template.MonsterTemplateID} StanceCount ${e.stanceCount}: that many layers of the toughness above (the bar shows "x${e.stanceCount}"); emptying one before the last deals the attacker's Break DMG (Avatar_Common_Ability TriggerStanceCountDown_Monster -> GlobalTaskListTemplate StanceCountDown_<element>), only the last is a Weakness Break; a phase change restores them (Monster_ChangePhase: ResetStance, SetStanceCount).` : '',
       e.customValues.HardLevel !== undefined ? `MonsterConfig CustomValues/DynamicValues HardLevel ${e.customValues.HardLevel} (difficulty tier the ability files read).` : '',
       e.dynamicValues.HardLevel !== undefined ? `MonsterConfig DynamicValues HardLevel ${e.dynamicValues.HardLevel} (difficulty tier the ability files read).` : '',
     ].filter(Boolean).join(' '),

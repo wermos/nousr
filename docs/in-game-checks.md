@@ -644,6 +644,30 @@ Rage after the 6th enemy attack of the wave and later uses Lupine Chase.
    the countdown. Barrenness of Earth Gouged (first action of the rage loop) is an AoE of 50% that delays every ally 20%; its effect on
    Hoolay's own side is not modelled.
 
+## Toughness layers (local fork, 2026-12-07; `toughness_layers` in the stage files, `EnemySpec.toughnessLayers`; checks TL1-TL4)
+
+The Judge of Oblivion (MonsterTemplateConfig 4064010, `StanceCount` 4) has four Toughness layers of 360 (internal; 120 on screen). Settled
+by the J3 recording: the bar reads x4 -> x3 -> x2 -> x1 -> Weakness Break in both phases and refills to x4 after recovery. Settled by the
+data: a layer emptied before the last deals the attacker's Break DMG of its own element (Avatar_Common_Ability
+`TriggerStanceCountDown_Monster`, GlobalTaskListTemplate `StanceCountDown_<element>`) and nothing else; a phase change restores every
+layer (Monster_ChangePhase: ResetStance, SetStanceCount).
+
+1. **Carry-over (TL1).** Toughness reduction past what a layer has left is lost; the next layer starts full (one layer per reduction at
+   most). The configs do not show the countdown itself (engine code). J3 at 301.4-302.0 s does not settle it: the x4 layer empties
+   (x3 at 301.7 s), the new bar shows full at 301.9 s, then about 3% of it goes at 302.0 s with the Break popup (an excess carried
+   over, or the attack's next hit). Sensitivity: with carry-over the sim clears J3 in NouSR cycle 11 (game 11) instead of 12, and Phainon MoC 12 node 3 in 10 (game 10, the anchor) instead of 12; at 337-338 s (Dan Heng PT's Ultimate, 60 on a layer with about 60 left) the next layer shows full, which fits either. Check:
+   a single big Toughness hit (an Ultimate) on the Judge when its current layer is nearly empty; does the next layer start full?
+2. **Mechanic losses (TL2).** The Judge's 180 Toughness per Pheasant defeated (DamageStance with `TriggerCountDown`) crosses layers like
+   an attack, with no Break DMG (no ally attacker). Check: a Pheasant kill when the current layer has less than 60 (on screen) left.
+3. **"Not below 1" (TL3).** Teethgrind / Saw on a shielded ally take Toughness off the current layer only, down to 1, never a layer
+   (the Passive_StanceDamage modifier locks its Toughness during its turn: LockStance, StanceValueRatio 0). Check: a shielded hit when
+   the current layer has less than 60 (on screen) left; does the x count drop?
+4. **Layer Break DMG (TL4), matched once.** The number: the kernel's Break DMG for the attacker against the Judge as it stands (not
+   broken: x0.9, one layer's MaxStance in the Toughness multiplier, its 50% DMG reduction while not broken). The formula's divisor (an
+   unresolved hash, read as 30 so that it is the usual 0.5 + MaxToughness / 120) is not decoded. J3: The Herta empties the first layer
+   at 301.7 s and "Break 4449" pops up at 302.0 s; the sim's first layer Break DMG is The Herta's, 4,449 (same account export). Left:
+   one more attacker or element.
+
 ## Enemy gaps from the J3 / K3 / J1 recordings (local fork, 2026-12-07; framework ledger 76 / 77; checks BS1, TC1-TC4, RG1, PH1, RV1, FV1-FV2)
 
 Branch steps (`EnemyAttack.branch`, tools/gamedata/stages/ai-rotation.mjs), `stack-counter` (the Winged Serpent), a tally state's
