@@ -53,9 +53,21 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   bounces on random enemies (toughness 30 in all, spread like the damage), 3 Top Loot Boxes, then a Final Hit of 100% (110% at E3)
  *   split evenly among all enemies (toughness 30 each). Its DMG is Elation DMG at the same multiples (Talent), and +15% per 60 Hidden
  *   MMR held, at most +30%. Fribbels prices bounces and Final Hit as one Elation hit of (240% + 100%) / enemies x that factor, with
- *   Certified Banger as Punchline [BASIC 0 with `godmodePlayer`, `hiddenMmr`]; the parts here are the text's shapes priced from it.
+ *   Certified Banger as Punchline [BASIC 0 with `godmodePlayer`, `hiddenMmr`]; the parts here are the text's shapes priced from it
+ *   (the price per 100%, without the factor).
+ *   The Hidden MMR factor (SW4, framework ledger 98): on EVERY hit she deals during the use, not only the bounces and the Final Hit:
+ *   the 3 boxes too, and the hits other kits make her deal in it (Yao Guang's Great Boon, Pearl's proc). Config:
+ *   `_M_SilverWolf999_00_IsDuringSkill11`, on her from `Skill11_Entry` to the end of `Skill11_End_Phase02` (after a kill-all, until
+ *   her turn ends: `MAvatar_SilverWolf999_00_Ultra` OnPhase2 / OnInsertActionFinish), `OnBeforeHitAll` (every hit its owner deals) ->
+ *   `ModifyDamageData` `Attacker_BaseDamageMultiRatio` = 1 + 0.15 x min(2, floor(CurScore / 60)) when CurScore >= 60. The Great Boon
+ *   (`G_MAvatar_YaoGuang_00_Passive_ToMember`, OnAfterAttack) and Pearl's proc (`MAvatar_Pearl_00_Skill04_Buff`, OnAfterAttack) are dealt
+ *   with the attacking ally as attacker, so in her Enhanced Basic ATK they are her hits. KC3 recording (2026-12-07): box = 0.900 x the
+ *   Final Hit at x1.3 (two uses); the Great Boon 1.42 x Fribbels' price = x1.3 with the members' 1.09; the Sword's True DMG is 20% of
+ *   the box with the factor (True DMG not scaled again). Here: `Battle.scaleActionDamage` for the action (its body and its `actionUsed`
+ *   reactions), read at each attack. Sparxie and Aha deal no hits as her (Sparxie's config has no damage task on allies' modifiers;
+ *   an Aha Instant is a turn of its own).
  *   No Talent 40% hit by default (see the config note below); with the kit option `enhanced_basic_talent_hit` it reaches every enemy
- *   (all are attacked) [BASIC 1], once per completed use, with the Final Hit.
+ *   (all are attacked) [BASIC 1], once per completed use, with the Final Hit (and takes the factor: a hit of hers in the use).
  *   Order (`Avatar_SilverWolf999_00_Skill11_*`, template `SilverWolf999_00_Skill11_Shoot`): bounce segments of ceil(bounce total / box
  *   total) while more than one box is left, else every bounce left, each followed by a box: 34 / box / 34 / box / 32 / box, then the
  *   Final Hit (`Skill11_End_Phase02`, which also spends the use: UltraAttackCount - 1). Each segment and each box is its own attack.
@@ -65,7 +77,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   ability DMG changes to Elation DMG") is the `ElationEchoPoint` switch on those tasks. Fribbels adds the Talent hit to BASIC whenever
  *   Certified Banger is held (one generic hit list). The kit follows the config: kit option `enhanced_basic_talent_hit`
  *   (schema/kit-options/1506.schema.json), default false; true is Fribbels' reading. The user decides after IN-GAME CHECK KC3.
- *   The Hidden MMR factor is read at each segment and at the Final Hit (`OnBeforeHitAll` reads it per hit).
+ *   The Hidden MMR factor is read at each attack: segment, box, Final Hit, Great Boon (`OnBeforeHitAll` reads it per hit).
  * - Kill continuation (Enhanced Basic ATK text: "When dealing fatal damage to all enemies on the field, this ability ends. After attackable
  *   enemy targets appear, gains 1 extra turn and uses this ability again based on the remaining number of bounces and Top Loot Box
  *   triggers. The first time this effect triggers in each turn, extends the duration of all buffs on this unit by 1 turn."). Decoded:
@@ -118,7 +130,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *
  * Where game text and Fribbels differ, and which the kit follows:
  * - "+15% of the original DMG per 60 Hidden MMR" is "DMG dealt during Enhanced Basic ATK": Fribbels applies it to the bounce + Final
- *   Hit only, not to the boxes during it (nor to the optional Talent hit). The kit follows Fribbels. IN-GAME CHECK.
+ *   Hit only, not to the boxes during it, nor to the Great Boon (nor to the optional Talent hit). The kit follows the config and the
+ *   KC3 recording: every hit she deals during it (SW4, above).
  * - Fribbels makes the Enhanced Basic ATK Elation DMG whether or not she holds Certified Banger; the text's sentence follows "While
  *   holding Certified Banger". The kit follows Fribbels (it has no price for the non-Elation form). IN-GAME CHECK.
  * - Fribbels prices the Talent hit of the Enhanced Basic ATK on one enemy; with `enhanced_basic_talent_hit` the kit deals it to all
@@ -133,6 +146,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - The 3 boxes of the Enhanced Basic ATK always trigger (no chance, no Certified Banger needed) and do not lower the Zone's chance.
  * - "Kaboom Eggsplosion" recovers its 2 Skill Points during the Enhanced Basic ATK too ("cannot recover Skill Points" read as its own +1).
  * - The Enhanced Basic ATK's 3 boxes come after each bounce segment (34 / 34 / 32), from the config; settled.
+ * - SW4: Pearl's proc dealt after her Enhanced Basic ATK takes the Hidden MMR factor (config: her hit while the modifier is on her; KC3
+ *   showed it for the Boxes and the Great Boon only). Break / Super Break DMG her Enhanced Basic ATK triggers does not (the engine's
+ *   Break DMG is not an `attack`; whether `OnBeforeHitAll` sees Break DMG is not decoded).
  * - Kill continuation: an enemy held by its phase change's HP lock takes the rest of the segment's bounces (they are spent; decoded);
  *   a barrier's HP floor and a Voracity revive keep the enemy on the field, so they end nothing (KC4). The buff extension was not
  *   visible on the hourglass buff in I1 (KC2). The Zone box held for a new target waits until the next turn starts at most. A summon
@@ -530,9 +546,12 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
        */
       const enhancedBasic = () => {
         const continuing = inContinuation && progress !== undefined
-        // `OnBeforeHitAll` reads the Hidden MMR at each hit: a box's Funky Munch Bean inside the use counts from the next segment.
-        const factor = () => mmrDamageFactor(mmr)
         battle.performAction(me, continuing ? 'alpha_wolf_instant_continued' : 'alpha_wolf_instant', 'basic', () => {
+          // SW4 (framework ledger 98, KC3 recording): the Hidden MMR factor is on every hit she deals during the use: bounces, the
+          // boxes, the Final Hit, and the hits other kits make her deal in it (Yao Guang's Great Boon, Pearl's proc). The config's
+          // `_M_SilverWolf999_00_IsDuringSkill11` (on her from `Skill11_Entry` to the end of `Skill11_End_Phase02`), `OnBeforeHitAll` ->
+          // `Attacker_BaseDamageMultiRatio`. Read at each attack: a box's Funky Munch Bean counts from the next attack.
+          battle.scaleActionDamage(() => mmrDamageFactor(mmr))
           if (!continuing) progress = { shots: ENHANCED_BOUNCES, boxes: ENHANCED_LOOT_BOXES }
           const use = progress!
           const shotTotal = use.shots
@@ -546,7 +565,7 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
                 ability: 'BASIC',
                 parts: [{
                   shape: 'bounce',
-                  scaling: (s.enhancedBounces * factor()) / ENHANCED_BOUNCES,
+                  scaling: s.enhancedBounces / ENHANCED_BOUNCES,
                   hits: segment,
                   hit: 0,
                   toughness: TOUGHNESS_ENHANCED_BOUNCES / ENHANCED_BOUNCES,
@@ -568,8 +587,8 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
             }
           }
           const n = battle.enemies.ids.length
-          const parts: HitPart[] = [{ shape: 'aoe', scaling: (s.enhancedFinal * factor()) / Math.max(1, n), hit: 0, toughness: TOUGHNESS_ENHANCED_FINAL }]
-          // The Talent's 40% (kit option, default off: not in the config; KC3).
+          const parts: HitPart[] = [{ shape: 'aoe', scaling: s.enhancedFinal / Math.max(1, n), hit: 0, toughness: TOUGHNESS_ENHANCED_FINAL }]
+          // The Talent's 40% (kit option, default off: not in the config; KC3). With it on, the factor reaches it too (her hit in the use).
           if (enhancedBasicTalentHit && holdsCb()) parts.push({ shape: 'aoe', scaling: s.talent, hit: 1 })
           battle.attack({ attacker: me, ability: 'BASIC', parts })
           progress = undefined

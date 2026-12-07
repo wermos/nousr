@@ -20,10 +20,10 @@ const SW = '1506'
  *   BASIC hit 1 (only with `certifiedBanger`): 100 + CB per 100%, at 0.4.
  * - SKILL hit 0: 2,000 per 100% at 1.6; hit 1 as BASIC hit 1.
  * - ELATION_SKILL hit 0 (only with `godmodePlayer`): 0.9 x 6 / n, 300 + `punchlineStacks` per 100%.
- * - UNIQUE hit 0: 0.9 / n, 700 + CB per 100%.
+ * - UNIQUE hit 0: 0.9 / n, 700 + CB per 100% (`boxBase` + CB: 500 makes it the Enhanced Basic ATK's price, as in game).
  * Other attackers: BASIC 1,000, SKILL 1,000, ELATION_SKILL 100.
  */
-function makeKernel(requests: DamageRequest[] = []): DamageKernel {
+function makeKernel(requests: DamageRequest[] = [], boxBase = 700): DamageKernel {
   return {
     actionDamage(request) {
       requests.push(request)
@@ -44,7 +44,7 @@ function makeKernel(requests: DamageRequest[] = []): DamageKernel {
         BASIC: [basic, ...talent],
         SKILL: [{ damage: 2000 * s.skill, scaling: s.skill }, ...talent],
         ELATION_SKILL: godmode ? [{ damage: (300 + p) * honkai, scaling: honkai }] : [],
-        UNIQUE: [{ damage: ((700 + cb) * s.lootBox) / n, scaling: s.lootBox / n }],
+        UNIQUE: [{ damage: ((boxBase + cb) * s.lootBox) / n, scaling: s.lootBox / n }],
         BREAK: [{ damage: 0 }],
       })
     },
@@ -93,7 +93,7 @@ const ally = (key: string, path: Path = 'Harmony'): MemberSetup => ({
   kernel: { unit: { characterId: key, lightConeId: 'x', eidolon: 0, superimposition: 1 }, build: noBuild },
 })
 
-function setup(options: { eidolon?: number, enemies?: number, skillPoints?: number, techniques?: boolean, levels?: LevelView, allies?: MemberSetup[], kit?: Kit } = {}) {
+function setup(options: { eidolon?: number, enemies?: number, skillPoints?: number, techniques?: boolean, levels?: LevelView, allies?: MemberSetup[], kit?: Kit, boxBase?: number } = {}) {
   const requests: DamageRequest[] = []
   const members = [sw(options.eidolon ?? 0, options.levels, options.kit), ...(options.allies ?? [ally('a')])]
   const battle = new Battle({
@@ -104,7 +104,7 @@ function setup(options: { eidolon?: number, enemies?: number, skillPoints?: numb
     weaknesses: 'all',
     cycles: 1,
     start: { energy: 0, skillPoints: options.skillPoints ?? 5, techniques: options.techniques ?? false },
-    kernel: makeKernel(requests),
+    kernel: makeKernel(requests, options.boxBase),
   })
   const dealt: EngineEvents['damageDealt'][] = []
   battle.timeline.bus.on('damageDealt', (d) => dealt.push(d))
@@ -378,8 +378,8 @@ describe('Ultimate and Godmode Player', () => {
     // Bounces 2.4 x 1.3 spread over 3 enemies, Final Hit 1.0 x 1.3 / 3 to each: per enemy 3.4 x 1.3 / 3 at 520 per 100%. No Talent
     // 40% hit: the Enhanced Basic ATK's config has none (kit option `enhanced_basic_talent_hit`, default false; KC3).
     close(total(mine, 'BASIC'), 3 * (520 * ((3.4 * 1.3) / 3)))
-    // 3 boxes of 0.9 / 3 to each enemy at 720 per 100%.
-    const box = 720 * 0.9
+    // 3 boxes of 0.9 / 3 to each enemy at 720 per 100%, x the Hidden MMR factor 1.3 (SW4: every hit of hers during the use; KC3).
+    const box = 720 * 0.9 * 1.3
     close(total(mine, 'UNIQUE'), 3 * box)
     expect(mine.filter((d) => d.ability === 'UNIQUE').every((d) => d.chance === 1)).toBe(true)
     // The Enhanced Basic's 3 boxes are part of its attack.
@@ -422,8 +422,8 @@ describe('Ultimate and Godmode Player', () => {
       act.basic!.use()
       return total(dealt.slice(before), 'BASIC')
     }
-    // With it: + 40% at 120 per 100% (100 + CB 20) on each of the 3 enemies.
-    close(run(makeSilverWolfLv999({ enhancedBasicTalentHit: true })) - run(makeSilverWolfLv999()), 3 * 120 * 0.4)
+    // With it: + 40% at 120 per 100% (100 + CB 20) on each of the 3 enemies, x the Hidden MMR factor 1.3 (a hit of hers in the use).
+    close(run(makeSilverWolfLv999({ enhancedBasicTalentHit: true })) - run(makeSilverWolfLv999()), 3 * 120 * 0.4 * 1.3)
     close(run(makeSilverWolfLv999()), run(SilverWolfLv999))
   })
 
@@ -436,7 +436,7 @@ describe('Ultimate and Godmode Player', () => {
     const before = dealt.length
     act.basic!.use()
     const mine = dealt.slice(before)
-    const box = 720 * 0.9
+    const box = 720 * 0.9 * 1.3 // x the Hidden MMR factor (SW4)
     // Box 1: the first roll, uniform. Then Kaboom x0.0009999999 (full Skill Points), Bean x0.1 (Hidden MMR 120 + 3 per Bean).
     const ref = referenceRoll()
     const shares = [0, 1, 2].map(() => [0, 0, 0])
@@ -535,6 +535,73 @@ describe('Ultimate and Godmode Player', () => {
     expect(battle.timeline.modifiers.get('sw', 'buff')!.turnsLeft).toBe(2)
     expect(quantity('enhanced_basic_left')).toBe(3)
     expect(battle.timeline.pendingExtraTurns()).toEqual([])
+  })
+})
+
+/**
+ * SW4 (framework ledger 98, KC3 recording 2026-12-07): the Hidden MMR factor is on every hit she deals during the Enhanced Basic ATK
+ * (`_M_SilverWolf999_00_IsDuringSkill11` `OnBeforeHitAll` -> `Attacker_BaseDamageMultiRatio`): the boxes too (in game box = 0.900 x the
+ * Final Hit, twice; Fribbels' reading gave 0.69), and the hits other kits make her deal in it (the Great Boon at 1.42 = 1.09 x 1.3 of
+ * Fribbels' price). Here the box is priced per 100% as the Enhanced Basic ATK is (`boxBase` 500: both Elation DMG with her Certified
+ * Banger, as in game).
+ */
+describe('SW4: the Hidden MMR factor on every hit of hers during the Enhanced Basic ATK', () => {
+  it('a box is 0.9 x the Final Hit (KC3: 0.900 in both uses) in every Hidden MMR band; a Zone box outside it has no factor', () => {
+    for (const [given, held, factor] of [[159, 120, 1.3], [99, 60, 1.15], [59, 20, 1]] as const) {
+      const { battle, act, dealt, mmr, give, allyAct } = setup({ enemies: 3, skillPoints: 5, boxBase: 500 })
+      battle.elation.onBattleStart() // 20 CB, Hidden MMR 1
+      give(given)
+      act.ultimate!.use() // 1 + given - 60 + 20
+      expect(mmr()).toBe(held)
+      const before = dealt.length
+      act.basic!.use()
+      const mine = dealt.slice(before)
+      const lastBox = mine.map((d) => d.ability).lastIndexOf('UNIQUE')
+      const box3 = total(mine.slice(lastBox - 2, lastBox + 1))
+      const finalHit = total(mine.slice(lastBox + 1).filter((d) => d.ability === 'BASIC'))
+      expect(mine.slice(lastBox - 2, lastBox + 1).every((d) => d.ability === 'UNIQUE')).toBe(true)
+      // Box: 90% split over 3 at 520 per 100%; Final Hit: 100% split over 3 at 520; both x the factor (the boxes' Funky Munch Beans keep
+      // Hidden MMR inside its band here: at most +9).
+      close(box3, 0.9 * 520 * factor)
+      close(finalHit, 520 * factor)
+      close(box3 / finalHit, 0.9)
+      // A Zone box (an ally's Skill Point, outside her Enhanced Basic ATK): no factor.
+      if (held === 120) {
+        const at = dealt.length
+        allyAct().skill!.use()
+        close(total(dealt.slice(at), 'UNIQUE'), 0.9 * 520)
+      }
+    }
+  })
+
+  it("a hit another kit makes her deal after her Enhanced Basic ATK (Yao Guang's Great Boon, Pearl's proc) takes the factor; after her Skill, not", () => {
+    const procs: { action: string, damage: number }[] = []
+    /** Books 20% as hers after each of her actions (an `actionUsed` listener, the Great Boon's and Pearl's proc's pattern). */
+    const procKit: Kit = {
+      characterId: 'ally',
+      path: 'Elation',
+      element: 'Ice',
+      maxEnergy: 0,
+      create: (battle) => {
+        battle.timeline.bus.on('actionUsed', (a) => {
+          if (a.actor !== 'sw') return
+          const ability = a.kind === 'skill' ? 'SKILL' : 'BASIC'
+          procs.push({ action: a.action, damage: battle.attack({ attacker: 'sw', ability, parts: [{ shape: 'single', scaling: 0.2, hit: 0, additional: true }] }) })
+        })
+        return { actions: { basic: { kind: 'basic', canUse: () => true, use: () => {} } }, attackerState: () => ({}), teammateState: () => ({}) }
+      },
+    }
+    const { battle, act, give } = setup({ enemies: 3, skillPoints: 5, allies: [{ ...ally('p'), kit: procKit }] })
+    battle.elation.onBattleStart() // 20 CB
+    give(159)
+    act.ultimate!.use() // 120: x1.3
+    procs.length = 0
+    act.basic!.use()
+    act.skill!.use() // in Godmode: her Skill (SKILL hit 0, 2,000 per 100%)
+    expect(procs.map((p) => p.action)).toEqual(['alpha_wolf_instant', 'skill'])
+    // After the Enhanced Basic ATK: 20% at 520 per 100% (its price) x 1.3 (KC3: the Great Boon at 1.3 x Fribbels' price).
+    close(procs[0]!.damage, 0.2 * 520 * 1.3)
+    close(procs[1]!.damage, 0.2 * 2000)
   })
 })
 
