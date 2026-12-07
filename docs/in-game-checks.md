@@ -270,9 +270,10 @@ what to look at is in [docs/elation.md](elation.md), "IN-GAME CHECKs". Biggest e
    Her Elation Skill's proc on an ally's next attack uses the Punchline taken into account when the proc is dealt.
 8. Silver Wolf LV.999's Top Loot Box effect (`LootBoxDraw` in `src/kits/silverWolfLv999.ts`): settled from her ability config
    (`SilverWolf999_00_RollItemIndex`: weights by Skill Points and Hidden MMR, the item drawn x0.01, the others reset to 1; framework
-   ledger 73, checked on 36 boxes of a recording) and the Technique box is always a Funky Munch Bean. Left: the battle's first roll, with
-   all three weights at 0, is read as a Sword (the first `OddsList` entry); one first box seen, a Sword. Check: her first box in a few
-   battles (Technique off, so the first box is a rolled one).
+   ledger 73, checked on 36 boxes of a recording) and the Technique box is always a Funky Munch Bean. Left: the battle's first roll.
+   Nothing initialises the three weights (the full datamine at 957e082: only the roll template reads or writes them; the config
+   declares them with ReadInfo None = 0), so it draws with all three at 0; read as uniform, 1/3 each (seen: one Sword, one probable
+   Bean). Check: her first box in a few battles (Technique off, so the first box is a rolled one): all three effects should appear.
 
 ## Stages (local fork, 2026-12-04)
 
@@ -303,6 +304,9 @@ Real stage runs (`enemies.stage`, DESIGN.md "Stages"). Each is implemented one w
 ### Boss phases (2026-12-05; `phases` in the stage files, decoded by tools/gamedata/stages/phases.mjs)
 
 - **Phase-2 HP.** Read from the character config: Max HP x `PhaseMaxHPRatio` (1 unless given; Yabuli 2, the AS Conductor 1.2).
+- **Phase-2 toughness.** The bar x `PhaseStanceRatio` (1 unless given; the AS Conductor 1.75 = PassiveSkill03[1]: 2,520 internal).
+  Checked on K3 (2026-12-07, frames 4:39-6:52): each Alloy Pommy Enhanced Basic ATK (300 internal) took 12% of the phase-2 bar
+  (300 / 2,520 = 11.9%; on a 1,440 bar it would be 20.8%).
   Yabuli's x2 is checked against recording 21.56.14.24 (4:30-5:30: 24% of the bar for 2.46M total damage, about 10.2M). Check for
   others: the boss bar's % before and after a single-target hit of known size in phase 2.
 - **Acts at once.** Read as: after the change (`SetActionDelay` 0) the boss takes its next turn right away. Check: the action order
@@ -425,15 +429,17 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
    Basic gains 5 Punchline; its Enhanced Basic ATK (80 Charge) takes 100 Toughness (300 internal) off the Conductor through Weakness
    Protected and removes one Lasting Antibac. Check on a recording: the Pommy's place on the bar, and the Conductor's bar after one
    Enhanced Basic ATK. Its Quantum DMG is priced without CRIT (small: ~0.3% of a bar).
-   **Pommy turns per ranger death (AH2, 2026-12-07).** K3 shows 4 Enhanced Basics before the break at 253 AV (4:43, 5:13, 5:48, 5:58);
-   the sim gives about one per ranger death. Data read (`Avatar_AvatarChange_W5_PamPart_00_Ability.json`): each ranger killed by
+   **Pommy turns per ranger death (AH2, settled 2026-12-07).** The recording has 7 Enhanced Basics in phase 2 before the break at 253 AV,
+   not 4: 4:41 (175 AV), 5:13 (180), 5:48 (194), 5:58 and 6:00 (223, the second chained from surplus Charge: 191 -> 111 -> 31), 6:26
+   (226), 6:50 (240); the Charge number on the Pommy's action-order icon (`ShowAttackTime` = `_CurrentEnergyBarLayer`) follows every
+   Punchline gained 1:1, +80 per ranger killed (also by an Aha Instant: 27 -> 107 at 5:45, 42 -> 122 at 6:21; two at once 31 -> 191
+   at 5:56), and an insert waits for the action in progress (114 shown from 6:40 through the action in progress, insert at 6:49). The
+   sim's early break (225 vs 253 AV) came from the phase-2 bar: `PhaseStanceRatio` 1.75 (see "Boss phases"), not from the insert gate.
+   Earlier reading (kept for the record): Data read (`Avatar_AvatarChange_W5_PamPart_00_Ability.json`): each ranger killed by
    TeamLight adds `MAvatar_W5_PamPart_ExtraAction_Mark` = +80 Charge; `MAvatar_W5_PamPart_PassiveSkill` OnDynamicValueChange queues one
    `TurnInsertAction` when Charge >= 80 and `MDF_InsertMark` is 1, setting it to 0; the Enhanced Basic (`Avatar_W5_PamPart_Skill02_Phase02(_IF)`)
    sets `MDF_InsertMark` 1 BEFORE it subtracts its 80, so that subtraction's change queues the next insert at once when 80 or more is
-   left. NouSR follows this (one pending insert; surplus Charge chains). The 4-vs-8 gap is open: candidates are kills that are not
-   "by TeamLight" (an Aha Instant, a forced Dispersal), the mark's OnStack not firing for a second ranger in one AoE, or an insert queued
-   during the Pommy's own insert being dropped. Check: two rangers killed by one AoE (count the Pommy turns), and a ranger killed by an
-   Aha Instant.
+   left. NouSR follows this (one pending insert; surplus Charge chains), and the recording confirms each part (above).
    **Daybreak tally per attack (TS1, 2026-12-07).** `MMonster_W5_Ranger_00_Shield_IF` counts once per attack at OnAfterBeingAttackedEnd
    (+2 with any Elation hit, else +1). NouSR counts one ally action with everything booked before the next action (its bounces, Pearl's
    proc, reactions) as one attack; a follow-up action and each Silver Wolf LV.999 Zone Top Loot Box (at its chance) on its own; the 3
