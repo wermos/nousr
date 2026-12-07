@@ -8,6 +8,7 @@
 // An entry with `modelled: false` is decoded (or partly) but not run by the engine: it becomes a run warning with its text.
 import { readFileSync } from 'node:fs'
 import { EXTRA_DIR, readConfig } from './data.mjs'
+import { datamineFile } from '../lib.mjs'
 
 const P = (key, index) => ({ param: [key, index] })
 
@@ -63,14 +64,14 @@ function addModifierTask(file, modifier) {
 /** BattleEventConfig rows by id (ExcelOutput, .gamedata-stages). */
 let events
 function battleEvent(id) {
-  events ??= new Map(JSON.parse(readFileSync(`${EXTRA_DIR}/ExcelOutput/BattleEventConfig.json`, 'utf8').replace(/^﻿/, '')).map((e) => [e.BattleEventID, e]))
+  events ??= new Map(JSON.parse(readFileSync(datamineFile(`${EXTRA_DIR}/ExcelOutput/BattleEventConfig.json`, 'ExcelOutput/BattleEventConfig.json'), 'utf8').replace(/^﻿/, '')).map((e) => [e.BattleEventID, e]))
   return events.get(id)
 }
 
 /** BattleEventSkillConfig rows by id (ExcelOutput, .gamedata-stages). */
 let eventSkills
 function battleEventSkill(id) {
-  eventSkills ??= new Map(JSON.parse(readFileSync(`${EXTRA_DIR}/ExcelOutput/BattleEventSkillConfig.json`, 'utf8').replace(/^﻿/, '')).map((e) => [e.SkillID, e]))
+  eventSkills ??= new Map(JSON.parse(readFileSync(datamineFile(`${EXTRA_DIR}/ExcelOutput/BattleEventSkillConfig.json`, 'ExcelOutput/BattleEventSkillConfig.json'), 'utf8').replace(/^﻿/, '')).map((e) => [e.SkillID, e]))
   return eventSkills.get(id)
 }
 

@@ -10,7 +10,13 @@
 //   node tools/gamedata/fetch.mjs [ref] --extra <path>...     ONLY these datamine paths into .gamedata-stages/<path>
 //                                                             (e.g. ExcelOutput/MazeBuff.json Config/ConfigAI/X_AI.json)
 //   node tools/gamedata/fetch.mjs --merge-ld                  ONLY rebuild .gamedata-merged/ from .gamedata/
-//   add --verify to download and compare with the local files instead of writing (prints SAME / DIFFERS / MISSING).
+//   node tools/gamedata/fetch.mjs [ref] --full                ONLY .gamedata-full/: the whole datamine (Config/, ExcelOutput/, Stages/,
+//                                                             Story/, README.md, TextMap/TextMapEN.json + TextMapMainEN.json; 2.2 GB) as a
+//                                                             shallow, blob-filtered, sparse git checkout of `ref` (needs git). Re-run
+//                                                             with a new commit to move it. Then compares every .gamedata/ and
+//                                                             .gamedata-stages/ file with it and writes its SOURCE.txt only if all match.
+//   add --verify to download and compare with the local files instead of writing (prints SAME / DIFFERS / MISSING);
+//   --full --verify downloads nothing: it only compares .gamedata/ and .gamedata-stages/ with .gamedata-full/.
 //
 // `ref` is a commit of DimbreathBot/TurnBasedGameData. Default: the commit in .gamedata/SOURCE.txt (so a missing
 // table is fetched at the same commit as the rest), else HEAD. A new reset passes the new commit explicitly.
@@ -19,10 +25,13 @@
 //   .gamedata-merged/   .gamedata/ with each *LD table's rows appended to its base table (Archer 1015, Rin 1508): the
 //                       data dir for kit-text.mjs / lc-text.mjs. Kept separate so level-tables.mjs output does not change.
 //   .gamedata-stages/   extra files for the stage generator and stage-buffs.mjs, paths mirroring the datamine.
-import { copyFileSync, existsSync, readdirSync, readFileSync, appendFileSync, writeFileSync, mkdirSync } from 'node:fs'
+// And the fallback of every reader for a file those three lack (lib.mjs `datamineFile`):
+//   .gamedata-full/     the whole datamine at the same commit (--full).
+import { execFileSync } from 'node:child_process'
+import { copyFileSync, existsSync, readdirSync, readFileSync, appendFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { DEFAULT_DIR, REPO, describeCommit, download, writeAtomic } from './lib.mjs'
+import { DEFAULT_DIR, FULL_DIR, REPO, describeCommit, download, writeAtomic } from './lib.mjs'
 
 const ROOT = resolve(import.meta.dirname, '../..')
 const MERGED_DIR = resolve(ROOT, '.gamedata-merged')
@@ -54,6 +63,7 @@ const { values, positionals } = parseArgs({
     needs: { type: 'boolean', default: false },
     extra: { type: 'boolean', default: false },
     'merge-ld': { type: 'boolean', default: false },
+    full: { type: 'boolean', default: false },
     verify: { type: 'boolean', default: false },
   },
 })
@@ -154,7 +164,75 @@ async function fetchStageNeeds() {
   if (failed.length) throw new Error(`stage files the datamine does not serve (build-stages.mjs will fail on them):\n  ${failed.join('\n  ')}`)
 }
 
-if (values['merge-ld']) {
+/** The sparse checkout of --full (git's no-cone patterns): every folder an analysis may read; of TextMap/ only the English text. */
+const FULL_PATHS = ['/Config/', '/ExcelOutput/', '/Stages/', '/Story/', '/README.md', '/TextMap/TextMapEN.json', '/TextMap/TextMapMainEN.json']
+const git = (...args) => execFileSync('git', ['-C', FULL_DIR, ...args], { stdio: ['ignore', 'pipe', 'inherit'] }).toString().trim()
+
+/** Every local copy as [local file, datamine path]: .gamedata/ (tables, TextMapEN, ld/) and .gamedata-stages/ (mirrored paths). */
+function localCopies() {
+  const out = []
+  for (const f of readdirSync(DEFAULT_DIR)) {
+    if (f === 'TextMapEN.json') out.push([resolve(DEFAULT_DIR, f), 'TextMap/TextMapEN.json'])
+    else if (f.endsWith('.json')) out.push([resolve(DEFAULT_DIR, f), `ExcelOutput/${f}`])
+  }
+  if (existsSync(`${DEFAULT_DIR}/ld`)) for (const f of readdirSync(`${DEFAULT_DIR}/ld`)) if (f.endsWith('.json')) out.push([resolve(DEFAULT_DIR, 'ld', f), `ExcelOutput/${f}`])
+  for (const p of stageFiles()) out.push([resolve(STAGES_DIR, p), p])
+  return out
+}
+
+/** Compares the local copies with .gamedata-full/ byte for byte; returns the ones that differ or that it lacks. */
+function compareWithFull() {
+  const bad = []
+  let same = 0
+  for (const [file, path] of localCopies()) {
+    const full = resolve(FULL_DIR, path)
+    if (!existsSync(full)) bad.push(`MISSING in .gamedata-full  ${path}`)
+    else if (Buffer.compare(readFileSync(file), readFileSync(full)) !== 0) bad.push(`DIFFERS  ${relative(ROOT, file).replaceAll('\\', '/')}  vs  ${path}`)
+    else same++
+  }
+  console.log(`${same} local files identical in .gamedata-full/${bad.length ? `; ${bad.length} not:\n  ${bad.join('\n  ')}` : ''}`)
+  return bad
+}
+
+/**
+ * .gamedata-full/: a shallow (--depth 1), blob-filtered (only the checked-out files are downloaded), sparse (FULL_PATHS) git checkout
+ * of one commit. SOURCE.txt is removed first and written last, so readers fall back to a complete checkout only (lib.mjs).
+ */
+async function fetchFull() {
+  const sha = /^[0-9a-f]{40}$/.test(ref) ? ref : (await describeCommit(ref)).split(' ')[0]
+  mkdirSync(FULL_DIR, { recursive: true })
+  rmSync(`${FULL_DIR}/SOURCE.txt`, { force: true })
+  if (!existsSync(`${FULL_DIR}/.git`)) {
+    git('init', '-q')
+    git('remote', 'add', 'origin', `https://github.com/${REPO}.git`)
+    appendFileSync(`${FULL_DIR}/.git/info/exclude`, 'SOURCE.txt\n')
+  }
+  let before = ''
+  try { before = git('rev-parse', '-q', '--verify', 'HEAD') } catch { /* a new checkout has no HEAD yet */ }
+  git('config', 'core.autocrlf', 'false') // the datamine's bytes, as raw downloads give them
+  git('config', 'core.longpaths', 'true') // some Config/ paths pass Windows' 260 characters
+  git('sparse-checkout', 'set', '--no-cone', ...FULL_PATHS)
+  console.log(`fetching ${REPO} @ ${sha} (${FULL_PATHS.join(' ')}) into .gamedata-full/ ...`)
+  execFileSync('git', ['-C', FULL_DIR, 'fetch', '--depth', '1', '--filter=blob:none', 'origin', sha], { stdio: 'inherit' })
+  // -f: a checkout an interruption left half done (its files untracked) or edited by hand is simply overwritten (a mirror).
+  execFileSync('git', ['-C', FULL_DIR, '-c', 'advice.detachedHead=false', 'checkout', '-f', sha], { stdio: 'inherit' })
+  if (before && before !== sha) {
+    // Moved to a new commit: drop the old one's objects (disk space is the constraint here, not the network).
+    git('reflog', 'expire', '--expire=now', '--all')
+    git('gc', '-q', '--prune=now')
+  }
+  const subject = git('log', '-1', '--format=%B', sha).split('\n')[0]
+  const bad = compareWithFull()
+  if (bad.length && sha === pinned) throw new Error(`.gamedata-full/ is at the pinned commit but ${bad.length} local files differ from it (listed above): SOURCE.txt not written, so no reader falls back to it`)
+  writeFileSync(`${FULL_DIR}/SOURCE.txt`, `${sha} ${subject}\n${new Date().toISOString().slice(0, 10)} (fetch.mjs --full): shallow sparse git checkout of ${FULL_PATHS.join(' ')}\n`)
+  console.log(`.gamedata-full/ at ${sha} ${subject}`)
+}
+
+if (values.full) {
+  if (values.verify) {
+    if (compareWithFull().length) process.exitCode = 1
+  } else await fetchFull()
+} else if (values['merge-ld']) {
   mergeLd()
 } else if (values.needs) {
   await fetchStageNeeds()
