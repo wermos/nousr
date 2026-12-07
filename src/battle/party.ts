@@ -438,6 +438,11 @@ export class Party {
     this.negativeHpFloor = floor
   }
 
+  /** How far below 0 DMG can take HP now, as a share of Max HP (`allowNegativeHp`); undefined: HP stops at 0 and the unit is downed. */
+  negativeHpAllowed(): number | undefined {
+    return this.negativeHpFloor
+  }
+
   /** Downs a unit now whatever its HP (a negative-HP countdown running out: "fatal damage"). */
   knockDown(id: UnitId): void {
     const m = this.state(id)

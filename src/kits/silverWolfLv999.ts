@@ -317,14 +317,20 @@ export const SilverWolfLv999: Kit = {
       if (ev.reason === 'gain') gainMmr(ev.delta)
     })
 
-    /** One Top Loot Box at `p` (its chance of having triggered): its damage, then the expected random effect. */
-    const lootBox = (p: number) => {
+    /**
+     * One Top Loot Box at `p` (its chance of having triggered): its damage, then the expected random effect. A Zone box is an attack of
+     * its own with chance p (`AttackSpec.chance` / `standalone`: a tally state counts it as p of one attack, apart from the action that
+     * spent the Skill Point; coordinator T2, K3); the Enhanced Basic's boxes are part of that attack (`standalone` false).
+     */
+    const lootBox = (p: number, standalone: boolean) => {
       if (!(p > 1e-15)) return
       const ids = battle.enemies.ids
       const dealt = battle.attack({
         attacker: me,
         ability: 'UNIQUE',
         parts: [{ shape: 'aoe', scaling: (s.lootBox / ids.length) * p, hit: 0, toughness: TOUGHNESS_LOOT_BOX * p }],
+        ...(p < 1 && { chance: p }),
+        ...(standalone && { standalone: true }),
       })
       // Which effect, in expected value (header: `LootBoxDraw`); the shares already carry the box's chance p.
       const share = roll.draw(p, battle.skillPoints, battle.skillPointCap, mmr)
@@ -347,7 +353,7 @@ export const SilverWolfLv999: Kit = {
       while (left > 1e-9) {
         const weight = Math.min(1, left)
         left -= weight
-        lootBox(odds.draw(weight))
+        lootBox(odds.draw(weight), true)
       }
     })
 
@@ -375,7 +381,7 @@ export const SilverWolfLv999: Kit = {
         ]
         if (holdsCb()) parts.push({ shape: 'aoe', scaling: s.talent, hit: 1 })
         battle.attack({ attacker: me, ability: 'BASIC', parts })
-        for (let i = 0; i < ENHANCED_LOOT_BOXES; i++) lootBox(1)
+        for (let i = 0; i < ENHANCED_LOOT_BOXES; i++) lootBox(1, false)
       })
       enhancedLeft -= 1
       if (enhancedLeft <= 0) exitGodmode()

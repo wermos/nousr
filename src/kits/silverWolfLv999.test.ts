@@ -337,6 +337,8 @@ describe('Ultimate and Godmode Player', () => {
 
   it('Enhanced Basic ATK on 3 enemies: no Skill Point, 240% bounces + 100% Final Hit as Elation DMG x the Hidden MMR factor, Talent to all, 3 boxes', () => {
     const { battle, act, dealt, requests, mmr, give } = setup({ enemies: 3, skillPoints: 2 })
+    const standalone: boolean[] = []
+    battle.timeline.bus.on('attackResolved', (e) => { if (e.ability === 'UNIQUE') standalone.push(battle.attackInProgress?.standalone === true) })
     battle.elation.onBattleStart() // 20 CB, Hidden MMR 1
     give(159) // 160
     act.ultimate!.use() // 160 - 60 + 20 = 120: factor 1.3
@@ -351,6 +353,9 @@ describe('Ultimate and Godmode Player', () => {
     // 3 boxes of 0.9 / 3 to each enemy at 720 per 100%.
     const box = 720 * 0.9
     close(total(mine, 'UNIQUE'), 3 * box)
+    expect(mine.filter((d) => d.ability === 'UNIQUE').every((d) => d.chance === 1)).toBe(true)
+    // The Enhanced Basic's 3 boxes are part of its attack.
+    expect(standalone).toEqual([false, false, false])
     // The roll (LootBoxDraw), Hidden MMR 120 (Bean x0.1): box 1 is the first roll, a Sword. Box 2 at 2 Skill Points (Kaboom x1), weights
     // (0, 1, 0.1): Kaboom 1/1.1, Bean 0.1/1.1. Box 3 at 2 + 2/1.1 = 3.8 Skill Points (Kaboom x1): after a Kaboom the weights are
     // (1, 0.01, 1 x 0.1), after a Bean (1, 1, 0.001 x 0.1).
@@ -484,6 +489,8 @@ describe('Ultimate and Godmode Player', () => {
 describe('the Zone (Top Loot Box per Skill Point an ally consumes)', () => {
   it('in Godmode with Certified Banger: the 1st Skill Point triggers a box for sure, the 2nd at 20%, ...', () => {
     const { battle, act, allyAct, dealt, give, q: quantity } = setup({ enemies: 2, skillPoints: 5 })
+    const standalone: boolean[] = []
+    battle.timeline.bus.on('attackResolved', (e) => { if (e.ability === 'UNIQUE') standalone.push(battle.attackInProgress?.standalone === true) })
     battle.elation.onBattleStart() // 20 CB
     give(60)
     act.ultimate!.use()
@@ -493,6 +500,9 @@ describe('the Zone (Top Loot Box per Skill Point an ally consumes)', () => {
     expect(quantity('loot_box_chance')).toBeCloseTo(0.2, 12)
     allyAct().skill!.use()
     close(total(dealt, 'UNIQUE'), box * 1.2)
+    // A Zone box is an attack of its own at its chance (coordinator T2): the 1st at chance 1, the 2nd at 0.2 (damageDealt.chance).
+    expect(dealt.filter((d) => d.ability === 'UNIQUE').map((d) => +d.chance.toFixed(12))).toEqual([1, 1, 0.2, 0.2])
+    expect(standalone).toEqual([true, true])
     // Box 1 is the first roll, a Sword; box 2 (a Sword just drawn: weight 0 x 0.01) is a Kaboom or a Bean.
     close(total(dealt.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), box * 0.2)
     // 3rd Skill Point: chance 0.8 x 0.2 + 0.2 x 0.04 = 0.168. The roll before it: 0.8 still after the first Sword (0, 1, 1); box 2 (at

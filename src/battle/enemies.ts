@@ -159,7 +159,7 @@ export interface EnemySpec {
    * order (a lock-on's attack first, then its pattern), so the pattern advances (the game's OneMore / OneMoreCount; local fork
    * 2026-12-05). An action taken this way may give more.
    */
-  extraTurns?: Readonly<Record<string, number>>
+  extraTurns?: Readonly<Record<string, ExtraTurns>>
   /**
    * Using the attack with this id locks on (`LockOn`): its next actions are `attacks`, in order, before its pattern goes on; while
    * the lock-on lasts its SPD is up by `spdPct`. A Weakness Break or a phase change ends it (the attacks left are not used).
@@ -274,6 +274,13 @@ export interface Killer {
 
 /** At most this many enemies stand on the field; a summon past it does not happen. */
 export const MAX_FIELD = 5
+/**
+ * What a skill gives in `EnemySpec.extraTurns`: a count, or (a OneMorePerTurn holder's skill that branches on "holds OneMore": review
+ * EA-2, the Judge's Glower) `first` when the action holds `OneMore`, `other` when not, and `holdsAfter`: how many of the actions after it
+ * then hold `OneMore` (a `OneMore` it adds with a LifeTime), per branch. Decoded by tools/gamedata/stages/extra-actions.mjs.
+ */
+export type ExtraTurns = number | { readonly first: number, readonly other: number, readonly holdsAfter?: { readonly first: number, readonly other: number } }
+
 /** At most this many actions in one enemy turn (`extraTurns`): a guard against stage data that would never end a turn. */
 const MAX_ACTIONS_PER_TURN = 8
 
@@ -1498,11 +1505,17 @@ export class Enemies {
     // Actions owed in this turn after the current one (`extraTurns`, `oneMorePerTurn`, `perTurn`); a cap guards against data that would loop.
     const holder = this.oneMoreOf(enemy)
     let owed = 1 + (holder?.extra ?? 0)
+    // Actions from here that hold the game's `OneMore`: OneMorePerTurn adds it at the turn start, gone at the end of that action (LifeTime 1),
+    // so the first action holds it; a skill that adds one with a longer LifeTime covers the actions after it (`ExtraTurns.holdsAfter`).
+    let holding = holder !== undefined ? 1 : 0
     for (let n = 0; owed > 0 && n < MAX_ACTIONS_PER_TURN && this.has(enemy); n++) {
       owed -= 1
-      // The game's `OneMore` (added at the turn start by OneMorePerTurn, gone at the end of that action): only the first action holds it.
-      const attack = this.takeAction(enemy, n === 0, n === 0 && holder !== undefined)
-      const count = spec.extraTurns?.[attack.id] ?? 0
+      const holds = holding > 0
+      holding = Math.max(0, holding - 1)
+      const attack = this.takeAction(enemy, n === 0, holds)
+      const x = spec.extraTurns?.[attack.id] ?? 0
+      const count = typeof x === 'number' ? x : holds ? x.first : x.other
+      if (typeof x !== 'number') holding = Math.max(holding, (holds ? x.holdsAfter?.first : x.holdsAfter?.other) ?? 0)
       // A holder's OneMoreCount is SET by the skill (the extra actions left after it); otherwise the skill's actions add up.
       owed = holder !== undefined ? Math.max(owed, count) : owed + count
       // Its own OneMorePerTurn's removals and re-adds apply whether or not it holds it now (a stopped holder restarts).
@@ -1700,13 +1713,20 @@ export class Enemies {
 
   /**
    * The enemy uses one of its attacks now, outside its turn order (a mechanic's inserted skill: a charge state's entry,
-   * `ChargeState.enterAttack`; a counter, `StackCounter`). Nothing happens if it is not on the field, an `addActionBlock` rule blocks
-   * it, or it has no such attack.
+   * `ChargeState.enterAttack`; a counter, `StackCounter`; a rage counter's attack). Returns whether it acted: nothing happens if it is
+   * not on the field, it has no such attack, or (unless `unblockable`) an `addActionBlock` rule blocks it.
+   * The game's inserted ATTACKS (TurnInsertAbility at MonsterInsertAttackSelf / Others priority) carry `AbortBehaviorFlags`
+   * [STAT_CTRL, Break, DisableAction]: under `DisableAction` the insert is aborted, not queued (Monster_W2_LycanKing_00 Skill05_Insert,
+   * Monster_W4_Serpent_00 Skill05_Insert / Skill05ToStb_Insert; review EA-4). A state change inserted at MonsterChangePhase /
+   * ChangeState priority without those flags (the Guide's Fragrance of Death, Monster_W4_Pollux_00_IF_Skill05_Phase01) runs anyway:
+   * its caller passes `unblockable`.
    */
-  useAttack(enemy: UnitId, attackId: string): void {
-    if (!this.canActOutOfTurn(enemy)) return
+  useAttack(enemy: UnitId, attackId: string, options: { unblockable?: boolean } = {}): boolean {
+    if (!this.has(enemy) || (options.unblockable !== true && !this.canActOutOfTurn(enemy))) return false
     const attack = this.profileOf(enemy).attacks.find((a) => a.id === attackId)
-    if (attack !== undefined) this.act(enemy, attack)
+    if (attack === undefined) return false
+    this.act(enemy, attack)
+    return true
   }
 
   /** An enemy DoT lands on an ally with chance `chance`: the chance it holds that DoT becomes 1 - (1 - before)(1 - chance). */

@@ -29,11 +29,10 @@ interface RageRun {
   def: RageState
   /** Enemy attacks counted toward the rage (while it is off). */
   count: number
-  /** The rage is on (its summons' part); `ownerRaging`: its own part (SPD, pattern, counter). */
+  /** The rage is on (its summons' part); `ownerRaging`: its own part (SPD, pattern, counter; ended early by a Weakness Break). */
   raging: boolean
   ownerRaging: boolean
   irate: number
-  pendingEnter: boolean
   pendingAttack: boolean
   pendingZero: boolean
   /** Its counter attack is being used (that attack does not count). */
@@ -121,7 +120,17 @@ export class EnemyMechanics {
   private readonly tallies = new Map<UnitId, TallyRun>()
   /** Enemies with a `StackCounter`. */
   private readonly counters = new Map<UnitId, CounterRun>()
+  /**
+   * The hits of the ATTACK in progress on enemies in their tally state, per enemy (the largest chance, with Elation DMG if any hit had it).
+   * One game attack counts once however many `Battle.attack` calls it is made of (K3, coordinator T1): the Daybreak rangers'
+   * MMonster_W5_Ranger_00_Shield_IF sets MDF_isBeingAttacked on OnBeforeBeingHit (only if 0), MDF_HasElationDamage on OnBeforeBeingHitAll if
+   * any hit is ElationDamage, and OnAfterBeingAttackedEnd adds +2 (Elation) or +1 once and resets both. An attack here is an ally action
+   * with everything booked before the next one starts (its bounces, procs and reactions: `tallyAttack` runs at the next action / Elation
+   * Skill / turn / enemy action start and when the action settles); a `standalone` attack inside an action counts on its own (`tallyOwn`).
+   */
   private tallyHits = new Map<UnitId, { chance: number, elation: boolean }>()
+  /** The hits of a `standalone` `Battle.attack` in progress (Silver Wolf LV.999's Top Loot Box from the Zone), counted at its end. */
+  private tallyOwn = new Map<UnitId, { chance: number, elation: boolean }>()
   /** Per summoner with `PhaseSummons`: the summons it brought that way (`replace` sends them away). */
   private readonly phaseSummoned = new Map<UnitId, UnitId[]>()
   /** Per summoner and attack id with `SkillSummons`: the summons that attack brought last (`replace` sends them away). */
@@ -176,7 +185,6 @@ export class EnemyMechanics {
       if (rage !== undefined) {
         this.endRage(enemy, rage)
         rage.count = 0
-        rage.pendingEnter = false
       }
       this.traitPhase(enemy)
       const counter = this.counters.get(enemy)
@@ -201,7 +209,11 @@ export class EnemyMechanics {
       const counter = this.counters.get(enemy)
       if (counter !== undefined && counter.stacks > 0) this.endCounter(enemy, counter)
     })
+    // A new attack begins: the one before it is counted (T1, `tallyHits`).
+    bus.on('actionStarted', () => this.tallyAttack())
+    bus.on('elationSkillStarted', () => this.tallyAttack())
     bus.on('turnStart', ({ unit }) => {
+      this.tallyAttack()
       // Any unit's turn start clears the marks of who set off a counter (the game's OnListenTurnBegin).
       for (const run of this.counters.values()) run.marked.clear()
       this.negativeTurn(unit)
@@ -210,6 +222,7 @@ export class EnemyMechanics {
     })
     bus.on('enemyAttackDone', ({ enemy }) => this.rageEnemyAttack(enemy))
     bus.on('enemyAction', ({ enemy, attack }) => {
+      this.tallyAttack()
       this.counterAction(enemy, attack)
       this.tallyEntered(enemy, attack)
       this.traitAction(enemy, attack)
@@ -230,15 +243,16 @@ export class EnemyMechanics {
       if (kind === undefined) this.noteRetaliation(attacker, enemy, chance)
       if (kind === undefined) this.noteCounter(attacker, enemy, chance)
       if (kind === undefined && chance > 0 && this.tallies.get(enemy)?.inState === true) {
-        const before = this.tallyHits.get(enemy)
-        this.tallyHits.set(enemy, { chance: Math.max(before?.chance ?? 0, Math.min(1, chance)), elation: (before?.elation ?? false) || elation === true })
+        const into = battle.attackInProgress?.standalone === true ? this.tallyOwn : this.tallyHits
+        const before = into.get(enemy)
+        into.set(enemy, { chance: Math.max(before?.chance ?? 0, Math.min(1, chance)), elation: (before?.elation ?? false) || elation === true })
       }
     })
     bus.on('attackResolved', ({ attacker }) => {
       this.rageAllyAttack(attacker)
       this.breakPending()
       this.retaliate()
-      this.tallyAttack()
+      if (battle.attackInProgress?.standalone === true) this.tallyAttack(true)
       this.counterAttacks()
     })
     enemies.setStateProbe((enemy) => this.charges.get(enemy)?.mode === 'state')
@@ -466,6 +480,8 @@ export class EnemyMechanics {
     const { enemies } = this.battle
     for (const def of this.of<SkillSummons>(owner, 'skill-summons')) {
       if (def.skill !== attack) continue
+      // "Its side has fewer than N units" (review SU-1), checked when the skill summons (before a replace sends the earlier ones away).
+      if (def.fieldBelow !== undefined && enemies.ids.length >= def.fieldBelow) continue
       const slot = `${owner}/${attack}`
       if (def.replace) for (const s of this.skillSummoned.get(slot) ?? []) if (enemies.has(s)) enemies.forceDefeat(s)
       const brought: UnitId[] = []
@@ -513,11 +529,12 @@ export class EnemyMechanics {
     if (summoner !== undefined) this.refreshImmunity(summoner)
   }
 
-  /** The end of an attack: each enemy in its tally state that it hit counts it; a full tally ends the state. */
-  private tallyAttack(): void {
-    if (this.tallyHits.size === 0) return
-    const hits = this.tallyHits
-    this.tallyHits = new Map()
+  /** The end of an attack (`tallyHits`; `own`: a standalone one): each enemy in its tally state that it hit counts it once; a full tally ends the state. */
+  private tallyAttack(own = false): void {
+    const hits = own ? this.tallyOwn : this.tallyHits
+    if (hits.size === 0) return
+    if (own) this.tallyOwn = new Map()
+    else this.tallyHits = new Map()
     for (const [enemy, { chance, elation }] of hits) {
       const run = this.tallies.get(enemy)
       if (run?.inState !== true || !this.battle.enemies.has(enemy)) continue
@@ -681,7 +698,7 @@ export class EnemyMechanics {
     const rage = this.of<RageState>(enemy, 'rage-state')[0]
     if (rage !== undefined && !this.rages.has(enemy)) {
       for (const id of [...rage.pattern, ...(rage.counter !== undefined ? [rage.counter.attack] : [])]) this.attackOf(enemy, id)
-      this.rages.set(enemy, { def: rage, count: 0, raging: false, ownerRaging: false, irate: 0, pendingEnter: false, pendingAttack: false, pendingZero: false, using: false })
+      this.rages.set(enemy, { def: rage, count: 0, raging: false, ownerRaging: false, irate: 0, pendingAttack: false, pendingZero: false, using: false })
     }
     // A summon that comes while its summoner's rage is on joins it (the game's RageMarkInRage on a new Moon Rage unit).
     const summoner = enemies.summonerOf(enemy)
@@ -749,23 +766,43 @@ export class EnemyMechanics {
     return r === undefined ? undefined : { raging: r.raging, ownerRaging: r.ownerRaging, irate: r.irate, count: r.count }
   }
 
-  /** An enemy attack: counted toward each standing rage-state enemy's rage, or added to its counter in its rage. */
+  /**
+   * An enemy attack: counted toward each standing rage-state enemy's rage, or added to its counter in its rage.
+   * The rage starts right after the attack that reaches the count, inside the attacker's turn (review EA-5): the game's
+   * MMonster_W2_Lycan_RageControllerV2 OnListenAfterAttack sets Wolf_AttackCount 0 and inserts the rage start at MonsterChangeState
+   * priority, which comes before the attacker's next OneMore action (ally Ultimates already come between an enemy's two actions:
+   * framework ledger 77), so a raging owner's next action of the same turn is its rage pattern, at its rage SPD.
+   * Broken, controlled or blocked, the rage still starts (review EA-1, checked against the data): the controller inserts the owner's
+   * Skill07 only when the rank-4 unit is not STAT_CTRL / Break / DisableAction, and otherwise (no rank-3 unit to take it) the level's
+   * own BattleEventAbility_Monster_Lycan_RageStart on the attacker or a random Moon Rage unit. Both put MMonster_W2_Lycan_RageMarkV2 on
+   * EVERY Moon Rage unit (no Break filter), create the countdown (BattleEvent 20009) and set the level's RageStatus; the owner's
+   * RageListener (Monster_W2_LycanKing_00_PassiveSkillInitiate) OnModifierAdd RageMarkV2 then gives its own part with no Break check
+   * (SetActionDelay 0, RageStatus, BloodRage). IN-GAME CHECK MR6.
+   */
   private rageEnemyAttack(attacker: UnitId): void {
     const { enemies } = this.battle
     for (const [owner, run] of this.rages) {
       if (!enemies.has(owner) || run.using) continue
       if (!run.raging) {
-        if (!run.pendingEnter && ++run.count >= run.def.triggerAttacks) {
+        if (++run.count >= run.def.triggerAttacks) {
           run.count = 0
-          run.pendingEnter = true
+          this.enterRage(owner, run)
         }
         continue
       }
       const c = run.def.counter
       if (c === undefined || !run.ownerRaging) continue
       run.irate = Math.min(c.max, run.irate + c.perEnemyAttack + (attacker === owner ? c.perOwnAttack : 0))
-      if (run.irate >= c.max && !enemies.isBroken(owner)) run.pendingAttack = true
+      // BloodRage inserts Lupine Chase when the count EQUALS the max and the owner is not STAT_CTRL / Break / DisableAction; else the
+      // count stays at the max (ally attacks take nothing off at the max) and the next enemy attack asks again (review EA-3).
+      if (run.irate >= c.max && this.canInsertAttack(owner)) run.pendingAttack = true
     }
+  }
+
+  /** Whether an inserted attack of `enemy` would run now (the game's AbortBehaviorFlags STAT_CTRL / Break / DisableAction). */
+  private canInsertAttack(enemy: UnitId): boolean {
+    const { enemies } = this.battle
+    return enemies.canActOutOfTurn(enemy) && !enemies.isBroken(enemy) && !enemies.isFrozen(enemy)
   }
 
   /** An ally attack (one per action): each rage counter below its max goes down; taken to 0 from above, the at-zero effect follows. */
@@ -784,15 +821,11 @@ export class EnemyMechanics {
     }
   }
 
-  /** After the action: a rage that starts, the at-zero effect, a counter attack at its max. */
+  /** After the action: the at-zero effect, a counter attack at its max. */
   private ragePending(): void {
     const { enemies, timeline } = this.battle
     for (const [owner, run] of this.rages) {
       if (!enemies.has(owner)) continue
-      if (run.pendingEnter) {
-        run.pendingEnter = false
-        this.enterRage(owner, run)
-      }
       const c = run.def.counter
       if (c === undefined) continue
       if (run.pendingZero) {
@@ -805,11 +838,11 @@ export class EnemyMechanics {
       }
       if (run.pendingAttack) {
         run.pendingAttack = false
-        if (run.ownerRaging && !enemies.isBroken(owner)) {
+        if (run.ownerRaging && this.canInsertAttack(owner)) {
           run.using = true
-          enemies.useAttack(owner, c.attack)
+          // Skill05 itself sets the count to 0: an insert that does not run sets nothing (review EA-3).
+          if (enemies.useAttack(owner, c.attack)) run.irate = 0
           run.using = false
-          run.irate = 0
         }
       }
     }
@@ -819,20 +852,19 @@ export class EnemyMechanics {
     return `${owner}:rage-countdown`
   }
 
+  /** The rage starts: its own part whatever the owner's state (see `rageEnemyAttack`), its summons' part, the countdown. */
   private enterRage(owner: UnitId, run: RageRun): void {
     const { enemies, timeline } = this.battle
     run.raging = true
-    if (!enemies.isBroken(owner)) {
-      run.ownerRaging = true
-      const phase = enemies.phaseOf(owner)
-      const spd = run.def.spdPct[Math.min(phase, run.def.spdPct.length) - 1] ?? 0
-      if (spd !== 0) timeline.modifiers.apply({ id: RAGE_SPD, target: owner, source: owner, spdPct: spd })
-      enemies.setRotation(owner, { opening: [], pattern: run.def.pattern.map((id) => this.attackOf(owner, id)) })
-      run.irate = run.def.counter?.start ?? 0
-      // Acts at once (the game's SetActionDelay 0; its current action's delay cost 0 when it is the one acting).
-      const gauge = timeline.gauge(owner)
-      if (gauge > 0 && !timeline.isSuspended(owner)) timeline.advance(owner, gauge / ACTION_GAUGE)
-    }
+    run.ownerRaging = true
+    const phase = enemies.phaseOf(owner)
+    const spd = run.def.spdPct[Math.min(phase, run.def.spdPct.length) - 1] ?? 0
+    if (spd !== 0) timeline.modifiers.apply({ id: RAGE_SPD, target: owner, source: owner, spdPct: spd })
+    enemies.setRotation(owner, { opening: [], pattern: run.def.pattern.map((id) => this.attackOf(owner, id)) })
+    run.irate = run.def.counter?.start ?? 0
+    // Acts at once (the game's SetActionDelay 0; its current action's delay cost 0 when it is the one acting).
+    const gauge = timeline.gauge(owner)
+    if (gauge > 0 && !timeline.isSuspended(owner)) timeline.advance(owner, gauge / ACTION_GAUGE)
     if (run.def.summonsExtraActions > 0) {
       for (const id of enemies.ids) if (enemies.summonerOf(id) === owner) enemies.grantOneMorePerTurn(id, run.def.summonsExtraActions)
     }
@@ -931,6 +963,7 @@ export class EnemyMechanics {
   private afterAction(): void {
     const { enemies } = this.battle
     this.breakPending()
+    this.tallyAttack()
     this.ragePending()
     for (const owner of this.pendingClear) this.clearSummons(owner)
     this.pendingClear.clear()
@@ -969,7 +1002,9 @@ export class EnemyMechanics {
       else if (now < target) timeline.delay(enemy, (target - now) / ACTION_GAUGE)
     }
     timeline.bus.emit('enemyChargeState', { enemy, state: 'active', at: timeline.now })
-    if (run.def.enterAttack !== undefined) enemies.useAttack(enemy, run.def.enterAttack)
+    // The entry is a state change the game inserts at MonsterChangePhase priority with no AbortBehaviorFlags (the Guide's Fragrance of
+    // Death, Monster_W4_Pollux_00_IF_Skill05_Phase01): an action block does not stop it (review EA-4; `Enemies.useAttack`).
+    if (run.def.enterAttack !== undefined) enemies.useAttack(enemy, run.def.enterAttack, { unblockable: true })
   }
 
   /** Breaks an enemy now by a mechanic (no Break DMG): the base delay and the `weaknessBroken` event. False when it already was. */

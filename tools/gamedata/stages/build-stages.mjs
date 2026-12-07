@@ -684,7 +684,9 @@ function checks(files) {
   const judge = byMonster(n3, 4064010)
   const guide = byMonster(files.find((x) => x.id === 'as-3023-4-node2'), 401403604)
   const seen = [
-    ['Judge: Glower gives 2 extra actions (decoded OneMoreCount)', judge?.extra_turns?.skill03 === 2],
+    // Monster_W4_Serpent_01_Skill03_Phase02: holds OneMore -> OneMore LifeTime 2 + OneMoreCount 2; else OneMore + OneMoreCount 1 (review EA-2).
+    ['Judge: Glower gives 2 extra actions as the first action of a turn, 1 otherwise; its LifeTime-2 OneMore covers the next action (decoded)',
+      JSON.stringify(judge?.extra_turns?.skill03) === '{"first":2,"other":1,"holds_after":{"first":1,"other":0}}'],
     ['Judge: the lock-on brings 3 single-target attacks', judge?.lock_on?.skill03?.attacks?.length === 3],
     ['Guide: an extra action (To Stay the Fallen) every turn', guide?.per_turn === 'skill01'],
   ]

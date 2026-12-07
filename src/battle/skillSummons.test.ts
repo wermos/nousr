@@ -8,6 +8,8 @@ import { parseStage } from '../stage/stage'
 import { Battle } from './battle'
 import type { MemberSetup } from './battle'
 import type { EnemySpec } from './enemies'
+// @ts-expect-error: a plain .mjs generator module (no types)
+import { guardName } from '../../tools/gamedata/stages/summons.mjs'
 
 // Summons made by a skill (src/stage/interactions.ts `skill-summons`, decoded for any monster by tools/gamedata/stages/summons.mjs;
 // datamine audit 2026-12 B1: the Noontide Gryphon's Heralding the Dawn deals damage AND summons four Meteoric Eagles).
@@ -83,6 +85,19 @@ describe('skill-summons', () => {
     const quiet = battle(gryphon(summons({ skill: 'other' })), 2)
     quiet.run()
     expect(quiet.enemies.ids).toEqual(['enemy1'])
+  })
+
+  it('fieldBelow: only while fewer than N enemies stand (a "fewer than N units" guard below the field cap: review SU-1)', () => {
+    const at = (fieldBelow: number | undefined) => {
+      const b = battle(gryphon(summons({ replace: false, ...(fieldBelow !== undefined && { fieldBelow }) })), 3)
+      b.run()
+      return b.enemies.ids.length
+    }
+    // Two eagles a use, three uses: 5 (the cap) without the guard; with fewer than 2: the first use only (1 + 2 = 3); fewer than 4: two uses.
+    expect([at(undefined), at(2), at(4)]).toEqual([5, 3, 5])
+    const g = (n: number) => guardName({ $type: 'RPG.GameCore.ByCompareCharacterNumber', TargetType: { Alias: 'AllTeamMember' }, CompareType: 'Less', CompareNumber: { IsDynamic: false, FixedValue: { Value: n } } })
+    // The generator: N >= 5 is the engine's own cap; N < 5 a real condition (field_below N).
+    expect([g(5), g(6), g(4), g(3)]).toEqual(['field-cap', 'field-cap', 'field-below:4', 'field-below:3'])
   })
 
   it('a stage file with skill-summons does not warn that the summons never appear', () => {

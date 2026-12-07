@@ -12,8 +12,9 @@
 //
 // A `kind: summon` turn gets one too (2026-12-07, framework ledger 76: the Judge's Pheasants act ~0.1 gauge after Execution in Place, not
 // a full gauge later): the engine then summons through the interaction (each summon's own first-turn delay) instead of its summon-turn
-// reading (a full gauge). A guard "its side has fewer than N units" (ByCompareCharacterNumber AllTeamMember Less N, N <= 5) is the
-// engine's own field cap (5: `Enemies.summonOne`), so it is known.
+// reading (a full gauge). A guard "its side has fewer than N units" (ByCompareCharacterNumber AllTeamMember Less N) with N >= 5 is
+// implied by the engine's own field cap (5: `Enemies.summonOne`), so it is known; with N < 5 it is a real condition: the interaction
+// gets `field_below` N (the smallest such N; the engine summons only while fewer than N enemies stand: review SU-1).
 import { readConfig } from './data.mjs'
 import { abilityIndex, predicate } from './phases.mjs'
 import { gameHash } from './interactions.mjs'
@@ -22,10 +23,15 @@ import { v } from '../lib.mjs'
 const type = (x) => (typeof x?.$type === 'string' ? x.$type.replace('RPG.GameCore.', '') : undefined)
 /** Branch guards whose normal-battle default (phases.mjs `predicate`) is known to hold; any other guard makes the summon unmodelled. */
 const KNOWN_GUARDS = new Set(['ByIsContainModifier', 'ByCompareMonsterPhase'])
-/** The engine's field cap (src/battle/enemies.ts MAX_FIELD): a "fewer than N units" guard with N at most this always holds there. */
+/** The engine's field cap (src/battle/enemies.ts MAX_FIELD): a "fewer than N units" guard with N at least this always holds there. */
 const FIELD_CAP = 5
-const guardName = (p) => type(p) === 'ByCompareCharacterNumber' && p.TargetType?.Alias === 'AllTeamMember' && p.CompareType === 'Less' &&
-  fixedNumber(p.CompareNumber) <= FIELD_CAP ? 'field-cap' : type(p)
+/** A guard's name: 'field-cap' (fewer than N >= 5 units: the engine's cap), 'field-below:N' (fewer than N < 5 units), else its type. */
+export const guardName = (p) => {
+  if (type(p) !== 'ByCompareCharacterNumber' || p.TargetType?.Alias !== 'AllTeamMember' || p.CompareType !== 'Less') return type(p)
+  const n = fixedNumber(p.CompareNumber)
+  if (typeof n !== 'number') return type(p)
+  return n >= FIELD_CAP ? 'field-cap' : `field-below:${n}`
+}
 /** A fixed number: { IsDynamic: false, FixedValue: { Value } }, { Value }, or a plain number. */
 const fixedNumber = (x) => (x?.IsDynamic === false ? v(x.FixedValue) : v(x))
 
@@ -89,6 +95,7 @@ export function decodeSkillSummons({ e, skills, attacks, keyOf, initialDelayOf }
     const summons = []
     const notes = []
     let replace = false
+    let fieldBelow
     const found = []
     for (const name of s.AbilityList ?? []) {
       const hit = idx.abilities.get(name)
@@ -98,8 +105,9 @@ export function decodeSkillSummons({ e, skills, attacks, keyOf, initialDelayOf }
         if (k === 'ForceKill' && t.TargetType?.Alias === 'CasterSummonedMinions' && summons.length === 0) replace = true
         if (k !== 'SummonMonster') return
         found.push(`${hit.file}: ${name}`)
-        const unknown = guards.filter((g) => !KNOWN_GUARDS.has(g) && g !== 'field-cap')
+        const unknown = guards.filter((g) => !KNOWN_GUARDS.has(g) && g !== 'field-cap' && !g.startsWith('field-below:'))
         if (unknown.length) { notes.push(`${name}: a SummonMonster behind ${unknown.join(' / ')} (a branch the generator does not evaluate)`); return }
+        for (const g of guards) if (g.startsWith('field-below:')) fieldBelow = Math.min(fieldBelow ?? Infinity, Number(g.slice('field-below:'.length)))
         const delay = delayOf(t, config, skills)
         for (const entry of t.SummonMonsterDataList ?? []) {
           const m = summonedId(entry, values)
@@ -119,9 +127,10 @@ export function decodeSkillSummons({ e, skills, attacks, keyOf, initialDelayOf }
       skill: id,
       summons: summons.map(({ key, delay }) => ({ key, delay })),
       replace,
+      ...(fieldBelow !== undefined && { field_below: fieldBelow }),
       ...(notes.length && { modelled: false, text: `summons on ${id} not run: ${[...new Set(notes)].join('; ')}` }),
       covers: [...new Set(summons.map((x) => `summon:${x.key}`))],
-      source: `${[...new Set(found)].join(', ')}: SummonMonster ${summons.map((x) => `${x.key} (${x.from})`).join(', ')}${replace ? '; ForceKill CasterSummonedMinions first (the earlier ones leave)' : ''} (tools/gamedata/stages/summons.mjs)`,
+      source: `${[...new Set(found)].join(', ')}: SummonMonster ${summons.map((x) => `${x.key} (${x.from})`).join(', ')}${replace ? '; ForceKill CasterSummonedMinions first (the earlier ones leave)' : ''}${fieldBelow !== undefined ? `; only while its side has fewer than ${fieldBelow} units (ByCompareCharacterNumber AllTeamMember Less ${fieldBelow})` : ''} (tools/gamedata/stages/summons.mjs)`,
     })
   }
   return out
