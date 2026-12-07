@@ -2145,7 +2145,7 @@ export class Battle {
       enemy: {
         count,
         level: profile.level,
-        maxToughness: profile.toughness,
+        maxToughness: this.enemies.maxToughness(enemy),
         resistance,
         ...(spec.effectRes !== undefined && { effectResistance: spec.effectRes }),
         elementalWeak: attackerWeak,

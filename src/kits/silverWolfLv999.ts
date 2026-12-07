@@ -44,7 +44,11 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   full Skill Points, Kaboom 3 of 4 at 1 Skill Point. The kit carries the exact distribution of the three weights over the boxes so far
  *   (a box that triggered with chance p updates it with weight p) and deals each box's expected effect. Skill Points and Hidden MMR
  *   are the expected values at the box.
- *   IN-GAME CHECK: the battle's first roll, with all three weights at 0, is read as a Sword (the first entry of `OddsList`); seen 1 of 1.
+ *   Nothing sets the weights before the battle's first roll (the full datamine at 957e082: only this template reads or writes them; the
+ *   config declares them with ReadInfo None, i.e. 0; no OnStart / OnBattleStart / passive OnCreate / global template / Technique task
+ *   touches them), so that roll draws with all three at 0. It is read as uniform, 1/3 each (the user's reading: one Sword and one
+ *   probable Bean seen as first boxes); after it the item drawn has weight 0 x 0.01 = 0 and cannot come next.
+ *   IN-GAME CHECK: the first rolled box of a battle is uniform over Sword / Kaboom / Bean (seen: 1 Sword, 1 probable Bean).
  * - Enhanced Basic ATK (Bonus Stage: alpha-Wolf Instant), in Godmode, policy action `basic`: no Skill Point. 240% ATK (264% at E3) in 100
  *   bounces on random enemies (toughness 30 in all, spread like the damage), 3 Top Loot Boxes, then a Final Hit of 100% (110% at E3)
  *   split evenly among all enemies (toughness 30 each). Its DMG is Elation DMG at the same multiples (Talent), and +15% per 60 Hidden
@@ -244,8 +248,8 @@ export class LootBoxDraw {
       add(state.w, state.p * (1 - p), state.key)
       const w: [number, number, number] = [state.w[0], state.w[1] * kf, state.w[2] * bf]
       const sum = w[0] + w[1] + w[2]
-      // All weights 0 (the battle's first roll): read as the first entry, the Sword (IN-GAME CHECK in the header).
-      const chances = sum > 0 ? w.map((x) => x / sum) : [1, 0, 0]
+      // All weights 0 (the battle's first roll: nothing sets them before it): read as uniform, 1/3 each (IN-GAME CHECK in the header).
+      const chances = sum > 0 ? w.map((x) => x / sum) : [1 / 3, 1 / 3, 1 / 3]
       for (let i = 0; i < 3; i++) {
         const c = chances[i]!
         if (!(c > 0)) continue

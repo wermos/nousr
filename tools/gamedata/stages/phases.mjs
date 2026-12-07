@@ -5,7 +5,8 @@
 // Sources, all from the monster's own files (fetched into .gamedata-stages/, paths mirror the datamine):
 //  1. The character config (MonsterTemplateConfig.JsonConfig): `MaxMonsterPhase`, and `PhaseList[i].PhaseMaxHPRatio` - fixed, or a
 //     dynamic value whose `DynamicValues.Floats[hash].ReadInfo` names a skill parameter (TriggerKey + Index) of this monster.
-//     Left out: 1 (the phase has the listed Max HP).
+//     Left out: 1 (the phase has the listed Max HP). `PhaseList[i].PhaseStanceRatio` the same way for the toughness bar
+//     (`stance_ratio`, written only when given; e.g. the AS Conductor's phase 2: PassiveSkill03[1] = 1.75).
 //  2. The trigger: a modifier callback in the monster's ability file(s) that runs `SetMonsterPhase` (Inc). `OnLimboWaitHeal` is the
 //     callback for "HP reached 0 and the unit is waiting in limbo" -> trigger `hp-zero` (the only kind the engine runs; any other
 //     callback is recorded with its event name and the engine warns).
@@ -198,20 +199,23 @@ function readChange(cb, leaving, skillKeys) {
   return enter
 }
 
-/** A phase's Max HP ratio from the character config (fixed, or a skill parameter of this monster). */
-function hpRatio(phaseEntry, config, skills) {
-  const r = phaseEntry?.PhaseMaxHPRatio
-  if (r === undefined) return { ratio: 1, from: 'default (no PhaseMaxHPRatio)' }
+/**
+ * A phase's ratio `field` from the character config (`PhaseMaxHPRatio`: Max HP; `PhaseStanceRatio`: the toughness bar): fixed, or a
+ * skill parameter of this monster. Left out: undefined ratio (the caller's default, 1).
+ */
+function phaseRatio(field, phaseEntry, config, skills) {
+  const r = phaseEntry?.[field]
+  if (r === undefined) return { ratio: undefined, from: `default (no ${field})` }
   const f = fixed(r)
-  if (f !== undefined) return { ratio: f, from: 'PhaseMaxHPRatio' }
+  if (f !== undefined) return { ratio: f, from: field }
   const hash = r.PostfixExpr?.DynamicHashes?.[0]
   const info = config.DynamicValues?.Floats?.[String(hash)]?.ReadInfo
   if (r.PostfixExpr?.OpCodes === 'AQAR' && info?.Type === 'SkillParam') {
     const s = skills.find((x) => x.key === info.TriggerKey)
     const val = s?.params?.[info.Index]
-    if (typeof val === 'number') return { ratio: val, from: `PhaseMaxHPRatio = ${info.TriggerKey} (MonsterSkillConfig ${s.skill_id}) param ${info.Index}` }
+    if (typeof val === 'number') return { ratio: val, from: `${field} = ${info.TriggerKey} (MonsterSkillConfig ${s.skill_id}) param ${info.Index}` }
   }
-  return { ratio: undefined, from: `PhaseMaxHPRatio not decoded (${JSON.stringify(r).slice(0, 120)})` }
+  return { ratio: null, from: `${field} not decoded (${JSON.stringify(r).slice(0, 120)})` }
 }
 
 /**
@@ -233,9 +237,13 @@ export function decodePhases({ jsonConfig, skills, rot, maxPhaseFromSkills }) {
   const out = []
   for (let n = 1; n <= max; n++) {
     const entry = (config?.PhaseList ?? []).find((p) => p.PhaseNum === n)
-    const hp = config ? hpRatio(entry, config, skills) : { ratio: undefined, from: 'not fetched' }
+    const hp = config ? phaseRatio('PhaseMaxHPRatio', entry, config, skills) : { ratio: null, from: 'not fetched' }
+    if (hp.ratio === undefined) hp.ratio = 1
     const pat = byPhase.get(n) ?? (n === 1 ? { opening: rot.opening, pattern: rot.pattern } : undefined)
-    const phase = { phase: n, hp_ratio: hp.ratio ?? null, hp_ratio_source: hp.from }
+    const phase = { phase: n, hp_ratio: hp.ratio, hp_ratio_source: hp.from }
+    // The toughness bar of the phase (Monster_ChangePhase's ResetStance refills it to MaxStance x PhaseStanceRatio); only when given.
+    const stance = config ? phaseRatio('PhaseStanceRatio', entry, config, skills) : { ratio: undefined }
+    if (stance.ratio !== undefined) Object.assign(phase, { stance_ratio: stance.ratio, stance_ratio_source: stance.from })
     if (pat) {
       // An id "a+b+c" is one turn of several actions (a OneMore chain): kept when every part is a skill.
       const keep = (list) => (list ?? []).filter((k) => stepSkills(k).every((x) => skillKeys.has(x)))

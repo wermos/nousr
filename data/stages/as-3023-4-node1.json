@@ -187,6 +187,8 @@
           "phase": 2,
           "hp_ratio": 1.2,
           "hp_ratio_source": "PhaseMaxHPRatio = PassiveSkill03 (MonsterSkillConfig 501402409) param 0",
+          "stance_ratio": 1.75,
+          "stance_ratio_source": "PhaseStanceRatio = PassiveSkill03 (MonsterSkillConfig 501402409) param 1",
           "opening": [
             "skill04",
             "first?skill01!:skill02"

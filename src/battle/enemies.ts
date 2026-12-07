@@ -146,7 +146,7 @@ export interface EnemySpec {
   /**
    * The phases of a multi-phase enemy, phase 1 first (src/stage/stage.ts `EnemyPhase`, decoded from game data). At 0 HP before its
    * last phase it does not die: after the action, it enters the next phase (`Enemies.settle`): Max HP = profile HP x the phase's
-   * `hpRatio`, full HP, a full and unbroken bar, then what the phase's `enter` says (gauge, dispel, summons killed, actions); its
+   * `hpRatio`, full HP, a full and unbroken bar (the listed toughness x the phase's `stanceRatio`), then what the phase's `enter` says (gauge, dispel, summons killed, actions); its
    * turns follow the phase's `opening` and `pattern` from the start. Voracity Corrosion works in the last phase only.
    */
   phases?: readonly EnemyPhase[]
@@ -734,9 +734,13 @@ export class Enemies {
 
   // ---------------------------------------------------------------- toughness
 
-  /** The enemy's bar, in internal units. */
+  /**
+   * The enemy's bar, in internal units: the listed toughness x its current phase's `stanceRatio` (the character config's
+   * `PhaseStanceRatio`; 1 when not given). Break DMG reads it too (`Battle` passes it to the kernel).
+   */
   maxToughness(enemy: UnitId): number {
-    return this.state(enemy).spec.profile.toughness
+    const s = this.state(enemy)
+    return s.spec.profile.toughness * (s.spec.phases?.[s.phase - 1]?.stanceRatio ?? 1)
   }
 
   /** Toughness left on the current layer, in internal units. 0 while broken. */
@@ -1256,7 +1260,7 @@ export class Enemies {
   /**
    * The next phase of a multi-phase enemy (`EnemySpec.phases`, decoded from game data: src/stage/stage.ts `EnemyPhase`), after
    * the action that took its HP to 0 (the game's limbo, then the inserted phase-change ability): Max HP = profile HP x the phase's
-   * `hpRatio`, full HP, a full and unbroken bar (Monster_ChangePhase), no pending Freeze or skipped turn, the turn pattern from its
+   * `hpRatio`, full HP, a full and unbroken bar of the listed toughness x the phase's `stanceRatio` (Monster_ChangePhase), no pending Freeze or skipped turn, the turn pattern from its
    * start; then `enter`: debuffs on it dispelled, its summons killed, its gauge set (`actionDelay` 0 = it acts next), and its
    * inserted skills used at once (not turns). A phase without actions takes it off the action order; one with actions puts it back.
    */

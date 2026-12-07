@@ -122,6 +122,30 @@ function setup(options: { eidolon?: number, enemies?: number, skillPoints?: numb
 const total = (dealt: EngineEvents['damageDealt'][], ability?: string) =>
   dealt.filter((d) => ability === undefined || d.ability === ability).reduce((sum, d) => sum + d.damage, 0)
 const close = (a: number, b: number) => expect(a).toBeCloseTo(b, 9)
+/**
+ * The roll by brute force (every path of triggered / not triggered and item drawn kept apart, never merged): the reference for
+ * `LootBoxDraw` and for the kit's boxes. Returns a box function `(p, sp, cap, mmr) => [sword, kaboom, bean]` (shares x p).
+ */
+function referenceRoll() {
+  let paths: { w: [number, number, number], p: number }[] = [{ w: [0, 0, 0], p: 1 }]
+  return (p: number, sp: number, cap: number, mmr: number): [number, number, number] => {
+    const out: [number, number, number] = [0, 0, 0]
+    const next: typeof paths = []
+    for (const s of paths) {
+      next.push({ w: s.w, p: s.p * (1 - p) })
+      const w: [number, number, number] = [s.w[0], s.w[1] * kaboomFactor(sp, cap), s.w[2] * beanFactor(mmr)]
+      const sum = w[0] + w[1] + w[2]
+      const chances = sum > 0 ? w.map((x) => x / sum) : [1 / 3, 1 / 3, 1 / 3]
+      chances.forEach((c, i) => {
+        if (!(c > 0)) return
+        out[i]! += s.p * p * c
+        next.push({ w: w.map((x, j) => (j === i ? x * 0.01 : 1)) as [number, number, number], p: s.p * p * c })
+      })
+    }
+    paths = next
+    return out
+  }
+}
 const step = (battle: Battle) => battle.timeline.step((turn) => (battle as unknown as { takeTurn: (t: TurnInfo) => void }).takeTurn(turn))
 const offTraces = (...off: (1 | 2 | 3)[]) =>
   new LevelView(undefined, { abilities: {}, majorTraces: [1, 2, 3].map((n) => !off.includes(n as 1 | 2 | 3)), minorTraces: [], source: 'scenario', abilityVersion: 0 }, 0)
@@ -181,65 +205,64 @@ describe('the Top Loot Box roll (SilverWolf999_00_RollItemIndex)', () => {
     expect([0, 59, 60, 119, 120, 299, 300].map(beanFactor)).toEqual([10, 10, 1, 1, 0.1, 0.1, 0.0009999999])
   })
 
-  it('the first roll (all weights 0) is a Sword; after it the Sword cannot come next', () => {
+  it('the first roll (all weights 0) is uniform, 1/3 each; the item it drew cannot come next', () => {
     const roll = new LootBoxDraw()
-    expect(roll.draw(1, 3, 5, 80)).toEqual({ sword: 1, kaboom: 0, bean: 0 })
-    const second = roll.draw(1, 3, 5, 80)
-    expect(second.sword).toBe(0)
-    close(second.kaboom, 0.5)
-    close(second.bean, 0.5)
+    const first = roll.draw(1, 3, 5, 80)
+    close(first.sword, 1 / 3)
+    close(first.kaboom, 1 / 3)
+    close(first.bean, 1 / 3)
+    // Hidden MMR 30: Bean x10. After a Sword (0, 1, 10): Kaboom 1/11, Bean 10/11; after a Kaboom (1, 0, 10): Sword 1/11, Bean 10/11;
+    // after a Bean (1, 1, 0): Sword / Kaboom 1/2 each. The item just drawn never comes (its weight is 0 x 0.01).
+    const second = roll.draw(1, 3, 5, 30)
+    close(second.sword, (1 / 3) * (1 / 11 + 1 / 2))
+    close(second.kaboom, (1 / 3) * (1 / 11 + 1 / 2))
+    close(second.bean, (1 / 3) * (20 / 11))
   })
 
   it('the item drawn is 100x less likely next time, the others reset to 1', () => {
     const roll = new LootBoxDraw()
-    roll.draw(1, 3, 5, 80) // Sword: weights (0, 1, 1)
-    roll.draw(1, 0, 5, 80) // 0 Skill Points: Kaboom x10: (0, 10, 1): Kaboom 10/11 -> (1, 0.1, 1); Bean 1/11 -> (1, 1, 0.01)
+    roll.draw(1, 3, 5, 80) // uniform: (0, 1, 1), (1, 0, 1), (1, 1, 0), 1/3 each
+    // 0 Skill Points: Kaboom x10. From (0, 10, 1): Kaboom 10/11 -> (1, 0.1, 1), Bean 1/11 -> (1, 1, 0.01). From (1, 0, 1): Sword 1/2 ->
+    // (0.01, 1, 1), Bean 1/2 -> (1, 1, 0.01). From (1, 10, 0): Sword 1/11 -> (0.01, 1, 1), Kaboom 10/11 -> (1, 0.1, 1).
+    roll.draw(1, 0, 5, 80)
+    const pK = (2 / 3) * (10 / 11) // (1, 0.1, 1)
+    const pB = (1 / 3) * (1 / 11 + 1 / 2) // (1, 1, 0.01)
+    const pS = (1 / 3) * (1 / 2 + 1 / 11) // (0.01, 1, 1)
+    close(pK + pB + pS, 1)
     const third = roll.draw(1, 3, 5, 80)
-    close(third.sword, (10 / 11) * (1 / 2.1) + (1 / 11) * (1 / 2.01))
-    close(third.kaboom, (10 / 11) * (0.1 / 2.1) + (1 / 11) * (1 / 2.01))
-    close(third.bean, (10 / 11) * (1 / 2.1) + (1 / 11) * (0.01 / 2.01))
+    close(third.sword, pK * (1 / 2.1) + pB * (1 / 2.01) + pS * (0.01 / 2.01))
+    close(third.kaboom, pK * (0.1 / 2.1) + pB * (1 / 2.01) + pS * (1 / 2.01))
+    close(third.bean, pK * (1 / 2.1) + pB * (0.01 / 2.01) + pS * (1 / 2.01))
   })
 
   it('the multiplied weight is what persists for the item drawn (x10, then x0.01)', () => {
     const roll = new LootBoxDraw()
-    roll.draw(1, 3, 5, 30) // Sword: (0, 1, 1)
-    roll.draw(1, 3, 5, 30) // Hidden MMR 30: Bean x10: (0, 1, 10): Bean 10/11 -> (1, 1, 0.1); Kaboom 1/11 -> (1, 0.01, 1)
+    roll.draw(1, 3, 5, 30) // uniform: (0, 1, 1), (1, 0, 1), (1, 1, 0)
+    // Hidden MMR 30: Bean x10. From (0, 1, 10) and (1, 0, 10): Bean 10/11 -> (1, 1, 0.1) (10 x 0.01 persists); the other 1/11 -> (1, 0.01, 1)
+    // or (0.01, 1, 1). From (1, 1, 0): Sword or Kaboom 1/2 -> (0.01, 1, 1) or (1, 0.01, 1).
+    roll.draw(1, 3, 5, 30)
     const third = roll.draw(1, 3, 5, 80) // Bean x1 now
-    close(third.bean, (10 / 11) * (0.1 / 2.1) + (1 / 11) * (1 / 2.01))
+    close(third.bean, (2 / 3) * (10 / 11) * (0.1 / 2.1) + (2 / 3) * (1 / 11 + 1 / 2) * (1 / 2.01))
   })
 
   it('a box that triggered with chance p returns p x the shares and leaves the weights alone with chance 1 - p', () => {
     const roll = new LootBoxDraw()
     const first = roll.draw(0.25, 3, 5, 80)
-    expect(first).toEqual({ sword: 0.25, kaboom: 0, bean: 0 })
-    // Next box for sure: 0.75 still at the first roll (a Sword), 0.25 after a Sword (Kaboom / Bean half each).
-    const second = roll.draw(1, 3, 5, 80)
-    close(second.sword, 0.75)
-    close(second.kaboom, 0.125)
-    close(second.bean, 0.125)
+    close(first.sword, 0.25 / 3)
+    close(first.kaboom, 0.25 / 3)
+    close(first.bean, 0.25 / 3)
+    // Next box for sure, Hidden MMR 30 (Bean x10): 0.75 still at the first roll (uniform); 0.25 / 3 after each item (the shares of the
+    // first test's second box).
+    const second = roll.draw(1, 3, 5, 30)
+    close(second.sword, 0.75 / 3 + (0.25 / 3) * (1 / 11 + 1 / 2))
+    close(second.kaboom, 0.75 / 3 + (0.25 / 3) * (1 / 11 + 1 / 2))
+    close(second.bean, 0.75 / 3 + (0.25 / 3) * (20 / 11))
     expect(() => roll.draw(1.5, 3, 5, 80)).toThrow()
   })
 
   it('merging equal weight states changes nothing: the same shares as every path of boxes kept apart (chances below 1)', () => {
     // The reference: each path of triggered / not triggered and effect drawn, never merged.
-    let paths: { w: [number, number, number], p: number }[] = [{ w: [0, 0, 0], p: 1 }]
-    const reference = (p: number, sp: number, cap: number, mmr: number) => {
-      const out = [0, 0, 0]
-      const next: typeof paths = []
-      for (const s of paths) {
-        next.push({ w: s.w, p: s.p * (1 - p) })
-        const w: [number, number, number] = [s.w[0], s.w[1] * kaboomFactor(sp, cap), s.w[2] * beanFactor(mmr)]
-        const sum = w[0] + w[1] + w[2]
-        const chances = sum > 0 ? w.map((x) => x / sum) : [1, 0, 0]
-        chances.forEach((c, i) => {
-          if (!(c > 0)) return
-          out[i]! += s.p * p * c
-          next.push({ w: w.map((x, j) => (j === i ? x * 0.01 : 1)) as [number, number, number], p: s.p * p * c })
-        })
-      }
-      paths = next
-      return out
-    }
+    const reference = referenceRoll()
     const roll = new LootBoxDraw()
     for (const [p, sp, mmr] of [[0.6, 3, 80], [0.5, 1, 30], [0.7, 4, 150], [0.4, 3, 80], [0.9, 5, 30], [0.3, 2, 130]] as const) {
       const got = roll.draw(p, sp, 5, mmr)
@@ -250,10 +273,14 @@ describe('the Top Loot Box roll (SilverWolf999_00_RollItemIndex)', () => {
     }
   })
 
-  it('in game (ledger 73): with 4+ Skill Points and Hidden MMR >= 120, a run of boxes alternates Sword and Bean', () => {
+  it('in game (ledger 73): at full Skill Points and Hidden MMR >= 120, after the first roll Kaboom (almost) never comes', () => {
     const roll = new LootBoxDraw()
     const shares = [1, 2, 3, 4, 5].map(() => roll.draw(1, 5, 5, 150))
-    expect(shares.map((x) => (x.sword > 0.85 ? 'S' : x.bean > 0.85 ? 'B' : '?')).join('')).toBe('SBSBS')
+    close(shares[0]!.kaboom, 1 / 3)
+    for (const x of shares.slice(1)) expect(x.kaboom).toBeLessThan(0.01)
+    // Starting from a Sword the run alternates Bean, Sword, ...; from a Kaboom or a Bean, Sword, Bean, ...: box 2 is a Sword 2/3 of the time.
+    expect(shares[1]!.sword).toBeGreaterThan(0.6)
+    expect(shares[1]!.sword).toBeLessThan(2 / 3)
   })
 })
 
@@ -356,15 +383,23 @@ describe('Ultimate and Godmode Player', () => {
     expect(mine.filter((d) => d.ability === 'UNIQUE').every((d) => d.chance === 1)).toBe(true)
     // The Enhanced Basic's 3 boxes are part of its attack.
     expect(standalone).toEqual([false, false, false])
-    // The roll (LootBoxDraw), Hidden MMR 120 (Bean x0.1): box 1 is the first roll, a Sword. Box 2 at 2 Skill Points (Kaboom x1), weights
-    // (0, 1, 0.1): Kaboom 1/1.1, Bean 0.1/1.1. Box 3 at 2 + 2/1.1 = 3.8 Skill Points (Kaboom x1): after a Kaboom the weights are
-    // (1, 0.01, 1 x 0.1), after a Bean (1, 1, 0.001 x 0.1).
-    const afterK = 1 / 1.1
-    const afterB = 0.1 / 1.1
-    const sword = 1 + afterK * (1 / 1.11) + afterB * (1 / 2.0001)
-    const kaboom = afterK + afterK * (0.01 / 1.11) + afterB * (1 / 2.0001)
-    const bean = afterB + afterK * (0.1 / 1.11) + afterB * (0.0001 / 2.0001)
+    // The roll (LootBoxDraw): box 1 is the first roll (uniform); each box reads the Skill Points and Hidden MMR the boxes before it left
+    // (expected values: +2 per Kaboom, +3 per Bean), from 2 Skill Points and Hidden MMR 120 (Bean x0.1 throughout).
+    const ref = referenceRoll()
+    let sp = 2
+    let held = 120
+    let [sword, kaboom, bean] = [0, 0, 0]
+    for (let i = 0; i < 3; i++) {
+      const [a, b, c] = ref(1, sp, 5, held)
+      sword += a
+      kaboom += b
+      bean += c
+      sp += 2 * b
+      held += 3 * c
+    }
+    // Box 1 at 2 Skill Points: 1/3 each; box 2 at 2 + 2/3 (Kaboom x1).
     close(sword + kaboom + bean, 3)
+    expect(kaboom).toBeGreaterThan(1 / 3)
     // Big Flipping Sword: 20% of each box drawn as a Sword, as True DMG on one enemy.
     close(total(mine.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), box * 0.2 * sword)
     // No +1 Skill Point; Kaboom Eggsplosion 2 per Kaboom.
@@ -377,7 +412,7 @@ describe('Ultimate and Godmode Player', () => {
   })
 
   // In game (ledger rows 28, 73): at full Skill Points, 0 Kaboom in 41 boxes, Sword and Bean alternating.
-  it('at full Skill Points a box all but never draws Kaboom, and Sword and Funky Munch Bean alternate', () => {
+  it('at full Skill Points a box after the first roll all but never draws Kaboom, and no item comes twice in a row', () => {
     const { battle, act, dealt, mmr, give } = setup({ enemies: 3, skillPoints: 5 })
     battle.elation.onBattleStart() // 20 CB, Hidden MMR 1
     give(159) // 160
@@ -386,19 +421,20 @@ describe('Ultimate and Godmode Player', () => {
     act.basic!.use()
     const mine = dealt.slice(before)
     const box = 720 * 0.9
-    // Box 1: the first roll, a Sword. Box 2: Kaboom x0.0009999999 (full), Bean x0.1 (Hidden MMR 120): weights (0, k, 0.1).
-    const k = 0.0009999999
-    const k2 = k / (k + 0.1)
-    const b2 = 0.1 / (k + 0.1)
-    // Box 3: after a Kaboom (1, k x 0.01 x k, 0.1), after a Bean (1, k, 0.001 x 0.1).
-    const a = [1, k * 0.01 * k, 0.1]
-    const b = [1, k, 0.0001]
-    const sa = a[0]! + a[1]! + a[2]!
-    const sb = b[0]! + b[1]! + b[2]!
-    const sword = 1 + k2 * (a[0]! / sa) + b2 * (b[0]! / sb)
-    const bean = b2 + k2 * (a[2]! / sa) + b2 * (b[2]! / sb)
+    // Box 1: the first roll, uniform. Then Kaboom x0.0009999999 (full Skill Points), Bean x0.1 (Hidden MMR 120 + 3 per Bean).
+    const ref = referenceRoll()
+    const shares = [0, 1, 2].map(() => [0, 0, 0])
+    let held = 120
+    for (const x of shares) {
+      const got = ref(1, 5, 5, held)
+      x.splice(0, 3, ...got)
+      held += 3 * got[2]
+    }
+    const sword = shares.reduce((a, x) => a + x[0]!, 0)
+    const bean = shares.reduce((a, x) => a + x[2]!, 0)
+    close(shares[0]![1]!, 1 / 3)
+    expect(shares[1]![1]! + shares[2]![1]!).toBeLessThan(0.01) // (almost) no Kaboom after the first roll
     close(total(mine.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), box * 0.2 * sword)
-    expect(sword).toBeGreaterThan(1.99) // Sword, Bean, Sword: no repeat, (almost) no Kaboom
     close(battle.skillPoints, 5)
     close(mmr(), 120 + 3 * bean)
   })
@@ -503,16 +539,20 @@ describe('the Zone (Top Loot Box per Skill Point an ally consumes)', () => {
     // A Zone box is an attack of its own at its chance (coordinator T2): the 1st at chance 1, the 2nd at 0.2 (damageDealt.chance).
     expect(dealt.filter((d) => d.ability === 'UNIQUE').map((d) => +d.chance.toFixed(12))).toEqual([1, 1, 0.2, 0.2])
     expect(standalone).toEqual([true, true])
-    // Box 1 is the first roll, a Sword; box 2 (a Sword just drawn: weight 0 x 0.01) is a Kaboom or a Bean.
-    close(total(dealt.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), box * 0.2)
-    // 3rd Skill Point: chance 0.8 x 0.2 + 0.2 x 0.04 = 0.168. The roll before it: 0.8 still after the first Sword (0, 1, 1); box 2 (at
-    // 3 Skill Points, Hidden MMR < 60: Bean x10) drew Kaboom 0.2/11 -> (1, 0.01, 1) or Bean 0.2 x 10/11 -> (1, 1, 0.1). Now (Bean x10):
-    // a Sword is 0, 1/11.01 or 1/3 of those.
+    // Box 1 is the first roll (uniform); box 2 (chance 0.2) cannot repeat it. Each box at the Skill Points left after the ally's
+    // (4, then 3 + 2 x Kaboom so far, ...) and Hidden MMR below 60 (Bean x10: Hidden MMR 20 + 3 per Bean).
+    const ref = referenceRoll()
+    const s1 = ref(1, 4, 5, 20)
+    const s2 = ref(0.2, 3 + 2 * s1[1], 5, 20 + 3 * s1[2])
+    close(s1[0], 1 / 3)
+    close(total(dealt.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), box * 0.2 * (s1[0] + s2[0]))
+    close(battle.skillPoints, 3 + 2 * (s1[1] + s2[1]))
+    // 3rd Skill Point: chance 0.8 x 0.2 + 0.2 x 0.04 = 0.168.
     const p3 = 0.8 * 0.2 + 0.2 * 0.04
-    const swordShare = (0.2 / 11) * (1 / 11.01) + ((0.2 * 10) / 11) * (1 / 3)
+    const s3 = ref(p3, 2 + 2 * (s1[1] + s2[1]), 5, 20 + 3 * (s1[2] + s2[2]))
     allyAct().skill!.use()
     close(total(dealt, 'UNIQUE'), box * (1.2 + p3))
-    close(total(dealt.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), box * 0.2 + box * p3 * 0.2 * swordShare)
+    close(total(dealt.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), box * 0.2 * (s1[0] + s2[0] + s3[0]))
   })
 
   it("Sparxie's Thrill (an offset, considered as consuming Skill Points) counts", () => {
