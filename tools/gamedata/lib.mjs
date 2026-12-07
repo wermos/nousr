@@ -1,9 +1,42 @@
 // Shared helpers for reading the game's data tables (DimbreathBot/TurnBasedGameData).
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 
 /** Where fetch.mjs puts the tables. Git-ignored. */
 export const DEFAULT_DIR = resolve(import.meta.dirname, '../../.gamedata')
+
+/** The whole datamine at one commit (fetch.mjs --full: Config/, ExcelOutput/, Stages/, Story/, TextMap/TextMapEN*). Git-ignored. */
+export const FULL_DIR = resolve(import.meta.dirname, '../../.gamedata-full')
+
+const shas = new Map()
+/** The commit a folder's SOURCE.txt names (its first word, when that is a full sha), cached. */
+function shaOf(dir) {
+  if (!shas.has(dir)) {
+    const f = `${dir}/SOURCE.txt`
+    const word = existsSync(f) ? readFileSync(f, 'utf8').split(/\s/)[0] : ''
+    shas.set(dir, /^[0-9a-f]{40}$/.test(word) ? word : undefined)
+  }
+  return shas.get(dir)
+}
+
+/**
+ * The file to read for one datamine file: `file` in its usual folder (.gamedata/, .gamedata-merged/, .gamedata-stages/ or a
+ * folder given on the command line) when it is there, else `path` (its datamine path, e.g. 'ExcelOutput/MazeBuff.json') in
+ * .gamedata-full/. The usual folders keep priority, so nothing read from them changes (.gamedata-merged's collab rows keep
+ * winning). The fallback needs a complete checkout (its SOURCE.txt, written last by fetch.mjs) at the reading folder's commit
+ * (`dir`'s SOURCE.txt, else .gamedata/SOURCE.txt): at another commit it is an error, so two commits never mix. When neither
+ * file exists it returns `file`, so the caller's own "not fetched" error names the usual place.
+ */
+export function datamineFile(file, path, dir = DEFAULT_DIR) {
+  if (existsSync(file)) return file
+  const full = resolve(FULL_DIR, path)
+  const have = shaOf(FULL_DIR)
+  if (!have || !existsSync(full)) return file
+  const want = shaOf(dir) ?? shaOf(DEFAULT_DIR)
+  if (want && want !== have)
+    throw new Error(`${path} is not in ${dir}; .gamedata-full/ has it but at ${have.slice(0, 7)}, not ${want.slice(0, 7)}: run node tools/gamedata/fetch.mjs ${want.slice(0, 7)} --full`)
+  return full
+}
 
 /** The datamine every gamedata script reads. */
 export const REPO = 'DimbreathBot/TurnBasedGameData'
@@ -35,13 +68,20 @@ export function writeAtomic(file, bytes) {
   renameSync(`${file}.part`, file)
 }
 
-/** One table, `${dir}/${name}.json`. Text hashes are 64-bit, beyond what a JS number holds, so they stay strings. */
+/**
+ * One table, `${dir}/${name}.json`, else ExcelOutput/${name}.json of .gamedata-full/ (`datamineFile`). Text hashes are 64-bit,
+ * beyond what a JS number holds, so they stay strings.
+ */
 export const readTable = (dir, name) =>
-  JSON.parse(readFileSync(`${dir}/${name}.json`, 'utf8').replace(/"Hash":\s*(\d+)/g, '"Hash":"$1"'))
+  JSON.parse(
+    readFileSync(datamineFile(`${dir}/${name}.json`, `ExcelOutput/${name}.json`, dir), 'utf8')
+      .replace(/^\uFEFF/, '')
+      .replace(/"Hash":\s*(\d+)/g, '"Hash":"$1"'),
+  )
 
 export function open(dir = DEFAULT_DIR) {
   const load = (name) => readTable(dir, name)
-  const text = JSON.parse(readFileSync(`${dir}/TextMapEN.json`, 'utf8'))
+  const text = JSON.parse(readFileSync(datamineFile(`${dir}/TextMapEN.json`, 'TextMap/TextMapEN.json', dir), 'utf8'))
   /** Text for a `{ Hash }` field, or for a string key such as "AvatarRankDesc_130801". */
   const t = (ref) => {
     if (!ref) return ''

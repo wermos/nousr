@@ -1,10 +1,11 @@
 // Loading and scaling for the stage generator. Reads two folders:
 //   .gamedata/                       the tables NouSR already uses (fetch.mjs), and
-//   .gamedata-stages/ExcelOutput/    the extra tables stream A fetched (Challenge*, StageInfinite*, MazeBuff, ...).
+//   .gamedata-stages/ExcelOutput/    the extra tables stream A fetched (Challenge*, StageInfinite*, MazeBuff, ...),
+// and for a file neither holds, .gamedata-full/ (the whole datamine, fetch.mjs --full; lib.mjs `datamineFile`).
 // Both are DimbreathBot/TurnBasedGameData @ 957e082 (game 4.7.0).
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { fill, open, readTable, v } from '../lib.mjs'
+import { datamineFile, fill, open, readTable, v } from '../lib.mjs'
 
 export const BASE_DIR = resolve(import.meta.dirname, '../../../.gamedata')
 export const EXTRA_DIR = resolve(import.meta.dirname, '../../../.gamedata-stages')
@@ -47,12 +48,14 @@ export function loadData() {
 }
 
 /**
- * Reads a Config/... file the stage tools fetched (AI trees, character configs, ability files). A file that is not there is an
- * ERROR, never a silent `undefined` (datamine audit 2026-12 B1: 48 unfetched configs had silently decoded to nothing).
+ * Reads a Config/... file the stage tools fetched (AI trees, character configs, ability files), else the same file in
+ * .gamedata-full/. A file that is in neither is an ERROR, never a silent `undefined` (datamine audit 2026-12 B1: 48 unfetched
+ * configs had silently decoded to nothing). The generated stages still need their files in .gamedata-stages/ (build-stages.mjs
+ * checks it): the ability indexes (phases.mjs, kill-energy.mjs) list that folder only.
  */
 export function readConfig(path) {
-  const p = resolve(EXTRA_DIR, path)
-  if (!existsSync(p)) throw new Error(`${path} is not fetched into .gamedata-stages/: run node tools/gamedata/fetch.mjs --needs (tools/gamedata/stages/needs.mjs derives every file a stage needs)`)
+  const p = datamineFile(resolve(EXTRA_DIR, path), path)
+  if (!existsSync(p)) throw new Error(`${path} is in neither .gamedata-stages/ nor .gamedata-full/: run node tools/gamedata/fetch.mjs --needs (tools/gamedata/stages/needs.mjs derives every file a stage needs) or --full`)
   return JSON.parse(readFileSync(p, 'utf8').replace(/^﻿/, ''))
 }
 

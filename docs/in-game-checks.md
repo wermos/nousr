@@ -684,12 +684,14 @@ data: a layer emptied before the last deals the attacker's Break DMG of its own 
 `TriggerStanceCountDown_Monster`, GlobalTaskListTemplate `StanceCountDown_<element>`) and nothing else; a phase change restores every
 layer (Monster_ChangePhase: ResetStance, SetStanceCount).
 
-1. **Carry-over (TL1).** The sim reads it as CARRY-OVER (`TOUGHNESS_LAYER_CARRY_OVER = true`, framework ledger 84): Toughness reduction
-   past what a layer has left goes into the next layer, so one big reduction can empty several (each its Break DMG). Chosen because both
-   anchored Judge fights match it (below); the other reading (the next layer starts full) makes both 2 cycles slow. The configs do not show the countdown itself (engine code). J3 at 301.4-302.0 s does not settle it: the x4 layer empties
-   (x3 at 301.7 s), the new bar shows full at 301.9 s, then about 3% of it goes at 302.0 s with the Break popup (an excess carried
-   over, or the attack's next hit). Sensitivity: with carry-over the sim clears J3 in NouSR cycle 11 (game 11) instead of 12, and Phainon MoC 12 node 3 in 10 (game 10, the anchor) instead of 12; at 337-338 s (Dan Heng PT's Ultimate, 60 on a layer with about 60 left) the next layer shows full, which fits either. Check:
-   a single big Toughness hit (an Ultimate) on the Judge when its current layer is nearly empty; does the next layer start full?
+1. **Carry-over (TL1), SETTLED 2026-12-07** by frame measurement of the J3 and Phainon MoC 12 node 3 recordings (framework ledger 89)
+   and the user's observation. Toughness reduction past what a layer has left goes into the next layer, so one big reduction can empty
+   several, each with its Break DMG (`TOUGHNESS_LAYER_CARRY_OVER = true`). 10 of the 18 layer changes in the two videos had an excess,
+   and each shows the new layer already short by it in the hit's frame (the orange 'recent loss' segment at the right end); the exact
+   empties show a full new bar. Ally attacks: J3 488.78 s The Herta's Ultimate (60) on 30 -> 330; J3 504.62 Anaxa's Skill (30) on 15 ->
+   345; J3 673.40 Tribbie's Ultimate (60) on 30 -> 330; Phainon video 591.65 Bloodthorn Ferry (18 + 42 as the adjacent target) on 20
+   -> 320. Mechanic losses of 180: J3 695.10 a Pheasant kill on 90 -> 270; Phainon 404.73 / 448.77 Pheasant kills on 99 / 74 -> 281 /
+   254; Phainon 223.17 / 423.17 the Judge's shield hits on 60 / 119 -> 240 / 299. No counterexample.
 2. **Mechanic losses (TL2).** The Judge's 180 Toughness per Pheasant defeated (DamageStance with `TriggerCountDown`) crosses layers like
    an attack, with no Break DMG (no ally attacker). Check: a Pheasant kill when the current layer has less than 60 (on screen) left.
 3. **"Not below 1" (TL3).** Teethgrind / Saw on a shielded ally take Toughness off the current layer only, down to 1, never a layer

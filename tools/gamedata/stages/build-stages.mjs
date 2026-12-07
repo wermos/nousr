@@ -34,12 +34,14 @@ const SRC = `DimbreathBot/TurnBasedGameData @ ${COMMIT}`
 const d = loadData()
 
 // Every file the stages reference must be there (needs.mjs; datamine audit 2026-12 B1): a missing character config, AI file or
-// ability file stops the build instead of decoding nothing.
+// ability file stops the build instead of decoding nothing. In .gamedata-stages/ itself, not only in the .gamedata-full/ fallback
+// of readConfig: the ability indexes (phases.mjs, kill-energy.mjs) list that folder, so a file found only by the fallback would
+// leave its abilities undecoded.
 {
   const listing = readListing()
   if (!listing) throw new Error('.gamedata-stages/LISTING.json is missing: run node tools/gamedata/fetch.mjs --needs')
   const needs = stageNeeds(d, { readConfig, listing: listing.dirs, stages: STAGE_LIST })
-  const missing = [...needs.ais, ...needs.abilityFiles, ...needs.fixed].filter((p) => !existsSync(resolve(import.meta.dirname, '../../../.gamedata-stages', p)))
+  const missing = [...needs.configs, ...needs.ais, ...needs.abilityFiles, ...needs.fixed].filter((p) => !existsSync(resolve(import.meta.dirname, '../../../.gamedata-stages', p)))
   if (missing.length) throw new Error(`not fetched (run node tools/gamedata/fetch.mjs --needs):\n  ${missing.join('\n  ')}`)
 }
 

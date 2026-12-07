@@ -22,7 +22,7 @@ import { readFileSync } from 'node:fs'
 import { EXTRA_DIR, readConfig } from './data.mjs'
 import { abilityIndex, predicate } from './phases.mjs'
 import { gameHash } from './interactions.mjs'
-import { v } from '../lib.mjs'
+import { datamineFile, v } from '../lib.mjs'
 
 const type = (x) => (typeof x?.$type === 'string' ? x.$type.replace('RPG.GameCore.', '') : undefined)
 const named = (x) => (typeof x === 'string' ? x : x?.Value)
@@ -31,7 +31,7 @@ const hashOf = (x) => (x?.IsDynamic && x.PostfixExpr?.OpCodes === 'AQAR' ? x.Pos
 
 let events
 function battleEvent(id) {
-  events ??= new Map(JSON.parse(readFileSync(`${EXTRA_DIR}/ExcelOutput/BattleEventConfig.json`, 'utf8').replace(/^﻿/, '')).map((e) => [e.BattleEventID, e]))
+  events ??= new Map(JSON.parse(readFileSync(datamineFile(`${EXTRA_DIR}/ExcelOutput/BattleEventConfig.json`, 'ExcelOutput/BattleEventConfig.json'), 'utf8').replace(/^﻿/, '')).map((e) => [e.BattleEventID, e]))
   return events.get(id)
 }
 
