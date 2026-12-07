@@ -105,7 +105,7 @@ describe('reading a stage file', () => {
         phase: 2, hp_ratio: 2, opening: ['lock'],
         enter: { trigger: 'hp-zero', refill: true, action_delay: 0, dispel: true, kill_summons: true, actions: ['saw'], source: 'x.json: Ctl OnLimboWaitHeal' },
       },
-      { phase: 3, hp_ratio: 1.5, enter: { trigger: 'hp-zero', refill: true } },
+      { phase: 3, hp_ratio: 1.5, stance_ratio: 1.75, stance_ratio_source: 'PhaseStanceRatio = PassiveSkill03 param 1', enter: { trigger: 'hp-zero', refill: true } },
     ]
     const s = parseStage(file({}, { boss: { phases } }))
     const boss = s.enemies.boss!
@@ -120,6 +120,10 @@ describe('reading a stage file', () => {
     expect(p2!.enter).toEqual({ trigger: 'hp-zero', actionDelay: 0, dispel: true, killSummons: true, actions: [boss.profile.attacks.find((a) => a.id === 'saw')] })
     expect(p3!.opening.map((a) => a.id)).toEqual(['lock'])
     expect(p3!.enter).toEqual({ trigger: 'hp-zero', dispel: false, killSummons: false, actions: [] })
+    // The toughness bar ratio (PhaseStanceRatio): only on the phase that gives it.
+    expect(p3!.stanceRatio).toBe(1.75)
+    expect(p2!.stanceRatio).toBeUndefined()
+    expect(s.assumptions).toContainEqual(expect.stringMatching(/^boss: phase 3 .*Max HP x1\.5; toughness x1\.75; full HP/))
     // Decoded phases: no "not modelled" line for them, an info line per phase change.
     expect(s.unmodelled.some((l) => /phases|boss-phases/.test(l))).toBe(false)
     expect(s.assumptions).toContainEqual(expect.stringMatching(/^boss: phase 1 has no action in its AI/))
@@ -138,11 +142,13 @@ describe('reading a stage file', () => {
   it('warns where the engine runs a phase differently from the data', () => {
     const odd = [
       { phase: 1, hp_ratio: 1 },
-      { phase: 2, hp_ratio: null, hp_ratio_source: 'PhaseMaxHPRatio not decoded', enter: { trigger: 'event:OnHPChange', refill: false } },
+      { phase: 2, hp_ratio: null, hp_ratio_source: 'PhaseMaxHPRatio not decoded', stance_ratio: null, stance_ratio_source: 'PhaseStanceRatio not decoded', enter: { trigger: 'event:OnHPChange', refill: false } },
     ]
     const s = parseStage(file({}, { boss: { phases: odd } }))
     expect(s.enemies.boss!.phases![1]!.hpRatio).toBe(1)
     expect(s.unmodelled).toContainEqual(expect.stringMatching(/^boss: phase 2's Max HP ratio is not decoded \(PhaseMaxHPRatio not decoded\)/))
+    expect(s.enemies.boss!.phases![1]!.stanceRatio).toBeUndefined()
+    expect(s.unmodelled).toContainEqual(expect.stringMatching(/^boss: phase 2's toughness ratio is not decoded \(PhaseStanceRatio not decoded\); it uses the listed toughness/))
     expect(s.unmodelled).toContainEqual(expect.stringMatching(/^boss: phase 2 is entered by "event:OnHPChange" in the data/))
     expect(s.unmodelled).toContainEqual(expect.stringMatching(/^boss: phase 2's change does not run Monster_ChangePhase/))
     expect(() => parseStage(file({}, { boss: { phases: [{ phase: 1 }, { phase: 2, pattern: ['nope'] }] } }))).toThrow(/phases\[1\]\.pattern\[0\]: "nope" is not one of its attacks/)
