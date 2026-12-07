@@ -186,6 +186,7 @@ export const Bronya: Kit = {
           use: (target) => {
             const ally = checkTarget(target)
             battle.performAction(me, 'skill', 'skill', () => {
+              battle.targetAlly(me, ally)
               battle.spendSkillPoints(1)
               if (e >= 1) {
                 const chance = E1_CHANCE * (1 - e1Cooldown)

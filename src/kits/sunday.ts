@@ -216,6 +216,7 @@ export const Sunday: Kit = {
           use: (target) => {
             const ally = checkTarget('Skill', target, false)
             battle.performAction(me, 'skill', 'skill', () => {
+              battle.targetAlly(me, ally)
               battle.spendSkillPoints(1)
               party.gainEnergy(me, SKILL_ENERGY)
               // "After using Skill on The Beatified, recovers 1 Skill Point."
@@ -239,6 +240,7 @@ export const Sunday: Kit = {
           use: (target) => {
             const ally = checkTarget('Ultimate', target, true)
             battle.performAction(me, 'ultimate', 'ultimate', () => {
+              battle.targetAlly(me, ally)
               party.setEnergy(me, 0)
               party.gainEnergy(me, ULT_ENERGY)
               // IN-GAME CHECK: "regenerates Energy by 20% of Max Energy" read as a flat amount that Energy Regeneration Rate

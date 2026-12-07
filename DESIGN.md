@@ -296,6 +296,13 @@ Additive interface changes: `skillPointsChanged.offset` and `Battle.consumeSkill
 `.merrymaking`, policy quantities `team.punchline` and `<member>.certified_banger`, result kind `elation_skill`, result warning
 `elation-not-modelled`, and result `sp_before` / `sp_after` as numbers (expected Skill Points can be fractional). A team that gains
 no Punchline is unchanged. First kit: Sparxie (1501), with Mushy Shroomy's Adventures and Ever-Glorious Magical Girl.
+**Trailblazer (Elation), 8010 (local fork, 2026-12-07).** Decoded from her ability config (kit header). Two additive engine
+primitives: `Elation.useElationSkillNow(member, { fixedPunchline, source })`, an Elation Skill used at once outside an Aha Instant (its
+own 'elationSkill' action, `AhaInstant.kind` 'insert', `elationSkillStarted.insertedBy`; no Instant events, Certified Banger,
+consumption or refill), and `Battle.targetAlly(actor, target)` with the event `allyTargeted` (an ability "on one ally", read by
+Elation Brimming With Blessings; every registered kit's Skill or Ultimate on one ally emits it since review EMC-R1: hers, Pearl's,
+Sparkle's, Sunday's, Bronya's, Dan Heng • Permansor Terrae's and Robin • Summeretto's). Kit option `technique_roll`. Not modelled: Aeon Aha's Plot Armor,
+the insert saved for a newly entering wave.
 
 ## Stages (local fork, 2026-12-04)
 
@@ -471,6 +478,21 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   next turn comes after that share of a gauge counted from 0. The rule does the rest of the effect (Break DMG); an enemy that Break DMG
   defeats gets no hold, and an enemy taken to 0 HP at its own turn start leaves (or revives) before its turn (`Battle.takeTurn`). Tests:
   `src/battle/recoveryHold.test.ts`. Kits Ruan Mei (1303) and Bronya (1101) and their equipment: docs/in-game-checks.md.
+- **Memosprite attacks priced on an owner's ability (2026-12-07, Trailblazer (Remembrance)).** `AttackSpec.dealtBy`: the memosprite that
+  deals an attack the kernel prices as an ability of the owner that is not a `MEMO_` one (her Ultimate is Mem's `ULT` hit; Mem's half of
+  her Enhanced Basic ATK is her `BASIC` hit 1). The owner stays the attacker and is credited; a kill by it is a memosprite's kill (no
+  kill energy), and `attackResolved` carries it, so "the memosprite attacks" effects see it (Hero of Triumphant Song). No number changes.
+  Tests: `src/battle/killEnergy.test.ts`. Kit, light cone (Fly Into a Pink Tomorrow) and set (Hero of Triumphant Song):
+  docs/in-game-checks.md "Trailblazer (Remembrance)".
+- **Techniques at later waves (2026-12-07).** `Battle.techniqueAffectsWave(wave)`: whether a Technique effect the config gates on
+  `ByIsMazeSkillAffectCurrentWave` (an `OnEnterBattle` callback, run at every wave entry) reaches that wave: wave 1 always; a Memory of
+  Chaos stage's later waves yes (two showcase recordings, Trailblazer (Remembrance)'s 50% delay at wave 2); a Pure Fiction / Apocalyptic
+  Shadow stage's later waves no (IN-GAME CHECK). Kits ask it for effects without a `ByCompareWaveCount` check; 54 avatar configs use the
+  predicate, most with a wave-1 check as well, so the other kits stay as they are until each is decoded.
+- **Recorded CRIT DMG buffs (2026-12-07).** `ModifierSpec.critDmgBase`: the CRIT DMG a modifier adds to its target's game property
+  `CriticalDamageBase`, summed by `ModifierStore.critDmgBase` at each modifier's presence probability. It prices nothing (the kernel gets
+  CRIT DMG from the conditionals); it lets an effect that reads a unit's live `CriticalDamageBase` see buffs without knowing who gave them
+  (Mem's team CRIT DMG reads Mem's; Hero of Triumphant Song records its +30%). Tests: `src/engine/modifiers.test.ts`.
 - **Not modelled (each a run warning, `stage-not-modelled`):** enemy mechanics other than the above (counters other than `retaliation` / `stack-counter`, crowd control on allies, damage reduction while
   unbroken outside the primitives above, HP-conversion "Corrosion", marks, heals by enemies, the Guide's Fragrance-of-Death variants;
   Max-HP DMG, ally DoTs, negative HP and retaliation are modelled since ledger 48), the next MoC's period (no module). Every kit not listed above that reads

@@ -116,11 +116,16 @@ export interface ElationSkillSpec {
 export interface AhaInstant {
   /** Numbers Instants from 1. */
   serial: number
-  /** 'natural': Aha's own turn on the bar; 'extra': an extra turn with a fixed Punchline amount. */
-  kind: 'natural' | 'extra'
-  /** The fixed amount taken into account on an extra turn; undefined on a natural one. */
+  /**
+   * 'natural': Aha's own turn on the bar; 'extra': an extra turn with a fixed Punchline amount; 'insert': not an Aha Instant at all but
+   * one Elation Skill an ability makes a member use at once with a fixed amount (`useElationSkillNow`: the Elation Trailblazer's
+   * Ultimate). An 'insert' has one participant, emits no `ahaInstantStarted` / `ahaInstantEnded`, grants no Certified Banger and
+   * neither consumes nor refills the pool.
+   */
+  kind: 'natural' | 'extra' | 'insert'
+  /** The fixed amount taken into account on an extra turn or an insert; undefined on a natural one. */
   fixedPunchline: number | undefined
-  /** Who granted the extra turn (a member key, or e.g. 'period'); undefined on a natural one. */
+  /** Who granted the extra turn or the insert (a member key, or e.g. 'period'); undefined on a natural one. */
   source: string | undefined
   /** The members using their Elation Skill in it, in order. */
   participants: string[]
@@ -292,13 +297,61 @@ export class Elation {
     this.skills.set(member, spec)
   }
 
+  /** Whether `member` has a registered Elation Skill ("If the target has Elation Skill": the Elation Trailblazer's Ultimate). */
+  hasElationSkill(member: string): boolean {
+    return this.skills.has(member)
+  }
+
+  /**
+   * `member` "immediately" uses its Elation Skill once, outside any Aha Instant, "taking into account a fixed amount of
+   * `fixedPunchline` Punchline" (the Elation Trailblazer's Ultimate, 8010/8009: `Avatar_PlayerGirl_40_Skill03_Phase02` inserts the
+   * target's Elation Skill as an action of its own with the fixed amount, datamine 957e082). Runs now, as its own action of kind
+   * 'elationSkill' that begins with `elationSkillStarted` (with `insertedBy`): call it after the ability that grants it has resolved.
+   * While it runs, `instant` is an 'insert' context with this one participant, so `punchlineTakenIntoAccount()` is the fixed amount.
+   * Nothing of the Aha Instant happens: no `ahaInstantStarted` / `ahaInstantEnded`, no Certified Banger for the amount (the game grants
+   * that "when the Aha Instant ends", `StageAbility_Elation` OnListenElationTimeEnd), no consumption, no refill. Returns false (and does
+   * nothing) when the member has no Elation Skill, cannot use it now (`canUse`), is downed, or an Aha Instant is in progress.
+   */
+  useElationSkillNow(member: string, spec: { fixedPunchline: number, source: string }): boolean {
+    if (!(spec.fixedPunchline >= 0)) throw new Error(`useElationSkillNow needs a non-negative fixedPunchline, got ${spec.fixedPunchline}`)
+    const skill = this.skills.get(member)
+    if (skill === undefined || this.instantInProgress !== undefined) return false
+    if (this.battle.party.get(member).downed || !this.battle.timeline.has(member)) return false
+    const instant: AhaInstant = {
+      serial: ++this.instantSerial,
+      kind: 'insert',
+      fixedPunchline: spec.fixedPunchline,
+      source: spec.source,
+      participants: [member],
+      current: undefined,
+    }
+    if (!(skill.canUse?.(instant) ?? true)) {
+      this.instantSerial -= 1
+      return false
+    }
+    const { timeline } = this.battle
+    this.instantInProgress = instant
+    try {
+      instant.current = member
+      this.battle.performAction(member, skill.name ?? 'elation_skill', 'elationSkill', () => {
+        timeline.bus.emit('elationSkillStarted', { member, instant: instant.serial, insertedBy: spec.source, at: timeline.now })
+        skill.use(instant)
+      })
+    } finally {
+      this.instantInProgress = undefined
+    }
+    this.hideAhaIfEmpty()
+    return true
+  }
+
   private ahaTurn(turn: TurnInfo): void {
     const extra = turn.extra === true ? this.pendingExtra.shift() : undefined
     if (turn.extra === true && extra === undefined) throw new Error('Aha took an extra turn that no grantAhaExtraTurn asked for')
     const natural = extra === undefined
+    const kind: 'natural' | 'extra' = natural ? 'natural' : 'extra'
     const instant: AhaInstant = {
       serial: ++this.instantSerial,
-      kind: natural ? 'natural' : 'extra',
+      kind,
       fixedPunchline: extra?.fixedPunchline,
       source: extra?.source,
       participants: [],
@@ -316,7 +369,7 @@ export class Elation {
     this.instantInProgress = instant
     try {
       timeline.bus.emit('ahaInstantStarted', {
-        serial: instant.serial, kind: instant.kind, fixedPunchline: instant.fixedPunchline, source: instant.source,
+        serial: instant.serial, kind, fixedPunchline: instant.fixedPunchline, source: instant.source,
         participants: [...instant.participants], punchline: this.punchlineTakenIntoAccount(), at: timeline.now,
       })
       if (instant.participants.length === 0 && this.stageElationSkill === undefined) this.warnLaughter()
@@ -348,7 +401,7 @@ export class Elation {
       this.gainPunchline(PUNCHLINE_PER_ELATION_CHARACTER * this.elationCount(), AHA_ID)
       this.instantInProgress = undefined
       timeline.bus.emit('ahaInstantEnded', {
-        serial: instant.serial, kind: instant.kind, fixedPunchline: instant.fixedPunchline, source: instant.source,
+        serial: instant.serial, kind, fixedPunchline: instant.fixedPunchline, source: instant.source,
         participants: [...instant.participants], punchline: amount, at: timeline.now,
       })
     } finally {

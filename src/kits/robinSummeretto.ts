@@ -513,6 +513,7 @@ export const RobinSummeretto: Kit = {
           use: (target) => {
             const ally = checkAlly('Ultimate', target)
             battle.performAction(me, 'ultimate', 'ultimate', () => {
+              battle.targetAlly(me, ally)
               // The Ultimate costs 140 of what she holds: at E6 in Fever she may hold two.
               party.setEnergy(me, Math.max(0, party.get(me).energy - MAX_ENERGY))
               if (timeline.has(ally)) timeline.advance(ally, 1)

@@ -142,3 +142,19 @@ describe('timed modifiers', () => {
     ).toThrow(/positive whole number/)
   })
 })
+
+describe('critDmgBase (local fork, 2026-12-07)', () => {
+  it('sums the CriticalDamageBase buffs recorded on a unit, each at its presence probability, and nothing else changes', () => {
+    const t = new Timeline()
+    t.addUnit({ id: 'a', baseSpd: 100 })
+    expect(t.modifiers.critDmgBase('a')).toBe(0)
+    t.modifiers.apply({ id: 'x', target: 'a', source: 'a', critDmgBase: 0.3 })
+    t.modifiers.apply({ id: 'y', target: 'a', source: 'a', critDmgBase: 0.2, chance: 0.5 })
+    t.modifiers.apply({ id: 'z', target: 'a', source: 'a', spdPct: 0.1 })
+    expect(t.modifiers.critDmgBase('a')).toBeCloseTo(0.4, 12)
+    expect(t.modifiers.get('a', 'z')!.critDmgBase).toBe(0)
+    expect(t.spd('a')).toBeCloseTo(110, 9)
+    t.modifiers.remove('a', 'x')
+    expect(t.modifiers.critDmgBase('a')).toBeCloseTo(0.1, 12)
+  })
+})

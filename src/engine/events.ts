@@ -153,7 +153,7 @@ export interface EngineEvents {
      */
     owner?: UnitId
     action: string
-    /** 'elationSkill': an Elation Skill used in an Aha Instant (src/battle/elation.ts). */
+    /** 'elationSkill': an Elation Skill used in an Aha Instant, or inserted (`Elation.useElationSkillNow`) (src/battle/elation.ts). */
     kind: 'basic' | 'skill' | 'ultimate' | 'followUp' | 'elationSkill'
     serial: number
     /** Action value when the action started (`timeline.now`). */
@@ -199,7 +199,8 @@ export interface EngineEvents {
    * (local fork, 2026-12-05: Apocalyptic Shadow's Finality's Axiom). `owner` as in `actionUsed`. Nothing has resolved yet.
    */
   actionStarted: { actor: UnitId, owner?: UnitId, action: string, kind: EngineEvents['actionUsed']['kind'], serial: number, at: number }
-  attackResolved: { attacker: UnitId, ability: string, parts: readonly HitPart[] }
+  /** `dealtBy`: the memosprite that dealt it, when the attack names one (`AttackSpec.dealtBy`). */
+  attackResolved: { attacker: UnitId, ability: string, parts: readonly HitPart[], dealtBy?: UnitId }
   /** One enemy's damage from one part of an attack. `scaling` is the ATK multiple that produced it. */
   damageDealt: {
     attacker: UnitId
@@ -332,8 +333,18 @@ export interface EngineEvents {
     punchline: number
     at: number
   }
-  /** A member is using its Elation Skill inside the Aha Instant `instant`: emitted inside its action, before any of its damage. */
-  elationSkillStarted: { member: string, instant: number, at: number }
+  /**
+   * A member is using its Elation Skill inside the Aha Instant `instant`: emitted inside its action, before any of its damage. With
+   * `insertedBy`, the skill is not part of an Aha Instant but used at once because of that unit's ability (`Elation.useElationSkillNow`,
+   * the Elation Trailblazer's Ultimate); `instant` then numbers that insert in the same series.
+   */
+  elationSkillStarted: { member: string, instant: number, insertedBy?: string, at: number }
+  /**
+   * An ability in progress (action `serial`, by `actor`) is aimed at the ally `target` (`Battle.targetAlly`): "uses Skill or Ultimate on
+   * one ally character" (Elation Brimming With Blessings). Every registered kit's Skill or Ultimate on one ally calls it (review EMC-R1:
+   * Trailblazer (Elation), Pearl, Sparkle, Sunday, Bronya, Dan Heng • Permansor Terrae, Robin • Summeretto).
+   */
+  allyTargeted: { actor: UnitId, target: UnitId, serial: number, at: number }
   /**
    * The Aha Instant ended. `punchline` is the amount the participants' Certified Banger was granted for (the pool at the end for a
    * natural turn, else the fixed amount). For a natural turn the pool has already been consumed and refilled by then.
