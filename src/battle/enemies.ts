@@ -50,6 +50,12 @@ import type { Party } from './party'
  * Weakness Broken: the bar stays at 0 and further reductions do nothing until it recovers. The bar refills
  * and the broken state ends at the start of that enemy's next turn, before it acts. Sources are on the
  * constants below.
+ *
+ * Toughness layers (local fork 2026-12-07, `EnemySpec.toughnessLayers`): an enemy with N layers has N bars of `profile.toughness`
+ * each (the game's MonsterTemplateConfig `StanceCount`; the bar shows "xN"). Emptying a layer that is not the last puts the next one,
+ * full, in its place and is no break: no delay, no break effect, no `weaknessBroken`, only `toughnessLayerDepleted` (the battle deals
+ * the attacker's Break DMG for it). Only emptying the last layer is the Weakness Break. Recovery and a phase change refill every layer.
+ * See `TOUGHNESS_LAYER_CARRY_OVER`.
  */
 
 /**
@@ -89,6 +95,16 @@ export const FREEZE_HOLDS_BREAK = true
 export const TOUGHNESS_EPSILON = 1e-9
 
 /**
+ * Does Toughness reduction past what a layer has left carry into the next layer? The data does not say: the countdown is engine code
+ * (`DamageStance` with `TriggerCountDown`, the `OnTriggerStanceCountDown` event); the configs only show what follows a countdown
+ * (Avatar_Common_Ability `TriggerStanceCountDown_Monster`: while the target still has a layer, GlobalTaskListTemplate
+ * `StanceCountDown_<element>` deals the attacker's Break DMG). Read as NO: the excess is lost and the next layer starts full, so one
+ * reduction empties one layer at most. Documentation only: the code has no carry-over branch.
+ * IN-GAME CHECK TL1 (docs/in-game-checks.md): a big Toughness hit on the Judge of Oblivion with little left on a layer.
+ */
+export const TOUGHNESS_LAYER_CARRY_OVER = false
+
+/**
  * How a stage picks the primary target (the enemy single-target and blast attacks aim at, `Battle.primary`; local fork,
  * framework/endgame/stage-sim-spec.md). The choice is STICKY: it is made when needed (the wave starts, or the previous primary is
  * defeated) and kept until that enemy is defeated, the way a player keeps a target selected.
@@ -111,6 +127,11 @@ export interface EnemySpec {
   name: string
   /** Elements it is weak to. Left out (enemy profiles), the battle's `weaknesses` setting decides. */
   weaknesses?: readonly Element[]
+  /**
+   * Toughness layers, each a full bar of `profile.toughness` (the game's MonsterTemplateConfig `StanceCount`, the "xN" on the bar).
+   * Only emptying the last layer is a Weakness Break; see the Toughness notes above. Left out: 1.
+   */
+  toughnessLayers?: number
   /** DMG RES per element when not weak to it; elements left out use `profile.res`. */
   res?: Partial<Record<Element, number>>
   /** Effect RES as a fraction for the kernel; left out, the kernel's default. */
@@ -329,6 +350,8 @@ export class Enemies {
   private readonly field: UnitId[] = []
   private readonly states = new Map<UnitId, EnemyState>()
   private readonly toughnessLeft = new Map<UnitId, number>()
+  /** Toughness layers left per enemy, the one being reduced included (the bar's "xN"); 0 while Weakness Broken. */
+  private readonly layersLeft = new Map<UnitId, number>()
   private readonly broken = new Set<UnitId>()
   private readonly frozen = new Set<UnitId>()
   /** Enemies whose next turn is skipped for a reason other than Freeze, with that reason (no thaw advance). */
@@ -526,7 +549,7 @@ export class Enemies {
     if (firstPhase?.acts === false) this.timeline.suspend(id)
     this.turnsTaken.set(id, 0)
     if (maxHp !== undefined) this.currentHp.set(id, maxHp)
-    this.toughnessLeft.set(id, spec.profile.toughness)
+    this.refillToughness(id)
     this.field.splice(at, 0, id)
     this.armBarrier(id, 1)
     return id
@@ -707,10 +730,34 @@ export class Enemies {
     return this.state(enemy).spec.profile.toughness
   }
 
-  /** Toughness left, in internal units. 0 while broken. */
+  /** Toughness left on the current layer, in internal units. 0 while broken. */
   toughness(enemy: UnitId): number {
     this.requireEnemy(enemy)
     return this.toughnessLeft.get(enemy)!
+  }
+
+  /** How many Toughness layers the enemy has when full (`EnemySpec.toughnessLayers`; 1 for most). */
+  toughnessLayers(enemy: UnitId): number {
+    return this.state(enemy).spec.toughnessLayers ?? 1
+  }
+
+  /** Toughness layers left, the one being reduced included (the bar's "xN" in game); 0 while Weakness Broken. */
+  toughnessLayersLeft(enemy: UnitId): number {
+    this.requireEnemy(enemy)
+    return this.layersLeft.get(enemy)!
+  }
+
+  /** Every layer full (a new enemy, recovery, a phase change). Leaves the broken state to the caller. */
+  private refillToughness(enemy: UnitId): void {
+    this.toughnessLeft.set(enemy, this.maxToughness(enemy))
+    this.layersLeft.set(enemy, this.toughnessLayers(enemy))
+  }
+
+  /** Empties the bar, every layer: Weakness Broken. */
+  private emptyToughness(enemy: UnitId): void {
+    this.toughnessLeft.set(enemy, 0)
+    this.layersLeft.set(enemy, 0)
+    this.broken.add(enemy)
   }
 
   isBroken(enemy: UnitId): boolean {
@@ -726,6 +773,9 @@ export class Enemies {
   /**
    * Removes `amount` (internal units, already scaled by the attacker's Weakness Break Efficiency) and returns
    * true if this is the reduction that broke the enemy. A broken enemy has nothing left to remove; nor has a defeated one.
+   * On an enemy with a layer left after the current one, emptying the current layer is no break: the next layer comes in full
+   * (`TOUGHNESS_LAYER_CARRY_OVER`), `toughnessLayerDepleted` is emitted and this returns false; compare `toughnessLayersLeft` before
+   * and after to tell (the battle deals the layer's Break DMG).
    */
   reduceToughness(enemy: UnitId, amount: number, options: { throughProtection?: boolean } = {}): boolean {
     this.requireEnemy(enemy)
@@ -740,8 +790,15 @@ export class Enemies {
       this.toughnessLeft.set(enemy, left)
       return false
     }
-    this.toughnessLeft.set(enemy, 0)
-    this.broken.add(enemy)
+    const layers = this.layersLeft.get(enemy)!
+    if (layers > 1) {
+      // Not the last layer: the next one, full; the excess is lost (TOUGHNESS_LAYER_CARRY_OVER).
+      this.layersLeft.set(enemy, layers - 1)
+      this.toughnessLeft.set(enemy, this.maxToughness(enemy))
+      this.timeline.bus.emit('toughnessLayerDepleted', { enemy, layersLeft: layers - 1, at: this.timeline.now })
+      return false
+    }
+    this.emptyToughness(enemy)
     return true
   }
 
@@ -758,24 +815,25 @@ export class Enemies {
 
   /**
    * Breaks an enemy on the field now whatever Toughness it has left (the game's DamageStance of its current Toughness by a mechanic,
-   * `ChargeState`, `SuperArmor.followsSummoner`). Returns true when it was not broken before. The caller applies what a break does.
+   * `ChargeState`, `SuperArmor.followsSummoner`), every layer with it (no enemy with layers has such a mechanic in the data).
+   * Returns true when it was not broken before. The caller applies what a break does.
    */
   breakNow(enemy: UnitId): boolean {
     this.requireEnemy(enemy)
     if (this.broken.has(enemy) || !this.has(enemy)) return false
-    this.toughnessLeft.set(enemy, 0)
-    this.broken.add(enemy)
+    this.emptyToughness(enemy)
     return true
   }
 
   /**
-   * Ends a Weakness Break now and refills the bar (the game's ExitBreakState + ResetStance: a summon's break ending with its
-   * summoner's, a summon reset by its summoner's phase change). `toughnessRecovered` when it was broken.
+   * Ends a Weakness Break now and refills the bar, every layer (the game's ExitBreakState + ResetStance: a summon's break ending
+   * with its summoner's, a summon reset by its summoner's phase change; no summon in the data has layers). `toughnessRecovered` when
+   * it was broken.
    */
   resetToughness(enemy: UnitId): void {
     this.requireEnemy(enemy)
     if (!this.broken.has(enemy)) {
-      this.toughnessLeft.set(enemy, this.maxToughness(enemy))
+      this.refillToughness(enemy)
       return
     }
     this.frozen.delete(enemy)
@@ -840,7 +898,7 @@ export class Enemies {
       }
     }
     this.broken.delete(enemy)
-    this.toughnessLeft.set(enemy, this.maxToughness(enemy))
+    this.refillToughness(enemy)
     this.timeline.bus.emit('toughnessRecovered', { enemy, at: this.timeline.now })
   }
 
@@ -1131,7 +1189,7 @@ export class Enemies {
         this.broken.delete(id)
         this.frozen.delete(id)
         this.held.delete(id)
-        this.toughnessLeft.set(id, this.maxToughness(id))
+        this.refillToughness(id)
         this.timeline.bus.emit('enemyRevived', { enemy: id, maxHp: state.maxHp!, at: this.timeline.now })
         continue
       }
@@ -1197,7 +1255,8 @@ export class Enemies {
     this.frozen.delete(id)
     this.held.delete(id)
     this.skipping.delete(id)
-    this.toughnessLeft.set(id, this.maxToughness(id))
+    // Monster_ChangePhase: ResetStance, then SetStanceCount (every layer back).
+    this.refillToughness(id)
     this.turnsTaken.set(id, 0)
     this.rotations.delete(id)
     // A phase change ends a lock-on (the Judge's ChangePhaseController removes MMonster_W4_Serpent_01_Charge01).
@@ -1656,7 +1715,11 @@ export class Enemies {
     return this.allyDots.get(ally)?.get(key)?.chance ?? 0
   }
 
-  /** Toughness lost to the enemy's own rule, never below 1 (internal units) and never a break. */
+  /**
+   * Toughness lost to the enemy's own rule, never below 1 (internal units) and never a break: on the current layer only, never
+   * emptying it, so never a layer change (the Judge's Passive_StanceDamage locks its Toughness during its own turn: LockStance,
+   * StanceValueRatio 0). IN-GAME CHECK TL3.
+   */
   private loseToughnessToFloor(enemy: UnitId, amount: number): void {
     if (!this.has(enemy) || this.broken.has(enemy)) return
     const left = this.toughnessLeft.get(enemy)!

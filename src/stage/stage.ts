@@ -135,6 +135,8 @@ export interface StageEnemy {
   voracityPattern?: number[]
   /** MonsterTemplateConfig InitialDelayRatio when not 1: its first turn after this many full action gauges (`EnemySpec.initialDelay`). */
   initialDelay?: number
+  /** Toughness layers when more than 1 (`toughness_layers`, MonsterTemplateConfig StanceCount; `EnemySpec.toughnessLayers`). */
+  toughnessLayers?: number
   maxPhase: number
   /**
    * The phases (`EnemyPhase`), phase 1 first, when the file decodes them. Left out, a multi-phase enemy fights its whole life in
@@ -239,7 +241,7 @@ const INFORMATIONAL_ATTACK_FIELDS = ['id', 'name', 'target', 'multiplier', 'adja
 const KNOWN_ENEMY_FIELDS = ['id', 'monster_id', 'name', 'rank', 'level', 'hp', 'atk', 'def', 'spd', 'toughness', 'weaknesses', 'res',
   'res_by_element', 'control_res', 'debuff_res', 'effect_res', 'attacks', 'max_phase', 'pattern', 'rotation', 'mechanics', 'passives',
   'notes', 'source', 'summons', 'opening', 'voracity_pattern', 'conditional', 'extra_actions', 'phases', 'interactions', 'extra_turns', 'lock_on',
-  'shield_toughness', 'per_turn', 'one_more_per_turn', 'traits', 'initial_delay_ratio']
+  'shield_toughness', 'per_turn', 'one_more_per_turn', 'traits', 'initial_delay_ratio', 'toughness_layers']
 
 /** Element names as the datamine writes some of them. */
 const ELEMENT_ALIASES: Record<string, Element> = { thunder: 'Lightning', phys: 'Physical', physical: 'Physical' }
@@ -527,6 +529,15 @@ function parseStageEnemy(
   const toughness = noBar ? UNBREAKABLE_TOUGHNESS : num(raw.toughness)
   if (toughness === undefined || toughness < 0) problems.push(`${at}.toughness must be a number, 0 or more (internal units: the in-game bar x 3)`)
   if (noBar) assumptions.push(`${key}: no toughness bar in the data; it cannot be Weakness Broken`)
+  // `toughness_layers` (MonsterTemplateConfig StanceCount): that many bars of `toughness`; only emptying the last one is a break.
+  const layers = raw.toughness_layers
+  if (layers !== undefined && (typeof layers !== 'number' || !Number.isInteger(layers) || layers < 1)) {
+    problems.push(`${at}.toughness_layers must be a whole number, 1 or more (MonsterTemplateConfig StanceCount)`)
+  }
+  const toughnessLayers = typeof layers === 'number' && Number.isInteger(layers) && layers > 1 ? layers : undefined
+  if (toughnessLayers !== undefined) {
+    assumptions.push(`${key}: ${toughnessLayers} Toughness layers of ${toughness} each; emptying one before the last deals the attacker's Break DMG and is no break (decoded from game data); Toughness reduction past a layer's rest is lost (IN-GAME CHECK TL1)`)
+  }
   const level = num(raw.level) ?? stageLevel
 
   const weaknesses: Element[] = []
@@ -770,6 +781,7 @@ function parseStageEnemy(
     summonCount,
     ...(voracityPattern !== undefined && voracityPattern.length > 0 && { voracityPattern }),
     ...(initialDelay !== undefined && initialDelay !== 1 && { initialDelay }),
+    ...(toughnessLayers !== undefined && { toughnessLayers }),
     maxPhase,
     ...(phases !== undefined && { phases }),
     ...(def !== undefined && { def }),

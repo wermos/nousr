@@ -1418,7 +1418,9 @@ export class Battle {
       if (base !== undefined && base > 0) {
         // Weakness Break Efficiency raises what the attack removes (K7). Toughness vulnerability is not modelled.
         const removed = base * (1 + (result.stats.breakEfficiency ?? 0))
+        const layers = this.enemies.has(enemy) ? this.enemies.toughnessLayersLeft(enemy) : 0
         if (this.enemies.reduceToughness(enemy, removed)) total += this.weaknessBreak(attacker, enemy)
+        else if (this.enemies.has(enemy) && this.enemies.toughnessLayersLeft(enemy) < layers) total += this.layerBreak(attacker, enemy)
       }
     }
     this.timeline.bus.emit('attackResolved', { attacker: spec.attacker, ability: spec.ability, parts: spec.parts })
@@ -1621,6 +1623,24 @@ export class Battle {
       at: this.timeline.now,
       cycle: this.timeline.cycle,
     })
+    return damage
+  }
+
+  /**
+   * `attacker` emptied a Toughness layer of `enemy` that was not its last (`EnemySpec.toughnessLayers`): the attacker's Break DMG and
+   * nothing else (no delay, no break effect, no `weaknessBroken`). Data: Avatar_Common_Ability `TriggerStanceCountDown_Monster`
+   * (OnTriggerStanceCountDown, while the target's StanceCount is still 1 or more) runs GlobalTaskListTemplate
+   * `StanceCountDown_<attacker's element>`: DamageByAttackProperty ByBreakDamage, BreakDamagePercentage = element multiplier x
+   * (2 + TargetStance / k) / 4 with TargetStance = the target's MaxStance (the element multipliers 2 / 2 / 1.5 / 1 / 1 / 0.5 / 0.5 of
+   * a Weakness Break; with k = 30, the unresolved second hash, the usual 0.5 + MaxToughness / 120): the kernel's BREAK number, priced
+   * against the enemy as it stands (not broken: x0.9). Returns the damage.
+   * IN-GAME CHECK TL4: the Break DMG number when a layer of the Judge of Oblivion empties.
+   */
+  private layerBreak(attacker: Member, enemy: UnitId): number {
+    const breakHits = this.kernelResult(attacker, enemy).hits.BREAK
+    if (breakHits === undefined) throw new Error(`The kernel has no BREAK ability for ${attacker.key}, so a layer's Break DMG cannot be priced`)
+    const damage = breakHits.reduce((sum, hit) => sum + hit.damage, 0)
+    this.recordDamage(attacker, enemy, 'BREAK', 0, damage, 1)
     return damage
   }
 

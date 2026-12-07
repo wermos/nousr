@@ -484,6 +484,19 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   readings are in docs/in-game-checks.md. The mode's period ids (`MODE_PERIODS`) are not "a period with no module". Elation's
   `stageElationSkill` marks a stage Elation Skill (Concordant Truce) so a characterless Aha Instant is not "Let There Be Laughter".
   `toughness: null` in a stage file (no bar) loads as `UNBREAKABLE_TOUGHNESS`.
+- **Toughness layers (2026-12-07; J3 recording, framework ledger 76).** `toughness_layers` in a stage enemy (written by the generator when
+  MonsterTemplateConfig `StanceCount` > 1, with the table in its `notes`; the loader takes a whole number, 1 or more) = that many bars of
+  `toughness` each (`EnemySpec.toughnessLayers`; the game's bar shows "xN"). In the current stage files only the Judge of Oblivion has
+  any (4; J3: x4 -> x3 -> x2 -> x1 -> Weakness Break in both phases, x4 again after recovery). `Enemies.reduceToughness`: emptying a
+  layer before the last puts the next one in full (no carry-over, `TOUGHNESS_LAYER_CARRY_OVER`, IN-GAME CHECK TL1) and emits
+  `toughnessLayerDepleted` - no break, delay, break effect or `weaknessBroken`; `Battle.attack` then deals the attacker's Break DMG
+  (`layerBreak`: the kernel's BREAK against the unbroken enemy; data: Avatar_Common_Ability `TriggerStanceCountDown_Monster` ->
+  GlobalTaskListTemplate `StanceCountDown_<element>`, ByBreakDamage with the Weakness Break's element multipliers and MaxStance).
+  Only the last layer emptied is the Weakness Break. Recovery, `resetToughness`, a phase change (Monster_ChangePhase: ResetStance +
+  SetStanceCount) and a respawn refill every layer; `breakNow` empties them all. Toughness lost to a mechanic (the Judge's 180 per
+  Pheasant, DamageStance `TriggerCountDown`) crosses layers the same way without Break DMG (TL2); `shieldToughness` ("not below 1")
+  floors on the current layer and never changes it (TL3). Kits read `toughness` (current layer), `toughnessLayersLeft` (0 while
+  broken) and `toughnessLayers`; the kernel's `maxToughness` stays one layer's bar.
 - **Stage buffs (2026-12-05, docs/stage-buffs.md).** The player-chosen Cacophony (PF) / Finality's Axiom (AS) is the scenario's
   `enemies.stage_buff` (MazeBuff id or name, one of the node's options in the stage file). It is DATA, not per-option code:
   `data/stage-buffs/options.json` (generated: every option's params, text and bound stage ability) and `data/stage-buffs/effects.json`

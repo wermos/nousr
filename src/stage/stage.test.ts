@@ -149,6 +149,22 @@ describe('reading a stage file', () => {
     expect(() => parseStage(file({}, { boss: { phases: [{ phase: 1 }, { phase: 3 }] } }))).toThrow(/phases\[1\]\.phase must be 2/)
   })
 
+  it('reads toughness_layers (MonsterTemplateConfig StanceCount): more than 1 is kept, 1 or absent is none, anything else is a problem', () => {
+    const s = parseStage(file({}, { boss: { toughness_layers: 4 } }))
+    expect(s.enemies.boss!.toughnessLayers).toBe(4)
+    expect(s.assumptions).toContainEqual(expect.stringMatching(/^boss: 4 Toughness layers of 360 each; .*IN-GAME CHECK TL1/))
+    expect(s.enemies.grunt!.toughnessLayers).toBeUndefined()
+    expect(parseStage(file({}, { boss: { toughness_layers: 1 } })).enemies.boss!.toughnessLayers).toBeUndefined()
+    expect(s.unmodelled).not.toContainEqual(expect.stringMatching(/toughness_layers/))
+    for (const bad of [0, 2.5, '4', -1]) {
+      expect(() => parseStage(file({}, { boss: { toughness_layers: bad } })), String(bad)).toThrow(/enemies\.boss\.toughness_layers must be a whole number, 1 or more/)
+    }
+    // The battle's spec carries it.
+    const scenarioStage = { stage: s, targeting: 'highest-hp' as const, bigHelp: false }
+    expect(stageBattleSetup(scenarioStage).waves[1]![0]!.toughnessLayers).toBe(4)
+    expect(stageBattleSetup(scenarioStage).waves[0]![0]!.toughnessLayers).toBeUndefined()
+  })
+
   it('reports every problem together', () => {
     const bad = file({ waves: [{ enemies: ['nobody'] }] }, { grunt: { hp: -1, rank: 'Overlord' }, boss: { pattern: ['nope'] } })
     expect(() => parseStage(bad)).toThrow(StageError)
@@ -536,6 +552,19 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
       reduction: 0.1, attackTypes: ['BPSkill', 'Insert', 'Maze', 'Normal', 'Pursued', 'Ultra'],
     }))
     expect(shadow.mechanics).not.toContain('dmg-reduction:basic-skill-ult-fua')
+  })
+
+  it('toughness layers (generated): the Judge of Oblivion has 4 (StanceCount 4) of 360 each; no other enemy of any stage file has layers', () => {
+    const judge = loadStage('moc-1036-12-node3').enemies['ichor-memosprite-judge-of-oblivion-4064010']!
+    expect(judge.toughnessLayers).toBe(4)
+    expect(judge.profile.toughness).toBe(360)
+    expect(judge.notes).toMatch(/toughness_layers = MonsterTemplateConfig 4064010 StanceCount 4/)
+    const withLayers: string[] = []
+    for (const id of ['moc-1036-12-node1', 'moc-1036-12-node2', 'moc-1036-12-node3', 'moc-1037-12-node1', 'moc-1037-12-node2', 'moc-1037-12-node3',
+      'pf-2028-4-node1', 'pf-2028-4-node2', 'pf-2028-4-node3', 'as-3023-4-node1', 'as-3023-4-node2', 'as-3023-4-node3']) {
+      for (const [key, e] of Object.entries(loadStage(id).enemies)) if (e.toughnessLayers !== undefined) withLayers.push(`${id} ${key} ${e.toughnessLayers}`)
+    }
+    expect(withLayers).toEqual(['moc-1036-12-node3 ichor-memosprite-judge-of-oblivion-4064010 4'])
   })
 
   it('the Judge of Oblivion (generated): super armor 50% / +200% delay / +50% / -20% Max HP; 180 Toughness per Pheasant', () => {
