@@ -435,7 +435,7 @@
         "what": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
-          "description": "A quantity in the live state, as a dotted path. \"team.skill_points\", \"battle.cycle\", or \"<member key>.<quantity>\" such as \"acheron.slashed_dream\". Each kit publishes the quantities it has; the simulator rejects a path it does not know."
+          "description": "A quantity in the live state, as a dotted path. \"team.skill_points\", \"battle.cycle\", \"battle.wave\" (the wave in progress, from 1), or \"<member key>.<quantity>\" such as \"acheron.slashed_dream\". Each kit publishes the quantities it has; the simulator rejects a path it does not know."
         },
         "min": { "type": "number", "description": "Holds when the quantity is at least this." },
         "max": { "type": "number", "description": "Holds when the quantity is at most this." },

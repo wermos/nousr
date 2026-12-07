@@ -621,7 +621,7 @@
             "skill01",
             "skill03"
           ],
-          "countdown_spd": 138.6,
+          "countdown_spd": 105,
           "summon_timer_delay": 0.1,
           "summons_extra_actions": 1,
           "counter": {
@@ -637,7 +637,7 @@
               "reset": 4
             }
           },
-          "source": "Config/ConfigAbility/Monster/Monster_W2_Lycan_00_Ability.json: MMonster_W2_Lycan_RageControllerV2 (added by Hoolay's PassiveSkillInitiate, MaxAttackCount = SkillP01[2]): OnListenAfterAttack of TeamDark while the level has no MMonster_W2_Lycan_RageStatus: Wolf_AttackCount +1; at Wolf_MaxAttackCount: 0, then (TurnInsertAbility at MonsterChangeState, right after that attack) the rank-4 Moon Rage unit if not STAT_CTRL / Break / DisableAction inserts Config/ConfigAbility/Monster/Monster_W2_LycanKing_00_Ability.json Skill07, else (no rank-3 unit) the level inserts BattleEventAbility_Monster_Lycan_RageStart on the attacker or a random Moon Rage unit; both: RageMarkV2 on every Moon Rage unit (no Break filter), CreateBattleEvent 20009, level RageStatus; Hoolay's RageListener OnModifierAdd RageMarkV2 (no Break check): SetActionDelay 0 (+ ModifyCurrentSkillDelayCost 0), MMonster_W2_LycanKing_00_RageStatus (SpeedAddedRatio SkillP01[0], phase 2 RageStatusPhase2 SkillP01[3]; AIFlag 5 = the AI's 5-10 loop), BloodRage (Irate: OnStack SkillP02[1]; OnAfterAttack +1 and OnListenAfterAttack TeamDark +1, TeamLight -1 below the max; at WolfBoss_BloodRageMaxCount = SkillP02[0] TurnInsertAbility Skill05 at its aggro target if not STAT_CTRL / Break / DisableAction (AbortBehaviorFlags the same; else the count stays at the max and the next enemy attack asks again), which sets the count 0; from above 0 to 0: insert StanceDamage = ModifyActionDelay SkillP02[4], DamageStance SkillP02[2] forced, count SkillP02[3]); BattleEvent 20009 (Speed x HardLevel) BattleEventAbility_Monster_Lycan_Rage: OnAdd SetActionDelay 1 (first turn after a full gauge), the summon event's ActionDelay + 0.1, OnPhase1 inserts RageFinish (RageMarkV2 and RageStatus removed); RageMarkV2 OnBeingBreak removes itself (its own part ends); Hoolay's RageListener OnListenCharacterCreate gives its wolftroopers RageStatusEnhance, whose rage modifier (MMonster_W2_Lycan_0x_RageStatusEnhance) adds OneMorePerTurn on OnStack, removes it on OnDestroy; PassiveSkill_Insert (phase change) ends it, Wolf_AttackCount 0",
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Lycan_00_Ability.json: MMonster_W2_Lycan_RageControllerV2 (added by Hoolay's PassiveSkillInitiate, MaxAttackCount = SkillP01[2]): OnListenAfterAttack of TeamDark while the level has no MMonster_W2_Lycan_RageStatus: Wolf_AttackCount +1; at Wolf_MaxAttackCount: 0, then (TurnInsertAbility at MonsterChangeState, right after that attack) the rank-4 Moon Rage unit if not STAT_CTRL / Break / DisableAction inserts Config/ConfigAbility/Monster/Monster_W2_LycanKing_00_Ability.json Skill07, else (no rank-3 unit) the level inserts BattleEventAbility_Monster_Lycan_RageStart on the attacker or a random Moon Rage unit; both: RageMarkV2 on every Moon Rage unit (no Break filter), CreateBattleEvent 20009, level RageStatus; Hoolay's RageListener OnModifierAdd RageMarkV2 (no Break check): SetActionDelay 0 (+ ModifyCurrentSkillDelayCost 0), MMonster_W2_LycanKing_00_RageStatus (SpeedAddedRatio SkillP01[0], phase 2 RageStatusPhase2 SkillP01[3]; AIFlag 5 = the AI's 5-10 loop), BloodRage (Irate: OnStack SkillP02[1]; OnAfterAttack +1 and OnListenAfterAttack TeamDark +1, TeamLight -1 below the max; at WolfBoss_BloodRageMaxCount = SkillP02[0] TurnInsertAbility Skill05 at its aggro target if not STAT_CTRL / Break / DisableAction (AbortBehaviorFlags the same; else the count stays at the max and the next enemy attack asks again), which sets the count 0; from above 0 to 0: insert StanceDamage = ModifyActionDelay SkillP02[4], DamageStance SkillP02[2] forced, count SkillP02[3]); BattleEvent 20009 (Speed, not HardLevel scaled: battleEventSpd) BattleEventAbility_Monster_Lycan_Rage: OnAdd SetActionDelay 1 (first turn after a full gauge), the summon event's ActionDelay + 0.1, OnPhase1 inserts RageFinish (RageMarkV2 and RageStatus removed); RageMarkV2 OnBeingBreak removes itself (its own part ends); Hoolay's RageListener OnListenCharacterCreate gives its wolftroopers RageStatusEnhance, whose rage modifier (MMonster_W2_Lycan_0x_RageStatusEnhance) adds OneMorePerTurn on OnStack, removes it on OnDestroy; PassiveSkill_Insert (phase change) ends it, Wolf_AttackCount 0",
           "text": "Game text \"Warhead Moon Rage\": after a friendly unit attacks, Bloodlust; at a number of stacks it enters Moon Rage; a countdown in the Action Order dispels it. \"Moonhowl Lupus\": in Moon Rage, Irate +1 per friendly attack, +1 more for its own, -1 per attack of the player; at the threshold Lupine Chase Calls Bloody Gleam and Irate is removed; reduced to 0 by the player: its Toughness is reduced and Irate reset. Recording 2026.12.07 01.11.22.49 (ledger 74): it entered the Irate state after the 6th enemy attack of the wave and announced Lupine Chase."
         },
         {
@@ -648,7 +648,7 @@
         },
         {
           "kind": "summon-timer",
-          "spd": 138.6,
+          "spd": 105,
           "count": 1,
           "acts_on_phase_change": false,
           "field_below": 5,
@@ -697,7 +697,7 @@
               ]
             }
           ],
-          "source": "Config/ConfigCharacter/Monster/Monster_W2_LycanKing_00_Config.json: Monster_W2_LycanKing_00_PassiveSkillInitiate CreateBattleEvent 20008 (BattleEventConfig Speed 105 x HardLevel SPD; OnAdd SetActionDelay 0: acts at once); each turn BattleEventAbility_Monster_W2_LycanKing_00_SummonMonster while AllDarkTeam < 5: phase 1: WolfID01, delay P3_Lycan01Delay = SkillP03[1] | WolfID02, delay P3_Lycan01Delay = SkillP03[1] / phase 2: WolfID01, delay P3_Lycan01Delay = SkillP03[1] | WolfID02, delay P3_Lycan01Delay = SkillP03[1]; WolfID01, delay P4_Lycan02Delay = SkillP03[2] | WolfID02, delay P4_Lycan02Delay = SkillP03[2] (tools/gamedata/stages/summon-events.mjs)"
+          "source": "Config/ConfigCharacter/Monster/Monster_W2_LycanKing_00_Config.json: Monster_W2_LycanKing_00_PassiveSkillInitiate CreateBattleEvent 20008 (BattleEventConfig Speed 105 (not HardLevel scaled); OnAdd SetActionDelay 0: acts at once); each turn BattleEventAbility_Monster_W2_LycanKing_00_SummonMonster while AllDarkTeam < 5: phase 1: WolfID01, delay P3_Lycan01Delay = SkillP03[1] | WolfID02, delay P3_Lycan01Delay = SkillP03[1] / phase 2: WolfID01, delay P3_Lycan01Delay = SkillP03[1] | WolfID02, delay P3_Lycan01Delay = SkillP03[1]; WolfID01, delay P4_Lycan02Delay = SkillP03[2] | WolfID02, delay P4_Lycan02Delay = SkillP03[2] (tools/gamedata/stages/summon-events.mjs)"
         }
       ],
       "pattern": [
