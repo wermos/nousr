@@ -11,8 +11,8 @@ const resolve = (character: string, given: Record<string, unknown>, self = chara
 }
 
 describe('kit-option schemas', () => {
-  it('exist for The Herta, Castorice, Dan Heng PT, Cyrene, Pearl Trailblazer (Remembrance) and Trailblazer (Elation)', () => {
-    expect([...KIT_OPTION_SCHEMAS.keys()].sort()).toEqual(['1401', '1407', '1414', '1415', '1503', '8008', '8010'])
+  it('exist for The Herta, Castorice, Dan Heng PT, Cyrene, Pearl, Silver Wolf LV.999, Trailblazer (Remembrance) and Trailblazer (Elation)', () => {
+    expect([...KIT_OPTION_SCHEMAS.keys()].sort()).toEqual(['1401', '1407', '1414', '1415', '1503', '1506', '8008', '8010'])
   })
 
   it.each([...KIT_OPTION_SCHEMAS.entries()])('%s: every option has a finite domain and a default (searchable by an optimizer)', (_, schema) => {

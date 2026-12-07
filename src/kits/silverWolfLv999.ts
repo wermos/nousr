@@ -54,7 +54,42 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   split evenly among all enemies (toughness 30 each). Its DMG is Elation DMG at the same multiples (Talent), and +15% per 60 Hidden
  *   MMR held, at most +30%. Fribbels prices bounces and Final Hit as one Elation hit of (240% + 100%) / enemies x that factor, with
  *   Certified Banger as Punchline [BASIC 0 with `godmodePlayer`, `hiddenMmr`]; the parts here are the text's shapes priced from it.
- *   The Talent's 40% reaches every enemy (all are attacked) [BASIC 1].
+ *   No Talent 40% hit by default (see the config note below); with the kit option `enhanced_basic_talent_hit` it reaches every enemy
+ *   (all are attacked) [BASIC 1], once per completed use, with the Final Hit.
+ *   Order (`Avatar_SilverWolf999_00_Skill11_*`, template `SilverWolf999_00_Skill11_Shoot`): bounce segments of ceil(bounce total / box
+ *   total) while more than one box is left, else every bounce left, each followed by a box: 34 / box / 34 / box / 32 / box, then the
+ *   Final Hit (`Skill11_End_Phase02`, which also spends the use: UltraAttackCount - 1). Each segment and each box is its own attack.
+ *   CONFIG vs TEXT / FRIBBELS: the Enhanced Basic ATK's config deals no Talent 40% hit at all (its only damage tasks: the bounces in
+ *   `SilverWolf999_00_Skill11_SingleShoot`, the boxes, the Final Hit; the Talent multiplier is used only in Skill01 / Skill02, and no
+ *   passive or listener adds it: framework review-sw-kill-turn.md SWK-R1). The text's second sentence ("the Enhanced Basic ATK's
+ *   ability DMG changes to Elation DMG") is the `ElationEchoPoint` switch on those tasks. Fribbels adds the Talent hit to BASIC whenever
+ *   Certified Banger is held (one generic hit list). The kit follows the config: kit option `enhanced_basic_talent_hit`
+ *   (schema/kit-options/1506.schema.json), default false; true is Fribbels' reading. The user decides after IN-GAME CHECK KC3.
+ *   The Hidden MMR factor is read at each segment and at the Final Hit (`OnBeforeHitAll` reads it per hit).
+ * - Kill continuation (Enhanced Basic ATK text: "When dealing fatal damage to all enemies on the field, this ability ends. After attackable
+ *   enemy targets appear, gains 1 extra turn and uses this ability again based on the remaining number of bounces and Top Loot Box
+ *   triggers. The first time this effect triggers in each turn, extends the duration of all buffs on this unit by 1 turn."). Decoded:
+ *   - The check (`SilverWolf999_00_Skill11_DamagePerformFinishOnKillAll`) runs after every bounce segment and after every box: no enemy
+ *     left that is not held by the HP lock of a phase change (`MCommon_LockHPThresholdReached_Mark`). Here: the field is empty (the
+ *     engine's limbo covers deaths and phase changes). Bounces stop when no enemy is alive (`ByHaveEnemyAlive`): the unfired ones stay
+ *     (`Battle.bouncesLeft`). An enemy held by its HP lock is alive and still a bounce target (`Bounce_SelectTarget`: HP > 0; the
+ *     engine keeps it among a bounce's targets, its hits wasted), so the segment's bounces go on and are spent.
+ *   - The ability then ends (`SilverWolf999_00_Skill11_QuitOnKillAll`): no further box, no Final Hit, no use spent; the bounces and
+ *     boxes left are kept (`Skill11_Shoot_LeftCount` / `Skill11_Item_LeftCount`). Godmode cannot end while it waits
+ *     (`TAvatar_SilverWolf999_CheckUltraEnd`). The turn in progress ends with it (seen in I1: Pearl's +60 Punchline left at the wipe).
+ *   - Buff extension: every buff on her with turns left (> 0) gets +1 (`Remodifier` StatusTypeMask Buff, LifeTime > 0: + 1), once per
+ *     turn of hers (`_M_SilverWolf999_00_Skill11_AddBuffLifetime_CD`, removed OnPhase1).
+ *   - The extra turn (`_M_SilverWolf999_00_IsStackingSkill11Succession`): an inserted action (`TurnInsertAction`, Character_ChainSkill)
+ *     as soon as an attackable enemy stands: on a new wave (OnWaveMonster), the HP lock's removal (the phase change done), another
+ *     unit's inserted ability finishing (Pure Fiction's reinforcement insert, a phase change's insert), a custom event. Lost if a turn
+ *     is allowed first (OnListenAllowAction). Here: the engine's `fieldSettled` after the action (the next wave, the reinforcements, a
+ *     boss's next phase and its entry actions are on the field), the extra turn queued before any other turn; a kill-all still waiting
+ *     at the next turn start is dropped and the use in progress is forgotten (the next Enhanced Basic ATK is a fresh one). Her extra
+ *     turns already queued come first (IN-GAME CHECK: the insert priority against them is not decoded); downed, the continuation is
+ *     gone. E2's extra turn waits while a kill-all waits (`SilverWolf999_00_Rank02InsertRetarget`) and comes after the continuation.
+ *   - The continuation (`_M_SilverWolf999_00_IsSkill11Succession`, `Skill11_Entry`): the Enhanced Basic ATK again (Godmode turns use it:
+ *     `_M_SilverWolf999_00_AutoSkill11`; her Skill is not usable in it), with the totals set to what was left (so its segments are
+ *     ceil(left / boxes left)); with no box left, only the Final Hit. Action name `alpha_wolf_instant_continued`. It can end early again.
  * - Elation Skill (Pro-Gamer Move), outside Godmode: gains 15 Hidden MMR. No damage.
  * - Enhanced Elation Skill (Honkai-DMG Demo), in Godmode: 6 instances of 90% Imaginary Elation DMG (94.5% / 99% with E3 / E3+E5) on
  *   random enemies, toughness 30 each, priced with the Punchline taken into account [ELATION_SKILL 0, `punchlineStacks`]; then the
@@ -73,7 +108,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * Eidolons (Fribbels' keys in brackets)
  * - E1: enemies in the Zone take +20% DMG [`e1Vulnerability`, for the whole team while she is in Godmode]; on exiting Godmode 20% of
  *   Hidden MMR is kept.
- * - E2: after entering Godmode, every buff on her lasts 1 more turn (each modifier on her that is not a debuff and has turns left); in
+ * - E2: after entering Godmode, every buff on her lasts 1 more turn (each modifier on her that is not a debuff and has turns left > 0); in
  *   the current Godmode, every 120 Hidden MMR gained (the amount held on entering included) gives her 1 extra turn and 1 more Enhanced
  *   Basic ATK use. IN-GAME CHECK: a use regained while none has been spent yet still adds one.
  * - E3 / E5: ability levels (the numbers above).
@@ -83,11 +118,11 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *
  * Where game text and Fribbels differ, and which the kit follows:
  * - "+15% of the original DMG per 60 Hidden MMR" is "DMG dealt during Enhanced Basic ATK": Fribbels applies it to the bounce + Final
- *   Hit only, not to the Talent's 40% or the boxes during it. The kit follows Fribbels. IN-GAME CHECK.
+ *   Hit only, not to the boxes during it (nor to the optional Talent hit). The kit follows Fribbels. IN-GAME CHECK.
  * - Fribbels makes the Enhanced Basic ATK Elation DMG whether or not she holds Certified Banger; the text's sentence follows "While
  *   holding Certified Banger". The kit follows Fribbels (it has no price for the non-Elation form). IN-GAME CHECK.
- * - Fribbels prices the Talent hit of the Enhanced Basic ATK on one enemy; the text's "attacked enemy targets" are all enemies there,
- *   so the kit deals it to all.
+ * - Fribbels prices the Talent hit of the Enhanced Basic ATK on one enemy; with `enhanced_basic_talent_hit` the kit deals it to all
+ *   (the text's "attacked enemy targets").
  *
  * IN-GAME CHECK notes (also framework/validation/assumptions.md):
  * - Hidden MMR is not spent by the Ultimate; the MoC 50% energy start gives none.
@@ -97,16 +132,24 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - A new Ultimate (a new Zone) starts the Top Loot Box chance at 100% again; only Honkai-DMG Demo resets it inside one Zone.
  * - The 3 boxes of the Enhanced Basic ATK always trigger (no chance, no Certified Banger needed) and do not lower the Zone's chance.
  * - "Kaboom Eggsplosion" recovers its 2 Skill Points during the Enhanced Basic ATK too ("cannot recover Skill Points" read as its own +1).
- * - The Enhanced Basic ATK's 3 boxes come after all bounces, before the Final Hit (order only matters through the boxes' Punchline /
- *   Hidden MMR).
+ * - The Enhanced Basic ATK's 3 boxes come after each bounce segment (34 / 34 / 32), from the config; settled.
+ * - Kill continuation: an enemy held by its phase change's HP lock takes the rest of the segment's bounces (they are spent; decoded);
+ *   a barrier's HP floor and a Voracity revive keep the enemy on the field, so they end nothing (KC4). The buff extension was not
+ *   visible on the hourglass buff in I1 (KC2). The Zone box held for a new target waits until the next turn starts at most. A summon
+ *   that leaves with its summoner leaves at `settle`, so a wipe whose last kill is the summoner is seen only if its summons are down
+ *   too (KC6: whether the game's check counts them is not decoded).
  *
  * KNOWN APPROXIMATIONS (DESIGN.md, "Known approximations"): Punchline is an expected value (Sparxie's gifts, the boxes), so Hidden MMR
  * is one too, and its thresholds (60 for the Ultimate, 60 / 120 for the Enhanced Basic ATK's bonus, 20 / 40 for True Ending, 120 for
  * E2) are taken on the expected value.
  *
+ * - Zone Top Loot Box "If the target is defeated before it triggers, it will instead trigger on a newly entering enemy target" (the box is an
+ *   inserted ability, `Avatar_SilverWolf999_00_Item_Insert`; on abort `_M_SilverWolf999_00_ItemInsertCheck` inserts it again on
+ *   OnWaveMonster etc.): a box that finds no enemy standing (the triggering action already took the whole field) is held and dealt
+ *   when attackable enemies appear (`fieldSettled`); dropped at the next turn start or outside Godmode. Other boxes are dealt at the
+ *   Skill Point's consumption, not after the action as the game's insert is (KNOWN APPROXIMATION).
+ *
  * NOT MODELLED:
- * - Kills: "When dealing fatal damage to all enemies ... gains 1 extra turn", the buff extension tied to it, and "If the target is
- *   defeated before it triggers" (enemies never die, DESIGN.md S6).
  * - Crowd Control immunity in Godmode (allies are never crowd-controlled in NouSR).
  * - The Technique's damage. Aeon Aha's "Faces of Elation" ascension (Hidden MMR cap 360 / 999, +40% CRIT DMG): no kit for 1511.
  * - Ability levels below the maximum (no level table for 1506): the kit runs at its eidolon's maximum levels.
@@ -265,247 +308,395 @@ export class LootBoxDraw {
 /** Hidden MMR is kept rounded to 1e-9, so that a sum of expected values that should be 120 is 120 for the thresholds. */
 const tidy = (x: number): number => Math.round(x * 1e9) / 1e9
 
-export const SilverWolfLv999: Kit = {
-  characterId: '1506',
-  path: 'Elation',
-  element: 'Imaginary',
-  maxEnergy: 0,
-  abilityVersions: [0],
-  levelsModelled: { abilities: [], majorTraces: [1, 2, 3] },
+/** Kit options (schema/kit-options/1506.schema.json). */
+export interface SilverWolfLv999Options {
+  /**
+   * Whether the Enhanced Basic ATK also deals the Talent's 40% Elation DMG to every enemy (once per completed use, with the Final Hit).
+   * Default false: the ability config has no such hit (framework review-sw-kill-turn.md SWK-R1; docs/in-game-checks.md KC3). True is
+   * Fribbels' reading (its BASIC hit 1 whenever Certified Banger is held). The user decides after the in-game check.
+   */
+  enhancedBasicTalentHit?: boolean
+}
 
-  create(battle: Battle, self: Member): KitInstance {
-    const { timeline, party, elation } = battle
-    const { modifiers } = timeline
-    const me = self.key
-    const e = self.eidolon
-    const s = silverWolfLv999Scalings(e)
-    const lv = levelsOf(self)
-    const speedrun = lv.major(1)
-    const trueEnding = lv.major(2)
-    const secretLevel = lv.major(3)
+export const SilverWolfLv999: Kit = makeSilverWolfLv999()
 
-    let mmr = 0
-    let godmode = false
-    let enhancedLeft = 0
-    /** E2: Hidden MMR gained in the current Godmode (the amount held on entering included), and the extra turns given for it. */
-    let e2Gained = 0
-    let e2Given = 0
-    const odds = new LootBoxOdds()
-    const roll = new LootBoxDraw()
+export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
+  const enhancedBasicTalentHit = options.enhancedBasicTalentHit ?? false
+  return {
+    characterId: '1506',
+    path: 'Elation',
+    element: 'Imaginary',
+    maxEnergy: 0,
+    abilityVersions: [0],
+    levelsModelled: { abilities: [], majorTraces: [1, 2, 3] },
 
-    const alive = () => !party.get(me).downed
-    const holdsCb = () => elation.holdsCertifiedBanger(me)
+    create(battle: Battle, self: Member): KitInstance {
+      const { timeline, party, elation } = battle
+      const { modifiers } = timeline
+      const me = self.key
+      const e = self.eidolon
+      const s = silverWolfLv999Scalings(e)
+      const lv = levelsOf(self)
+      const speedrun = lv.major(1)
+      const trueEnding = lv.major(2)
+      const secretLevel = lv.major(3)
 
-    const e2Check = () => {
-      if (e < 2 || !godmode) return
-      const due = Math.floor(e2Gained / E2_MMR_STEP)
-      while (e2Given < due) {
-        e2Given += 1
-        enhancedLeft += 1
-        battle.grantExtraTurn(me)
-      }
-    }
+      let mmr = 0
+      let godmode = false
+      let enhancedLeft = 0
+      /** E2: Hidden MMR gained in the current Godmode (the amount held on entering included), and the extra turns given for it. */
+      let e2Gained = 0
+      let e2Given = 0
+      const odds = new LootBoxOdds()
+      const roll = new LootBoxDraw()
+      /**
+       * The Enhanced Basic ATK use in progress, kept when "fatal damage to all enemies" ended it early (`Skill11_Shoot_LeftCount` /
+       * `Skill11_Item_LeftCount`): the bounces and Top Loot Boxes left for the continuation. Undefined between uses.
+       */
+      let progress: { shots: number, boxes: number } | undefined
+      /** A kill-all is waiting for attackable enemies to appear (`_M_SilverWolf999_00_IsStackingSkill11Succession`). */
+      let continuationWaiting = false
+      /** The continuation was granted as an extra turn: how many of her extra turns queued before it come first. */
+      let continuationQueued: { ahead: number } | undefined
+      /** Her turn in progress is the continuation (`_M_SilverWolf999_00_IsSkill11Succession`). */
+      let inContinuation = false
+      /** The buff extension has been given in her turn in progress (`_M_SilverWolf999_00_Skill11_AddBuffLifetime_CD`). */
+      let extendedThisTurn = false
+      /** Kill-alls so far (each one a continuation asked for). */
+      let kills = 0
+      /** Zone Top Loot Boxes that found no enemy standing, each with its chance: dealt when attackable enemies appear. */
+      const heldBoxes: number[] = []
 
-    const gainMmr = (n: number) => {
-      if (!(n > 0) || !alive()) return
-      const before = mmr
-      mmr = tidy(Math.min(MMR_CAP, mmr + n))
-      if (godmode) {
-        e2Gained = tidy(e2Gained + (mmr - before))
-        e2Check()
-      }
-    }
+      const alive = () => !party.get(me).downed
+      const holdsCb = () => elation.holdsCertifiedBanger(me)
 
-    // Talent: Hidden MMR for every Punchline the team gains.
-    timeline.bus.on('punchlineChanged', (ev) => {
-      if (ev.reason === 'gain') gainMmr(ev.delta)
-    })
-
-    /**
-     * One Top Loot Box at `p` (its chance of having triggered): its damage, then the expected random effect. A Zone box is an attack of
-     * its own with chance p (`AttackSpec.chance` / `standalone`: a tally state counts it as p of one attack, apart from the action that
-     * spent the Skill Point; coordinator T2, K3); the Enhanced Basic's boxes are part of that attack (`standalone` false).
-     */
-    const lootBox = (p: number, standalone: boolean) => {
-      if (!(p > 1e-15)) return
-      const ids = battle.enemies.ids
-      const dealt = battle.attack({
-        attacker: me,
-        ability: 'UNIQUE',
-        parts: [{ shape: 'aoe', scaling: (s.lootBox / ids.length) * p, hit: 0, toughness: TOUGHNESS_LOOT_BOX * p }],
-        ...(p < 1 && { chance: p }),
-        ...(standalone && { standalone: true }),
-      })
-      // Which effect, in expected value (header: `LootBoxDraw`); the shares already carry the box's chance p.
-      const share = roll.draw(p, battle.skillPoints, battle.skillPointCap, mmr)
-      // Big Flipping Sword: 20% of this box's damage as True DMG to the enemy with the highest HP (`dealt` is already x p).
-      const sword = (dealt * SWORD_SHARE * share.sword) / p
-      // On a stage the box itself can defeat the last enemies; with nobody standing the sword has no target.
-      if (sword > 0 && ids.length > 0) {
-        const target = battle.highestHpAmong(ids, { attacker: me, ability: 'UNIQUE', hit: 0 })
-        battle.dealFlatDamage({ attacker: me, enemy: target, amount: sword, kind: 'TRUE', label: 'BIG_FLIPPING_SWORD' })
-      }
-      // Kaboom Eggsplosion: 2 Skill Points. Funky Munch Bean: 3 Punchline.
-      if (share.kaboom > 0) battle.gainSkillPoints(KABOOM_SKILL_POINTS * share.kaboom, me)
-      if (share.bean > 0) elation.gainPunchline(FUNKY_PUNCHLINE * share.bean, me)
-    }
-
-    // The Zone: every Skill Point an ally consumes, while she is in Godmode and holds Certified Banger.
-    timeline.bus.on('skillPointsChanged', (ev) => {
-      if (!(ev.delta < 0) || !godmode || !alive() || !holdsCb()) return
-      let left = -ev.delta
-      while (left > 1e-9) {
-        const weight = Math.min(1, left)
-        left -= weight
-        lootBox(odds.draw(weight), true)
-      }
-    })
-
-    const exitGodmode = () => {
-      godmode = false
-      enhancedLeft = 0
-      e2Gained = 0
-      e2Given = 0
-      mmr = e >= 1 ? tidy(mmr * E1_RETAIN) : 0
-    }
-
-    const enhancedBasic = () => {
-      const n = battle.enemies.ids.length
-      const factor = mmrDamageFactor(mmr)
-      battle.performAction(me, 'alpha_wolf_instant', 'basic', () => {
-        const parts: HitPart[] = [
-          {
-            shape: 'bounce',
-            scaling: (s.enhancedBounces * factor) / ENHANCED_BOUNCES,
-            hits: ENHANCED_BOUNCES,
-            hit: 0,
-            toughness: TOUGHNESS_ENHANCED_BOUNCES / ENHANCED_BOUNCES,
-          },
-          { shape: 'aoe', scaling: (s.enhancedFinal * factor) / n, hit: 0, toughness: TOUGHNESS_ENHANCED_FINAL },
-        ]
-        if (holdsCb()) parts.push({ shape: 'aoe', scaling: s.talent, hit: 1 })
-        battle.attack({ attacker: me, ability: 'BASIC', parts })
-        for (let i = 0; i < ENHANCED_LOOT_BOXES; i++) lootBox(1, false)
-      })
-      enhancedLeft -= 1
-      if (enhancedLeft <= 0) exitGodmode()
-    }
-
-    // ---------------------------------------------------------------- Elation Skill
-    elation.registerElationSkill(me, {
-      get name() {
-        return godmode ? 'honkai_dmg_demo' : 'pro_gamer_move'
-      },
-      use: () => {
-        const taken = elation.punchlineTakenIntoAccount()
-        if (godmode) {
-          battle.attack({
-            attacker: me,
-            ability: 'ELATION_SKILL',
-            parts: [{ shape: 'bounce', scaling: s.honkai, hits: HONKAI_INSTANCES, hit: 0, toughness: TOUGHNESS_HONKAI_INSTANCE }],
-          })
-          odds.reset()
-        } else {
-          gainMmr(PRO_GAMER_MMR)
+      const e2Check = () => {
+        // `SilverWolf999_00_Rank02InsertRetarget` does not insert while a kill-all waits (`_M_SilverWolf999_00_IsStackingSkill11Succession`);
+        // it retries after it (OnListenAfterAction / OnWaveMonster): here right after the continuation is granted (`fieldSettled`).
+        if (e < 2 || !godmode || continuationWaiting) return
+        const due = Math.floor(e2Gained / E2_MMR_STEP)
+        while (e2Given < due) {
+          e2Given += 1
+          enhancedLeft += 1
+          battle.grantExtraTurn(me)
         }
-        if (trueEnding) gainMmr(trueEndingMmr(taken))
-      },
-    })
+      }
 
-    return {
-      actions: {
-        basic: {
-          kind: 'basic',
-          canUse: () => true,
-          use: () => {
-            if (godmode) {
-              enhancedBasic()
+      const gainMmr = (n: number) => {
+        if (!(n > 0) || !alive()) return
+        const before = mmr
+        mmr = tidy(Math.min(MMR_CAP, mmr + n))
+        if (godmode) {
+          e2Gained = tidy(e2Gained + (mmr - before))
+          e2Check()
+        }
+      }
+
+      // Talent: Hidden MMR for every Punchline the team gains.
+      timeline.bus.on('punchlineChanged', (ev) => {
+        if (ev.reason === 'gain') gainMmr(ev.delta)
+      })
+
+      /**
+       * One Top Loot Box at `p` (its chance of having triggered): its damage, then the expected random effect. A Zone box is an attack of
+       * its own with chance p (`AttackSpec.chance` / `standalone`: a tally state counts it as p of one attack, apart from the action that
+       * spent the Skill Point; coordinator T2, K3); the Enhanced Basic's boxes are part of that attack (`standalone` false).
+       */
+      const lootBox = (p: number, standalone: boolean) => {
+        if (!(p > 1e-15)) return
+        const ids = battle.enemies.ids
+        const dealt = battle.attack({
+          attacker: me,
+          ability: 'UNIQUE',
+          parts: [{ shape: 'aoe', scaling: (s.lootBox / ids.length) * p, hit: 0, toughness: TOUGHNESS_LOOT_BOX * p }],
+          ...(p < 1 && { chance: p }),
+          ...(standalone && { standalone: true }),
+        })
+        // Which effect, in expected value (header: `LootBoxDraw`); the shares already carry the box's chance p.
+        const share = roll.draw(p, battle.skillPoints, battle.skillPointCap, mmr)
+        // Big Flipping Sword: 20% of this box's damage as True DMG to the enemy with the highest HP (`dealt` is already x p).
+        const sword = (dealt * SWORD_SHARE * share.sword) / p
+        // On a stage the box itself can defeat the last enemies; with nobody standing the sword has no target.
+        if (sword > 0 && ids.length > 0) {
+          const target = battle.highestHpAmong(ids, { attacker: me, ability: 'UNIQUE', hit: 0 })
+          battle.dealFlatDamage({ attacker: me, enemy: target, amount: sword, kind: 'TRUE', label: 'BIG_FLIPPING_SWORD' })
+        }
+        // Kaboom Eggsplosion: 2 Skill Points. Funky Munch Bean: 3 Punchline.
+        if (share.kaboom > 0) battle.gainSkillPoints(KABOOM_SKILL_POINTS * share.kaboom, me)
+        if (share.bean > 0) elation.gainPunchline(FUNKY_PUNCHLINE * share.bean, me)
+      }
+
+      // The Zone: every Skill Point an ally consumes, while she is in Godmode and holds Certified Banger.
+      timeline.bus.on('skillPointsChanged', (ev) => {
+        if (!(ev.delta < 0) || !godmode || !alive() || !holdsCb()) return
+        let left = -ev.delta
+        while (left > 1e-9) {
+          const weight = Math.min(1, left)
+          left -= weight
+          const p = odds.draw(weight)
+          // "If the target is defeated before it triggers, it will instead trigger on a newly entering enemy target": the box is an
+          // inserted ability; on abort `_M_SilverWolf999_00_ItemInsertCheck` inserts it again when enemies appear.
+          if (battle.enemies.mortal && battle.enemies.ids.length === 0) heldBoxes.push(p)
+          else lootBox(p, true)
+        }
+      })
+
+      // Attackable enemies appeared (the next wave, a reinforcement, a boss's next phase): the continuation's extra turn
+      // (`InsertRetarget` on OnWaveMonster / the HP lock's removal / another unit's insert ability finishing), and the held boxes.
+      timeline.bus.on('fieldSettled', ({ standing }) => {
+        if (!(standing > 0) || !alive()) return
+        if (continuationWaiting) {
+          continuationWaiting = false
+          continuationQueued = { ahead: timeline.pendingExtraTurns().filter((u) => u === me).length }
+          battle.grantExtraTurn(me)
+          e2Check()
+        }
+        if (heldBoxes.length > 0) {
+          const held = heldBoxes.splice(0)
+          // A box that defeats enemies is resolved at once; `Enemies.settle` emits its event after this one (not nested).
+          if (godmode) {
+            for (const p of held) lootBox(p, true)
+            battle.enemies.settle()
+          }
+        }
+      })
+
+      timeline.bus.on('turnStart', (turn) => {
+        // OnListenAllowAction: a kill-all still waiting when the next turn begins is lost, and so are the held boxes; the use in
+        // progress is forgotten (the next Enhanced Basic ATK starts afresh: `Skill11_Phase02` without the succession mark).
+        if (continuationWaiting) {
+          continuationWaiting = false
+          progress = undefined
+        }
+        heldBoxes.length = 0
+        if (turn.unit !== me) return
+        extendedThisTurn = false
+        if (turn.extra === true && continuationQueued !== undefined) {
+          if (continuationQueued.ahead > 0) continuationQueued.ahead -= 1
+          else {
+            continuationQueued = undefined
+            inContinuation = true
+          }
+        }
+      })
+      timeline.bus.on('turnEnd', (turn) => {
+        if (turn.unit === me) inContinuation = false
+      })
+      // Downed: her queued extra turns are gone (`Timeline.cancelExtraTurns`), and with them the continuation.
+      timeline.bus.on('unitDowned', ({ unit }) => {
+        if (unit !== me) return
+        continuationWaiting = false
+        continuationQueued = undefined
+        progress = undefined
+      })
+
+      const exitGodmode = () => {
+        godmode = false
+        progress = undefined
+        continuationQueued = undefined
+        enhancedLeft = 0
+        e2Gained = 0
+        e2Given = 0
+        mmr = e >= 1 ? tidy(mmr * E1_RETAIN) : 0
+      }
+
+      /**
+       * "When dealing fatal damage to all enemies on the field, this ability ends" (`SilverWolf999_00_Skill11_DamagePerformFinishOnKillAll`,
+       * checked after every bounce segment and every box): every enemy on the field took fatal damage (defeated, or held by the HP lock
+       * of its phase change). The use stays in progress (no use spent, no Final Hit); the first time in her turn, every buff on her lasts
+       * 1 more turn; the extra turn comes when attackable enemies appear (`fieldSettled`).
+       */
+      const wiped = () => battle.enemies.mortal && battle.enemies.ids.length === 0
+      /** Every buff on her with turns left lasts 1 turn more (`Remodifier` StatusTypeMask Buff, LifeTime > 0: + 1). Also E2's. */
+      const extendBuffs = () => {
+        for (const m of modifiers.on(me)) if (!m.debuff && m.turnsLeft !== undefined && m.turnsLeft > 0) m.turnsLeft += 1
+      }
+      const killAll = () => {
+        kills += 1
+        continuationWaiting = true
+        if (!extendedThisTurn) {
+          extendedThisTurn = true
+          extendBuffs()
+        }
+      }
+
+      /**
+       * The Enhanced Basic ATK (`Avatar_SilverWolf999_00_Skill11_*`). A fresh use: 100 bounces and 3 boxes; a continuation: what is left.
+       * Segments (`SilverWolf999_00_Skill11_Shoot`): while more than one box is left, ceil(bounce total / box total) bounces, else every
+       * bounce left, then a box (34 / box / 34 / box / 32 / box for a fresh use; a continuation's totals are what was left). Bounces stop
+       * when no enemy stands (`ByHaveEnemyAlive`) and the rest stay for the continuation; with an enemy held by its phase change's HP
+       * lock the segment's bounces go on (on the held enemy) and are spent. After the last box, the Final Hit, and the use is spent
+       * (`Skill11_End_Phase02`: UltraAttackCount - 1).
+       */
+      const enhancedBasic = () => {
+        const continuing = inContinuation && progress !== undefined
+        // `OnBeforeHitAll` reads the Hidden MMR at each hit: a box's Funky Munch Bean inside the use counts from the next segment.
+        const factor = () => mmrDamageFactor(mmr)
+        battle.performAction(me, continuing ? 'alpha_wolf_instant_continued' : 'alpha_wolf_instant', 'basic', () => {
+          if (!continuing) progress = { shots: ENHANCED_BOUNCES, boxes: ENHANCED_LOOT_BOXES }
+          const use = progress!
+          const shotTotal = use.shots
+          const boxTotal = use.boxes
+          while (use.boxes > 0) {
+            let segment = use.boxes > 1 ? Math.ceil(shotTotal / boxTotal - 1e-9) : Math.max(0, use.shots)
+            if (use.boxes > 1 && segment <= 0 && use.shots > 0) segment = 1
+            if (segment > 0 && !wiped()) {
+              battle.attack({
+                attacker: me,
+                ability: 'BASIC',
+                parts: [{
+                  shape: 'bounce',
+                  scaling: (s.enhancedBounces * factor()) / ENHANCED_BOUNCES,
+                  hits: segment,
+                  hit: 0,
+                  toughness: TOUGHNESS_ENHANCED_BOUNCES / ENHANCED_BOUNCES,
+                }],
+              })
+              // Bounces that found nobody (`Battle.bouncesLeft`): an enemy held by its phase change's HP lock still takes bounces
+              // (`Bounce_SelectTarget`: HP > 0), so with one held the segment is spent.
+              use.shots -= segment - (battle.bouncesLeft[0] ?? 0)
+            }
+            if (wiped()) {
+              killAll()
               return
             }
-            battle.performAction(me, 'basic', 'basic', () => {
-              battle.gainSkillPoints(1)
-              const parts: HitPart[] = [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC }]
-              if (holdsCb()) parts.push({ shape: 'single', scaling: s.talent, hit: 1 })
-              battle.attack({ attacker: me, ability: 'BASIC', parts })
+            use.boxes -= 1
+            lootBox(1, false)
+            if (wiped()) {
+              killAll()
+              return
+            }
+          }
+          const n = battle.enemies.ids.length
+          const parts: HitPart[] = [{ shape: 'aoe', scaling: (s.enhancedFinal * factor()) / Math.max(1, n), hit: 0, toughness: TOUGHNESS_ENHANCED_FINAL }]
+          // The Talent's 40% (kit option, default off: not in the config; KC3).
+          if (enhancedBasicTalentHit && holdsCb()) parts.push({ shape: 'aoe', scaling: s.talent, hit: 1 })
+          battle.attack({ attacker: me, ability: 'BASIC', parts })
+          progress = undefined
+        })
+        if (progress !== undefined) return
+        enhancedLeft -= 1
+        if (enhancedLeft <= 0) exitGodmode()
+      }
+
+      // ---------------------------------------------------------------- Elation Skill
+      elation.registerElationSkill(me, {
+        get name() {
+          return godmode ? 'honkai_dmg_demo' : 'pro_gamer_move'
+        },
+        use: () => {
+          const taken = elation.punchlineTakenIntoAccount()
+          if (godmode) {
+            battle.attack({
+              attacker: me,
+              ability: 'ELATION_SKILL',
+              parts: [{ shape: 'bounce', scaling: s.honkai, hits: HONKAI_INSTANCES, hit: 0, toughness: TOUGHNESS_HONKAI_INSTANCE }],
             })
+            odds.reset()
+          } else {
+            gainMmr(PRO_GAMER_MMR)
+          }
+          if (trueEnding) gainMmr(trueEndingMmr(taken))
+        },
+      })
+
+      return {
+        actions: {
+          basic: {
+            kind: 'basic',
+            canUse: () => true,
+            use: () => {
+              if (godmode) {
+                enhancedBasic()
+                return
+              }
+              battle.performAction(me, 'basic', 'basic', () => {
+                battle.gainSkillPoints(1)
+                const parts: HitPart[] = [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC }]
+                if (holdsCb()) parts.push({ shape: 'single', scaling: s.talent, hit: 1 })
+                battle.attack({ attacker: me, ability: 'BASIC', parts })
+              })
+            },
+          },
+
+          skill: {
+            kind: 'skill',
+            // The continuation is the Enhanced Basic ATK again (`_M_SilverWolf999_00_AutoSkill11`: Godmode turns use Skill11).
+            canUse: () => battle.skillPoints >= 1 - 1e-9 && !inContinuation,
+            use: () =>
+              battle.performAction(me, 'skill', 'skill', () => {
+                battle.spendSkillPoints(Math.min(1, battle.skillPoints), me)
+                elation.gainPunchline(SKILL_PUNCHLINE, me)
+                const parts: HitPart[] = [{ shape: 'aoe', scaling: s.skill, hit: 0, toughness: TOUGHNESS_SKILL }]
+                if (holdsCb()) parts.push({ shape: 'aoe', scaling: s.talent, hit: 1 })
+                battle.attack({ attacker: me, ability: 'SKILL', parts })
+              }),
+          },
+
+          ultimate: {
+            kind: 'ultimate',
+            canUse: () => !godmode && mmr >= MMR_FOR_ULT - 1e-9 && alive(),
+            use: () =>
+              battle.performAction(me, 'ultimate', 'ultimate', () => {
+                // The Ultimate costs 60 Hidden MMR, the overflow is kept (independent review 2026-12-04: AvatarConfig 1506
+                // SPNeed 60 and the Ultimate's "costs 60 energy", the energy-bar pattern of the Talent's "after reaching its
+                // maximum limit, it can overflow"; Acheron 1308 has the same SPNeed/"costs 9 energy" and does spend 9).
+                // IN-GAME CHECK: read Hidden MMR just before and just after the Ultimate.
+                mmr = Math.max(0, mmr - MMR_FOR_ULT)
+                godmode = true
+                enhancedLeft = ENHANCED_USES
+                odds.reset()
+                e2Gained = mmr
+                e2Given = 0
+                if (e >= 2) {
+                  extendBuffs()
+                }
+                if (secretLevel) gainMmr(SECRET_LEVEL_MMR)
+                e2Check()
+                timeline.advance(me, 1)
+              }),
           },
         },
 
-        skill: {
-          kind: 'skill',
-          canUse: () => battle.skillPoints >= 1 - 1e-9,
-          use: () =>
-            battle.performAction(me, 'skill', 'skill', () => {
-              battle.spendSkillPoints(Math.min(1, battle.skillPoints), me)
-              elation.gainPunchline(SKILL_PUNCHLINE, me)
-              const parts: HitPart[] = [{ shape: 'aoe', scaling: s.skill, hit: 0, toughness: TOUGHNESS_SKILL }]
-              if (holdsCb()) parts.push({ shape: 'aoe', scaling: s.talent, hit: 1 })
-              battle.attack({ attacker: me, ability: 'SKILL', parts })
-            }),
+        quantities: {
+          hidden_mmr: () => mmr,
+          godmode: () => godmode,
+          enhanced_basic_left: () => enhancedLeft,
+          kill_continuations: () => kills,
+          loot_box_chance: () => (godmode ? odds.chance : 0),
         },
 
-        ultimate: {
-          kind: 'ultimate',
-          canUse: () => !godmode && mmr >= MMR_FOR_ULT - 1e-9 && alive(),
-          use: () =>
-            battle.performAction(me, 'ultimate', 'ultimate', () => {
-              // The Ultimate costs 60 Hidden MMR, the overflow is kept (independent review 2026-12-04: AvatarConfig 1506
-              // SPNeed 60 and the Ultimate's "costs 60 energy", the energy-bar pattern of the Talent's "after reaching its
-              // maximum limit, it can overflow"; Acheron 1308 has the same SPNeed/"costs 9 energy" and does spend 9).
-              // IN-GAME CHECK: read Hidden MMR just before and just after the Ultimate.
-              mmr = Math.max(0, mmr - MMR_FOR_ULT)
-              godmode = true
-              enhancedLeft = ENHANCED_USES
-              odds.reset()
-              e2Gained = mmr
-              e2Given = 0
-              if (e >= 2) {
-                for (const m of modifiers.on(me)) if (!m.debuff && m.turnsLeft !== undefined) m.turnsLeft += 1
-              }
-              if (secretLevel) gainMmr(SECRET_LEVEL_MMR)
-              e2Check()
-              timeline.advance(me, 1)
-            }),
+        attackerState: () => ({
+          characterConditionals: {
+            godmodePlayer: godmode,
+            certifiedBanger: holdsCb(),
+            punchlineStacks: elation.punchlineTakenIntoAccount(),
+            certifiedBangerStacks: elation.certifiedBanger(me),
+            hiddenMmr: mmr,
+            spdToElation: speedrun,
+            e1Vulnerability: e >= 1 && godmode,
+            e4PunchlineBoost: e >= 4,
+            // E6: "Elation DMG dealt during Enhanced Basic ATK merrymakes by 50%" — Godmode's Enhanced Basic only (review 2026-12-04).
+            // NOT MODELLED: the 3 boxes inside the Enhanced Basic (ability UNIQUE) don't get it.
+            e6Merrymake: e >= 6 && godmode,
+            e6ResPen: e >= 6,
+          },
+        }),
+
+        teammateState: (_attacker: Member): TeammateState => ({
+          characterConditionals: {
+            e1Vulnerability: e >= 1 && godmode && alive(),
+            e6ResPen: e >= 6,
+          },
+        }),
+
+        onBattleStart: ({ techniques }) => {
+          if (!techniques) return
+          // The Technique triggers the Top Loot Box "corresponding to Funky Munch Bean" (TextMap 17838810875921160486; review
+          // 2026-12-04): 3 Punchline, no Skill Points. Its damage is technique damage, not priced.
+          elation.gainPunchline(FUNKY_PUNCHLINE, me)
         },
-      },
-
-      quantities: {
-        hidden_mmr: () => mmr,
-        godmode: () => godmode,
-        enhanced_basic_left: () => enhancedLeft,
-        loot_box_chance: () => (godmode ? odds.chance : 0),
-      },
-
-      attackerState: () => ({
-        characterConditionals: {
-          godmodePlayer: godmode,
-          certifiedBanger: holdsCb(),
-          punchlineStacks: elation.punchlineTakenIntoAccount(),
-          certifiedBangerStacks: elation.certifiedBanger(me),
-          hiddenMmr: mmr,
-          spdToElation: speedrun,
-          e1Vulnerability: e >= 1 && godmode,
-          e4PunchlineBoost: e >= 4,
-          // E6: "Elation DMG dealt during Enhanced Basic ATK merrymakes by 50%" — Godmode's Enhanced Basic only (review 2026-12-04).
-          // NOT MODELLED: the 3 boxes inside the Enhanced Basic (ability UNIQUE) don't get it.
-          e6Merrymake: e >= 6 && godmode,
-          e6ResPen: e >= 6,
-        },
-      }),
-
-      teammateState: (_attacker: Member): TeammateState => ({
-        characterConditionals: {
-          e1Vulnerability: e >= 1 && godmode && alive(),
-          e6ResPen: e >= 6,
-        },
-      }),
-
-      onBattleStart: ({ techniques }) => {
-        if (!techniques) return
-        // The Technique triggers the Top Loot Box "corresponding to Funky Munch Bean" (TextMap 17838810875921160486; review
-        // 2026-12-04): 3 Punchline, no Skill Points. Its damage is technique damage, not priced.
-        elation.gainPunchline(FUNKY_PUNCHLINE, me)
-      },
-    }
-  },
+      }
+    },
+  }
 }

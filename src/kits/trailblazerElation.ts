@@ -248,7 +248,7 @@ export function makeTrailblazerElation(options: TrailblazerElationOptions = {}):
           // The final hit is split over the enemies still standing after the bounces (`ByHaveEnemyAlive`, then `AllEnemy.GetAliveOnly`
           // `EqualSplitInTargets`; review EMC-R4): a second attack call of the same action, with the count read after the first (an
           // enemy the bounces defeated has already left `enemies.ids`, limbo). Silver Wolf LV.999's Enhanced Basic ATK has the same pattern
-          // (its split Final Hit's count is read before its bounces, in one attack call); left to that kit's own branch.
+          // (its Final Hit is its own attack after the bounce segments and boxes, split over the enemies standing then).
           const n = battle.enemies.ids.length
           if (n > 0) {
             battle.attack({

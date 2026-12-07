@@ -305,6 +305,14 @@ export interface EngineEvents {
   /** The last wave is cleared: the battle ends after the turn in progress. */
   stageCleared: { at: number, cycle: number }
   /**
+   * A stage's `Enemies.settle` pass is over (after every top-level action and every turn): every enemy at 0 HP has been defeated or
+   * brought back, and the next wave, a mode's reinforcements or a boss's next phase are on the field. `standing`: the enemies on the
+   * field now. For an effect that waits until "attackable enemy targets appear" (Silver Wolf LV.999's Enhanced Basic ATK continuation,
+   * her Zone's Top Loot Box held for a new target). Not emitted for an enemy profile. Never nested: a listener whose effect needs another
+   * settle (damage it deals) gets the event again after this one, once that pass is done.
+   */
+  fieldSettled: { at: number, standing: number }
+  /**
    * An ally's Technique hit at the start of a wave (`Battle.techniqueAttack`): an attack outside any action (no `actionUsed`), the
    * game's `DamageByAttackProperty` with AttackType Maze from an `OnEnterBattle` callback. For kits that react to a teammate's attack
    * whatever it is (Archer's Talent). `wave` counts from 1.

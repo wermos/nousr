@@ -8,7 +8,7 @@ import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest, HitResult } from '../kernel/types'
 import { LevelView } from '../levels/levels'
 import type { Kit } from './kit'
-import { beanFactor, kaboomFactor, LOOT_BOX_NEXT_CHANCE, LootBoxDraw, LootBoxOdds, mmrDamageFactor, SilverWolfLv999, silverWolfLv999Scalings, trueEndingMmr } from './silverWolfLv999'
+import { beanFactor, kaboomFactor, LOOT_BOX_NEXT_CHANCE, LootBoxDraw, LootBoxOdds, makeSilverWolfLv999, mmrDamageFactor, SilverWolfLv999, silverWolfLv999Scalings, trueEndingMmr } from './silverWolfLv999'
 
 const profile = loadEnemyProfile('generic-moc')
 const noBuild = { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet: '', planarSphere: '', linkRope: '', substatRolls: {} }
@@ -75,9 +75,9 @@ const makeAlly = (path: Path): Kit => ({
   },
 })
 
-const sw = (eidolon = 0, levels?: LevelView): MemberSetup => ({
+const sw = (eidolon = 0, levels?: LevelView, kit: Kit = SilverWolfLv999): MemberSetup => ({
   key: 'sw',
-  kit: SilverWolfLv999,
+  kit,
   eidolon,
   affinitiveEidolon: false,
   ...(levels && { levels }),
@@ -93,9 +93,9 @@ const ally = (key: string, path: Path = 'Harmony'): MemberSetup => ({
   kernel: { unit: { characterId: key, lightConeId: 'x', eidolon: 0, superimposition: 1 }, build: noBuild },
 })
 
-function setup(options: { eidolon?: number, enemies?: number, skillPoints?: number, techniques?: boolean, levels?: LevelView, allies?: MemberSetup[] } = {}) {
+function setup(options: { eidolon?: number, enemies?: number, skillPoints?: number, techniques?: boolean, levels?: LevelView, allies?: MemberSetup[], kit?: Kit } = {}) {
   const requests: DamageRequest[] = []
-  const members = [sw(options.eidolon ?? 0, options.levels), ...(options.allies ?? [ally('a')])]
+  const members = [sw(options.eidolon ?? 0, options.levels, options.kit), ...(options.allies ?? [ally('a')])]
   const battle = new Battle({
     members,
     policy: members.map((m) => ({ unit: m.key, use: 'basic' as const, when: [] })),
@@ -362,7 +362,7 @@ describe('Ultimate and Godmode Player', () => {
     expect(mmr()).toBe(0) // the Ultimate's cost; no Secret Level Maxed
   })
 
-  it('Enhanced Basic ATK on 3 enemies: no Skill Point, 240% bounces + 100% Final Hit as Elation DMG x the Hidden MMR factor, Talent to all, 3 boxes', () => {
+  it('Enhanced Basic ATK on 3 enemies: no Skill Point, 240% bounces + 100% Final Hit as Elation DMG x the Hidden MMR factor, no Talent hit (the config), 3 boxes', () => {
     const { battle, act, dealt, requests, mmr, give } = setup({ enemies: 3, skillPoints: 2 })
     const standalone: boolean[] = []
     battle.timeline.bus.on('attackResolved', (e) => { if (e.ability === 'UNIQUE') standalone.push(battle.attackInProgress?.standalone === true) })
@@ -375,8 +375,9 @@ describe('Ultimate and Godmode Player', () => {
     const mine = dealt.slice(before)
     const request = requests.find((r) => r.attacker.characterConditionals?.godmodePlayer === true)!
     expect(request.attacker.characterConditionals).toMatchObject({ hiddenMmr: 120, certifiedBanger: true, certifiedBangerStacks: 20 })
-    // Bounces 2.4 x 1.3 spread over 3 enemies, Final Hit 1.0 x 1.3 / 3 to each: per enemy 3.4 x 1.3 / 3 at 520 per 100%.
-    close(total(mine, 'BASIC'), 3 * (520 * ((3.4 * 1.3) / 3) + 120 * 0.4))
+    // Bounces 2.4 x 1.3 spread over 3 enemies, Final Hit 1.0 x 1.3 / 3 to each: per enemy 3.4 x 1.3 / 3 at 520 per 100%. No Talent
+    // 40% hit: the Enhanced Basic ATK's config has none (kit option `enhanced_basic_talent_hit`, default false; KC3).
+    close(total(mine, 'BASIC'), 3 * (520 * ((3.4 * 1.3) / 3)))
     // 3 boxes of 0.9 / 3 to each enemy at 720 per 100%.
     const box = 720 * 0.9
     close(total(mine, 'UNIQUE'), 3 * box)
@@ -409,6 +410,21 @@ describe('Ultimate and Godmode Player', () => {
     // Toughness: 30 spread by the bounces (10 each on 3 enemies), 30 from the Final Hit, 30 per box.
     for (const enemy of battle.enemies.ids) close(battle.enemies.toughness(enemy), profile.toughness - 10 - 30 - 90)
     expect(q(battle, 'enhanced_basic_left')).toBe(2)
+  })
+
+  it('kit option enhanced_basic_talent_hit: the Talent 40% to every enemy once per use, with the Final Hit (the reading of Fribbels)', () => {
+    const run = (kit: Kit) => {
+      const { battle, act, dealt, give } = setup({ enemies: 3, skillPoints: 2, kit })
+      battle.elation.onBattleStart() // 20 CB
+      give(159)
+      act.ultimate!.use()
+      const before = dealt.length
+      act.basic!.use()
+      return total(dealt.slice(before), 'BASIC')
+    }
+    // With it: + 40% at 120 per 100% (100 + CB 20) on each of the 3 enemies.
+    close(run(makeSilverWolfLv999({ enhancedBasicTalentHit: true })) - run(makeSilverWolfLv999()), 3 * 120 * 0.4)
+    close(run(makeSilverWolfLv999()), run(SilverWolfLv999))
   })
 
   // In game (ledger rows 28, 73): at full Skill Points, 0 Kaboom in 41 boxes, Sword and Bean alternating.

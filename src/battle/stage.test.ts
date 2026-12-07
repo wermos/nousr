@@ -63,6 +63,10 @@ const Striker: Kit = {
         bounce: act('bounce', 'skill', () => {
           battle.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'bounce', scaling: 1, hits: 10, hit: 0, toughness: 3 }] })
         }),
+        killThenBounce: act('killThenBounce', 'skill', () => {
+          battle.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'single', scaling: 2, hit: 0 }] })
+          battle.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'bounce', scaling: 1, hits: 10, hit: 0 }] })
+        }),
         killThenSweep: act('killThenSweep', 'skill', () => {
           battle.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'single', scaling: 2, hit: 0 }] })
           battle.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1, hit: 0 }] })
@@ -250,6 +254,37 @@ describe('a stage: enemies die and waves follow', () => {
     expect(shared.hits.get('y')).toBeCloseTo(8.5, 12)
   })
 
+  // Framework review SWK-R3: `Bounce_SelectTarget` (ConfigGlobalTaskListTemplate) picks among the targets with HP > 0, limbo included;
+  // a boss held by its phase change's HP lock keeps HP above 0, so it stays a bounce target (its hits wasted) until its next phase.
+  it('a boss that reaches its phase lock inside a bounce keeps taking its share of the later hits (wasted)', () => {
+    const p2 = { hpRatio: 1, opening: [], pattern: [WAIT], acts: true }
+    const boss = spec('boss', 1500, { maxPhase: 2, phases: [p2, { ...p2, enter: { trigger: 'hp-zero', dispel: false, killSummons: false, actions: [] } }] })
+    const { b } = stageBattle([[boss, spec('add', 1e6)]], { policy: use('bounce'), cycles: 1 })
+    let addHp = 0
+    b.timeline.bus.on('actionUsed', () => { if (addHp === 0) addHp = b.enemies.hp('enemy2') })
+    b.run()
+    // 10 hits of 1,000: the boss's 1,500 after 3 (1.5 each); the 7 others still split: 3.5 on the add, 3.5 wasted on the locked boss.
+    expect(addHp).toBeCloseTo(1e6 - 1500 - 3500, 6)
+    expect(b.bouncesLeft).toEqual([0])
+  })
+
+  it('a boss already held by its phase lock when a bounce starts still takes half of it; a dead add takes none', () => {
+    const p2 = { hpRatio: 1, opening: [], pattern: [WAIT], acts: true }
+    const boss = spec('boss', 1500, { maxPhase: 2, phases: [p2, { ...p2, enter: { trigger: 'hp-zero', dispel: false, killSummons: false, actions: [] } }] })
+    const { b } = stageBattle([[boss, spec('add', 1e6)]], { policy: use('killThenBounce'), cycles: 1 }, { targeting: 'lowest-hp-first' })
+    let addHp = 0
+    b.timeline.bus.on('actionUsed', () => { if (addHp === 0) addHp = b.enemies.hp('enemy2') })
+    b.run()
+    // The single 2,000 takes the boss to its lock; the 10 bounces split between it (wasted) and the add.
+    expect(addHp).toBeCloseTo(1e6 - 5000, 6)
+    // A plain enemy that died first is no target (limbo, HP 0): the same with a 1,500-HP add in place of the boss.
+    const plain = stageBattle([[spec('x', 1500), spec('add', 1e6)]], { policy: use('killThenBounce'), cycles: 1 }, { targeting: 'lowest-hp-first' })
+    let plainHp = 0
+    plain.b.timeline.bus.on('actionUsed', () => { if (plainHp === 0) plainHp = plain.b.enemies.hp('enemy2') })
+    plain.b.run()
+    expect(plainHp).toBeCloseTo(1e6 - 10_000, 6)
+  })
+
   it('ends a bounce when every enemy has taken fatal damage and reports the hits left', () => {
     // x 1,500 and y 2,500: x leaves after 3 hits (y has 1,500), y after 1 more: 6 hits find no one.
     const { b, events } = stageBattle([[spec('x', 1500), spec('y', 2500)]], { policy: use('bounce'), cycles: 1 })
@@ -258,6 +293,23 @@ describe('a stage: enemies die and waves follow', () => {
     expect(b.bouncesLeft[0]).toBeCloseTo(6, 9)
     expect(result.stage!.overkill).toBeCloseTo(0, 6)
     expect(result.actions[0]!.damage).toBeCloseTo(4000, 6)
+  })
+
+  // The expected-value split can stop a hair short of an enemy's HP (1e-16 left from float rounding): HP within HP_ROUNDING of 0 is 0
+  // (framework review SWK-R2). Real HP is kept: 1 HP left on a big enemy, or a barrier's HP floor.
+  it('1 real HP left on a big enemy keeps it on the field', () => {
+    const { b, events } = stageBattle([[spec('x', 1e6 + 1)]], { policy: use('basic'), cycles: 1 })
+    b.enemies.takeDamage('enemy1', 1e6)
+    b.enemies.settle()
+    expect(b.enemies.hp('enemy1')).toBe(1)
+    expect(b.enemies.has('enemy1')).toBe(true)
+    expect(events).toEqual([])
+  })
+
+  it.each([1, 10, 100, 37])('bounces that take exactly the HP of every enemy (%d each) clear the wave in that action', (hp) => {
+    const { b, events } = stageBattle([[spec('x', hp), spec('y', hp), spec('z', hp)], [spec('w', 1e9)]], { policy: use('bounce'), cycles: 1 })
+    b.run()
+    expect(events.slice(0, 4)).toEqual(['defeated enemy1', 'defeated enemy2', 'defeated enemy3', 'wave 2: enemy4'])
   })
 
   it('a later attack in the same action does not hit an enemy already brought to 0 HP; the action\'s own later single hits on it are wasted', () => {
@@ -470,6 +522,28 @@ function bareEnemies(waves: EnemySpec[][], targeting: TargetStrategy = 'highest-
 }
 
 describe('Voracity Corrosion (decoded rules, level 3)', () => {
+  // SWK-R2: the dust that moved Phainon MoC n3 (a revived Judge of Oblivion left 1.16e-10 HP of 7,258,991): `damageToFatal` divides by
+  // (1 + p) and the hit takes hp - d - d x p, which can stop ~1e-17 x Max HP above 0.
+  it.each([7_258_991, 672_129, 1234.567, 5000.3])('a revived enemy hit by exactly its damage to fatal is defeated (Max HP %d)', (hp) => {
+    for (const share of [0.25, 1 / 3, 0.5, 0.7]) {
+      const { enemies, events } = bareEnemies([[spec('x', hp, { corrosion: L3 })]])
+      enemies.takeDamage('enemy1', hp)
+      enemies.settle()
+      // Revived at 0.8 x Max HP = H. 0.5 H removes all (0.5 H suppressed, < 60%): re-locked at 0.5 H. Then 0.05 H and 0.06 H (each
+      // suppressing as much) leave 0.28 H with 0.61 H suppressed (>= 60%: the next killing blow defeats it).
+      const h = enemies.maxHp('enemy1')
+      enemies.takeDamage('enemy1', 0.5 * h)
+      enemies.settle()
+      enemies.takeDamage('enemy1', 0.05 * h)
+      enemies.takeDamage('enemy1', 0.06 * h)
+      expect(enemies.damageToFatal('enemy1', share)).toBeLessThan(Infinity)
+      enemies.takeDamage('enemy1', enemies.damageToFatal('enemy1', share), share)
+      expect(enemies.has('enemy1')).toBe(false)
+      enemies.settle()
+      expect(events.at(-1)).toBe('defeated enemy1')
+    }
+  })
+
   it('the first killing blow revives it after the action at Max HP x 0.8, full HP; the rest of that action is wasted', () => {
     const { enemies, events } = bareEnemies([[spec('x', 1000, { corrosion: L3 })]])
     enemies.takeDamage('enemy1', 1200)
