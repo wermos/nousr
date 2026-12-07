@@ -11,7 +11,9 @@ import type { LightConeModule } from './equipment'
  *
  * "All allies" includes memosprites (2026-12-07, framework policy-study-moc1036-n1.md E3): the config
  * (EquipmemtAbility.json `Ability21018`, modifier `MEquip_21018_Main`) runs, OnAfterSkillUse of an Ultra skill,
- * `ModifyActionDelay` on `AllLightTeam` (the whole player side, where Robin's "all teammates" uses `AllTeammate`);
+ * `ModifyActionDelay` on `AllLightTeam` (the whole player side). Note: plain `AllTeammate` (Robin's Ultimate) also
+ * includes memosprites in the data; the config writes `AllTeammate.RemoveServant` for characters only (Bailu's revive,
+ * Hyacine). Robin's own in-game check stays open (review-n1-engine-fixes.md N1F-R1);
  * two creator clears of MoC 1036 node 1 show Mem advanced 24% (72 -> 55, 60 -> 41).
  *
  * IN-GAME CHECK (K6): summons with a turn of their own (Lightning-Lord, countdowns) are not advanced; whether
