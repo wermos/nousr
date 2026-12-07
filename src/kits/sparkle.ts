@@ -252,6 +252,7 @@ export const Sparkle: Kit = {
           use: (target) => {
             const ally = checkTarget(target)
             battle.performAction(me, 'skill', 'skill', () => {
+              battle.targetAlly(me, ally)
               if (freeSkill) freeSkill = false
               else battle.spendSkillPoints(1)
               party.gainEnergy(me, SKILL_ENERGY)

@@ -334,8 +334,8 @@ export interface EngineEvents {
   elationSkillStarted: { member: string, instant: number, insertedBy?: string, at: number }
   /**
    * An ability in progress (action `serial`, by `actor`) is aimed at the ally `target` (`Battle.targetAlly`): "uses Skill or Ultimate on
-   * one ally character" (Elation Brimming With Blessings). Emitted by the kits that call it (the Elation Trailblazer's Ultimate); other
-   * ally-targeted abilities do not emit it yet.
+   * one ally character" (Elation Brimming With Blessings). Every registered kit's Skill or Ultimate on one ally calls it (review EMC-R1:
+   * Trailblazer (Elation), Pearl, Sparkle, Sunday, Bronya, Dan Heng • Permansor Terrae, Robin • Summeretto).
    */
   allyTargeted: { actor: UnitId, target: UnitId, serial: number, at: number }
   /**

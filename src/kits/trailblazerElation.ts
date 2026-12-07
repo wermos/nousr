@@ -41,13 +41,15 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   after the Ultimate has resolved (it is a separate action in the game), so Elation Brimming With Blessings' buff (after the
  *   Ultimate) is already on the target when it acts.
  * - Talent (That Smile Hits Different): "After using an attack" (`MAvatar_PlayerGirl_40_Passive` OnAfterAttack): a fixed 10 energy and 3
- *   Punchline. Read as after each of her Basic ATK, Skill and Elation Skill (all three attack; the Ultimate does not). IN-GAME CHECK:
- *   her Elation Skill counts. The Skill's Elation hit: above.
+ *   Punchline. After each of her Basic ATK, Skill and Elation Skill (all three attack; the Ultimate does not). Her Elation Skill counts:
+ *   the showcase (framework/validation/showcases/elation-yabuli-eqjwj4MGFIU.md) shows the pool +3 at her skill in every Aha Instant, and
+ *   the 10 energy is in the same callback (`ModifySPNew FixedAddValue = SkillP01[0]`, then the Punchline; review EMC-R5). The Skill's
+ *   Elation hit: above.
  * - Elation Skill (I Said "Elation," Did I Stutter?), in every Aha Instant (Participant ID 120) and when an Ultimate inserts it: E6's
  *   CRIT DMG +100% for 3 turns and E4's "enemies take 10% more DMG" for 2 turns (a debuff on every enemy, their turns) come first
  *   (`ElationSkill_Phase02`), then 8 instances of 20% (22%) Lightning Elation DMG on random enemies (toughness 0) and a final 60% (66%)
- *   split evenly among the enemies standing (toughness 60 each) [ELATION_SKILL 0, priced with `Elation.punchlineTakenIntoAccount()`;
- *   Fribbels gives one hit of (8 x 22% + 66%) / enemies, the parts state the text's shapes]. +5 energy.
+ *   split evenly among the enemies still standing after the bounces (toughness 60 each; two attack calls of one action, review
+ *   EMC-R4) [ELATION_SKILL 0, priced with `Elation.punchlineTakenIntoAccount()`; Fribbels gives one hit of (8 x 22% + 66%) / enemies, the parts state the text's shapes]. +5 energy.
  * - Technique (We Are So Back!): with her technique on, all allies' Elation +30% ("Hearty Laughter") or +20% ("Irrepressible
  *   Laughter") for 3 turns at battle start (`SkillMaze` [0.3, 0.1, 0.2, 0.1, 3]; modifiers on every ally, their turns). Which one is a
  *   roll in the overworld (`LocalPlayer_PlayerGirl_40_Ability.json`: an integer 0-100 >= 60 gives Hearty, with a pity after some misses
@@ -83,17 +85,28 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   own 20.
  * - Fribbels' Innate Trace (Faces of Elation / Plot Armor with Aeon Aha, 1511): NOT MODELLED (no kit for 1511).
  *
+ * The inserted Elation Skill is not an Aha Instant (config, review EMC-R5): the shared modifier `MAvatar_Player_40_InsertElationSkillShow`
+ * checks `ByIsInElationTime Inverse=True` around it, and the only Certified Banger grant for "the Punchline taken into account" is in
+ * `StageAbility_Elation` OnListenElationTimeEnd. The showcase agrees for the pool: 63 -> 73 across "Ultimate + insert" (+5 Ultimate, +5
+ * period), nothing consumed or refilled.
+ *
  * IN-GAME CHECK notes (also docs/in-game-checks.md, "Trailblazer (Elation)"):
- * - The Talent's 10 energy and 3 Punchline also follow her Elation Skill.
+ * - The target's Certified Banger after the insert: only the Ultimate's 10 (+ E1), none for the 20 (portrait).
  * - The Elation Skill's final split hit removes 60 toughness from every enemy (not split).
  * - The Ultimate's CRIT DMG (3) and E2 (2) turns are the target's turns.
- * - The inserted Elation Skill gives the target no Certified Banger for its 20 Punchline (that is the Aha Instant's end, which an insert
- *   is not) and is not an Aha Instant for "when an Aha Instant ends" effects (Sparxie's E1 / E2).
- * - The technique's chance of "Hearty Laughter".
+ * - The technique's chance of "Hearty Laughter": 40% is a floor (inclusive maximum: 40.6%; a pity whose count is not decoded raises the
+ *   long-run rate). The roll is shown in the overworld before the fight, so a recorded run should set `technique_roll` to the roll seen
+ *   (review EMC-R3).
+ * - Open (review EMC-R7): an Ultimate a teammate uses right after hers may resolve before her inserted Elation Skill in game (the insert's
+ *   priority is not decoded); NouSR runs the insert inside her Ultimate's `use`, before the window reads the next rule. It only matters if
+ *   that Ultimate buffs the insert's user.
  *
  * NOT MODELLED:
  * - Crowd Control dispel (allies are never controlled). "If the enemy target is defeated before the Elation Skill is unleashed, ... a
- *   newly entering enemy target": an insert with no enemy standing (stage cleared) is dropped.
+ *   newly entering enemy target": the game saves the insert (`MAvatar_Player_40_Rank01_InsertActionSave` on her and `...SaveMark` on the
+ *   target, `Avatar_PlayerBoy_40_Ability.json` GlobalModifiers, re-issued on OnWaveMonster / OnEnterBattle); NouSR drops it with an
+ *   `elation-not-modelled` warning. In practice it cannot happen: the next wave enters when each action settles, and Ultimates are never
+ *   used inside an Aha Instant (review EMC-R2).
  * - Aeon Aha (1511): the Ultimate on Aha and the Innate Trace ("Faces of Elation" / "Plot Armor").
  * - Ability levels below the maximum (no level table for 8010): the kit runs at its eidolon's maximum levels and warns otherwise.
  */
@@ -225,15 +238,23 @@ export function makeTrailblazerElation(options: TrailblazerElationOptions = {}):
             }
           }
           party.gainEnergy(me, ELATION_SKILL_ENERGY)
+          if (battle.enemies.ids.length > 0) {
+            battle.attack({
+              attacker: me,
+              ability: 'ELATION_SKILL',
+              parts: [{ shape: 'bounce', scaling: s.elationBounce, hits: ELATION_BOUNCES, hit: 0, toughness: TOUGHNESS_ELATION_BOUNCE }],
+            })
+          }
+          // The final hit is split over the enemies still standing after the bounces (`ByHaveEnemyAlive`, then `AllEnemy.GetAliveOnly`
+          // `EqualSplitInTargets`; review EMC-R4): a second attack call of the same action, with the count read after the first (an
+          // enemy the bounces defeated has already left `enemies.ids`, limbo). Silver Wolf LV.999's Enhanced Basic ATK has the same pattern
+          // (its split Final Hit's count is read before its bounces, in one attack call); left to that kit's own branch.
           const n = battle.enemies.ids.length
           if (n > 0) {
             battle.attack({
               attacker: me,
               ability: 'ELATION_SKILL',
-              parts: [
-                { shape: 'bounce', scaling: s.elationBounce, hits: ELATION_BOUNCES, hit: 0, toughness: TOUGHNESS_ELATION_BOUNCE },
-                { shape: 'aoe', scaling: s.elationFinal / n, hit: 0, toughness: TOUGHNESS_ELATION_FINAL },
-              ],
+              parts: [{ shape: 'aoe', scaling: s.elationFinal / n, hit: 0, toughness: TOUGHNESS_ELATION_FINAL }],
             })
           }
           afterAttack()
@@ -312,8 +333,20 @@ export function makeTrailblazerElation(options: TrailblazerElationOptions = {}):
                 if (screwIt) battle.gainSkillPoints(B2_SKILL_POINTS, me)
               })
               // The inserted Elation Skill: its own action, after the Ultimate (and its after-use effects) resolved.
-              if (insert && battle.enemies.ids.length > 0) {
-                elation.useElationSkillNow(ally, { fixedPunchline: ULT_FIXED_PUNCHLINE, source: me })
+              if (insert) {
+                const used = battle.enemies.ids.length > 0 && elation.useElationSkillNow(ally, { fixedPunchline: ULT_FIXED_PUNCHLINE, source: me })
+                if (!used) {
+                  // The game saves it (`MAvatar_Player_40_Rank01_InsertActionSave` on her, `...SaveMark` on the target, re-issued on
+                  // OnWaveMonster / OnEnterBattle) for a newly entering enemy; NouSR drops it, visibly (review EMC-R2).
+                  battle.warn({
+                    severity: 'warning',
+                    code: 'elation-not-modelled',
+                    member: me,
+                    message:
+                      `${me}'s Ultimate on ${ally}: the inserted Elation Skill (fixed 20 Punchline) could not run now ` +
+                      `(${battle.enemies.ids.length === 0 ? 'no enemy standing' : 'refused: downed, or inside an Aha Instant'}). In game it is saved for a newly entering enemy; here it is dropped.`,
+                  })
+                }
               }
             },
           },

@@ -10,7 +10,7 @@
       "type": "string",
       "enum": ["expected", "hearty", "irrepressible"],
       "default": "expected",
-      "description": "With her technique used: which effect the overworld roll gave. 'hearty' is \"Hearty Laughter\" (all allies' Elation +30% for 3 turns), 'irrepressible' is \"Irrepressible Laughter\" (+20%), 'expected' their expected value with a 40% chance of Hearty (the roll in LocalPlayer_PlayerGirl_40_Ability.json; IN-GAME CHECK). Ignored with her technique off."
+      "description": "With her technique used: which effect the overworld roll gave. 'hearty' is \"Hearty Laughter\" (all allies' Elation +30% for 3 turns), 'irrepressible' is \"Irrepressible Laughter\" (+20%), 'expected' their expected value with a 40% chance of Hearty (a floor: the roll in LocalPlayer_PlayerGirl_40_Ability.json, with an undecoded pity; IN-GAME CHECK), for planning. The roll is shown in the overworld before the fight, so a recorded run should set the roll seen. Ignored with her technique off."
     },
     "notes": { "type": "string" }
   }

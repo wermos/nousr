@@ -395,6 +395,7 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
       /** The Skill on `target`, as one action of his. The Technique's at battle start costs no Skill Point (`paid` false). */
       const useSkill = (target: string, paid: boolean) => {
         battle.performAction(me, 'skill', 'skill', () => {
+          battle.targetAlly(me, target)
           const currentAtk = atk()
           if (paid) battle.spendSkillPoints(1)
           party.gainEnergy(me, SKILL_ENERGY)

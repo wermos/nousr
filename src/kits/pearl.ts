@@ -501,6 +501,7 @@ export function makePearl(options: PearlOptions = {}): Kit {
               if (target === me) throw new Error(`${me}'s Ultimate cannot target Pearl herself ("on one designated ally character other than this unit")`)
               if (!battle.isCharacter(target)) throw new Error(`${me}'s Ultimate target ${target} is not an ally character`)
               battle.performAction(me, 'ultimate', 'ultimate', () => {
+                battle.targetAlly(me, target)
                 party.setEnergy(me, 0)
                 party.gainEnergy(me, ULT_ENERGY)
                 gainCb(ULT_CB)

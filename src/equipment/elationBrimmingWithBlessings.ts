@@ -17,8 +17,13 @@ import type { EquipmentInstance, LightConeModule } from './equipment'
  * reads it: for the wearer's own hits while she holds it, and as a teammate for an attacker that holds it (Fribbels applies the teammate
  * value to the single target, the attacker).
  *
- * IN-GAME CHECK: the 2 turns are the target's own turns. NOT MODELLED: a Skill or Ultimate on one ally by a kit that does not declare its
- * target (`targetAlly`) does not trigger; today only the Elation Trailblazer declares one.
+ * Which kits declare their target (`Battle.targetAlly`): every registered kit's Skill or Ultimate on one ally (review EMC-R1, 2026-12-07):
+ * the Elation Trailblazer's Ultimate, Pearl's Ultimate, Sparkle's Skill, Sunday's Skill and Ultimate, Bronya's Skill, Dan Heng •
+ * Permansor Terrae's Skill and Robin • Summeretto's Ultimate. A kit added later that forgets to would lose the buff silently, so the
+ * module reports (once per battle, an 'info' warning) a Skill or Ultimate of the wearer that neither attacked nor declared a target: an
+ * action on allies with no declared target. It also fires for an action on all allies (Pearl's Skill), which is not "on one ally".
+ *
+ * IN-GAME CHECK: the 2 turns are the target's own turns.
  */
 
 export const ELATION_BRIMMING_MODIFIER = 'lightcone.24006.elation'
@@ -35,14 +40,37 @@ export const ElationBrimmingWithBlessings: LightConeModule = {
     /** Per action serial of the wearer's: the ally it declared as its target. */
     const targets = new Map<number, string>()
 
+    /** Serials of the wearer's actions in progress that attacked an enemy. */
+    const attacked = new Set<number>()
+    let warned = false
+
     timeline.bus.on('allyTargeted', ({ actor, target, serial }) => {
       if (actor === me) targets.set(serial, target)
+    })
+    timeline.bus.on('attackResolved', ({ attacker }) => {
+      const serial = battle.actionSerialInProgress
+      if (attacker === me && serial !== undefined) attacked.add(serial)
     })
     timeline.bus.on('actionUsed', (action) => {
       const target = targets.get(action.serial)
       targets.delete(action.serial)
-      if (target === undefined || action.actor !== me) return
+      const hit = attacked.delete(action.serial)
+      if (action.actor !== me) return
       if (action.kind !== 'skill' && action.kind !== 'ultimate') return
+      if (target === undefined) {
+        if (!hit && !warned) {
+          warned = true
+          battle.warn({
+            severity: 'info',
+            code: 'elation-not-modelled',
+            member: me,
+            message:
+              `Elation Brimming With Blessings: ${me}'s ${action.kind} "${action.action}" neither attacked nor declared an ally target ` +
+              "(Battle.targetAlly), so if it was used on one ally, the light cone's Elation buff for that ally was not applied.",
+          })
+        }
+        return
+      }
       if (!timeline.has(target) || battle.party.get(target).downed) return
       timeline.modifiers.apply({ id: ELATION_BRIMMING_MODIFIER, target, source: me, duration: { turns: TURNS, tick: 'turnEnd' } })
     })

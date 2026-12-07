@@ -280,19 +280,23 @@ what to look at is in [docs/elation.md](elation.md), "IN-GAME CHECKs". Biggest e
 Decoded from the ability config (`Avatar_PlayerGirl_40_Ability.json`, `Equip41.json` `Ability24006`, datamine 957e082); each reading
 is marked `IN-GAME CHECK` in `src/kits/trailblazerElation.ts` or `src/equipment/elationBrimmingWithBlessings.ts`. Biggest effect first:
 
-1. **The Ultimate's inserted Elation Skill** (`Elation.useElationSkillNow`): read as one Elation Skill of the target, its own action
-   right after the Ultimate, priced with a fixed 20 Punchline, and NOT an Aha Instant: the target gets only the Ultimate's 10 Certified
-   Banger (no state for the 20, which the game gives "when the Aha Instant ends"), the pool is neither consumed nor refilled, and
-   "when an Aha Instant ends" effects (Sparxie's E1 / E2) do not trigger. Check: Ultimate on Silver Wolf LV.999 or Sparxie; read the
-   target's Certified Banger on its portrait and the Punchline count before and after the inserted skill.
-2. **The Talent's 10 energy and 3 Punchline also follow her Elation Skill** (config: `OnAfterAttack` of her passive; the Elation Skill
-   is an attack). Check: Punchline count before / after an Aha Instant in which she is the only participant change.
+1. **The Ultimate's inserted Elation Skill** (`Elation.useElationSkillNow`): one Elation Skill of the target, its own action right
+   after the Ultimate, priced with a fixed 20 Punchline, not an Aha Instant. Settled by the config and the showcase (review EMC-R5):
+   `MAvatar_Player_40_InsertElationSkillShow` checks `ByIsInElationTime Inverse=True`; the Certified Banger for the Punchline taken into
+   account is granted only in `StageAbility_Elation` OnListenElationTimeEnd; the showcase's pool went 63 -> 73 across Ultimate + insert
+   (+5 Ultimate, +5 period). **Left:** the target's Certified Banger on its portrait after the insert: only the Ultimate's 10 (+2 per E1
+   stack), nothing for the 20.
+2. **The Talent after her Elation Skill: closed** (review EMC-R5). The showcase shows the pool +3 at her Elation Skill in every Aha
+   Instant (21 -> 24, 79 -> 82, ...), and the fixed 10 energy is in the same `OnAfterAttack` callback.
 3. **The Elation Skill's final split hit removes 60 toughness from every enemy** (the config's `EqualSplitInTargets` read as splitting
    the damage only; the 8 bounces remove none). Check: toughness bars of 3 enemies before / after her Elation Skill.
 4. **The Ultimate's CRIT DMG (3 turns), E2's Elation (2 turns) and the light cone's Elation (2 turns) count the target's own turns.**
-5. **The technique's chance of "Hearty Laughter"** (+30% instead of +20% Elation): read from the overworld roll as 40% (an integer
-   0-100 at least 60), with a pity after some misses that is not decoded. Kit option `technique_roll` forces either.
-6. **The Skill's Talent hit** uses the highest Certified Banger on the team (config: `ElationPointNum` = max `ElationEchoPoint`) and
+5. **The technique's chance of "Hearty Laughter"** (+30% instead of +20% Elation): read from the overworld roll as 40%, a floor (an
+   integer 0-100 at least 60: 40.6% if the maximum is inclusive; a pity after some misses, whose count is not decoded, raises the long-run
+   rate). The roll is shown in the overworld before the fight: for a recorded run set `technique_roll` to what was seen.
+6. **Open, no check asked (review EMC-R7):** a teammate's Ultimate used right after hers may resolve before her inserted Elation
+   Skill in game; NouSR runs the insert first. Matters only if that Ultimate buffs the insert's user.
+7. **The Skill's Talent hit** uses the highest Certified Banger on the team (config: `ElationPointNum` = max `ElationEchoPoint`) and
    needs her to hold Certified Banger before the Skill's own 20 (the 20 is granted after the damage); Aha, Sic 'Em!'s 2 come first.
    Check: with no Certified Banger and no pending Sic 'Em, her Skill shows no Elation number.
 

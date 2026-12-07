@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Battle } from '../battle/battle'
-import type { MemberSetup } from '../battle/battle'
+import type { BattleSetup, MemberSetup } from '../battle/battle'
 import { AHA_ID } from '../battle/elation'
 import type { Path } from '../battle/party'
 import type { EngineEvents, TurnInfo } from '../engine'
@@ -9,6 +9,7 @@ import { ELATION_BRIMMING_MODIFIER, ElationBrimmingWithBlessings } from '../equi
 import { fakeResult, ZERO_STATS } from '../kernel/testing'
 import type { DamageKernel, DamageRequest, HitResult } from '../kernel/types'
 import { LevelView } from '../levels/levels'
+import type { RunWarning } from '../run/warnings'
 import type { Kit } from './kit'
 import {
   E2_ELATION_MODIFIER,
@@ -101,7 +102,7 @@ const ally = (key: string, path: Path = 'Elation', baseSpd = 90): MemberSetup =>
   kernel: { unit: { characterId: key, lightConeId: 'x', eidolon: 0, superimposition: 1 }, build: noBuild },
 })
 
-function setup(options: { eidolon?: number, enemies?: number, members?: MemberSetup[], skillPoints?: number, techniques?: boolean } = {}) {
+function setup(options: { eidolon?: number, enemies?: number, members?: MemberSetup[], skillPoints?: number, techniques?: boolean, extra?: Partial<BattleSetup> } = {}) {
   const requests: DamageRequest[] = []
   const members = options.members ?? [emc(options.eidolon ?? 6), ally('a'), ally('h', 'Harmony')]
   const battle = new Battle({
@@ -113,6 +114,7 @@ function setup(options: { eidolon?: number, enemies?: number, members?: MemberSe
     cycles: 1,
     start: { energy: 0, skillPoints: options.skillPoints ?? 3, techniques: options.techniques ?? false },
     kernel: makeKernel(requests),
+    ...options.extra,
   })
   const dealt: EngineEvents['damageDealt'][] = []
   battle.timeline.bus.on('damageDealt', (d) => dealt.push(d))
@@ -183,6 +185,8 @@ describe('Skill (config order: B3 +2, AoE, Talent hit if holding Certified Bange
     // 0.66 x 2,000 + 0.33 x (100 + 50) = 1,320 + 49.5.
     expect(sum(dealt, (d) => d.ability === 'SKILL')).toBeCloseTo(1320 + 49.5, 9)
     expect(cbStates(battle, 'emc').sort((x, y) => x - y)).toEqual([15, 20])
+    // The Talent hit removes no toughness (Skill02 ShowStanceList[0] = 0): only the AoE's 60.
+    expect(battle.enemies.toughness(battle.primary)).toBe(profile.toughness - 60)
   })
 
   it("Aha, Sic 'Em!: after an ally's Elation Skill, her next Skill gains 2 Certified Banger first (enabling the Talent hit); once", () => {
@@ -285,12 +289,13 @@ describe('Ultimate on an ally with an Elation Skill', () => {
 })
 
 describe('Ultimate on an ally without an Elation Skill, and targets', () => {
-  it('advances it 50%, no insert, no Certified Banger', () => {
+  it('advances it 50% of a full gauge (not half its remaining AV), no insert, no Certified Banger', () => {
     const { battle, act, actions } = setup()
-    const before = battle.timeline.av('h')
+    // h (SPD 90) already advanced 30%: 70% of a gauge left, 7,000 / 90 AV. The Ultimate takes 50% of a full gauge: 20% left.
+    battle.timeline.advance('h', 0.3)
     battle.party.setEnergy('emc', 160)
     act('emc').ultimate!.use('h')
-    expect(battle.timeline.av('h')).toBeCloseTo(before / 2, 9)
+    expect(battle.timeline.av('h')).toBeCloseTo(2000 / 90, 9)
     expect(actions.map((a) => a.kind)).toEqual(['ultimate'])
     expect(cbStates(battle, 'h')).toEqual([])
   })
@@ -409,5 +414,44 @@ describe('Elation Brimming With Blessings', () => {
     battle.party.setEnergy('emc', 160)
     act('emc').ultimate!.use('emc')
     expect(battle.member('emc').equipmentInstances[0]!.attackerState!(battle.primary).lightConeConditionals).toEqual({ elationBuff: true })
+  })
+})
+
+const warnings = (battle: Battle): RunWarning[] => [...(battle as unknown as { kitWarnings: Map<string, RunWarning> }).kitWarnings.values()]
+
+describe('review fixes (EMC-R2, EMC-R4)', () => {
+  const enemy = (name: string, hp: number) => ({ profile: { ...profile, id: name, hp }, name, weaknesses: ['Lightning' as const], rank: 'minion' as const })
+
+  it("EMC-R4: the final hit is split over the enemies still standing after the bounces", () => {
+    // Two enemies; the first (37 HP) dies to its share of the bounces. The final 66% then goes whole to the survivor. (37, not 1 or 10:
+    // there `shareBounces` stops at the enemy's room with a float residue, ~1e-16 HP, and `Enemies` keeps it on the field: an engine
+    // edge reported with this review, not the kit's.)
+    const { battle, dealt, step, lastEmc } = setup({
+      enemies: 2,
+      extra: { stage: { id: 'test', targeting: 'highest-hp', waves: [[enemy('weak', 37), enemy('tough', 5e9)], [enemy('next', 5e9)]] } },
+    })
+    battle.elation.gainPunchline(30)
+    battle.timeline.advance(AHA_ID, 1)
+    step()
+    const p = Number(lastEmc('ELATION_SKILL').attacker.characterConditionals!.punchlineStacks)
+    const mine = dealt.filter((d) => d.attacker === 'emc' && d.ability === 'ELATION_SKILL')
+    // The last event is the final hit, on the survivor only, at 66% x (100 + P).
+    expect(mine.at(-1)!.enemy).toBe('enemy2')
+    expect(mine.at(-1)!.damage).toBeCloseTo(0.66 * (100 + p), 9)
+    expect(mine.filter((d) => d.enemy === 'enemy1').map((d) => d.damage)).toEqual([37])
+  })
+
+  it('EMC-R2: a refused insert is reported, not dropped silently', () => {
+    const { battle, act } = setup()
+    // A target whose Elation Skill cannot be used now (`canUse` false): the core refuses the insert and the kit reports it.
+    battle.elation.registerElationSkill('a', { canUse: () => false, use: () => {} })
+    battle.party.setEnergy('emc', 160)
+    act('emc').ultimate!.use('a')
+    expect(warnings(battle)).toEqual([expect.objectContaining({ severity: 'warning', code: 'elation-not-modelled', member: 'emc' })])
+    expect(warnings(battle)[0]!.message).toMatch(/inserted Elation Skill/)
+    const ok = setup()
+    ok.battle.party.setEnergy('emc', 160)
+    ok.act('emc').ultimate!.use('a')
+    expect(warnings(ok.battle)).toEqual([])
   })
 })

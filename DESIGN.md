@@ -300,7 +300,8 @@ no Punchline is unchanged. First kit: Sparxie (1501), with Mushy Shroomy's Adven
 primitives: `Elation.useElationSkillNow(member, { fixedPunchline, source })`, an Elation Skill used at once outside an Aha Instant (its
 own 'elationSkill' action, `AhaInstant.kind` 'insert', `elationSkillStarted.insertedBy`; no Instant events, Certified Banger,
 consumption or refill), and `Battle.targetAlly(actor, target)` with the event `allyTargeted` (an ability "on one ally", read by
-Elation Brimming With Blessings; only her Ultimate emits it so far). Kit option `technique_roll`. Not modelled: Aeon Aha's Plot Armor,
+Elation Brimming With Blessings; every registered kit's Skill or Ultimate on one ally emits it since review EMC-R1: hers, Pearl's,
+Sparkle's, Sunday's, Bronya's, Dan Heng • Permansor Terrae's and Robin • Summeretto's). Kit option `technique_roll`. Not modelled: Aeon Aha's Plot Armor,
 the insert saved for a newly entering wave.
 
 ## Stages (local fork, 2026-12-04)
