@@ -45,10 +45,19 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   Before 2026-12-06 the turns were at 1/8, ..., 8/8 (first turn ~20 AV after the Ultimate at E1; ledger 61). IN-GAME CHECK PH-A
  *   (framework assumptions): the first extra turn comes before any enemy acts, and the gaps are 1/7 of the countdown (~23 AV at E1).
  *   Phainon is suspended (`Timeline.suspend`) for its length: "Khaslana does not enter his own turn".
- * - "Other teammates depart and cannot take action": every other member and their memosprites and summons are suspended (gauges
- *   kept), made untargetable for enemies and marked departed (`setDeparted`, for Arcadia of Woven Dreams). Enemies keep acting and
- *   can only target Khaslana. A teammate action during the transformation stops the run with an error naming the rule to guard
- *   (the policy must hold teammates' Ultimates with `{ "what": "<phainon>.transformed", "is": false }`).
+ * - "Other teammates depart and cannot take action": every other member, their memosprites and the summons the game counts as their
+ *   battle events (`Battle.summonsHeldBy`) are suspended (gauges kept), made untargetable for enemies and marked departed
+ *   (`setDeparted`, for Arcadia of Woven Dreams). The data (`MAvatar_Phainon_00_Ultra_ActionBarManager`, decoded 2026-12-07, framework
+ *   ledger 90): the sub-modifier `MAvatar_Phainon_00_Ultra_TeamStealth` (`AttachEntityDeparted`, `MuteEntityAction`) goes on
+ *   `(AllTeammateWithUnselectable - Phainon_ActionableTeammember).WithBattleEvent` with `IncludeBattleEvent`: the teammates and THEIR
+ *   battle events, not Phainon's own. Dan Heng PT's Souldragon is the Bondmate's battle event, so with Phainon as the Bondmate it stays
+ *   on the field and keeps acting with its gauge running (seen in the user's recordings 2026.12.04 07.16.23.11 at 1:44 / 1:57 / 2:18
+ *   and 12.05 06.42.19.30 at 3:22 / 3:39 / 4:10; its own `OnOwnerChanged` even removes `MAvatar_Phainon_00_Ultra_TeamStealth` when it
+ *   moves to a Bondmate who has not departed); with another Bondmate (Sunday, Sparkle) it departs with that teammate. Its shields
+ *   then reach Khaslana, and his attacks advance it (Sylvanity: trace param 15%, `AvatarSkillTreeConfig` 1414102). Teammates with
+ *   `STAT_ForceActionable` (`Phainon_ActionableTeammember`) would stay too; no kit here has it. Enemies keep acting and can only
+ *   target Khaslana. A teammate action during the transformation (other than a staying summon's, in its own turn) stops the run with
+ *   an error naming the rule to guard (the policy must hold teammates' Ultimates with `{ "what": "<phainon>.transformed", "is": false }`).
  * - Khaslana keeps every buff (recording). Durations counted on Phainon's turns do not count down on Khaslana's extra turns
  *   (the kit adds back the turn the timeline takes; see IN-GAME CHECK): the recording shows E1's "3 turns" still at 3 during the
  *   transformation, and the text's "extended by 1 turn" when transforming in an ally's turn only makes sense if they otherwise
@@ -98,7 +107,10 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Khaslana's extra turns do not count down buffs held by Phainon (recording: E1's 3 turns unchanged; design notes).
  * - The 8th extra turn is the final hit only (Khaslana acts on 7). Decoded 2026-12-06: battle event 7 inserts only the final hit.
  * - PH-A (above): the first extra turn at once, then every 1/7. PH-B: teammates' gauges frozen while they depart (not in the data
- *   read; FiniteHSR lets time pass for them).
+ *   read; FiniteHSR lets time pass for them). Both seen in the user's recordings (framework ledger 90).
+ * - PH-C: E1's 84% cap (the text's; the config's formula has none). PH-D: with Sunday or Sparkle as the Bondmate, the Souldragon is
+ *   off the action bar during the transformation and comes back with its gauge (the data; the recordings all have Phainon as the
+ *   Bondmate). PH-E: only a kill counts for E1, not an enemy leaving with its summoner (the data's valid-killer check).
  * - Blast/AoE ally abilities (Sparkle's Ultimate, Dan Heng PT's Shields) count as "targeting" him; a summon's action (the
  *   Souldragon's) does not — VERIFIED IN GAME 2026-12-04 (recording 07.16.23.11: Sparkle Ult +1 at 0:44, Souldragon Shield +0 at 2:50).
  * - Enemy attacks give min(1, expected hits) Coreflame per attack.
@@ -114,7 +126,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - After the transformation Phainon resumes with the gauge he had.
  *
  * NOT MODELLED:
- * - (E1's +1.5% per enemy defeated is modelled since 2026-12-04 for stage runs, `transformRatio`; with an enemy profile nothing dies.)
+ * - (E1's +1.5% per enemy defeated is modelled since 2026-12-04 for stage runs, `transformRatio`, and since 2026-12-07 also speeds up a
+ *   running countdown; with an enemy profile nothing dies.)
  * - The Technique's damage at the start of each wave (200% ATK AoE): Fribbels has no hit for it, and pricing it on a Basic or
  *   Skill hit would give it the wrong DMG type.
  * - Stardeath Verdict's debuff dispel (nothing debuffs allies here); Khaslana's CC immunity (enemies apply no CC).
@@ -178,8 +191,13 @@ export const E1_RATIO_CAP = 0.84
 
 /**
  * The base SPD inheritance ratio of the countdown: 60%, 66% from E1, plus 1.5% per enemy defeated so far at E1 (capped at 84%;
- * enemies die only in a stage run). IN-GAME CHECK: the ratio is read when the countdown starts (the Ultimate); a kill during the
- * transformation does not speed up the running countdown here.
+ * enemies die only in a stage run). A kill during the transformation speeds up the running countdown at once (decoded 2026-12-07,
+ * framework ledger 90): E1's `M_Phainon_00_Rank01` on each kill sets `CDF_SpeedConvertRatio` = base + kills x 1.5% and writes
+ * ratio x `BaseSpeed` into the `MAvatar_Phainon_00_Skill03_BattleEvent_BaseSpeed` modifier of every live countdown event
+ * (`Phainon_UltraBE`), whose `OnDynamicValueChange` re-stacks the event's `BaseSpeed`; the gauges keep their distance, so every
+ * remaining Khaslana turn and the final hit come sooner by the same factor (~1 AV per kill late in the countdown: the action bar
+ * previews an advance of 1 on those entries when an enemy dies in the user's recordings). The 84% cap is the text's: the config's
+ * formula has no cap (`MDF_MaxSpeedRatio` is set on a modifier that nothing in the config reads), IN-GAME CHECK PH-C.
  */
 export const transformRatio = (eidolon: number, defeated = 0): number =>
   eidolon >= 1 ? Math.min(E1_RATIO_CAP, 0.66 + E1_RATIO_PER_KILL * defeated) : 0.6
@@ -218,10 +236,14 @@ export const Phainon: Kit = {
     const e = self.eidolon
     const s = phainonScalings(e)
     const clock = khaslanaClockId(me)
-    /** Enemies defeated so far in this battle (E1's ratio; only a stage run defeats enemies). */
+    /**
+     * Enemies defeated so far in this battle (E1's ratio; only a stage run defeats enemies). E1's `M_Phainon_00_Rank01`
+     * (`OnListenCharacterDie`) counts an enemy whose killer (`ParamEntity2`) is valid and not on the enemy side: a kill by a hit, not a
+     * forced defeat (an enemy leaving with its summoner, a mode's rule) or HP lost without an attacker, which carry no `killer` here.
+     */
     let defeated = 0
-    timeline.bus.on('enemyDefeated', () => {
-      defeated += 1
+    timeline.bus.on('enemyDefeated', ({ killer }) => {
+      if (killer !== undefined) defeated += 1
     })
     if (battle.members.some((m) => m.kernel.unit.characterId === '1415')) {
       throw new Error(`${me} (Phainon): Cyrene's Ode for Phainon is not modelled; a team with Cyrene cannot be run yet`)
@@ -319,6 +341,11 @@ export const Phainon: Kit = {
       if (!transformed) return
       const owner = battle.ownerOf(action.owner ?? action.actor)
       if (owner === undefined || owner === me) return
+      // A summon that stayed on the field acts in its own turn, as its owner in NouSR (Dan Heng PT's Souldragon with Phainon as the
+      // Bondmate: see the transformation in the header). Its owner's Ultimate in the window around that turn is still refused.
+      const turnUnit = timeline.activeTurn?.unit
+      const stayed = turnUnit !== undefined && battle.isSummon(turnUnit) && battle.ownerOf(turnUnit) === owner && !away.suspended.includes(turnUnit)
+      if (stayed && action.kind !== 'ultimate') return
       throw new Error(
         `${owner} used "${action.action}" while ${me} is transformed (Ruinous Irontomb: other teammates depart and cannot take action). ` +
           `Hold its rules with { "what": "${me}.transformed", "is": false }`,
@@ -440,7 +467,9 @@ export const Phainon: Kit = {
       for (const member of battle.members) {
         if (member.key === me || party.get(member.key).downed) continue
         const memosprites = battle.memospritesOf(member.key)
-        for (const unit of [member.key, ...memosprites, ...battle.summonsOf(member.key)]) {
+        // The data's `(AllTeammateWithUnselectable - Phainon_ActionableTeammember).WithBattleEvent`: each teammate with the summons the
+        // game counts as its battle events (`summonsHeldBy`), so not a teammate's summon held by Phainon himself.
+        for (const unit of [member.key, ...memosprites, ...battle.summonsHeldBy(member.key)]) {
           if (timeline.has(unit) && !timeline.isSuspended(unit)) {
             timeline.suspend(unit)
             away.suspended.push(unit)
@@ -463,7 +492,9 @@ export const Phainon: Kit = {
       party.setStats(me, { maxHp: party.get(me).maxHp + hpAdded })
 
       // The 8 battle events, event k (0..7) at k / 7 of one gauge at ratio x 94 (see the header): one unit 7 times as fast, acting at once.
-      battle.addSummon({ id: clock, owner: me, baseSpd: (KHASLANA_TURNS - 1) * transformRatio(e, defeated) * PHAINON_BASE_SPD, takeTurn: clockTurn })
+      // Its base SPD is live: E1's kills during the transformation speed up the running countdown (see `transformRatio`).
+      const clockSpd = () => (KHASLANA_TURNS - 1) * transformRatio(e, defeated) * PHAINON_BASE_SPD
+      battle.addSummon({ id: clock, owner: me, baseSpd: clockSpd(), baseSpdFn: clockSpd, takeTurn: clockTurn })
       timeline.advance(clock, 1)
       if (e >= 1) modifiers.apply({ id: E1_MODIFIER, target: me, source: me, duration: { turns: E1_TURNS, tick: 'turnEnd' } })
     }

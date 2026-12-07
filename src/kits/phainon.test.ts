@@ -7,6 +7,7 @@ import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest } from '../kernel/types'
 import type { Rule } from '../scenario/types'
 import { isDeparted } from './allyAbilities'
+import { DanHengPT } from './danHengPT'
 import type { Kit } from './kit'
 import {
   BIDE_MODIFIER,
@@ -116,11 +117,11 @@ const KHASLANA_POLICY: Rule[] = [
   { unit: 'b', use: 'basic', when: HELD },
 ]
 
-interface Options { enemies?: number, cycles?: number, policy?: Rule[], techniques?: boolean }
+interface Options { enemies?: number, cycles?: number, policy?: Rule[], techniques?: boolean, members?: MemberSetup[] }
 
 function setup(eidolon = 1, options: Options = {}) {
   const requests: DamageRequest[] = []
-  const members = [phSetup(eidolon), helperSetup('a', 90), helperSetup('b', 80)]
+  const members = options.members ?? [phSetup(eidolon), helperSetup('a', 90), helperSetup('b', 80)]
   const arg: BattleSetup = {
     members,
     policy: options.policy ?? [{ unit: 'ph', use: 'basic', when: [] }, { unit: 'a', use: 'basic', when: [] }, { unit: 'b', use: 'basic', when: [] }],
@@ -643,5 +644,105 @@ describe('Khaslana\'s abilities', () => {
     t.battle.run()
     expect(seen.slice(0, 7)).toEqual([[1, 6], [2, 5], [3, 4], [4, 3], [5, 2], [6, 1], [7, 0]])
     expect(t.q('enemy_count')).toBe(3)
+  })
+})
+
+describe('E1: kills during the transformation (decoded 2026-12-07, framework ledger 90)', () => {
+  const step = 10_000 / (7 * 0.66 * 94)
+  /** Runs one transformation; at Khaslana's 4th extra turn (3/7 of the countdown) `kill` emits the defeats. */
+  function run(eidolon: number, kill: (t: Setup, at: number) => void) {
+    const t = setup(eidolon, { policy: KHASLANA_POLICY })
+    charge(t, 11)
+    let n = 0
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.actor === 'ph' && a.action !== 'ultimate' && ++n === 4) kill(t, a.at)
+    })
+    t.battle.run()
+    return t.actions.filter((a) => a.actor === 'ph' && a.action !== 'ultimate').slice(0, 8).map((a) => a.at)
+  }
+  const defeat = (t: Setup, at: number, killer: boolean) =>
+    t.battle.timeline.bus.emit('enemyDefeated', { enemy: 'enemy1', wave: 1, at, cycle: 1, ...(killer ? { killer: { unit: 'ph', memosprite: false } } : { forced: true as const }) })
+
+  it('a kill speeds up the running countdown at once: every later Khaslana turn and the final hit come sooner (ratio 66% -> 67.5%)', () => {
+    // M_Phainon_00_Rank01 (OnListenCharacterDie): CDF_SpeedConvertRatio = 0.66 + kills x 0.015, written into every live countdown event's
+    // BaseSpeed modifier; the gauges keep their distance.
+    const at = run(1, (t, now) => defeat(t, now, true))
+    const later = 10_000 / (7 * 0.675 * 94)
+    for (let k = 0; k <= 3; k++) expect(at[k]).toBeCloseTo(k * step, 6)
+    for (let k = 4; k <= 7; k++) expect(at[k]).toBeCloseTo(3 * step + (k - 3) * later, 6)
+    // The final hit 2.3 AV sooner than with no kill (7 x step = 161.19).
+    expect(7 * step - at[7]!).toBeCloseTo(4 * (step - later), 6)
+    expect(7 * step - at[7]!).toBeGreaterThan(2)
+  })
+
+  it('a defeat with no killer (an enemy leaving with its summoner) does not count; at E0 kills change nothing', () => {
+    const forced = run(1, (t, now) => defeat(t, now, false))
+    for (let k = 0; k <= 7; k++) expect(forced[k]).toBeCloseTo(k * step, 6)
+    const e0 = run(0, (t, now) => defeat(t, now, true))
+    expect(e0[7]).toBeCloseTo(10_000 / (0.6 * 94), 6)
+  })
+
+  it('the ratio is 66% + 1.5% per kill, capped at 84% (the text; IN-GAME CHECK PH-C: the config has no cap)', () => {
+    expect(transformRatio(1, 0)).toBe(0.66)
+    expect(transformRatio(1, 2)).toBeCloseTo(0.69, 12)
+    expect(transformRatio(1, 12)).toBeCloseTo(0.84, 12)
+    expect(transformRatio(1, 20)).toBe(0.84)
+    expect(transformRatio(0, 20)).toBe(0.6)
+  })
+})
+
+describe("the transformation and Dan Heng PT's Souldragon (data: the teammates' battle events depart, not Phainon's own)", () => {
+  const dhptSetup: MemberSetup = {
+    key: 'dhpt',
+    kit: DanHengPT,
+    eidolon: 0,
+    affinitiveEidolon: false,
+    stats: { maxHp: 5000, def: 1000, baseSpd: 70 },
+    kernel: { unit: { characterId: '1414', lightConeId: 'x', eidolon: 0, superimposition: 1 }, build: noBuild },
+  }
+  const DRAGON = 'dhpt.souldragon'
+  const policy: Rule[] = [...KHASLANA_POLICY.slice(0, 4), { unit: 'dhpt', use: 'basic', when: HELD }, { unit: 'a', use: 'basic', when: HELD }]
+
+  function run(bondmate: string) {
+    const t = setup(1, { policy, members: [phSetup(1), dhptSetup, helperSetup('a', 90)] })
+    use(t, 'dhpt', 'skill', bondmate)
+    charge(t, 11)
+    const tl = t.battle.timeline
+    let atUlt: { suspended: boolean, gauge: number } | undefined
+    let atFinal: { suspended: boolean, gauge: number } | undefined
+    tl.bus.on('actionUsed', (a) => {
+      if (a.actor === 'ph' && a.action === 'ultimate') atUlt = { suspended: tl.isSuspended(DRAGON), gauge: tl.gauge(DRAGON) }
+    })
+    tl.bus.on('turnStart', (turn) => {
+      if (turn.unit === CLOCK && !turn.extra && atFinal === undefined && t.actions.filter((a) => a.actor === 'ph').length === 8) {
+        atFinal = { suspended: tl.isSuspended(DRAGON), gauge: tl.gauge(DRAGON) }
+      }
+    })
+    t.battle.run()
+    const ult = t.actions.find((a) => a.actor === 'ph' && a.action === 'ultimate')!
+    const final = t.actions.find((a) => a.action === 'final_hit')!
+    const inside = t.actions.filter((a) => a.at > ult.at && a.at < final.at - 1e-9 && a.actor !== 'ph')
+    return { t, ult, final, inside, atUlt: atUlt!, atFinal: atFinal! }
+  }
+
+  it('Phainon as the Bondmate: the Souldragon (his battle event) stays and keeps acting through the transformation, its gauge running', () => {
+    const { inside, atUlt, atFinal, final } = run('ph')
+    expect(atUlt.suspended).toBe(false)
+    expect(atFinal.suspended).toBe(false)
+    expect(inside.length).toBeGreaterThanOrEqual(2)
+    expect(inside.every((a) => a.actor === 'dhpt' && a.action === 'souldragon')).toBe(true)
+    // Its turns 60.6 AV apart at most (165 SPD), sooner with Sylvanity's 15% per Khaslana attack.
+    expect(inside[0]!.at).toBeLessThan(10_000 / 165 + 1e-9)
+    expect(final.at).toBeCloseTo(10_000 / (0.66 * 94), 6)
+  })
+
+  it('another Bondmate: the Souldragon departs with that teammate (suspended, gauge kept) and comes back after the final hit', () => {
+    const { inside, atUlt, atFinal, t } = run('a')
+    expect(atUlt.suspended).toBe(true)
+    expect(atFinal.suspended).toBe(true)
+    expect(atFinal.gauge).toBe(atUlt.gauge)
+    expect(inside).toEqual([])
+    expect(t.battle.timeline.isSuspended(DRAGON)).toBe(false)
+    expect(t.actions.some((a) => a.action === 'souldragon')).toBe(true)
   })
 })
