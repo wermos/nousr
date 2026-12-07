@@ -223,6 +223,22 @@ describe('Dan Heng PT: Souldragon as a summon', () => {
     expect(battle.summonsOf('dhpt')).toEqual([DRAGON])
   })
 
+  it("is the Bondmate's battle event (data: SpecifyCaster, ChangeBattleEventOwner): its holder follows the Bondmate, its owner stays him", () => {
+    const { battle, act } = setup()
+    act.skill!.use('dps')
+    expect(battle.summonsHeldBy('dps')).toEqual([DRAGON])
+    expect(battle.summonsHeldBy('dhpt')).toEqual([])
+    const gauge = battle.timeline.gauge(DRAGON)
+    act.skill!.use('sup')
+    expect(battle.summonsHeldBy('sup')).toEqual([DRAGON])
+    expect(battle.summonsHeldBy('dps')).toEqual([])
+    // Moved, not recreated; credit and kit stay his.
+    expect(battle.timeline.gauge(DRAGON)).toBe(gauge)
+    expect(battle.ownerOf(DRAGON)).toBe('dhpt')
+    expect(battle.summonsOf('dhpt')).toEqual([DRAGON])
+    expect(() => battle.setSummonHolder(DRAGON, 'nobody')).toThrow(/no member "nobody"/)
+  })
+
   it('an unenhanced action deals no damage and comes at AV 10000 / 165', () => {
     const { battle, act, dealt, turns } = setup()
     act.skill!.use('dps')

@@ -286,8 +286,9 @@ Real stage runs (`enemies.stage`, DESIGN.md "Stages"). Each is implemented one w
   Check: the HP bar after the second "death" of the Winged Serpent (greyed part of the bar = suppressed).
 - **Which hits are Elation DMG for Voracity's 400%.** Read as the hits Fribbels tags ELATION (Elation Skills, Pearl's procs, Silver
   Wolf LV.999's Top Loot Box). Check: a Top Loot Box on a revived Serpent: does the HP bar lose 4x or 2x the number shown?
-- **Phainon E1's ratio.** +1.5% per enemy defeated is read when the countdown starts (the Ultimate). Check: after 2+ kills, time
-  Khaslana's 8 turns (AV) against 10,000 / (ratio x 94).
+- **Phainon E1's ratio.** +1.5% per enemy defeated, SETTLED 2026-12-07 (framework ledger 90; `Avatar_Phainon_00_Rank01`): a kill
+  during the transformation speeds up the running countdown at once (the bar previews an advance of 1-3 on the remaining Khaslana
+  entries when an enemy dies). Open: the 84% cap and forced defeats, PH-C / PH-E below.
 - **The Herta: transfer and waves.** A defeated enemy's Interpretation goes to the highest-rank enemy left in its wave and does not count
   for Answer; stacks of a wave's last enemy are lost. Check: Answer before and after a kill; the new wave's stacks.
 - **Anaxa's Technique on later waves.** Read as applying to each wave's enemies as they enter (like E2). Check: the weakness icons on
@@ -487,7 +488,16 @@ Kits `src/kits/theHerta.ts` and `src/kits/phainon.ts`. Their ability configs (`A
    first extra turn (read: none), between consecutive extra turns, and between the 7th and the final hit (read: equal gaps, ~23
    AV at E1). If the last gap is one enemy slot shorter, the spacing is 1/8, not 1/7.
 5. **Teammates while Khaslana fights (PH-B).** A teammate's action-bar position before the Ultimate and right after the final hit.
-   Read: the same (the gauges are frozen while they depart).
+   Read: the same (the gauges are frozen while they depart). PH-A and PH-B seen in the user's recordings (framework ledger 90).
+6. **E1's cap (PH-C).** The text caps the countdown's ratio at 84% (12 kills); the config's formula (`M_Phainon_00_Rank01`:
+   `CDF_SpeedConvertRatio` = 66% + kills x 1.5%) has no cap. Read: capped. Check: only after 13+ kills in one battle (the final hit
+   at 10,000 / (0.84 x 94) = 126.6 AV after the Ultimate, not sooner).
+7. **The Souldragon with another Bondmate (PH-D).** Decoded 2026-12-07 (framework ledger 90): the transformation sends away
+   `(AllTeammateWithUnselectable - Phainon_ActionableTeammember).WithBattleEvent`; Dan Heng PT's Souldragon is the Bondmate's battle
+   event, so it keeps acting when Phainon is the Bondmate (seen in the recordings). Read: with Sunday or Sparkle as the Bondmate it
+   is off the action bar during the transformation and back after the final hit with the gauge it had.
+8. **Only kills count for E1 (PH-E).** The config counts an enemy death whose killer is a valid non-enemy unit. Read: an enemy that
+   leaves with its summoner (the Judge's Pheasants) does not speed up the countdown (no advance preview on Khaslana's entries).
 
 ## Dan Heng • Permansor Terrae's Technique (local fork, 2026-12-06; framework ledger 64, assumptions DH-T1 to DH-T3)
 

@@ -98,8 +98,11 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   first Skill against 0.2 x ATK + 400 and x1.22, and whether the 300% cap scales too).
  * - The Souldragon is the BONDMATE's battle event in the data (`SpecifyCaster` = the Skill's target, `ChangeBattleEventOwner` on each
  *   new Bondmate; review DH-2), so Sunday's Skill on the Bondmate pulls it and his Skill on DHPT does not. Here it is a summon owned by
- *   him (`SummonSpec.owner`), so Sunday's Skill gets it the wrong way round. Moving the owner is an engine change (`Battle.ownerOf`
- *   feeds Phainon's turn owner, equipment and ally-ability triggers), a design call: assumption DH-A2, IN-GAME CHECK DH-IG2.
+ *   him (`SummonSpec.owner`), so Sunday's Skill (`Battle.summonsOf`) gets it the wrong way round. Moving the owner is an engine change
+ *   (`Battle.ownerOf` feeds Phainon's turn owner, equipment and ally-ability triggers), a design call: assumption DH-A2, IN-GAME CHECK
+ *   DH-IG2. Since 2026-12-07 the kit records the Bondmate as its battle-event holder (`SummonSpec.holder`, `Battle.summonsHeldBy`),
+ *   which only Phainon's transformation reads (who leaves the field: framework ledger 90, the user's recordings); Sunday could read it
+ *   too once DH-IG2 is settled.
  * - Shields and the dispel reach characters only; the data's targets (`@AllLightTeam`) include memosprites (DH-10; none in his teams).
  *
  * Cyrene's "Ode to Earth" (`node tools/gamedata/kit-text.mjs 1415`, the skill for teammate Dan Heng PT, Lv6 / Lv7 at Cyrene E3): while
@@ -332,9 +335,15 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
         if (enhanced) enhancedLeft -= 1
       }
 
-      const ensureDragon = () => {
-        if (hasDragon()) return
-        battle.addSummon({ id: dragon, owner: me, baseSpd: SOULDRAGON_SPD, takeTurn: dragonTurn })
+      /**
+       * The Souldragon is the Bondmate's battle event in the data (`SpecifyCaster` / `ChangeBattleEventOwner`): its holder follows the
+       * Bondmate (`SummonSpec.holder`), so it leaves the field with the Bondmate (Phainon's transformation sends away the teammates'
+       * battle events, and keeps it when Phainon is the Bondmate: its `OnOwnerChanged` drops `MAvatar_Phainon_00_Ultra_TeamStealth`).
+       * It stays his summon for everything else (his kit runs it, his damage).
+       */
+      const ensureDragon = (holder: string) => {
+        if (hasDragon()) battle.setSummonHolder(dragon, holder)
+        else battle.addSummon({ id: dragon, owner: me, holder, baseSpd: SOULDRAGON_SPD, takeTurn: dragonTurn })
       }
 
       /**
@@ -346,7 +355,7 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
         if (bondmate !== undefined) party.setDamageReduction(bondmate, E4_KEY, undefined)
         bondmate = key
         if (e >= 4) party.setDamageReduction(key, E4_KEY, E4_REDUCTION)
-        ensureDragon()
+        ensureDragon(key)
       }
 
       const clearBondmate = () => {
