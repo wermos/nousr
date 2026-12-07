@@ -653,16 +653,20 @@ data: a layer emptied before the last deals the attacker's Break DMG of its own 
 layer (Monster_ChangePhase: ResetStance, SetStanceCount).
 
 1. **Carry-over (TL1).** Toughness reduction past what a layer has left is lost; the next layer starts full (one layer per reduction at
-   most). The configs do not show the countdown itself (engine code). Check: a big Toughness hit (an Ultimate) on the Judge when its
-   current layer is nearly empty; does the next layer start full, or already reduced?
+   most). The configs do not show the countdown itself (engine code). J3 at 301.4-302.0 s does not settle it: the x4 layer empties
+   (x3 at 301.7 s), the new bar shows full at 301.9 s, then about 3% of it goes at 302.0 s with the Break popup (an excess carried
+   over, or the attack's next hit). J3 sensitivity: with carry-over the sim clears in NouSR cycle 11 (game 11) instead of 12. Check:
+   a single big Toughness hit (an Ultimate) on the Judge when its current layer is nearly empty; does the next layer start full?
 2. **Mechanic losses (TL2).** The Judge's 180 Toughness per Pheasant defeated (DamageStance with `TriggerCountDown`) crosses layers like
    an attack, with no Break DMG (no ally attacker). Check: a Pheasant kill when the current layer has less than 60 (on screen) left.
 3. **"Not below 1" (TL3).** Teethgrind / Saw on a shielded ally take Toughness off the current layer only, down to 1, never a layer
    (the Passive_StanceDamage modifier locks its Toughness during its turn: LockStance, StanceValueRatio 0). Check: a shielded hit when
    the current layer has less than 60 (on screen) left; does the x count drop?
-4. **Layer Break DMG (TL4).** The number: the kernel's Break DMG for the attacker against the Judge as it stands (not broken: x0.9, one
-   layer's MaxStance in the Toughness multiplier). The formula's divisor (an unresolved hash, read as 30 so that it is the usual
-   0.5 + MaxToughness / 120) is not decoded. Check: the Break DMG number that pops up when a layer empties, against the predictor's.
+4. **Layer Break DMG (TL4), matched once.** The number: the kernel's Break DMG for the attacker against the Judge as it stands (not
+   broken: x0.9, one layer's MaxStance in the Toughness multiplier, its 50% DMG reduction while not broken). The formula's divisor (an
+   unresolved hash, read as 30 so that it is the usual 0.5 + MaxToughness / 120) is not decoded. J3: The Herta empties the first layer
+   at 301.7 s and "Break 4449" pops up at 302.0 s; the sim's first layer Break DMG is The Herta's, 4,449 (same account export). Left:
+   one more attacker or element.
 
 ## Enemy gaps from the J3 / K3 / J1 recordings (local fork, 2026-12-07; framework ledger 76 / 77; checks BS1, TC1-TC4, RG1, PH1, RV1, FV1-FV2)
 

@@ -491,7 +491,8 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   layer before the last puts the next one in full (no carry-over, `TOUGHNESS_LAYER_CARRY_OVER`, IN-GAME CHECK TL1) and emits
   `toughnessLayerDepleted` - no break, delay, break effect or `weaknessBroken`; `Battle.attack` then deals the attacker's Break DMG
   (`layerBreak`: the kernel's BREAK against the unbroken enemy; data: Avatar_Common_Ability `TriggerStanceCountDown_Monster` ->
-  GlobalTaskListTemplate `StanceCountDown_<element>`, ByBreakDamage with the Weakness Break's element multipliers and MaxStance).
+  GlobalTaskListTemplate `StanceCountDown_<element>`, ByBreakDamage with the Weakness Break's element multipliers and MaxStance;
+  J3: The Herta's first layer "Break 4449" in game, 4,449 in the sim).
   Only the last layer emptied is the Weakness Break. Recovery, `resetToughness`, a phase change (Monster_ChangePhase: ResetStance +
   SetStanceCount) and a respawn refill every layer; `breakNow` empties them all. Toughness lost to a mechanic (the Judge's 180 per
   Pheasant, DamageStance `TriggerCountDown`) crosses layers the same way without Break DMG (TL2); `shieldToughness` ("not below 1")

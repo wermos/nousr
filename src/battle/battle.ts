@@ -1632,7 +1632,7 @@ export class Battle {
    * (2 + TargetStance / k) / 4 with TargetStance = the target's MaxStance (the element multipliers 2 / 2 / 1.5 / 1 / 1 / 0.5 / 0.5 of
    * a Weakness Break; with k = 30, the unresolved second hash, the usual 0.5 + MaxToughness / 120): the kernel's BREAK number, priced
    * against the enemy as it stands (not broken: x0.9). Returns the damage.
-   * IN-GAME CHECK TL4: the Break DMG number when a layer of the Judge of Oblivion empties.
+   * Checked once (J3 recording, 302.0 s): The Herta's first layer of the Judge of Oblivion, "Break 4449" in game, 4,449 here. TL4.
    */
   private layerBreak(attacker: Member, enemy: UnitId): number {
     const breakHits = this.kernelResult(attacker, enemy).hits.BREAK
