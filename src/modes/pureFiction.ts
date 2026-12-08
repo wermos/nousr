@@ -143,18 +143,23 @@ interface PfParams {
   gritPerPunchline: number
 }
 
-/** The stage's `pf.grit` parameters (MazeBuff 3031222-3031224), with this period's values when a field is missing. */
+/**
+ * The stage's `pf.grit` parameters (MazeBuff 3031222-3031224, this period's ids). A missing or short entry is an error naming the stage
+ * (framework review-harsh F-23: it used to fall back to this period's values in silence; a new period's ids land here first, see
+ * framework/endgame/new-reset.md step 4 and F-21).
+ */
 function pfParams(stage: Stage): PfParams {
   const grit = isRecord(stage.pf) && isRecord(stage.pf.grit) ? stage.pf.grit : {}
   const list = Array.isArray(grit.concordant_truce_and_surging) ? grit.concordant_truce_and_surging : []
-  const params = (id: number, fallback: number[]): number[] => {
+  const params = (id: number, name: string, count: number): number[] => {
     const found = list.find((b) => isRecord(b) && b.id === id)
     const p = isRecord(found) && Array.isArray(found.params) ? found.params.filter((x): x is number => typeof x === 'number') : []
-    return p.length >= fallback.length ? p : fallback
+    if (p.length < count) throw new Error(`Stage "${stage.id}": pf.grit.concordant_truce_and_surging has no MazeBuff ${id} (${name}) with ${count} params; decode the period's Grit buffs (framework/endgame/new-reset.md step 4)`)
+    return p
   }
-  const [addOn] = params(3031222, [2])
-  const [hits, multiple, perKill] = params(3031223, [15, 3.5, 1])
-  const [fixed, scale, taken, spd] = params(3031224, [20, 0.5, 0.5, 40])
+  const [addOn] = params(3031222, 'Punchline Acquisition', 1)
+  const [hits, multiple, perKill] = params(3031223, 'Concordant Truce', 3)
+  const [fixed, scale, taken, spd] = params(3031224, 'Surging Grit', 4)
   const event = isRecord(stage.pf) && isRecord(stage.pf.battle_event) ? stage.pf.battle_event : {}
   const respawn = isRecord(event.respawn_delay_ratio) && typeof event.respawn_delay_ratio.value === 'number' ? event.respawn_delay_ratio.value : undefined
   return {

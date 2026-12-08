@@ -169,7 +169,7 @@ const PF_FILE = (queue: string[], first: string[], bossHp = 1e9) => ({
   pf: {
     waves: [{ wave: 1, spawn_queue: queue, max_on_field: 5, max_monster_count: 45, wave_ability: { params: [0, 0] }, ...(queue.includes('boss') && { boss_from_stage_config: 'boss' }) }],
     score_targets: [{ value: 40000 }, { value: 50000 }, { value: 60000 }],
-    grit: { cacophony_choices: CACOPHONY_CHOICES },
+    grit: { cacophony_choices: CACOPHONY_CHOICES, concordant_truce_and_surging: [{ id: 3031222, params: [2] }, { id: 3031223, params: [15, 3.5, 1] }, { id: 3031224, params: [20, 0.5, 0.5, 40] }] },
   },
 })
 const pfStage = (bossHp: number, queue: string[], first: string[]) => parseStage(PF_FILE(queue, first, bossHp))
@@ -417,7 +417,7 @@ describe('notes', () => {
     expect(PureFiction.notes(stage, { buff: resolveStageBuff(stage, 'Delirium') }).modelled.join(' ')).toMatch(/Cacophony 3031354 "Delirium" \(FantasticStory_PlusAbility_2212/)
     expect(PureFiction.notes(stage).notModelled.join(' ')).toMatch(/no Cacophony is chosen/)
     // An option whose binding has no effects entry: chosen, not applied, a warning.
-    const odd = parseStage({ ...JSON.parse(JSON.stringify(PF_FILE(['ensemble', ...grunts(24)], grunts(5)))), pf: { ...PF_FILE(['ensemble', ...grunts(24)], grunts(5)).pf, grit: { cacophony_choices: [{ id: 1, name: 'Mystery', params: [1], text: 'x' }] } } })
+    const odd = parseStage({ ...JSON.parse(JSON.stringify(PF_FILE(['ensemble', ...grunts(24)], grunts(5)))), pf: { ...PF_FILE(['ensemble', ...grunts(24)], grunts(5)).pf, grit: { ...PF_FILE(['ensemble', ...grunts(24)], grunts(5)).pf.grit, cacophony_choices: [{ id: 1, name: 'Mystery', params: [1], text: 'x' }] } } })
     const mystery = resolveStageBuff(odd, 'Mystery')
     expect(mystery).toMatchObject({ known: false, effects: [] })
     expect(PureFiction.notes(odd, { buff: mystery }).notModelled.join(' ')).toMatch(/Cacophony 1 "Mystery" \(binding unknown\) has no effects .* not applied/)
