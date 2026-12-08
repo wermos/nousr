@@ -316,6 +316,19 @@ describe('super armor', () => {
     expect(turns).toEqual([100])
   })
 
+  it('its reduction multiplies with the kits final-DMG boosts (AllDamageReduce; review-sw4-conductor CD-R3)', () => {
+    // A kit's +100% inside the kernel's FINAL_DMG sum: 1,000 x 2 x 0.5 = 1,000 (summed it would be 1,000 x (1 + 1 - 0.5) = 1,500).
+    const boosted: DamageKernel = {
+      actionDamage: (request: DamageRequest) => {
+        const sum = (stat: string) => (request.injectedBuffs ?? []).filter((b) => b.stat === stat).reduce((s, b) => s + b.value, 0)
+        return fakeResult({ BASIC: [{ damage: 1000 * (1 + 1 + sum('FINAL_DMG')) * (1 + sum('VULNERABILITY')), scaling: 1 }], BREAK: [{ damage: 0 }] })
+      },
+    }
+    const { b } = battle([[enemy('boss', 10_000, [armor], {}, { toughness: 60, spd: 100 })]], { cycles: 1, kernel: boosted })
+    b.run()
+    expect(b.enemies.hp('enemy1')).toBeCloseTo(9000, 6)
+  })
+
   it('without it the same fight takes 3,000', () => {
     const { b } = battle([[enemy('boss', 10_000, [], {}, { toughness: 60, spd: 100 })]], { cycles: 3 })
     b.run()

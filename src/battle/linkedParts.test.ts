@@ -250,6 +250,19 @@ describe('charge-state', () => {
     expect(log.slice(11, 13)).toEqual(['825 charging', '900 4000 T870'])
   })
 
+  it('its reduction multiplies with the kits final-DMG boosts (AllDamageReduce; review-sw4-conductor CD-R3)', () => {
+    // A kit's +100% inside the kernel's FINAL_DMG sum: 1,000 x 2 x 0.1 = 200 per hit while charging (summed: 1,000 x (1 + 1 - 0.9) = 1,100).
+    const boosted: DamageKernel = {
+      actionDamage: (request: DamageRequest) => {
+        const sum = (stat: string) => (request.injectedBuffs ?? []).filter((b) => b.stat === stat).reduce((s, b) => s + b.value, 0)
+        return fakeResult({ BASIC: [{ damage: 1000 * (1 + 1 + sum('FINAL_DMG')) * (1 + sum('VULNERABILITY')), scaling: 1 }], BREAK: [{ damage: 0 }] })
+      },
+    }
+    const b = battle(enemy('boss', 10_000, [charge()], {}, { spd: 100, toughness: 900 }), { cycles: 1, kernel: boosted })
+    b.run()
+    expect(b.enemies.hp('enemy1')).toBeCloseTo(9800, 6)
+  })
+
   it('hits on its linked summons lower the counter (and, shared, its HP); the reduction is its own (the summons take full DMG)', () => {
     // Every Basic on the R Arm: 1,000 off the boss's HP from the start (the Arm has no reduction). Full after the AV-500 turn; the
     // counter (3,000) ends with the AV-800 hit on the Arm: 10,000 - 8 x 1,000 - 1,500 = 500.

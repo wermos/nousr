@@ -369,14 +369,20 @@ export class EnemyMechanics {
   }
   private readonly barrierTimers = new Map<UnitId, string>()
 
-  /** Kernel buffs for hits on `enemy`: super armor's DMG reduction while unbroken, its DMG taken while broken; a charge state's reduction. */
+  /**
+   * Kernel buffs for hits on `enemy`: super armor's DMG reduction while unbroken, its DMG taken while broken; a charge state's reduction.
+   * The DMG reductions (tally state, super armor, charge state) are FINAL_DMG_MULTIPLY: all three are AllDamageReduce in the configs
+   * (`MMonster_W5_Ranger_00_AllDamageReduce_IF`, `MMonster_W4_PolluxPart_00_IF_MinionsSuperArmor` / `MCommon_MinionsSuperArmor_IF`,
+   * `MCommon_Monster_AllDamageReduce`), which the game multiplies with every other reduction (framework conductor-dmg-gap.md: Steadfast
+   * x Lasting Antibac measured), not a term of the kernel's FINAL_DMG sum that kits' final-DMG boosts add to (review-sw4-conductor CD-R3).
+   */
   injectedBuffs(enemy: UnitId, element?: Element): InjectedBuff[] {
     const out: InjectedBuff[] = []
     const { enemies } = this.battle
     if (!enemies.known(enemy)) return out
     const tally = this.tallies.get(enemy)
     if (tally?.inState === true && tally.def.dmgReduction > 0) {
-      out.push({ stat: 'FINAL_DMG', value: -tally.def.dmgReduction, target: 'team', label: 'Enemy tally state (DMG reduction)' })
+      out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -tally.def.dmgReduction, target: 'team', label: 'Enemy tally state (DMG reduction)' })
     }
     if (tally !== undefined && !tally.inState && tally.debuffTurns > 0) {
       if (tally.def.debuffDmgTaken > 0) out.push({ stat: 'VULNERABILITY', value: tally.def.debuffDmgTaken, target: 'team', label: 'Enemy tally state exit (DMG taken)' })
@@ -389,11 +395,11 @@ export class EnemyMechanics {
       const broken = summoner !== undefined && enemies.has(summoner) && enemies.isBroken(summoner)
       if (broken) {
         if (x.brokenDmgTaken > 0) out.push({ stat: 'VULNERABILITY', value: x.brokenDmgTaken, target: 'team', label: 'Enemy super armor (broken)' })
-      } else if (x.dmgReduction > 0) out.push({ stat: 'FINAL_DMG', value: -x.dmgReduction, target: 'team', label: 'Enemy super armor (DMG reduction)' })
+      } else if (x.dmgReduction > 0) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -x.dmgReduction, target: 'team', label: 'Enemy super armor (DMG reduction)' })
     }
     const run = this.charges.get(enemy)
     if (run?.protections === true && run.def.dmgReduction > 0) {
-      out.push({ stat: 'FINAL_DMG', value: -run.def.dmgReduction, target: 'team', label: 'Enemy charge state (DMG reduction)' })
+      out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -run.def.dmgReduction, target: 'team', label: 'Enemy charge state (DMG reduction)' })
     }
     out.push(...this.traitBuffs(enemy))
     // Death blasts' DEF reduction (`DeathBlast.defDown`), one per blasting enemy, at most 100% in all.

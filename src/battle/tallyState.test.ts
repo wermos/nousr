@@ -199,6 +199,20 @@ describe('tally-state', () => {
     expect(other.enemies.toughness('enemy2')).toBe(600)
   })
 
+  it('its reduction multiplies with the kits final-DMG boosts (AllDamageReduce; review-sw4-conductor CD-R3)', () => {
+    // A kit's +100% inside the kernel's FINAL_DMG sum: 1,000 x 2 x 0.25 = 500 (summed: 1,000 x (1 + 1 - 0.75) = 1,250).
+    const boosted: DamageKernel = {
+      actionDamage: (request: DamageRequest) => {
+        const sum = (stat: string) => (request.injectedBuffs ?? []).filter((b) => b.stat === stat).reduce((s, b) => s + b.value, 0)
+        return fakeResult({ BASIC: [{ damage: 1000 * (1 + 1 + sum('FINAL_DMG')) * (1 + sum('VULNERABILITY')), scaling: 1 }], BREAK: [{ damage: 0 }] })
+      },
+    }
+    const b = battle(one(tally(['Fire'])), striker('Ice'), { ...at('guard'), cycles: 1, kernel: boosted })
+    const d = hits(b)
+    b.run()
+    expect(d.find((x) => x.enemy === 'enemy2')!.damage).toBeCloseTo(500)
+  })
+
   it('leaves after `count` attacks that hit it (perAttack each), at the end of the filling attack', () => {
     const b = battle(one(tally(['Fire'])), striker('Ice'), { ...at('guard'), cycles: 3 })
     const states: [number, boolean][] = []
