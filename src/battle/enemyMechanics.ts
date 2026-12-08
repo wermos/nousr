@@ -881,11 +881,17 @@ export class EnemyMechanics {
     if (run.def.summonsExtraActions > 0) {
       for (const id of enemies.ids) if (enemies.summonerOf(id) === owner) enemies.grantOneMorePerTurn(id, run.def.summonsExtraActions)
     }
-    const timer = this.timerId(owner)
-    if (run.def.summonTimerDelay > 0 && timeline.has(timer) && !timeline.isSuspended(timer)) timeline.delay(timer, run.def.summonTimerDelay)
     const id = this.countdownId(owner)
     if (!this.battle.isBattleEvent(id)) this.battle.addBattleEvent({ id, baseSpd: run.def.countdownSpd, takeTurn: () => this.endRage(owner, run) })
     else timeline.resume(id, { gauge: ACTION_GAUGE })
+    // The countdown's OnAdd (BattleEventAbility_Monster_Lycan_Rage): its own gauge full, then the summon timer's next turn SET to the
+    // countdown's + `summonTimerAfterCountdown` AV (framework ledger 128). A set, not a delay: a timer due later comes then too.
+    const timer = this.timerId(owner)
+    if (timeline.has(timer) && !timeline.isSuspended(timer)) {
+      const change = ((timeline.av(id) + run.def.summonTimerAfterCountdown) * timeline.spd(timer) - timeline.gauge(timer)) / ACTION_GAUGE
+      if (change > 0) timeline.delay(timer, change)
+      else if (change < 0) timeline.advance(timer, -change)
+    }
   }
 
   /** Its own part ends (a Weakness Break, the rage's end): SPD, pattern (its own from the start: AIFlag 1), counter. */

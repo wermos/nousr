@@ -443,10 +443,11 @@ export interface ClearSummons {
 /**
  * `rage-state` (2026-12-07, framework ledger 74; Hoolay's "Warhead Moon Rage" / "Moonhowl Lupus"): the enemies' attacks are counted while
  * it stands and no rage is on; after the `triggerAttacks`-th, after that action, it enters the rage: it acts at once, its SPD is up by
- * `spdPct` (by its phase; the last entry for later phases), its turns follow `pattern` from the start, its summon timer's next turn is
- * pushed back by `summonTimerDelay` of a gauge, its summons on the field (and those that come during the rage) take
- * `summonsExtraActions` more actions every turn, and a countdown battle event (SPD `countdownSpd`, first turn after a full gauge) ends
- * the rage at its turn. Its Weakness Break ends its own part (SPD, pattern, counter); its phase change ends the rage and restarts the
+ * `spdPct` (by its phase; the last entry for later phases), its turns follow `pattern` from the start, its summons on the field (and
+ * those that come during the rage) take `summonsExtraActions` more actions every turn, and a countdown battle event (SPD `countdownSpd`,
+ * first turn after a full gauge) ends the rage at its turn; its summon timer's next turn is then SET to `summonTimerAfterCountdown` AV
+ * after the countdown's first turn (local fork 2026-12-09, framework ledger 128: the countdown's OnAdd sets the Pack's ActionDelay to its
+ * own + 0.1; before, read as a 0.1-gauge delay). It is a set, not a delay: a timer that was due later still comes then. Its Weakness Break ends its own part (SPD, pattern, counter); its phase change ends the rage and restarts the
  * count; its defeat ends it. `counter` (Irate): starts at `start` in the rage; each enemy attack adds `perEnemyAttack` (`perOwnAttack`
  * more for its own), each ally action that attacks takes `perAllyAttack` off while it is below `max`; at `max`, after the action, it
  * uses `attack` at once and the counter is 0; taken to 0 by an ally from above 0, after the action: it is delayed `atZero.delay` of a
@@ -458,7 +459,7 @@ export interface RageState {
   spdPct: readonly number[]
   pattern: readonly string[]
   countdownSpd: number
-  summonTimerDelay: number
+  summonTimerAfterCountdown: number
   summonsExtraActions: number
   counter?: {
     start: number
@@ -962,13 +963,13 @@ export function parseInteractions(
         }
         const e: RageState = {
           kind: 'rage-state', triggerAttacks: need('trigger_attacks', 1), spdPct: spdPct.map((x) => x ?? 0), pattern, countdownSpd: need('countdown_spd'),
-          summonTimerDelay: need('summon_timer_delay'), summonsExtraActions: need('summons_extra_actions'), ...(counter !== undefined && { counter }), ...src,
+          summonTimerAfterCountdown: need('summon_timer_after_countdown'), summonsExtraActions: need('summons_extra_actions'), ...(counter !== undefined && { counter }), ...src,
         }
         if (!(e.countdownSpd > 0)) problems.push(`${where}.countdown_spd must be above 0`)
         out.push(e)
         readings.push(`${key}: after the ${e.triggerAttacks}th enemy attack it enters its rage: acts at once, SPD +${e.spdPct.map((x) => `${round(x * 100)}%`).join(' / ')} (by phase), ` +
-          `turns ${e.pattern.join(', ')}; its summons take ${e.summonsExtraActions} extra action(s) a turn; its summon timer is pushed back ${round(e.summonTimerDelay * 100)}%; ` +
-          `a countdown (SPD ${round(e.countdownSpd)}) ends it` +
+          `turns ${e.pattern.join(', ')}; its summons take ${e.summonsExtraActions} extra action(s) a turn; a countdown (SPD ${round(e.countdownSpd)}) ends it ` +
+          `and its summon timer's next turn comes ${round(e.summonTimerAfterCountdown)} AV after the countdown's` +
           (counter !== undefined ? `; Irate ${counter.start} -> ${counter.max}: +${counter.perEnemyAttack} per enemy attack (+${counter.perOwnAttack} its own), -${counter.perAllyAttack} per ally attack; ` +
             `at ${counter.max} it uses ${counter.attack} at once; at 0 by an ally it loses ${counter.atZero.toughness} Toughness, is delayed ${round(counter.atZero.delay * 100)}% and Irate is ${counter.atZero.reset}` : ''))
         break

@@ -872,7 +872,10 @@ Rage after the 6th enemy attack of the wave and later uses Lupine Chase.
    (~57 AV) the Pack's entry on the Action Order reads **~39** (95.2 - 56.8, rounded up); with scaling it would read ~16. **Countdown half seen (framework recording 2026.12.08 20.04.39, ledger 127):** at the rage start the countdown's entry first read **96** (95.2 unscaled; ~72 scaled).
    The Pack's own number was not shown; its Action Order position after Hoolay's first turn (after every ally's first turn and Mem) fits 95.2. Still open: the number.
    Also seen: at the rage start the Pack's entry moved from next after Hoolay to past the wave's cycle marker and no second wolftrooper came by phase 2;
-   NouSR delays it only 0.1 gauge (`summon_timer_delay`) and summons one ~10 AV later. Not decoded (open).
+   **Decoded 2026-12-09 (framework ledger 128):** the countdown's OnAdd (`BattleEventAbility_Monster_Lycan_Rage`) sets the Pack's
+   ActionDelay to the countdown's own (a full gauge, 95.2 AV) + 0.1, so the Pack's next turn comes right after the countdown's
+   (`summon_timer_after_countdown`; NouSR read it as a 0.1-gauge delay before). **Check (prediction):** after a rage start, the two wolf
+   entries (countdown, then the Pack) stand side by side on the Action Order and the Pack summons right after the rage ends by its countdown.
 7. **What counts toward Moon Rage (MR1).** Every enemy attack (a skill that deals DMG) while Hoolay stands and no rage is on; the count
    restarts after each rage and at Hoolay's phase change. Actions without DMG (Performance Rehearsal, a summon) do not count. Seen (framework recording 2026.12.08 20.04.39, ledger 127): Gnaw,
    Fang, Severed Iron, Gnaw, Fang, Decimation = 1/6 to 6/6, the summon and the period's Aha turn not counted, 0/6 after the phase change.
