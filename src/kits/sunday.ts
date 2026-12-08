@@ -54,10 +54,10 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   summon entity), not whether the summon is on the field this turn.
  * - Sunday being the target of his own Ultimate gives him the energy and, if still unspent, the Technique's buff (data, review SU-3),
  *   nothing else (the text excludes him from The Beatified).
- * - "Their summon" is read from `Battle.summonsOf(ally)`: Dan Heng PT's Souldragon is registered under DHPT, so a Skill on his
- *   Bondmate does not pull it and a Skill on DHPT does; the data has it the other way round (review DH-2 / SU-1, a design call in the
- *   engine's summon ownership; assumption DH-A2, IN-GAME CHECK DH-IG2). The static "has a summon" list below likewise prices a Skill
- *   on DHPT with the +50% the game would not give (SU-4; very low, zero level delta at max levels).
+ * - (Modelled since 2026-12-08: "their summon" = the summons the target holds, `Battle.summonsHeldBy`, so a Skill on Dan Heng PT's
+ *   Bondmate pulls the Souldragon and one on DHPT does not, as the data says; review DH-2 / SU-1, assumption DH-A2, IN-GAME CHECK
+ *   DH-IG2 confirms.) The static "has a summon" list below still prices a Skill on DHPT with the +50% the game would not give (SU-4;
+ *   very low, zero level delta at max levels).
  * - The Beatified reads his CRIT DMG with every buff the kernel knows on him, teammates' in-combat buffs included (SER 4-pc, Broken Keel);
  *   the data reads `CriticalDamageBase`, whose content we cannot see (review SU-2, assumption SU-A1, IN-GAME CHECK SU-IG1).
  */
@@ -227,8 +227,16 @@ export const Sunday: Kit = {
               // The ally and their summon act at once, unless the ally follows the Path of Harmony.
               if (battle.member(ally).kit.path !== 'Harmony') {
                 timeline.advance(ally, 1)
-                // IN-GAME CHECK: the text says "their summon"; memosprites are read as included.
-                for (const summon of [...battle.summonsOf(ally), ...battle.memospritesOf(ally)]) if (timeline.has(summon)) timeline.advance(summon, 1)
+                // Data (Avatar_Sunday_10_Ability): two SetActionDelayNearTarget, NearType After the target, on the target's
+                // `GetServantAndDummyCharacter`: its memosprites and the battle events it holds, including ones another character
+                // created (`- ...RemoveNonSelfCreateBattleEvent`: Dan Heng PT's Souldragon on his Bondmate; review DH-2 / SU-1).
+                // So: the summons the target holds (`summonsHeldBy`, else their owner's) and its memosprites, right after it (a
+                // later advance group goes after the target; a summon already at 0 still goes in front, an approximation).
+                const followers = [...battle.summonsHeldBy(ally), ...battle.memospritesOf(ally)].filter((u) => timeline.has(u))
+                if (followers.length > 0) {
+                  timeline.newAdvanceGroup()
+                  for (const summon of followers) timeline.advance(summon, 1)
+                }
               }
             })
           },

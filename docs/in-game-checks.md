@@ -645,8 +645,8 @@ these readings; the IDs are the reviews' (framework `validation/review-inherited
 7. **HY-C2 Take Sky in Hand.** In After Rain, an enemy AoE on 3-4 allies: Ica's HP drop (NouSR now 4% once) and the green numbers on an
    unhurt ally (one team heal).
 8. **DH-IG2 Souldragon belongs to the Bondmate.** DHPT + Sunday: DHPT Skill on X, then Sunday Skill on X: does the Souldragon jump to
-   right after X? Then Sunday Skill on DHPT: does it move? NouSR (not changed, an engine call): no on X, yes on DHPT; the data says
-   the reverse.
+   right after X? Then Sunday Skill on DHPT: does it move? NouSR since 2026-12-08 (framework review DH-2 / SU-1, Sunday's
+   `SetActionDelayNearTarget` After the target on its held battle events): yes on X, right after X; no on DHPT, as the data says.
 9. **DH-IG3 Ultimate stacking.** Two DHPT Ultimates before the Souldragon acts: the number on its action-bar icon. NouSR now 4 (2 + 2).
 10. **DH-IG4 Empyreanity is live.** DHPT Skill on Archer; Archer's ATK before and after a team ATK buff reaches DHPT (Robin's
     Ultimate): NouSR now adds 15% of DHPT's ATK gain on top of Robin's buff on Archer.

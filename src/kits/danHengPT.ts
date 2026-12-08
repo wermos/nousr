@@ -98,11 +98,10 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   first Skill against 0.2 x ATK + 400 and x1.22, and whether the 300% cap scales too).
  * - The Souldragon is the BONDMATE's battle event in the data (`SpecifyCaster` = the Skill's target, `ChangeBattleEventOwner` on each
  *   new Bondmate; review DH-2), so Sunday's Skill on the Bondmate pulls it and his Skill on DHPT does not. Here it is a summon owned by
- *   him (`SummonSpec.owner`), so Sunday's Skill (`Battle.summonsOf`) gets it the wrong way round. Moving the owner is an engine change
- *   (`Battle.ownerOf` feeds Phainon's turn owner, equipment and ally-ability triggers), a design call: assumption DH-A2, IN-GAME CHECK
- *   DH-IG2. Since 2026-12-07 the kit records the Bondmate as its battle-event holder (`SummonSpec.holder`, `Battle.summonsHeldBy`),
- *   which only Phainon's transformation reads (who leaves the field: framework ledger 90, the user's recordings); Sunday could read it
- *   too once DH-IG2 is settled.
+ *   him (`SummonSpec.owner`: `Battle.ownerOf` feeds Phainon's turn owner, equipment and ally-ability triggers), and since 2026-12-07
+ *   the kit records the Bondmate as its battle-event holder (`SummonSpec.holder`, `Battle.summonsHeldBy`). Two readers use the holder:
+ *   Phainon's transformation (who leaves the field: framework ledger 90, the user's recordings) and, since 2026-12-08, Sunday's Skill
+ *   (its config moves the target's held battle events, ones others created included). Assumption DH-A2, IN-GAME CHECK DH-IG2 confirms.
  * - Shields and the dispel reach characters only; the data's targets (`@AllLightTeam`) include memosprites (DH-10; none in his teams).
  *
  * Cyrene's "Ode to Earth" (`node tools/gamedata/kit-text.mjs 1415`, the skill for teammate Dan Heng PT, Lv6 / Lv7 at Cyrene E3): while
