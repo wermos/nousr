@@ -773,6 +773,53 @@ describe('Dan Heng PT: which Souldragon turns are Follow-Up ATKs, and how many h
   })
 })
 
+// Re-review 2026-12-08 test gaps (mutations M3, M4, M5 survived there).
+describe('Dan Heng PT: re-review test gaps (2026-12-08)', () => {
+  it('M4: a new Bondmate moves the Souldragon with its partly-run gauge (not recreated with a full one)', () => {
+    const { battle, act } = setup()
+    act.skill!.use('dps')
+    // The Bondmate attacks: Sylvanity advances the Souldragon 15% (gauge 8,500).
+    battle.member('dps').instance.actions.basic!.use()
+    expect(battle.timeline.gauge(DRAGON)).toBe(8_500)
+    act.skill!.use('sup')
+    expect(battle.summonsHeldBy('sup')).toEqual([DRAGON])
+    expect(battle.timeline.gauge(DRAGON)).toBe(8_500)
+  })
+
+  it('M5: a Bondmate action that hits no enemy gives no Sylvanity energy or advance', () => {
+    const Buffer: Kit = {
+      characterId: 'ally',
+      path: 'Harmony',
+      element: 'Ice',
+      maxEnergy: 0,
+      create: (b, self) => ({
+        actions: { basic: { kind: 'basic', canUse: () => true, use: () => b.performAction(self.key, 'basic', 'basic', () => b.gainSkillPoints(1)) } },
+        attackerState: () => ({}),
+        teammateState: () => ({}),
+      }),
+    }
+    const { battle, act } = setup({ members: [dhpt(), { ...ally('dps'), kit: Buffer }, ally('sup')] })
+    act.skill!.use('dps')
+    expect(battle.party.get('dhpt').energy).toBe(30)
+    battle.member('dps').instance.actions.basic!.use()
+    expect(battle.party.get('dhpt').energy).toBe(30)
+    expect(battle.timeline.gauge(DRAGON)).toBe(10_000)
+  })
+
+  it('M3: at E2 a shield-only (unenhanced) turn gives the plain shields, not doubled', () => {
+    const { battle, act } = setup({ eidolon: 2 })
+    act.skill!.use('dps')
+    // Skill shield 1,000 each (E2 has the Lv10 Skill). The first Souldragon turn is unenhanced: talent 10% x 3000 + 200 = 500 on
+    // everyone, Sublimity 5% x 3000 + 100 = 250 on the first-tied lowest (dhpt). Doubled would be 1,000 / 500.
+    const after: number[][] = []
+    battle.timeline.bus.on('turnEnd', (t) => {
+      if (t.unit === DRAGON && after.length === 0) after.push(['dhpt', 'dps', 'sup'].map((k) => battle.party.shield(k)))
+    })
+    battle.run()
+    expect(after[0]).toEqual([1750, 1500, 1500])
+  })
+})
+
 describe('Dan Heng PT: E1 and a Bondmate who changes after the Ultimate', () => {
   it('the RES PEN switch is on only for the Bondmate that holds the buff', () => {
     const { battle, act } = setup({ eidolon: 1 })

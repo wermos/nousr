@@ -476,6 +476,15 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
             use: () => {
               battle.performAction(me, 'ultimate', 'ultimate', () => {
                 party.setEnergy(me, 0)
+                // E1 first: `MAvatar_DanHengPT_00_Rank01_Onlisten` fires OnBeforeSkillUse (Ultra), so the Skill Point and the Bondmate's
+                // RES PEN come before the Ultimate's hits, E6's Additional DMG included (re-review 2026-12-08 item 4, F5).
+                if (e >= 1) {
+                  battle.gainSkillPoints(1)
+                  // E1: on the Bondmate when the Ultimate is used. With no Bondmate there is nobody to give it to.
+                  if (bondmate !== undefined && !party.get(bondmate).downed) {
+                    timeline.modifiers.apply({ id: E1_MODIFIER, target: bondmate, source: me, duration: { turns: E1_TURNS, tick: 'turnEnd' } })
+                  }
+                }
                 const currentAtk = atk()
                 battle.attack({
                   attacker: me,
@@ -484,16 +493,9 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
                 })
                 shieldAll(s.ultShield, currentAtk)
                 party.gainEnergy(me, ULT_ENERGY)
-                // E6: the Bondmate deals Additional DMG to all enemies. IN-GAME CHECK: after his Ultimate's own damage and before
-                // E1's RES PEN lands on the Bondmate (both trigger on the Ultimate; the text gives no order).
+                // E6: the Bondmate deals Additional DMG to all enemies, after his Ultimate's own damage (`Skill03_Phase02` order),
+                // with E1's RES PEN already on the Bondmate (above).
                 if (e >= 6) bondmateAdditional([{ shape: 'aoe', scaling: E6_ADDITIONAL }])
-                if (e >= 1) {
-                  battle.gainSkillPoints(1)
-                  // E1: on the Bondmate when the Ultimate is used. With no Bondmate there is nobody to give it to.
-                  if (bondmate !== undefined && !party.get(bondmate).downed) {
-                    timeline.modifiers.apply({ id: E1_MODIFIER, target: bondmate, source: me, duration: { turns: E1_TURNS, tick: 'turnEnd' } })
-                  }
-                }
                 // Data (`Skill03_Phase02`, review DH-3): every Ultimate ADDS 2 (+2 at E2) to his count, up to 99, Souldragon or not.
                 enhancedLeft = Math.min(MAX_ENHANCED_ACTIONS, enhancedLeft + ENHANCED_ACTIONS + (e >= 2 ? E2_ENHANCED_ACTIONS : 0))
               })

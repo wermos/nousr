@@ -344,8 +344,10 @@ describe('the Bondmate\'s Additional DMG is priced as an extra hit in the Bondma
     e6.act.ultimate!.use()
     const ult = extras(e6)
     expect(ult).toHaveLength(3)
-    // The E6 Additional DMG is dealt inside the Ultimate, before E1's RES PEN is applied (IN-GAME CHECK in the kit).
-    const e6Price = priced(e6, 3.3, { e6Buffs: true }, 3)
+    // The E6 Additional DMG is dealt inside the Ultimate, with E1's RES PEN already on (E1 fires OnBeforeSkillUse: re-review
+    // 2026-12-08 item 4); without it the price is lower.
+    const e6Price = priced(e6, 3.3, { e6Buffs: true, e1ResPen: true }, 3)
+    expect(priced(e6, 3.3, { e6Buffs: true, e1ResPen: false }, 3)).toBeLessThan(e6Price)
     console.log(`E6 330% on 3 enemies: ${ult[0]!.damage} vs Fribbels extra hit ${e6Price}`)
     for (const d of ult) {
       expect(d.scaling).toBe(3.3)
