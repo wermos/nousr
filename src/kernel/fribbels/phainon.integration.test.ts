@@ -9,7 +9,7 @@ import { ArcadiaOfWovenDreams } from '../../equipment/arcadiaOfWovenDreams'
 import { createRegistry, EQUIPMENT, resolveEquipment } from '../../equipment/index'
 import { ThusBurnsTheDawn } from '../../equipment/thusBurnsTheDawn'
 import { WavestriderCaptain } from '../../equipment/wavestriderCaptain'
-import { khaslanaClockId, Phainon, phainonScalings } from '../../kits/phainon'
+import { BIDE_MODIFIER, khaslanaClockId, Phainon, phainonScalings } from '../../kits/phainon'
 import { Sunday } from '../../kits/sunday'
 import type { DamageKernel, DamageRequest, DamageResult, KernelBuild } from '../types'
 import { FribbelsKernel } from './fribbelsKernel'
@@ -246,5 +246,40 @@ describe('Phainon through the real kernel', () => {
     }
     close(kernel.actionDamage(one).hits.BASIC![0]!.damage, kernel.actionDamage(zero).hits.BASIC![0]!.damage)
     expect(sundayIn(none).lightConeConditionals).toEqual({ dmgBuffStacks: 0 })
+  })
+})
+
+describe("Phainon's own numbers that Fribbels gates or does not hold (framework review-phainon-1408-2026-12-08)", () => {
+  it("BaseSpeed (the countdown's speed, PH-H): the kernel's base SPD is 94 + Thus Burns the Dawn's AbilityProperty BaseSpeed 12 = 106", () => {
+    // AvatarPromotionConfig SpeedBase 94; EquipmentSkillConfig 23044 Level 1 AbilityProperty BaseSpeed 12. The scenario runner gives
+    // the member `stats.baseSpd` = this `baseSPD` (src/run/run.ts), which the kit reads for the countdown.
+    const unit = (lightConeId: string) => ({ characterId: '1408', lightConeId, eidolon: 1, superimposition: 1 })
+    expect(kernel.basicStats(unit('23044'), phainonBuild).baseSPD).toBe(106)
+    // In the Name of the World (23004): no BaseSpeed property.
+    expect(kernel.basicStats(unit('23004'), phainonBuild).baseSPD).toBe(94)
+  })
+
+  it("Bide in Flames (PH-R11): DMG +45% with a teammate Fribbels does not count as a sustain (Sunday), the same as Fribbels' own with one", () => {
+    const t = setup(1, 1)
+    t.charge()
+    t.act('phainon', 'ultimate')
+    t.act('phainon', 'bloodthorn_ferry')
+    const off = t.spy.last('1408')
+    t.battle.timeline.modifiers.apply({ id: BIDE_MODIFIER, target: 'phainon', source: 'phainon', duration: { turns: 4, tick: 'turnEnd' } })
+    t.act('phainon', 'bloodthorn_ferry')
+    const on = t.spy.last('1408')
+    // Fribbels' switch is never sent on: its 0.45 needs Hyacine or an Abundance / Preservation teammate (`teamHasSustain`).
+    expect(on.attacker.characterConditionals!.sustainDmgBuff).toBe(false)
+    const price = (r: DamageRequest) => kernel.actionDamage(r).hits.BASIC![0]!.damage
+    // With Sunday (Harmony) Fribbels' own switch adds nothing; the kit's DMG +45% does.
+    const fribbelsOnly: DamageRequest = { ...on, attacker: { ...on.attacker, characterConditionals: { ...on.attacker.characterConditionals, sustainDmgBuff: true } }, injectedBuffs: off.injectedBuffs }
+    close(price(fribbelsOnly), price(off))
+    expect(price(on) / price(off)).toBeGreaterThan(1.1)
+    // Where Fribbels does count a sustain (Fu Xuan, Preservation), the kit's injection prices exactly as Fribbels' own switch.
+    const fx = { characterId: '1208', lightConeId: '21016', eidolon: 0, superimposition: 1 }
+    const ours: DamageRequest = { ...on, teammates: [fx] }
+    const theirs: DamageRequest = { ...fribbelsOnly, teammates: [fx] }
+    close(price(ours), price(theirs))
+    expect(price(theirs)).toBeGreaterThan(price({ ...off, teammates: [fx] }) * 1.1)
   })
 })
