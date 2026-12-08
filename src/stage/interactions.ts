@@ -294,8 +294,9 @@ export interface StackCounter {
  * A standing DMG-taken reduction gated by the attack's type (local fork 2026-12-07; the Decaying Shadow's "Fleeting Veil",
  * tools/gamedata/stages/damage-reduce.mjs): every hit on it of the game AttackTypes `attackTypes` deals x(1 - `reduction`), a separate
  * multiplier (the game's Defender_AllDamageReduce). The engine maps the AttackTypes NOT listed to the hits it skips
- * (`DMG_TAKEN_ATTACK_TYPES`; Elation DMG when 'ElationDamage' is not listed); hits of a kind no AttackType names (memosprite, UNIQUE)
- * are reduced (IN-GAME CHECK DR-T1).
+ * (`DMG_TAKEN_ATTACK_TYPES`; Elation DMG when 'ElationDamage' is not listed). Memosprite skill / talent hits are AttackType `Servant`
+ * in their configs (Servant_PlayerBoyServant_30 Skill01, Aglaea's, Castorice's, Evernight's, Hyacine's, Robin's servants; framework review
+ * EA-8), so a list without Servant leaves them alone. Hits of a kind no AttackType names (UNIQUE) are reduced (IN-GAME CHECK DR-T1).
  */
 export interface DmgTakenReduction {
   kind: 'dmg-taken-reduction'
@@ -307,6 +308,7 @@ export interface DmgTakenReduction {
 /** The game's AttackType names to the kernel ability kinds of their hits (src/kernel/types.ts); Pursued = Additional DMG ('EXTRA'). */
 export const DMG_TAKEN_ATTACK_TYPES: Readonly<Record<string, readonly string[]>> = {
   Normal: ['BASIC'], BPSkill: ['SKILL'], Ultra: ['ULT'], Insert: ['FUA'], DOT: ['DOT'], Break: ['BREAK'], SuperBreak: ['SUPER_BREAK'], Pursued: ['EXTRA'],
+  Servant: ['MEMO_SKILL', 'MEMO_TALENT'],
 }
 
 export interface ImmunityFromSummons {

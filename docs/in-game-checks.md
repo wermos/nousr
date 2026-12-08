@@ -902,6 +902,8 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    Check: how long Strong Reverberation lasts (a turn skipped, or only the 70% delay) and whether Heaven's Fall comes before that ally's turn.
 9. **Fleeting Veil (FV1).** The Decaying Shadow takes x0.9 from Basic ATK, Skill, Ultimate, Follow-up, Additional DMG and Technique hits
    (AttackTypes Normal, BPSkill, Ultra, Insert, Pursued, Maze; PassiveSkill01[0]); DoT, Break, Super Break and Elation DMG are not reduced.
-   Memosprite and other hits of a kind no AttackType names are reduced (DR-T1, open). J1 per-hit values match x0.9 (Archer, Rin, Robin).
+   Memosprite skill / talent hits are AttackType Servant in their configs (Mem's Skill01, framework review EA-8), so they are not reduced;
+   Mem's part of the Enhanced Basic ATK is Normal and her Ultimate part Ultra (reduced). Hits of a kind no AttackType names (UNIQUE) are
+   reduced (DR-T1, open). J1 per-hit values match x0.9 (Archer, Rin, Robin). Check: Mem's skill on the Decaying Shadow vs another enemy.
 10. **Imprisonment (FV2), not modelled.** Its attacks may Imprison the target (`MCommon_Confine`, chance PassiveSkill01[1] = 20%, action
     delay PassiveSkill01[2] = 50%): ally crowd control.
