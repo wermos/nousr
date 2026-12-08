@@ -623,6 +623,9 @@ Rules the game text leaves open, settled by the user's own recordings (framework
   extra turn comes at once (ledger 61).
 - The Herta's Enhanced Skill: the Interpretation stack bonus is on the final all-enemy hit (ability config, ledger 60; the 175,300
   total of the 2026-12-04 check still holds).
+- An Aha Instant cannot be interrupted: Ultimates activated during it fire after all its Elation Skills (user, 2026-12-08; already
+  how `elation.ts` works). The user: "the only thing that can break an Aha Instant is the enemy HP bar depleting". Open: today an
+  Instant that clears a wave goes on against the next wave (`elation.ts` header); whether it should stop there is asked.
 - Optional enemy `data/enemies/generic-moc-blast.json` (generic-moc with a Blast); generic-moc stays the baseline.
 
 ## Fail fast on invalid numbers (local fork, 2026-12-08; framework ledger 112)
