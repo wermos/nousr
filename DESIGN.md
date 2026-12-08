@@ -625,8 +625,8 @@ Rules the game text leaves open, settled by the user's own recordings (framework
   total of the 2026-12-04 check still holds).
 - An Aha Instant cannot be interrupted: Ultimates activated during it fire after all its Elation Skills (user, 2026-12-08; already
   how `elation.ts` works). A wave cleared mid-Instant: the remaining Elation Skills carry on into the next wave (user; framework
-  recording I1, Aha Instant A2 at 1:39-1:40; as built). A boss HP bar depleted mid-Instant (user, 70% sure, to verify from the
-  recordings): the Instant pauses, the next HP bar fills, then the Instant resumes BEFORE the boss takes any action, even the one
+  recording I1, Aha Instant A2 at 1:39-1:40; as built). A boss HP bar depleted mid-Instant (user, 70% sure; supported in part
+  by framework ledger 114, the K3 recording: the boss's phase change and its buffs came only after the Instant ended): the Instant pauses, the next HP bar fills, then the Instant resumes BEFORE the boss takes any action, even the one
   tied to its phase change (which may raise its RES and the like), so the rest of the Instant hits the boss in that weaker state.
   Not built yet: today the phase change acts at once after the action that emptied the bar.
 - Optional enemy `data/enemies/generic-moc-blast.json` (generic-moc with a Blast); generic-moc stays the baseline.
