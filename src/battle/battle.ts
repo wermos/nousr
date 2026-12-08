@@ -271,10 +271,16 @@ export interface StageBattleSetup {
 /**
  * Energy a character regenerates when its hit defeats an enemy (datamine audit 2026-12 B4). Game data:
  * Config/ConfigAbility/Avatar/Avatar_Common_Ability.json `Avatar_Common_PassiveSkill` adds `Local_SPAdd` (MDF_AddValue 10) to every
- * character; its OnTriggerDeath runs `ModifySPNew AddValue` (Energy Regeneration Rate applies) on the character that landed the
- * killing blow. Memosprites have no `Local_SPAdd` (`Servant_Common_PassiveSkill`): their kills give nothing. A stage can change the
- * amount (Pure Fiction: 5, `Local_SPAdd_Modify` of BattleEvent 31001), which the generator writes as `kill_energy`
- * (tools/gamedata/stages/kill-energy.mjs).
+ * character; its OnTriggerDeath runs `ModifySPNew AddValue` (Energy Regeneration Rate applies) on the modifier's owner, the unit that
+ * landed the killing blow, once per enemy defeated. A stage can change the amount (Pure Fiction: 5, `Local_SPAdd_Modify` of
+ * BattleEvent 31001), which the generator writes as `kill_energy` (tools/gamedata/stages/kill-energy.mjs).
+ * Memosprites (local fork, 2026-12-08): every memosprite config (Config/ConfigCharacter/Servant/Servant_*_Config.json `AbilityList`:
+ * Aglaea's, Castorice's, Cyrene's, Evernight's, Hyacine's, Mem's, Robin's) runs `Avatar_Common_PassiveSkill` next to
+ * `Servant_Common_PassiveSkill` (which only removes the memosprite with its owner), and Pure Fiction re-adds its 5 to every ally a
+ * summon creates (`OnListenCharacterCreate`). So a memosprite's kill gives the same amount, and it goes to its owner: READING, the
+ * memosprite shares its owner's energy bar (configs sync every property but SPD / HP to it, `SyncPropertyExceptList`, and team-wide
+ * energy targets `AllTeammateOnlyAddSPOnceForServant`); IN-GAME CHECK KE2. No once-per-action limit: owner and memosprite killing in
+ * one action each give it per kill.
  */
 export interface KillEnergy {
   value: number
@@ -406,10 +412,10 @@ export interface AttackSpec {
   /**
    * The memosprite that deals this attack in game, when the kernel prices it as an ability of the owner that is not a `MEMO_` one
    * (local fork, 2026-12-07: Trailblazer (Remembrance)'s Ultimate is Mem's attack, priced as her `ULT`; the Mem half of her Enhanced
-   * Basic ATK is her `BASIC` hit 1). `attacker` stays the owner, who is credited. It changes no number: a kill by it is a
-   * memosprite's kill (no kill energy, `KILL_ENERGY`), as a `MEMO_` ability's is, and `attackResolved` carries it so that effects
-   * on "the memosprite attacks" (Hero of Triumphant Song) see it. Left out: the attack is the attacker's own, unless its ability
-   * starts with `MEMO_`.
+   * Basic ATK is her `BASIC` hit 1). `attacker` stays the owner, who is credited. A kill by it is a memosprite's kill
+   * (`enemyDefeated.killer.memosprite`), as a `MEMO_` ability's is: its kill energy goes to the owner like any other (`KillEnergy`,
+   * 2026-12-08), but "the wearer's kill" effects do not count it; and `attackResolved` carries it so that effects on "the memosprite
+   * attacks" (Hero of Triumphant Song) see it. Left out: the attack is the attacker's own, unless its ability starts with `MEMO_`.
    */
   dealtBy?: UnitId
 }
@@ -607,11 +613,11 @@ export class Battle {
       // A memosprite leaves with its owner. IN-GAME CHECK: assumed, as for the summon.
       for (const memosprite of [...this.memospriteMap.values()]) if (memosprite.owner === e.unit) this.removeMemosprite(memosprite.id, 'ownerDowned')
     })
-    // Energy for a kill (`KillEnergy`): the character whose hit defeated the enemy, not a memosprite's hit, not a forced defeat.
+    // Energy for a kill (`KillEnergy`): the character whose hit defeated the enemy, or whose memosprite's hit did; not a forced defeat.
     if (setup.stage !== undefined) {
       const kill = setup.stage.killEnergy ?? KILL_ENERGY
       this.timeline.bus.on('enemyDefeated', ({ killer }) => {
-        if (killer === undefined || killer.memosprite || !this.party.has(killer.unit)) return
+        if (killer === undefined || !this.party.has(killer.unit)) return
         this.party.gainEnergy(killer.unit, kill.value, { fixed: !kill.scaledByErr })
       })
     }
