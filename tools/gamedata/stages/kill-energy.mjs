@@ -4,12 +4,13 @@
 // The game's mechanism, Config/ConfigAbility/Avatar/Avatar_Common_Ability.json: `Avatar_Common_PassiveSkill` (every character)
 // adds the global modifier `Local_SPAdd` with `MDF_AddValue` 10 to the character; its `OnTriggerDeath` callback (the owner dealt a
 // killing blow; ParamEntity = the enemy, Monster 9001013 excluded) runs `ModifySPNew AddValue MDF_AddValue` on the owner. `AddValue`
-// (not `FixedAddValue`) is the Energy Regeneration Rate-scaled kind. Memosprites get `Servant_Common_PassiveSkill` instead: no
-// `Local_SPAdd`, so their kills give nothing.
+// (not `FixedAddValue`) is the Energy Regeneration Rate-scaled kind. Every memosprite config (Config/ConfigCharacter/Servant/
+// Servant_*_Config.json `AbilityList`) runs `Avatar_Common_PassiveSkill` too, so a memosprite's kill gives the same amount; the
+// engine credits it to the owner (src/battle/battle.ts `KillEnergy`, 2026-12-08: READING, a memosprite shares its owner's energy bar).
 // A stage changes it through an ability of its battle event (StageConfig `_CreateBattleEvent` -> BattleEventConfig AbilityList)
 // that adds `Local_SPAdd` again with another `MDF_AddValue` (Stacking Replace): Pure Fiction's BattleEvent 31001 binds
 // `Local_SPAdd_Modify` (FantasticStoryHard_Scoring_Ability.json) = 5 to AllLightTeam, the rule text's "50% of normal"
-// (TextMapEN 4152100066188604).
+// (TextMapEN 4152100066188604), and again to every ally a summon creates (`OnListenCharacterCreate`: memosprites too).
 import { existsSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { EXTRA_DIR, readConfig } from './data.mjs'
@@ -60,7 +61,7 @@ export function killEnergy(event) {
   const out = {
     value: base[0],
     scaled_by_err: scaled,
-    source: `${AVATAR_COMMON}: Avatar_Common_PassiveSkill AddModifier ${MODIFIER} MDF_AddValue ${base[0]}; ${MODIFIER} OnTriggerDeath ModifySPNew ${scaled ? 'AddValue (Energy Regeneration Rate applies)' : 'FixedAddValue'} on the character that landed the killing blow (memosprites: none)`,
+    source: `${AVATAR_COMMON}: Avatar_Common_PassiveSkill AddModifier ${MODIFIER} MDF_AddValue ${base[0]}; ${MODIFIER} OnTriggerDeath ModifySPNew ${scaled ? 'AddValue (Energy Regeneration Rate applies)' : 'FixedAddValue'} on the character that landed the killing blow (a memosprite's kill: to its owner)`,
   }
   for (const name of event?.AbilityList ?? []) {
     const hit = battleEventAbilities().get(name)

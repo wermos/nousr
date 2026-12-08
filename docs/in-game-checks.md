@@ -498,6 +498,13 @@ clear (wave 2 start, Yabuli 100 -> 55%; phase change, 100 -> 87%, after phase 2'
 4. **Kill Energy**: 10 (x ERR) to the character whose hit defeats an enemy, 5 in Pure Fiction; a memosprite's kill gives none
    (memosprites have no `Local_SPAdd` in the data). Check: a memosprite kill (Aglaea's Garmentmaker, Castorice's Pollux) and its
    owner's Energy before / after.
+   **Revised 2026-12-08 (DESIGN.md "Memosprite kill energy"):** every memosprite config runs `Avatar_Common_PassiveSkill` (its own
+   `Local_SPAdd`), so the engine now gives a memosprite's kill to its owner: 10 x (1 + owner's ERR), 5 x (1 + ERR) in Pure Fiction,
+   per enemy defeated, also when the owner kills in the same action. READING: the memosprite shares its owner's energy bar. Check
+   (KE2): Trailblazer (Remembrance) not at full Energy, Mem out; let Mem's Baddies! Trouble! (or her Ultimate, Mem's hit) defeat one
+   enemy that her earlier hits did not; read her Energy before and after the action. Expected (engine): + Mem's skill energy (10 x
+   (1 + ERR)) + 10 x (1 + ERR) for the kill (MoC / AS); without the kill credit only the skill energy. In Pure Fiction the kill part is
+   5 x (1 + ERR). Same with Hyacine's Little Ica (her memosprite skill energy is 5).
 5. **Seed Germ SPD** 190.08 (MonsterConfig SpeedModifyValue +12 added to the template base before the 1.32 level scaling) or 186.24
    (added after): its place on the action bar right after it appears next to a unit of known SPD.
 6. **Skill summons**: the Gryphon's Heralding the Dawn summons its 4 Eagles (first turns at 0.5 / 0.8 / 1.1 / 1.5 gauge) and sends

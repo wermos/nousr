@@ -422,7 +422,8 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   first turn after `delay` gauges, `replace` sends the earlier ones away; decoded for any monster by `stages/summons.mjs` from the
   skill's SummonMonster tasks); **kill Energy** (`BattleSetup.stage.killEnergy`, stage field `kill_energy` from
   `stages/kill-energy.mjs`: 10 x (1 + ERR), Pure Fiction 5, to the character whose hit took the enemy to 0 HP, `enemyDefeated.killer`;
-  memosprite hits and forced defeats give none); **enemy timing** (`EnemySpec.initialDelay` from MonsterTemplateConfig
+  memosprite hits and forced defeats give none; superseded 2026-12-08 for memosprites, see "Memosprite kill energy" below: a memosprite's
+  kill gives its owner the same); **enemy timing** (`EnemySpec.initialDelay` from MonsterTemplateConfig
   InitialDelayRatio, absent = 0: first turn after that many gauges at a spawn and after a MoC wave reset; `EnemyAttack.delayRatio` from
   MonsterSkillConfig DelayRatio: the turn's natural action sets the next turn that many gauges later; `Enemies.reinforce(spec, gauge)`:
   PF respawns after `pf.battle_event.respawn_delay_ratio`, 0.3). IN-GAME CHECKs: framework assumptions SG1, KE1, ID1, ID2, PR1, SS1.
@@ -509,9 +510,22 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
 - **Memosprite attacks priced on an owner's ability (2026-12-07, Trailblazer (Remembrance)).** `AttackSpec.dealtBy`: the memosprite that
   deals an attack the kernel prices as an ability of the owner that is not a `MEMO_` one (her Ultimate is Mem's `ULT` hit; Mem's half of
   her Enhanced Basic ATK is her `BASIC` hit 1). The owner stays the attacker and is credited; a kill by it is a memosprite's kill (no
-  kill energy), and `attackResolved` carries it, so "the memosprite attacks" effects see it (Hero of Triumphant Song). No number changes.
-  Tests: `src/battle/killEnergy.test.ts`. Kit, light cone (Fly Into a Pink Tomorrow) and set (Hero of Triumphant Song):
-  docs/in-game-checks.md "Trailblazer (Remembrance)".
+  kill energy; superseded 2026-12-08: its owner gets it, next item), and `attackResolved` carries it, so "the memosprite attacks"
+  effects see it (Hero of Triumphant Song). No number changes. Tests: `src/battle/killEnergy.test.ts`. Kit, light cone (Fly Into a
+  Pink Tomorrow) and set (Hero of Triumphant Song): docs/in-game-checks.md "Trailblazer (Remembrance)".
+- **Memosprite kill energy (2026-12-08, user decision to fix; framework assumption KE2, superseding KE1's memosprite part).** A kill by a memosprite (a `MEMO_` ability or
+  an attack with `dealtBy`) gives the stage's kill energy (10 x (1 + ERR), Pure Fiction 5) to its owner, as the owner's own kill does,
+  once per enemy defeated: owner and memosprite killing in one action each count (no once-per-action limit). Data: every memosprite
+  config (Config/ConfigCharacter/Servant/Servant_*_Config.json `AbilityList`: Aglaea's, Castorice's, Cyrene's, Evernight's, Hyacine's,
+  Mem's, Robin's) runs `Avatar_Common_PassiveSkill`, which adds `Local_SPAdd` to the memosprite; its `OnTriggerDeath` runs `ModifySPNew`
+  on `ModifierOwnerEntity` (the memosprite) per death. `Servant_Common_PassiveSkill` only removes the memosprite with its owner. Pure
+  Fiction's `Local_SPAdd_Modify` re-adds its 5 to `AllLightTeam` at `OnListenCharacterCreate` (a summoned memosprite). READING: the
+  memosprite's energy is its owner's (the configs sync every property but SPD / HP to it, `SyncPropertyExceptList`; team-wide energy
+  goes to `AllTeammateOnlyAddSPOnceForServant` = `AllTeammate - AllTeammate.GetServant`, Config/GlobalConfig/TargetAliasConfig.json, so
+  that a pair is not given it twice; the kits already credit memosprite Skill energy to the owner). The earlier reading ("memosprites
+  have no `Local_SPAdd`") missed the servant configs. "The wearer's kill" effects (Genius' Repose, The Seriousness of Breakfast) still
+  skip a memosprite's kill (`killer.memosprite`). Tests: `src/battle/killEnergy.test.ts`. IN-GAME CHECK: docs/in-game-checks.md
+  "Datamine audit fixes" 4.
 - **Techniques at later waves (2026-12-07).** `Battle.techniqueAffectsWave(wave)`: whether a Technique effect the config gates on
   `ByIsMazeSkillAffectCurrentWave` (an `OnEnterBattle` callback, run at every wave entry) reaches that wave: wave 1 always; a Memory of
   Chaos stage's later waves yes (two showcase recordings, Trailblazer (Remembrance)'s 50% delay at wave 2); a Pure Fiction / Apocalyptic

@@ -374,7 +374,7 @@ export function parseStage(input: unknown): Stage {
     problems.push('kill_energy must be { value (0 or more), scaled_by_err (boolean) }')
   }
   const killEnergy = ke !== undefined && num(ke.value) !== undefined && typeof ke.scaled_by_err === 'boolean' ? { value: num(ke.value)!, scaledByErr: ke.scaled_by_err } : undefined
-  if (killEnergy !== undefined) assumptions.push(`a character whose hit defeats an enemy regenerates ${killEnergy.value} Energy${killEnergy.scaledByErr ? ' (x Energy Regeneration Rate)' : ''}; a memosprite's kill gives none (game data: ${typeof ke?.source === 'string' ? ke.source : 'kill_energy'})`)
+  if (killEnergy !== undefined) assumptions.push(`a character whose hit defeats an enemy regenerates ${killEnergy.value} Energy${killEnergy.scaledByErr ? ' (x Energy Regeneration Rate)' : ''}; a memosprite's kill gives its owner the same (READING, IN-GAME CHECK KE2) (game data: ${typeof ke?.source === 'string' ? ke.source : 'kill_energy'})`)
 
   if (problems.length > 0) throw new StageError(problems)
   // Only the enemies that can appear (in a wave, or summoned by one that can) produce warnings.
