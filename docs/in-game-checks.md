@@ -359,7 +359,11 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
 - **PF wave ability.** `FantasticStory_Wave_Ability_0001` params read as [ATK +, Max HP +] (wave 3 of this period: Max HP x43). Check:
   a wave-3 minion's or Gepard's HP bar against 43 x the data HP (Gepard 1,444,452 -> ~62.1M).
 - **PF Concordant Truce damage.** 15 Imaginary Elation hits at 350% per Aha Instant, priced as a level-80 Elation hit with no Elation
-  stat and no CRIT. Check: the damage numbers of one Concordant Truce hit on a known enemy with a known Punchline count.
+  stat and no CRIT. Check: the damage numbers of one Concordant Truce hit on a known enemy with a known Punchline count. Partly seen
+  (framework ledger 67, I1 A5): 39,110 on a Cannoneer = the formula within 0.5% only with Yao Guang's Woe's Whisper (+16% DMG taken)
+  counted, which the sim leaves out (it adds only Surging Grit and the Cacophony's Elation DMG taken). Its turn in the Instant
+  (after Sparxie, before Silver Wolf LV.999, local fork 2026-12-08) is settled by the data and I1. Open: which enemy DMG-taken debuffs
+  (Woe's Whisper, Ink Splash, Mushy Shroomy's Elation Vulnerability) it takes.
 - **PF Surging Grit start.** Starts at once when Grit reaches 100 (the game inserts it after the action). "Each time Punchline is
   gained" counts one gain event (+2 Grit). Check: Grit bar after one kill outside Surging Grit (+5 kill, +2 Punchline = +7?).
 - **AS timer size.** 2,000 action value (community calculator; not in the fetched data). Check: the timer at battle start.

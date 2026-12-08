@@ -12,7 +12,7 @@ import { parseScenario } from '../scenario/load'
 import type { Rule, ScenarioStage } from '../scenario/types'
 import { loadStage, parseStage, type Stage } from '../stage/stage'
 import { STARWARD, starwardScore } from './mode'
-import { PureFiction } from './pureFiction'
+import { concordantTruceHit, PureFiction } from './pureFiction'
 import { ApocalypticShadow } from './apocalypticShadow'
 import { loadStageBuffLibrary, resolveStageBuff, stageBuffChoices } from './stageBuffs'
 import { applyEnemyEffects, paramValue, parseEffects, type StageEffect, StageEffects } from './stageEffects'
@@ -247,6 +247,78 @@ describe('Cacophony (Pure Fiction, FantasticStory_BaseAbility_2210)', () => {
     // Same kills and Surging Grit entries (Euphoria changes no Grit); Concordant Truce damage is higher.
     expect(eu.score.stats!.surging_grit).toBe(none.score.stats!.surging_grit)
     expect(eu.score.stats!.concordant_truce_damage!).toBeGreaterThan(none.score.stats!.concordant_truce_damage!)
+  })
+})
+
+describe('Concordant Truce takes its turn in the Aha Instant (ElationSkill 3050501, PriorityValue 149)', () => {
+  // Two Elation characters around Concordant Truce's 149: Sparxie's Participant ID 144 and Silver Wolf LV.999's 999 (ElationSkill.json).
+  // Each one's Elation Skill hits the primary target for the fake kernel's 1,000; the first also gains 7 Punchline in it.
+  const elationAt = (characterId: string, gain: number): Kit => {
+    const base = elationKit({ characterId })
+    return {
+      ...base,
+      create: (battle, self) => {
+        const instance = base.create(battle, self)
+        battle.elation.registerElationSkill(self.key, {
+          use: () => {
+            battle.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0 }] })
+            if (gain > 0) battle.elation.gainPunchline(gain, self.key)
+          },
+        })
+        return instance
+      },
+    }
+  }
+  const firstInstant = (queue: string[], withSw = true) => {
+    const stage = pfStage(1e9, queue, ['boss'])
+    const team = [member('sparxie', elationAt('1501', 7)), ...(withSw ? [member('sw', elationAt('1506', 0))] : [])]
+    const { battle } = run(stage, team, team.flatMap((m) => basic(m.key)), 2)
+    const fieldHp = () => battle.enemies.ids.reduce((sum, id) => sum + battle.enemies.hp(id), 0)
+    const log: { what: string, hp: number, punchline: number, field: string[] }[] = []
+    let instants = 0
+    const note = (what: string) => { if (instants === 1) log.push({ what, hp: fieldHp(), punchline: battle.elation.punchlineTakenIntoAccount(), field: [...battle.enemies.ids] }) }
+    battle.timeline.bus.on('ahaInstantStarted', (e) => { if (e.kind === 'natural') instants += 1; note('start') })
+    battle.timeline.bus.on('elationSkillStarted', ({ member: m }) => note(`${m} starts`))
+    battle.timeline.bus.on('actionUsed', (e) => { if (e.kind === 'elationSkill') note(`${e.actor} done`) })
+    battle.timeline.bus.on('ahaInstantEnded', () => { note('end'); if (instants === 1) instants = 2 })
+    battle.run()
+    return { log, stage }
+  }
+
+  it('after Sparxie (144) and before Silver Wolf LV.999 (999), priced with the Punchline then', () => {
+    const { log, stage } = firstInstant(['boss'])
+    expect(log.map((x) => x.what)).toEqual(['start', 'sparxie starts', 'sparxie done', 'sw starts', 'sw done', 'end'])
+    const at = (what: string) => log.find((x) => x.what === what)!
+    // Nothing between the Instant's start and Sparxie's skill (before 2026-12-08 the 15 hits landed here).
+    expect(at('sparxie starts').hp).toBe(at('start').hp)
+    // Sparxie's skill: her 1,000 on the boss and +7 Punchline.
+    expect(at('start').hp - at('sparxie done').hp).toBeCloseTo(1000, 6)
+    expect(at('sparxie done').punchline - at('start').punchline).toBeCloseTo(7, 9)
+    // Between Sparxie's and Silver Wolf LV.999's skills: the 15 hits of 350% Imaginary Elation DMG on the boss (its only enemy), priced
+    // with the pool as it is then (start + 7): the boss's Imaginary RES is the profile's 0 (no res_by_element entry: 0 here), level 85.
+    const boss = stage.enemies.boss!
+    const per = concordantTruceHit({ multiple: 3.5, punchline: at('sparxie done').punchline, enemyLevel: boss.profile.level, res: boss.profile.res, vulnerability: 0, broken: false, elationSkillScale: 1 })
+    expect(at('sparxie done').hp - at('sw starts').hp).toBeCloseTo(15 * per, 3)
+    expect(15 * per).not.toBeCloseTo(15 * concordantTruceHit({ multiple: 3.5, punchline: at('start').punchline, enemyLevel: boss.profile.level, res: boss.profile.res, vulnerability: 0, broken: false, elationSkillScale: 1 }), 3)
+  })
+
+  it('settles its kills before the next Elation Skill', () => {
+    // 500-HP grunts next to the boss (the field fills to 5 from the queue): the 15 hits (3 in expectation on each) kill them; they
+    // are gone before Silver Wolf LV.999's skill starts, and each took 3% of the boss's Max HP and gave 1 Punchline.
+    const { log } = firstInstant(['boss', ...grunts(40)])
+    const at = (what: string) => log.find((x) => x.what === what)!
+    const grunt = at('sparxie done').field.find((id) => id !== at('sparxie done').field[0])!
+    expect(at('sparxie done').field).toContain(grunt)
+    expect(at('sw starts').field).not.toContain(grunt)
+    expect(at('sw starts').punchline - at('sparxie done').punchline).toBeCloseTo(4, 9)
+  })
+
+  it('still comes when every participant goes before it (Sparxie alone)', () => {
+    const { log } = firstInstant(['boss'], false)
+    expect(log.map((x) => x.what)).toEqual(['start', 'sparxie starts', 'sparxie done', 'end'])
+    const at = (what: string) => log.find((x) => x.what === what)!
+    // Her 1,000, then the 15 hits before the Instant ends (at least 15 x the Punchline-0 price of one hit on a level-85 enemy).
+    expect(at('sparxie done').hp - at('end').hp).toBeGreaterThan(15 * 1000)
   })
 })
 
