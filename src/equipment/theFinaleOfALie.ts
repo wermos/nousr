@@ -18,8 +18,10 @@ import type { LightConeModule } from './equipment'
  *
  * IN-GAME CHECK: a Joint follow-up (Rin Tohsaka's, which Archer launches with her) counts as one of the wearer's Follow-Up ATKs.
  * IN-GAME CHECK: "for every 4" read as a counter reset at each grant (4, 8, 12, ... give it again), also while Umbra Devourer is up.
- * IN-GAME CHECK: the vulnerability is an effect of the wearer's buff, not a debuff on the enemies, so it does not count towards debuff
- * counts (Acheron, Pioneer Diver).
+ * SEEN IN GAME (framework ledger 130, 2026-12-09 screenshot of Hoolay's Enemy Details): the enemies DO show "Umbra Devourer" as an
+ * Unremovable debuff ("DMG taken increases by 20%"), counted in the Debuff total, with no turn counter. NOT MODELLED: the module keeps it
+ * on the wearer, so debuff counters (Silver Wolf, Pioneer Diver, Good Night and Sleep Well) do not see it; no current framework team
+ * pairs the Finale with one.
  *
  * NOT MODELLED: "Effects of the same type cannot stack" for two wearers (or another source Fribbels files under the same type): each
  * wearer's switch is given on its own.
