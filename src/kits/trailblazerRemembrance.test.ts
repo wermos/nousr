@@ -646,7 +646,7 @@ describe('the Technique at later waves (config: OnEnterBattle gated only by ByIs
 
   it('wave 2 of a stage with a mode module (Pure Fiction / Apocalyptic Shadow): no second delay, no second hit (techniqueAffectsWave)', () => {
     // A bare mode module: only its presence matters to `Battle.techniqueAffectsWave` (later waves of PF / AS: no, IN-GAME CHECK).
-    const mode: StageModeSetup = { id: 'test-mode', create: () => ({ score: () => ({ mode: 'pf', points: 0, max: 0, parts: [], paceThresholds: [], stars: 0 }) }) }
+    const mode: StageModeSetup = { id: 'test-mode', create: () => ({ score: () => { throw new Error('not scored here') } }) }
     const moc: number[] = []
     wave2Gauge(true, undefined, moc)
     expect(moc, 'without a mode: the wave-2 hit').toEqual([2])
