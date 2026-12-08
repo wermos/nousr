@@ -528,6 +528,10 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   Score table. Rules and their sources (decoded ability configs, game text, one community number) are in each module's header; the
   readings are in docs/in-game-checks.md. The mode's period ids (`MODE_PERIODS`) are not "a period with no module". Elation's
   `stageElationSkill` marks a stage Elation Skill (Concordant Truce) so a characterless Aha Instant is not "Let There Be Laughter".
+  It takes its turn in every Aha Instant by its Participant ID (local fork, 2026-12-08, framework ledger #?): `StageElationSkill.priority`,
+  for Concordant Truce 149 (ExcelOutput/ElationSkill.json 3050501, the Elation Skill of battle event 30505 that the PF base ability
+  creates), so after Sparxie (144) and before Silver Wolf LV.999 (999), as recording I1 shows; priced with the Punchline taken into
+  account then, and its kills settled before the next Elation Skill. Before, its hits landed at the Instant's start.
   `toughness: null` in a stage file (no bar) loads as `UNBREAKABLE_TOUGHNESS`.
 - **Toughness layers (2026-12-07; J3 recording, framework ledger 76).** `toughness_layers` in a stage enemy (written by the generator when
   MonsterTemplateConfig `StanceCount` > 1, with the table in its `notes`; the loader takes a whole number, 1 or more) = that many bars of

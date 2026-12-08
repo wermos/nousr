@@ -112,6 +112,22 @@ export interface ElationSkillSpec {
   use(instant: AhaInstant): void
 }
 
+/**
+ * A stage's own Elation Skill (local fork, 2026-12-08): a battle event's Elation Skill that the stage adds to every Aha Instant (Pure
+ * Fiction's Concordant Truce, battle event 30505). Not a member: no action, no Certified Banger, not in `AhaInstant.participants`.
+ */
+export interface StageElationSkill {
+  /** Its name, for messages. */
+  name: string
+  /**
+   * Its Participant ID: the `PriorityValue` of its ElationSkill row, compared with `PARTICIPANT_ID`. A character with the same value goes
+   * first (READING: no tie is known in the data).
+   */
+  priority: number
+  /** Its body, at its turn in the Instant; reads the live Punchline from `Elation.punchlineTakenIntoAccount()`. */
+  use(instant: AhaInstant): void
+}
+
 /** The Aha Instant in progress. */
 export interface AhaInstant {
   /** Numbers Instants from 1. */
@@ -158,10 +174,12 @@ export class Elation {
   private readonly skills = new Map<string, ElationSkillSpec>()
   private readonly durationBonus = new Map<string, number>()
   /**
-   * A stage's own Elation Skill that takes part in every Aha Instant (Pure Fiction's "Concordant Truce", src/modes/pureFiction.ts:
-   * run by the mode on `ahaInstantStarted`). When set, an Instant with no character participant is not "Let There Be Laughter".
+   * A stage's own Elation Skill that takes part in every Aha Instant (Pure Fiction's "Concordant Truce", src/modes/pureFiction.ts).
+   * It takes its turn in the Instant by its Participant ID like a character's (`StageElationSkill.priority`), and the enemies it
+   * defeats are settled right after it, as after a character's Elation Skill. When set, an Instant with no character participant is
+   * not "Let There Be Laughter".
    */
-  stageElationSkill: string | undefined
+  stageElationSkill: StageElationSkill | undefined
   /** Fixed Punchline amounts of the extra turns granted to Aha and not yet taken, in order. */
   private readonly pendingExtra: { fixedPunchline: number, source: string }[] = []
 
@@ -373,7 +391,16 @@ export class Elation {
         participants: [...instant.participants], punchline: this.punchlineTakenIntoAccount(), at: timeline.now,
       })
       if (instant.participants.length === 0 && this.stageElationSkill === undefined) this.warnLaughter()
+      const stage = this.stageElationSkill
+      let stageDone = stage === undefined
+      const runStage = () => {
+        stageDone = true
+        stage!.use(instant)
+        // Its kills leave (and Pure Fiction's reinforcements come) before the next Elation Skill, as after a character's action.
+        this.battle.enemies.settle()
+      }
       for (const key of instant.participants) {
+        if (!stageDone && stage!.priority < participantId(this.battle.member(key))) runStage()
         // A participant downed by an earlier skill's effects (nothing does that today) skips its skill.
         if (this.battle.party.get(key).downed) continue
         const skill = this.skills.get(key)!
@@ -385,6 +412,7 @@ export class Elation {
         })
         instant.current = undefined
       }
+      if (!stageDone) runStage()
       const amount = this.punchlineTakenIntoAccount()
       for (const key of instant.participants) {
         if (this.battle.party.get(key).downed) continue
