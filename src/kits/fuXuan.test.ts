@@ -329,6 +329,20 @@ describe('E2: a killing blow while the Matrix is up', () => {
     expect(log).toHaveLength(1)
   })
 
+  it('does not cover memosprites (Rank02 on AllTeamMemberWithUnselectable.RemoveServant), and their blow leaves the charge', () => {
+    const { battle, act } = setup({ eidolon: 2 })
+    act.skill!.use()
+    battle.party.removeRedirect('fuxuan.matrix')
+    battle.addMemosprite({ id: 'dps.sprite', owner: 'dps', name: 'sprite', maxHp: 100, baseAggro: 1, takeTurn: () => {} })
+    const log = prevented(battle)
+    battle.party.takeDamage('dps.sprite', 1e9, 'enemy1')
+    expect(battle.isMemosprite('dps.sprite')).toBe(false)
+    expect(log).toEqual([])
+    // The charge is still there for a character.
+    battle.party.takeDamage('dps', 1e9, 'enemy1')
+    expect(battle.party.get('dps').downed).toBe(false)
+  })
+
   it('does nothing without the Matrix, and below E2', () => {
     const noMatrix = setup({ eidolon: 2 })
     noMatrix.battle.party.takeDamage('dps', 1e9, 'enemy1')
@@ -381,7 +395,7 @@ describe('E2: a killing blow while the Matrix is up', () => {
     expect(matrix()).toBe(true)
   })
 
-  it('composes with the backup rule: a covered ally is held at 1 HP without using the charge; the backup is saved when its own HP runs out', () => {
+  it('composes with the backup rule: a covered ally is held at 1 HP without using the charge; the backup (a memosprite) is not saved', () => {
     const { battle, act } = setup({ eidolon: 2 })
     act.skill!.use()
     // Turn the redirect off for this check so the blow reaches the covered ally itself.
@@ -394,10 +408,13 @@ describe('E2: a killing blow while the Matrix is up', () => {
     })
     expect(battle.party.get('dps').hp).toBe(1)
     expect(battle.party.get('dps').downed).toBe(false)
-    // The backup was asked for 5 x the excess and lost it all: the guard saved it, and that was the one charge.
-    expect(log.map((l) => l.unit)).toEqual(['dps.nw'])
-    expect(battle.party.get('dps.nw').downed).toBe(false)
-    expect(battle.party.get('dps.nw').hp).toBeGreaterThan(0)
+    // The backup was asked for 5 x the excess and lost it all. It is a memosprite, which E2 does not cover (Rank02 on
+    // AllTeamMemberWithUnselectable.RemoveServant; review-fuxuan-1208-2026-12-08 item 23): it falls, and the charge is kept.
+    expect(log).toEqual([])
+    expect(battle.isMemosprite('dps.nw')).toBe(false)
+    battle.party.removeBackup?.('netherwing')
+    battle.party.takeDamage('sup', 1e9, 'enemy1')
+    expect(battle.party.get('sup').downed, 'the charge is still there for a character').toBe(false)
   })
 })
 
@@ -502,6 +519,31 @@ describe('HP Restore', () => {
     expect(read('restore_counts')).toBe(1)
   })
 
+  it("an enemy's attack finishing runs the queued restore, before that enemy's next action in the same turn (enemyAttackDone; review item 5)", () => {
+    const { battle, healed } = setup()
+    const turn = { unit: 'enemy1', serial: 903, index: 1, at: 0, cycle: 1 }
+    Object.defineProperty(battle.timeline, 'activeTurn', { get: () => turn, configurable: true })
+    battle.party.takeDamage('fx', 5500, 'enemy1')
+    expect(healed.filter((h) => h.unit === 'fx')).toHaveLength(0)
+    battle.timeline.bus.emit('enemyAttackDone', { enemy: 'enemy1', attack: 'strike' })
+    expect(healed.filter((h) => h.unit === 'fx')).toHaveLength(1)
+    expect(battle.party.get('fx').hp).toBeCloseTo(4500 + 0.9 * 5500, 6)
+  })
+
+  it("a restore queued in an enemy's turn runs when an ally's action starts (the Ultimate window), before that action's own listeners", () => {
+    const { battle, act, healed } = setup()
+    const turn = { unit: 'enemy1', serial: 904, index: 1, at: 0, cycle: 1 }
+    Object.defineProperty(battle.timeline, 'activeTurn', { get: () => turn, configurable: true })
+    battle.party.takeDamage('fx', 5500, 'enemy1')
+    let healedAtStart: number | undefined
+    battle.timeline.bus.on('actionStarted', () => {
+      healedAtStart ??= healed.filter((h) => h.unit === 'fx' && h.source === 'fx').length
+    })
+    battle.party.setEnergy('fx', 135)
+    act.ultimate!.use()
+    expect(healedAtStart).toBe(1)
+  })
+
   it('during a turn the queued restore lands at the end of the turn when she is still at 50% or less', () => {
     const { battle, healed } = setup()
     const turn = { unit: 'enemy1', serial: 901, index: 1, at: 0, cycle: 1 }
@@ -578,6 +620,18 @@ describe('E4: energy when another ally is attacked', () => {
   })
 })
 
+describe('E4 on a bounce', () => {
+  it('a bounce gives 5 x the chance the ally is hit at least once (1 - (1 - share)^hits), not 5 per expected hit', () => {
+    const volley = { id: 'volley', target: 'bounce' as const, multiplier: 1, adjacentMultiplier: 0, hits: 3, energy: 0, kind: 'attack' as const }
+    const e4 = setup({ eidolon: 4, profile: { ...profile, attacks: [...profile.attacks, volley] } })
+    e4.act.skill!.use()
+    const before = e4.battle.party.get('fx').energy
+    // Share 0.5 of a 3-hit bounce: 1.5 expected hits, hit at least once with chance 1 - 0.5^3 = 0.875 (data: once per attack).
+    e4.battle.timeline.bus.emit('allyHit', { unit: 'dps', enemy: 'enemy1', attack: 'volley', hits: 1.5, damage: 100 })
+    expect(e4.battle.party.get('fx').energy - before).toBeCloseTo(5 * 0.875, 9)
+  })
+})
+
 describe('E6: the tally of HP lost', () => {
   it('starts when the Matrix is first activated, and the Ultimate adds 200% of it as a share of her Max HP, capped at 120%', () => {
     const { battle, act, dealt, requests } = setup({ eidolon: 6 })
@@ -604,6 +658,16 @@ describe('E6: the tally of HP lost', () => {
     battle.party.takeDamage('sup', 7000, 'enemy1')
     expect(battle.party.get('fx').downed).toBe(false)
     expect(battle.member('fx').instance.quantities!.e6_tally_share!()).toBeCloseTo(1.2, 9)
+  })
+
+  it('counts nothing while the Matrix is down after its first activation (Rank06 checks the Matrix on her; review item 25)', () => {
+    const { battle, act, matrix } = setup({ eidolon: 6 })
+    act.skill!.use()
+    battle.timeline.modifiers.remove('fx', MATRIX_MODIFIER)
+    expect(matrix()).toBe(false)
+    battle.party.takeDamage('dps', 1000, 'enemy1')
+    battle.party.consumeHp('sup', 500)
+    expect(battle.member('fx').instance.quantities!.e6_tally_share!()).toBe(0)
   })
 
   it('counts HP an ally spends and the HP she loses herself, and is not kept below E6', () => {

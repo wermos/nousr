@@ -5,6 +5,7 @@ import type { EngineEvents, TurnInfo } from '../engine'
 import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
 import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest } from '../kernel/types'
+import type { StageModeSetup } from '../modes/mode'
 import { Archer } from './archer'
 import type { Kit } from './kit'
 import {
@@ -353,6 +354,19 @@ describe('Ultimate and Epic', () => {
     expect(t.q('epic')).toBe(2)
   })
 
+  it("the Ultimate's +5 energy comes after the summon (the summon resets the tally, so the +5 stays in it)", () => {
+    const t = setup(0)
+    use(t, RMC, 'skill') // first summon: 50 + 40, then +30 energy: +3 = 93
+    t.battle.removeMemosprite(MEM, 'removed')
+    t.battle.party.setEnergy(RMC, 160)
+    use(t, RMC, 'ultimate') // summon (50, tally 0), +40 Charge, then +5 energy: tally 5
+    expect(t.q('charge')).toBe(90)
+    // 5 more energy from an ally (no Energy Regeneration Rate): tally 10 -> +1%. Had the +5 come before the summon, the reset would have
+    // wiped it (tally 5 here, still 90).
+    t.battle.party.gainEnergy('a', 5)
+    expect(t.q('charge')).toBe(91)
+  })
+
   it('needs 160 energy', () => {
     const t = setup()
     t.battle.party.setEnergy(RMC, 159)
@@ -607,14 +621,15 @@ describe('review fixes (framework review RMC-R2 / R3 / R6)', () => {
 describe('the Technique at later waves (config: OnEnterBattle gated only by ByIsMazeSkillAffectCurrentWave)', () => {
   const stageEnemy = (name: string, hp: number) => ({ profile: { ...profile, id: name, hp, spd: 100 }, name, weaknesses: ['Ice' as const], rank: 'minion' as const })
   /** A Memory of Chaos stage (no mode) of two waves; wave 1 dies to her first Basic ATK. Returns wave 2's enemy gauge after the change. */
-  function wave2Gauge(techniques: boolean): number {
+  function wave2Gauge(techniques: boolean, mode?: StageModeSetup, techniqueWaves: number[] = []): number {
     const requests: DamageRequest[] = []
     const battle = new Battle({
       members: [member(RMC, TrailblazerRemembrance, 6, 50, '8008', 1.5), member('a', ally(220), 0, 10, 'ally')],
       policy: [], profile, enemyCount: 1, weaknesses: 'all', cycles: 1,
       start: { energy: 0, skillPoints: 3, techniques }, kernel: makeKernel(requests),
-      stage: { id: 'two-waves', waves: [[stageEnemy('x', 100)], [stageEnemy('y', 1e9)]], targeting: 'highest-hp' },
+      stage: { id: 'two-waves', waves: [[stageEnemy('x', 100)], [stageEnemy('y', 1e9)]], targeting: 'highest-hp', ...(mode && { mode }) },
     })
+    battle.timeline.bus.on('techniqueAttack', ({ wave }) => techniqueWaves.push(wave))
     let gauge: number | undefined
     battle.timeline.bus.on('waveStarted', ({ enemies }) => {
       gauge = battle.timeline.gauge(enemies[0]!)
@@ -627,6 +642,18 @@ describe('the Technique at later waves (config: OnEnterBattle gated only by ByIs
 
   it('wave 2 of a Memory of Chaos stage: every new enemy delayed 50% again (after the wave\'s gauge reset)', () => {
     expect(wave2Gauge(true) - wave2Gauge(false)).toBeCloseTo(5000, 6)
+  })
+
+  it('wave 2 of a stage with a mode module (Pure Fiction / Apocalyptic Shadow): no second delay, no second hit (techniqueAffectsWave)', () => {
+    // A bare mode module: only its presence matters to `Battle.techniqueAffectsWave` (later waves of PF / AS: no, IN-GAME CHECK).
+    const mode: StageModeSetup = { id: 'test-mode', create: () => ({ score: () => { throw new Error('not scored here') } }) }
+    const moc: number[] = []
+    wave2Gauge(true, undefined, moc)
+    expect(moc, 'without a mode: the wave-2 hit').toEqual([2])
+    const waves: number[] = []
+    const on = wave2Gauge(true, mode, waves)
+    expect(waves, 'with a mode: no wave-2 hit').toEqual([])
+    expect(on - wave2Gauge(false, mode)).toBeCloseTo(0, 6)
   })
 
   it('her Technique hit: 100% ATK to every enemy at battle entry and at each later MoC wave, outside any action, no Toughness', () => {

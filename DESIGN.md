@@ -528,6 +528,10 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   Score table. Rules and their sources (decoded ability configs, game text, one community number) are in each module's header; the
   readings are in docs/in-game-checks.md. The mode's period ids (`MODE_PERIODS`) are not "a period with no module". Elation's
   `stageElationSkill` marks a stage Elation Skill (Concordant Truce) so a characterless Aha Instant is not "Let There Be Laughter".
+  It takes its turn in every Aha Instant by its Participant ID (local fork, 2026-12-08, framework ledger 117): `StageElationSkill.priority`,
+  for Concordant Truce 149 (ExcelOutput/ElationSkill.json 3050501, the Elation Skill of battle event 30505 that the PF base ability
+  creates), so after Sparxie (144) and before Silver Wolf LV.999 (999), as recording I1 shows; priced with the Punchline taken into
+  account then, and its kills settled before the next Elation Skill. Before, its hits landed at the Instant's start.
   `toughness: null` in a stage file (no bar) loads as `UNBREAKABLE_TOUGHNESS`.
 - **Toughness layers (2026-12-07; J3 recording, framework ledger 76).** `toughness_layers` in a stage enemy (written by the generator when
   MonsterTemplateConfig `StanceCount` > 1, with the table in its `notes`; the loader takes a whole number, 1 or more) = that many bars of
@@ -620,7 +624,9 @@ Rules the game text leaves open, settled by the user's own recordings (framework
 - Enemy abilities give Coreflame; none while Phainon is transformed (ledger 9, 17).
 - Phainon: the transformation is one countdown at 60% (E1 66%) of base SPD 94, with the 8 extra turns spaced evenly (about 161 AV at
   E1); Khaslana keeps every team buff, frozen through the transformation (ledger 2, 3, 24; framework `phainon-design.md`). The first
-  extra turn comes at once (ledger 61).
+  extra turn comes at once (ledger 61). **Superseded 2026-12-08 (user decision, framework review PH-H):** "base SPD" is Phainon's
+  `BaseSpeed` property, 94 plus a light cone's `AbilityProperty BaseSpeed` (Thus Burns the Dawn +12): 0.66 x 106 = 69.96 SPD, about
+  143 AV at E1 (157 at E0) with the light cone; 161 AV only without it. Read from the member's `stats.baseSpd`.
 - The Herta's Enhanced Skill: the Interpretation stack bonus is on the final all-enemy hit (ability config, ledger 60; the 175,300
   total of the 2026-12-04 check still holds).
 - An Aha Instant cannot be interrupted: Ultimates activated during it fire after all its Elation Skills (user, 2026-12-08; already
@@ -637,6 +643,17 @@ A unit's turn may hold no action: Dan Heng PT's unenhanced Souldragon turn (`BE_
 Follow-Up ATK and the kit runs it without `performAction` (DHPT re-review item 1; no 'followUp' reader sees it). `Battle.takeTurn` emits
 `turnActionsDone` after the body of an enemy, summon, memosprite or battle-event turn and before the Ultimate window after it, so a
 listener that waits for "the turn's unit has acted" (Phainon's Ultimate window) opens on a turn without an action too.
+
+## Gauge-change handler (local fork, 2026-12-08; framework review PH-R8)
+
+- **Why.** The game can send action advances and delays aimed at one unit somewhere else (`RedirectActionDelayChange`) or refuse
+  them (`LockActionDelayChange`). Phainon's transformation does both: an advance on him moves the countdown event that acts next,
+  and a delay is refused. Before, `advance` / `delay` moved his frozen gauge, so Eagle of Twilight Line gave him a free 25% per
+  transformation.
+- **What.** `Timeline.setGaugeChangeHandler(id, handler | undefined)`: while set, `advance` / `delay` on `id` (after the fraction is
+  checked) call `handler({ cause, fraction })` instead of changing its gauge; cleared with `undefined` or when the unit leaves. The
+  owner decides the target (a kit: no id branches in the engine). Tests: `timeline.test.ts` ("a gauge-change handler ..."),
+  `phainon.test.ts` ("advance and delay on Phainon while transformed").
 
 ## Fail fast on invalid numbers (local fork, 2026-12-08; framework ledger 112)
 

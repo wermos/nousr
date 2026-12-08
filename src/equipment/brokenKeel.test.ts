@@ -100,6 +100,31 @@ describe('Broken Keel: the module', () => {
     expect(requests.filter((r) => r.attacker.characterId === 'w').every((r) => r.teammates.every((t) => t.teamOrnamentSet === undefined))).toBe(true)
   })
 
+  it("records the team +10% as every character's in-battle CriticalDamageBase (MRelic_310_Sub) from the battle start, at 30% only; gone when the wearer is downed", () => {
+    const battleWith = (effectRes: number) => {
+      const wearer = member('w', wearing)
+      wearer.stats.effectRes = effectRes
+      return new Battle({
+        members: [wearer, member('f')],
+        policy: [{ unit: 'w', use: 'basic', when: [] }, { unit: 'f', use: 'basic', when: [] }],
+        profile, enemyCount: 1, weaknesses: 'all', cycles: 1,
+        start: { energy: 0.5, skillPoints: 3, techniques: false },
+        kernel,
+      })
+    }
+    const on = battleWith(0.3)
+    expect(on.timeline.modifiers.critDmgBase('f'), 'not before the battle starts').toBe(0)
+    on.timeline.bus.emit('battleStart', { at: 0 })
+    expect(on.timeline.modifiers.critDmgBase('f')).toBeCloseTo(0.1, 12)
+    expect(on.timeline.modifiers.critDmgBase('w')).toBeCloseTo(0.1, 12)
+    on.party.knockDown('w')
+    expect(on.timeline.modifiers.critDmgBase('f')).toBe(0)
+
+    const off = battleWith(0.2999)
+    off.timeline.bus.emit('battleStart', { at: 0 })
+    expect(off.timeline.modifiers.critDmgBase('f')).toBe(0)
+  })
+
   it('refuses a wearer whose effectRes is unknown', () => {
     expect(() => run(undefined)).toThrow(/no stats\.effectRes/)
   })

@@ -46,7 +46,9 @@ import { StageEffects } from './stageEffects'
  * extra turn with a fixed 20 Punchline in which Elation Skill DMG is 50%.
  * CONCORDANT TRUCE (MazeBuff 3031223 = [15, 3.5, 1], _BeforeFever, battle event 30505): every enemy defeated gives 1 Punchline (any
  * team: Aha appears with Punchline); in every Aha Instant the stage's Elation Skill deals 15 hits of Imaginary Elation DMG to random
- * enemies at "DamagePercentage" 3.5.
+ * enemies at "DamagePercentage" 3.5. It takes its turn in the Instant at its Participant ID, 149 (`CONCORDANT_TRUCE_PRIORITY`, local
+ * fork 2026-12-08; before: at the Instant's start), priced with the Punchline taken into account then (the live pool on a natural
+ * turn, which kills earlier in the Instant have raised); its kills are settled before the next Elation Skill.
  *
  * APPROXIMATIONS (each a run note): the Concordant Truce hit is priced as Elation DMG of a level-80 unit with no Elation, no CRIT and
  * no DMG boost (7535.107 x 3.5 x Punchline factor x DEF x RES x DMG taken x broken), IN-GAME CHECK; its 15 hits are spread evenly
@@ -104,6 +106,15 @@ export const PF_GRIT = {
 
 /** Fribbels' ElationDamageFunction base (docs/elation.md): Elation DMG = 7535.107 x multiple x ... */
 export const ELATION_BASE = 7535.107
+/**
+ * Concordant Truce's Participant ID (local fork, 2026-12-08): FantasticStory_BaseAbility_2210_BeforeFever creates battle event 30505
+ * (FantasticStoryHard_Ability_6.json `CreateBattleEvent` EventID 30505, with Skill01_P1_HitCount / Skill01_P2_DamagePercentage);
+ * BattleEventData 30505 has SkillIDList [3050501], its config (BattleEvent_ChallengePeakBattle_Elation_01_Config.json) makes it Skill04,
+ * SkillType Elation, AutoUse; ExcelOutput/ElationSkill.json 3050501 PriorityValue 149. So it comes after Sparxie (144) and before
+ * Silver Wolf LV.999 (999) in every Aha Instant, as seen in recording I1 (framework recordings/i1-pf2028-n1-cycle1-timeline.md: the
+ * Concordant Truce hits at 0:42, 2:14, 3:24, 4:15, each after Sparxie's Elation Skill and before Silver Wolf LV.999's).
+ */
+export const CONCORDANT_TRUCE_PRIORITY = 149
 /** The Concordant Truce hits' attacker level for DEF (a level-80 unit). READING. */
 export const CONCORDANT_LEVEL = 80
 
@@ -279,7 +290,11 @@ export class PureFictionRun implements StageModeInstance, WaveController {
     scoreTargets(stage.pf, stage.id) // the stage file must have its targets (the score is paced at Starward's)
     const { timeline, elation } = battle
     battle.enemies.setController(this)
-    elation.stageElationSkill = 'Concordant Truce'
+    elation.stageElationSkill = {
+      name: 'Concordant Truce',
+      priority: CONCORDANT_TRUCE_PRIORITY,
+      use: (instant) => this.concordantTruce(elation.punchlineTakenIntoAccount(), instant.source === SURGING_GRIT_SOURCE),
+    }
     battle.addBattleEvent({
       id: SURGING_GRIT_ID,
       baseSpd: PF_GRIT.timerSpd,
@@ -298,7 +313,6 @@ export class PureFictionRun implements StageModeInstance, WaveController {
       if (reason !== 'gain' || this.surging) return
       this.addGrit(this.params.gritPerPunchline)
     })
-    timeline.bus.on('ahaInstantStarted', ({ punchline, source }) => this.concordantTruce(punchline, source === SURGING_GRIT_SOURCE))
     // The chosen Cacophony (data/stage-buffs/effects.json): after the mode's own listeners, as the game's PlusAddOns follow its base.
     this.effects = buff !== undefined && buff.effects.length > 0
       ? new StageEffects(battle, buff.effects, buff.params, buff.name, { surging: () => this.surging, addGrit: (n) => this.addGrit(n) }, buff.id)

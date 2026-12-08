@@ -485,7 +485,11 @@ describe('Ultimate and Godmode Player', () => {
     act.basic!.use()
     act.basic!.use() // Hidden MMR on exit: 100 + every Punchline gained in Godmode (the boxes' Beans)
     expect(gained).toBeGreaterThan(0)
-    close(mmr(), (100 + gained) * 0.2)
+    // The config keeps CurScore - ceil(CurScore x 0.8) (`UltraEnd_Insert`, Rank01), not 20% exactly (review-sw999-1506-2026-12-08 item 4).
+    const held = 100 + gained
+    expect(Number.isInteger(held * 0.8), 'a held amount where the rounding shows').toBe(false)
+    expect(mmr()).toBeCloseTo(held - Math.ceil(held * 0.8), 8) // Hidden MMR is tidied to 1e-9
+    expect(mmr()).toBeLessThan(held * 0.2)
     expect(self.teammateState(battle.member('a'), battle.primary).characterConditionals).toMatchObject({ e1Vulnerability: false })
   })
 
@@ -574,7 +578,7 @@ describe('SW4: the Hidden MMR factor on every hit of hers during the Enhanced Ba
     }
   })
 
-  it("a hit another kit makes her deal after her Enhanced Basic ATK (Yao Guang's Great Boon, Pearl's proc) takes the factor; after her Skill, not", () => {
+  it("a hit another kit makes her deal after her Enhanced Basic ATK (Yao Guang's Great Boon, Pearl's proc) takes the factor; after another action of hers, not", () => {
     const procs: { action: string, damage: number }[] = []
     /** Books 20% as hers after each of her actions (an `actionUsed` listener, the Great Boon's and Pearl's proc's pattern). */
     const procKit: Kit = {
@@ -597,11 +601,13 @@ describe('SW4: the Hidden MMR factor on every hit of hers during the Enhanced Ba
     act.ultimate!.use() // 120: x1.3
     procs.length = 0
     act.basic!.use()
-    act.skill!.use() // in Godmode: her Skill (SKILL hit 0, 2,000 per 100%)
-    expect(procs.map((p) => p.action)).toEqual(['alpha_wolf_instant', 'skill'])
+    // Another action of hers in Godmode (her Skill is not usable there): Honkai-DMG Demo, priced here as BASIC (520 per 100% in Godmode).
+    battle.elation.useElationSkillNow('sw', { fixedPunchline: 0, source: 'test' })
+    expect(procs.map((p) => p.action)).toEqual(['alpha_wolf_instant', 'honkai_dmg_demo'])
     // After the Enhanced Basic ATK: 20% at 520 per 100% (its price) x 1.3 (KC3: the Great Boon at 1.3 x Fribbels' price).
     close(procs[0]!.damage, 0.2 * 520 * 1.3)
-    close(procs[1]!.damage, 0.2 * 2000)
+    // Not during the Enhanced Basic ATK: no factor although Hidden MMR is still >= 120.
+    close(procs[1]!.damage, 0.2 * 520)
   })
 })
 
@@ -647,13 +653,21 @@ describe('the Zone (Top Loot Box per Skill Point an ally consumes)', () => {
     close(total(dealt, 'UNIQUE'), (700 + 20) * 0.9)
   })
 
-  it('her own Skill in Godmode counts (IN-GAME CHECK)', () => {
-    const { battle, act, dealt, give } = setup()
+  it('her Skill cannot be used in Godmode (Skill02 UsableConditions: not while she holds the Ultra modifier), and is usable again after', () => {
+    const { battle, act, dealt, give, q: quantity } = setup({ skillPoints: 5 })
     battle.elation.onBattleStart()
+    expect(act.skill!.canUse()).toBe(true)
     give(60)
     act.ultimate!.use()
-    act.skill!.use()
-    close(total(dealt, 'UNIQUE'), (700 + 20) * 0.9)
+    expect(act.skill!.canUse()).toBe(false)
+    expect(() => act.skill!.use()).toThrow(/Godmode/)
+    expect(total(dealt, 'UNIQUE'), 'no Skill Point consumed, so no box').toBe(0)
+    expect(battle.skillPoints).toBe(5)
+    act.basic!.use()
+    act.basic!.use()
+    act.basic!.use()
+    expect(quantity('godmode')).toBe(false)
+    expect(act.skill!.canUse()).toBe(true)
   })
 
   it('nothing outside Godmode, or without Certified Banger', () => {

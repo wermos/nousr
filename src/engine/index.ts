@@ -3,4 +3,4 @@ export type { EngineEvents, Handler, TurnInfo, UnitId, Unsubscribe } from './eve
 export { ModifierStore } from './modifiers'
 export type { Modifier, ModifierSpec, TickPhase, TurnDuration } from './modifiers'
 export { ACTION_GAUGE, MOC_CYCLES, Timeline } from './timeline'
-export type { CycleRules, RunOptions, Step, TurnHandler, UnitInit } from './timeline'
+export type { CycleRules, GaugeChange, GaugeChangeHandler, RunOptions, Step, TurnHandler, UnitInit } from './timeline'

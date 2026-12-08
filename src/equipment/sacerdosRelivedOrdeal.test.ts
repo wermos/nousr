@@ -138,6 +138,15 @@ describe("Sacerdos' Relived Ordeal 4-piece: the ability target is the ally the w
     expect(stacks('a')).toBe(2)
   })
 
+  it("records its CRIT DMG as the holder's in-battle CriticalDamageBase (MRelic_121_Sub): 18% per stack, for live readers", () => {
+    const { battle, use } = setup()
+    use('w', 'skill', 'a')
+    expect(battle.timeline.modifiers.critDmgBase('a')).toBeCloseTo(0.18, 12)
+    use('w', 'skill', 'a')
+    expect(battle.timeline.modifiers.critDmgBase('a')).toBeCloseTo(0.36, 12)
+    expect(battle.timeline.modifiers.critDmgBase('b')).toBe(0)
+  })
+
   it('lasts 2 of the holder\'s turns, counted at their end, and a new stack renews it (IN-GAME CHECKs)', () => {
     const { battle, use } = setup()
     use('w', 'skill', 'a')

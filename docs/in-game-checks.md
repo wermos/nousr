@@ -359,7 +359,11 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
 - **PF wave ability.** `FantasticStory_Wave_Ability_0001` params read as [ATK +, Max HP +] (wave 3 of this period: Max HP x43). Check:
   a wave-3 minion's or Gepard's HP bar against 43 x the data HP (Gepard 1,444,452 -> ~62.1M).
 - **PF Concordant Truce damage.** 15 Imaginary Elation hits at 350% per Aha Instant, priced as a level-80 Elation hit with no Elation
-  stat and no CRIT. Check: the damage numbers of one Concordant Truce hit on a known enemy with a known Punchline count.
+  stat and no CRIT. Check: the damage numbers of one Concordant Truce hit on a known enemy with a known Punchline count. Partly seen
+  (framework ledger 67, I1 A5): 39,110 on a Cannoneer = the formula within 0.5% only with Yao Guang's Woe's Whisper (+16% DMG taken)
+  counted, which the sim leaves out (it adds only Surging Grit and the Cacophony's Elation DMG taken). Its turn in the Instant
+  (after Sparxie, before Silver Wolf LV.999, local fork 2026-12-08) is settled by the data and I1. Open: which enemy DMG-taken debuffs
+  (Woe's Whisper, Ink Splash, Mushy Shroomy's Elation Vulnerability) it takes.
 - **PF Surging Grit start.** Starts at once when Grit reaches 100 (the game inserts it after the action). "Each time Punchline is
   gained" counts one gain event (+2 Grit). Check: Grit bar after one kill outside Surging Grit (+5 kill, +2 Punchline = +7?).
 - **AS timer size.** 2,000 action value (community calculator; not in the fetched data). Check: the timer at battle start.
@@ -585,13 +589,27 @@ Kits `src/kits/theHerta.ts` and `src/kits/phainon.ts`. Their ability configs (`A
    Read: the same (the gauges are frozen while they depart). PH-A and PH-B seen in the user's recordings (framework ledger 90).
 6. **E1's cap (PH-C).** The text caps the countdown's ratio at 84% (12 kills); the config's formula (`M_Phainon_00_Rank01`:
    `CDF_SpeedConvertRatio` = 66% + kills x 1.5%) has no cap. Read: capped. Check: only after 13+ kills in one battle (the final hit
-   at 10,000 / (0.84 x 94) = 126.6 AV after the Ultimate, not sooner).
+   at 10,000 / (0.84 x 94) = 126.6 AV after the Ultimate, not sooner; 0.84 x 106 = 89.04 SPD, 112.3 AV with Thus Burns the Dawn,
+   see PH-H).
 7. **The Souldragon with another Bondmate (PH-D).** Decoded 2026-12-07 (framework ledger 90): the transformation sends away
    `(AllTeammateWithUnselectable - Phainon_ActionableTeammember).WithBattleEvent`; Dan Heng PT's Souldragon is the Bondmate's battle
    event, so it keeps acting when Phainon is the Bondmate (seen in the recordings). Read: with Sunday or Sparkle as the Bondmate it
    is off the action bar during the transformation and back after the final hit with the gauge it had.
 8. **Only kills count for E1 (PH-E).** The config counts an enemy death whose killer is a valid non-enemy unit. Read: an enemy that
    leaves with its summoner (the Judge's Pheasants) does not speed up the countdown (no advance preview on Khaslana's entries).
+
+Re-review 2026-12-08 (local fork; framework `validation/review-phainon-1408-2026-12-08.md`, assumptions "Kit re-reviews 2026-12-08"):
+
+9. **The countdown's base SPD (PH-H).** Built as the user decided (2026-12-08): ratio x Phainon's `BaseSpeed` property, which Thus
+   Burns the Dawn raises by 12 (`EquipmentSkillConfig` 23044 `AbilityProperty BaseSpeed`). Check: Phainon E1 with the light cone,
+   Ultimate, then the final-hit entry's action value on the action bar. Read: 142.9 AV (0.66 x 106); 161.2 AV would mean 94.
+10. **Toughness of Khaslana's split hits (PH-F).** Three Physical-weak enemies, toughness bars before and after the final hit (or a
+   4-Scourge Stardeath Verdict). Read (`Stance_All` 60 x `HitSplitRatio` 1 / targets): each loses 20 (a ninth of a 180 bar), not 60.
+   One enemy and a 1-Stack Counter: 15 + 4 x 30 = 135 (each bounce `Stance_One` 30).
+11. **Advances on Khaslana (PH-R8).** Built: an advance on Phainon while transformed moves the next countdown event (the data's
+   `RedirectActionDelayChange`), so Eagle of Twilight Line's 25% on the Ultimate is lost; a delay on him is lost. Open: whether Eagle
+   also triggers on the final hit (read: yes, his gauge 25% advanced when he comes back), and whether his own `LockActionDelayChange`
+   blocks an outside advance before the redirect (no modelled source does this).
 
 ## Dan Heng • Permansor Terrae's Technique (local fork, 2026-12-06; framework ledger 64, assumptions DH-T1 to DH-T3)
 
@@ -688,6 +706,10 @@ these readings; the IDs are the reviews' (framework `validation/review-inherited
 15. **FX-IG2 / FX-IG4 HP Restore timing.** Under 50% with a new count from her Ultimate: does she heal right after the Ultimate (NouSR
     now yes)? Across 50% from a multi-hit enemy attack: between the hits or after the attack (NouSR now after)?
 16. **FX-IG3 HP Restore and Outgoing Healing.** HP before and after a restore: 90% of missing HP (NouSR) or 90% x (1 + OHB)?
+17. **FX-R1 HP Restore between an enemy's actions (local fork, 2026-12-08; framework review-fuxuan-1208-2026-12-08 item 5).** NouSR now
+    runs a queued restore when each enemy attack finishes (`enemyAttackDone`), so an enemy that acts twice in one turn (a `OneMore`
+    chain, a stage's extra action) meets a healed Fu Xuan on its second action. Check: on a stage where one enemy acts twice in a turn,
+    let its first action take her to 50% HP or less: does the restore animation play before its second action (NouSR) or after its turn?
 
 ## Ruan Mei (1303), Bronya (1101) and their equipment (local fork, 2026-12-06; framework assumptions RM1-RM5, BR1-BR4, EQ1-EQ3)
 
@@ -711,11 +733,13 @@ her; the Technique is first-wave only (framework review 2026-12, RM-1 / RM-2 / B
 5. **Talent SPD (RM5).** Settled by the config (framework review RM-1): memosprites get it too, at battle start and when summoned.
    Note: Robin Summeretto's Songbirds take 180% of her buffed SPD as their base (that kit's own IN-GAME CHECK), so with Ruan Mei the
    +10% counts in both; if the Songbirds' share reads Robin's unbuffed SPD, that kit changes, not this one.
-6. **Bronya's Ultimate CRIT DMG (BR1).** The config reads her `CriticalDamageBase` (framework review BR-1); NouSR reads it as her sheet
-   CRIT DMG without in-battle buffs (Fribbels' basic stats: base, traces, light cone, relics, always-on set parts such as a 2-piece's
-   CRIT DMG). Open: exactly what Base holds. Check: Bronya's character-screen CRIT DMG, then an ally's CRIT DMG before and after her
-   Ultimate, once alone and once with a teammate's CRIT DMG buff on Bronya at the cast (Broken Keel worn by an ally at 30% Effect RES):
-   the ally's gain should be 16.8% x the screen value + 21.6% both times.
+6. **Bronya's Ultimate CRIT DMG (BR1, BR-CD).** The config reads her `CriticalDamageBase` (framework review BR-1). Since 2026-12-08
+   (framework review-bronya-1101-2026-12-08 row 1: in-battle CRIT DMG buffs such as Broken Keel's `MRelic_310_Sub` stack into that same
+   property; conversions stack `CriticalDamageConvert`) NouSR reads her sheet CRIT DMG (Fribbels' basic stats) plus the in-battle
+   `CriticalDamageBase` buffs on her that a module records (Broken Keel, Sacerdos' Relived Ordeal), not her own earlier Ultimate.
+   Check: Bronya's character-screen CRIT DMG, then an ally's CRIT DMG before and after her Ultimate, once alone and once with Broken
+   Keel worn by an ally at 30% Effect RES: NouSR expects 16.8% x the screen value + 21.6% alone and 16.8% x (screen + 10%) + 21.6%
+   with Broken Keel (1.68 points more); equal gains would mean only the sheet counts (the 2026-12-06 reading).
 7. **LifeStepImmediately (BR2).** Cast during an ally's turn (after its action), that ally's turn counts as one of the 2. Check: her
    Ultimate right after Archer's action; how many of his turns keep the buff.
 8. **E2 timing (BR3).** The SPD +30% comes after the target's next action of any kind (its Ultimate included); on herself, right after
@@ -731,7 +755,7 @@ her; the Technique is first-wave only (framework review 2026-12, RM-1 / RM-2 / B
     kind), and Bronya's all-ally Ultimate counts as "on an ally" (its targets are team members).
 11. **Thief of Shooting Meteor (EQ3).** The 4-piece's 3 energy is ERR-scaled and comes per enemy broken.
 
-## Trailblazer (Remembrance) (8008), Fly Into a Pink Tomorrow and Hero of Triumphant Song (local fork, 2026-12-07; checks RMC-1 to RMC-13)
+## Trailblazer (Remembrance) (8008), Fly Into a Pink Tomorrow and Hero of Triumphant Song (local fork, 2026-12-07; checks RMC-1 to RMC-13, RMC-E4M, RMC-EB)
 
 Kit `src/kits/trailblazerRemembrance.ts` (game text + the decoded ability configs `Avatar_PlayerBoy_30_Ability.json` /
 `Servant_PlayerBoyServant_30_Ability.json`, parameters through their ConfigCharacter files); modules `src/equipment/flyIntoAPinkTomorrow.ts`
@@ -739,8 +763,7 @@ Kit `src/kits/trailblazerRemembrance.ts` (game text + the decoded ability config
 by the data, not listed here: the Talent's Charge counts each whole 10 energy regenerated by any ally (after Energy Regeneration Rate and
 the cap) while Mem is on the field, carries the rest, and restarts at each summon; at 100% Charge Mem is advanced to act at once
 (`SetActionDelay 0`), again on every later Charge change that leaves it at 100% (framework review RMC-R2), and its next action is Lemme!
-Help You!; the A6 bonus is floored to whole 10 Max Energy (RMC-R6; the kit injects it, Fribbels' switch is off); E4's +3% also triggers on Mem's own actions (Mem has 0 Max Energy; the text
-says "an ally target"); the Ultimate's 40% Charge and +5 energy come before Mem's hit and Epic after the Ultimate; Hero of Triumphant
+Help You!; the A6 bonus is floored to whole 10 Max Energy (RMC-R6; the kit injects it, Fribbels' switch is off); the Ultimate's 40% Charge and +5 energy come before Mem's hit and Epic after the Ultimate; Hero of Triumphant
 Song's CRIT DMG covers the memosprite attack's own hit (`ModifyDamageData`) and then the wearer and the memosprite for 2 turns each; the
 light cone's +100% covers Mem's half of the Enhanced Basic ATK too (Fribbels gives it to her half only; the module adds it to Mem's).
 
@@ -784,6 +807,17 @@ light cone's +100% covers Mem's half of the Enhanced Basic ATK too (Fribbels giv
     default: owner + 0.5) for blasts and sweeps. In the recordings it stood at the right end of the line (a fifth slot after Rin, with her in
     slot 3); NouSR would put it between her and Rin. With her in the last slot (the node-1 scenario) both readings agree. Check: a
     line-up with her not last, where a sweep's or blast's three units would differ.
+14. **E4 on Mem's own actions (RMC-E4M; framework review-rmc-8008-2026-12-08 finding 1; local fork, 2026-12-08).** E4 gives +3% Charge
+    when an ally target with `MaxSP <= 0` actively uses an ability; NouSR counts Mem (a memosprite has no energy bar in the engine), so
+    each Baddies! Trouble! gives +5% (A4) +3% (E4) +1% (her 10 x ERR energy, through the tally). The data does not give Mem's `MaxSP`, and
+    it hints the other way (Mem's config syncs every property except SPD; memosprites share their owner's energy). Only from E4 (the
+    account is E6). Check: summon Mem, let Mem take one turn below 100% Charge with nobody else acting in between (no Ultimates); read
+    Mem's Charge % on its bar just before and just after its Baddies! Trouble!. +9 (+-1 from the carried tally) = NouSR's reading; +6 =
+    Mem does not count (its Max Energy is hers).
+15. **Enhanced Basic ATK energy (RMC-EB; framework review-rmc-8008-2026-12-08 finding 2; local fork, 2026-12-08).** NouSR gives +30 (her
+    hit's `SPHitRatio 1` x SPBase 30); Mem's half also carries `SPHitRatio 1`, read as 0 (its ability belongs to Mem's Talent skill, which
+    has no SPBase). Check: with Epic and Mem on the field, note her energy, use the Enhanced Basic ATK (no kill, nobody is hit, no other
+    energy source), note it again: +30 x (1 + ERR) = NouSR's reading, +60 x (1 + ERR) = Mem's hit gives her energy too.
 
 ## Death risk (local fork, 2026-12-06; framework ledger 68; `nousr run --death-risk`, src/battle/deathRisk.ts)
 
