@@ -211,16 +211,21 @@ describe('the kill continuation (DamagePerformFinishOnKillAll, IsStackingSkill11
   })
 
   it('an extra turn of hers queued before the kill comes first and is not the continuation; the continuation follows', () => {
-    const { b, self, bounces } = swStage([[spec('w1', 500)], [spec('w2', 1e9)]])
+    const { b, self, bounces, q } = swStage([[spec('w1', 500)], [spec('w2', 1e9)]])
     b.grantExtraTurn('sw')
     self.actions.basic!.use()
     expect(b.timeline.pendingExtraTurns()).toEqual(['sw', 'sw'])
-    // That turn is a plain one for her policy (its Skill first); the continuation follows with the bounces left.
+    // That turn is a plain Godmode turn: her Skill is not usable in Godmode (Skill02 UsableConditions), so it is a FRESH Enhanced
+    // Basic ATK (no succession mark: `Skill11_Phase02` starts at 100 bounces / 3 boxes), which completes on wave 2 and spends a use.
     step(b)
-    expect(lastAction(b)).toBe('skill')
+    expect(lastAction(b)).toBe('alpha_wolf_instant')
+    expect(bounces.slice(1, 4)).toEqual([34, 34, 32])
+    expect(q('enhanced_basic_left')).toBe(2)
+    // The continuation's turn follows; the fresh use overwrote the use in progress (the kit keeps one `progress`), so it is a fresh use
+    // too. What the game's `Skill11_Shoot_LeftCount` / `Item_LeftCount` hold after such a fresh use is not decoded (assumptions SW999-Q1).
     step(b)
-    expect(lastAction(b)).toBe('alpha_wolf_instant_continued')
-    expect(bounces.slice(1, 3)).toEqual([27, 27])
+    expect(lastAction(b)).toBe('alpha_wolf_instant')
+    expect(q('enhanced_basic_left')).toBe(1)
   })
 
   it('a kill-all still waiting when a turn begins is lost (OnListenAllowAction), and the next use starts afresh', () => {

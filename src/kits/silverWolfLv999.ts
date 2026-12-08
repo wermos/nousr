@@ -24,16 +24,18 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *     priced with her Certified Banger as the Punchline count [BASIC 1, SKILL 1 with `certifiedBanger`, `certifiedBangerStacks`].
  *   - Godmode Player (below): cannot use the Ultimate; Enhanced Basic ATK and Enhanced Elation Skill; after 3 Enhanced Basic ATKs she
  *     exits and Hidden MMR is cleared (E1: 20% kept).
- * - Ultimate (God Mode: ON!), needs Hidden MMR >= 60, not in Godmode: enters "Godmode Player" and advances her action by 100%. Hidden
- *   MMR is not spent (it is cleared on exit; Fribbels' default prices Godmode with 120 held). IN-GAME CHECK. It deploys the Zone:
+ * - Ultimate (God Mode: ON!), needs Hidden MMR >= 60, not in Godmode: enters "Godmode Player" and advances her action by 100%. It spends
+ *   60 Hidden MMR, the overflow kept (`Skill03_Phase02`: SPNeed 60; the overflow is saved, zeroed and re-added through
+ *   `SilverWolf999_00_ModifySP`, framework review-sw999-1506-2026-12-08 item 3); the rest is cleared on exit. IN-GAME CHECK. It deploys the Zone:
  *   while she holds Certified Banger, every Skill Point an ally consumes (`skillPointsChanged` delta < 0, Sparxie's Thrill offsets
  *   included) has a chance to trigger one "Top Loot Box". The chance starts at 100% and after each trigger becomes 20% of what it was;
  *   the Enhanced Elation Skill resets it. The kit carries the exact distribution of the number of triggers since the last reset
  *   (`LootBoxOdds`) and deals each consumption's expected box.
  * - Top Loot Box: 90% Imaginary Elation DMG (99% at E5) split evenly among all enemies, priced with her Certified Banger [UNIQUE 0,
- *   whose multiple Fribbels gives per enemy as 90% / enemies], toughness 30 each (the box abilities' 0/30/0); then one of three effects:
- *   "Big Flipping Sword", True DMG of 20% of this box's damage to the enemy with the highest HP (`Battle.highestHpAmong`,
- *   `dealFlatDamage`); "Kaboom Eggsplosion", 2 Skill Points; "Funky Munch Bean", 3 Punchline (so 3 Hidden MMR). Not an action of hers:
+ *   whose multiple Fribbels gives per enemy as 90% / enemies], toughness 30 each (the box abilities' 0/30/0); with one of three effects:
+ *   "Big Flipping Sword", True DMG of 20% of this box's damage to the enemy with the highest HP after the damage (`Battle.highestHpAmong`,
+ *   `dealFlatDamage`); "Kaboom Eggsplosion", 2 Skill Points, and "Funky Munch Bean", 3 Punchline (so 3 Hidden MMR), both given before the
+ *   box's damage (the configs' task order). Not an action of hers:
  *   the damage is booked where it happens. Which effect (`LootBoxDraw`, framework ledger 73): the template
  *   `SilverWolf999_00_RollItemIndex` (`Avatar_SilverWolf999_00_Ability.json`; run by Zone boxes via `Avatar_SilverWolf999_00_Item_Insert`
  *   and by the Enhanced Basic ATK's boxes via `SilverWolf999_00_Skill11_TriggerNextItemReady`) keeps battle-long weights `Item1Chance`
@@ -119,7 +121,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *
  * Eidolons (Fribbels' keys in brackets)
  * - E1: enemies in the Zone take +20% DMG [`e1Vulnerability`, for the whole team while she is in Godmode]; on exiting Godmode 20% of
- *   Hidden MMR is kept.
+ *   Hidden MMR is kept (the config's rounding: MMR - ceil(0.8 x MMR)).
  * - E2: after entering Godmode, every buff on her lasts 1 more turn (each modifier on her that is not a debuff and has turns left > 0); in
  *   the current Godmode, every 120 Hidden MMR gained (the amount held on entering included) gives her 1 extra turn and 1 more Enhanced
  *   Basic ATK use. IN-GAME CHECK: a use regained while none has been spent yet still adds one.
@@ -138,11 +140,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   (the text's "attacked enemy targets").
  *
  * IN-GAME CHECK notes (also framework/validation/assumptions.md):
- * - Hidden MMR is not spent by the Ultimate; the MoC 50% energy start gives none.
+ * - The Ultimate spends 60 Hidden MMR (read it just before and just after); the MoC 50% energy start gives none.
  * - Every Punchline gain counts for Hidden MMR, including Aha's refill and Pearl's Archetype's 60 (which is removed after).
- * - The Zone counts her own Skill Points (her Skill in Godmode) as "an ally target" consuming them; the kit lets her use her Skill in
- *   Godmode (the text does not forbid it).
- * - A new Ultimate (a new Zone) starts the Top Loot Box chance at 100% again; only Honkai-DMG Demo resets it inside one Zone.
+ *  * - A new Ultimate (a new Zone) starts the Top Loot Box chance at 100% again; only Honkai-DMG Demo resets it inside one Zone.
  * - The 3 boxes of the Enhanced Basic ATK always trigger (no chance, no Certified Banger needed) and do not lower the Zone's chance.
  * - "Kaboom Eggsplosion" recovers its 2 Skill Points during the Enhanced Basic ATK too ("cannot recover Skill Points" read as its own +1).
  * - The Enhanced Basic ATK's 3 boxes come after each bounce segment (34 / 34 / 32), from the config; settled.
@@ -420,6 +420,14 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
        */
       const lootBox = (p: number, standalone: boolean) => {
         if (!(p > 1e-15)) return
+        // Which effect, in expected value (header: `LootBoxDraw`); the shares already carry the box's chance p. The roll comes first
+        // (the item is chosen before the box's phase), and Kaboom Eggsplosion's 2 Skill Points and Funky Munch Bean's 3 Punchline are
+        // given BEFORE the box's damage (`Item2_Phase02` / `Skill11_Item2_Phase02`: `ModifyTeamBoostPoint` before the damage tasks;
+        // `SilverWolf999_00_Item3_AfterBox` / `Skill11_Item3_Phase02`: the +3 Punchline task before them; framework
+        // review-sw999-1506-2026-12-08 item 2), so a Bean box's own hit already has the +3 Hidden MMR (CRIT, the Enhanced Basic factor).
+        const share = roll.draw(p, battle.skillPoints, battle.skillPointCap, mmr)
+        if (share.kaboom > 0) battle.gainSkillPoints(KABOOM_SKILL_POINTS * share.kaboom, me)
+        if (share.bean > 0) elation.gainPunchline(FUNKY_PUNCHLINE * share.bean, me)
         const ids = battle.enemies.ids
         const dealt = battle.attack({
           attacker: me,
@@ -428,8 +436,6 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
           ...(p < 1 && { chance: p }),
           ...(standalone && { standalone: true }),
         })
-        // Which effect, in expected value (header: `LootBoxDraw`); the shares already carry the box's chance p.
-        const share = roll.draw(p, battle.skillPoints, battle.skillPointCap, mmr)
         // Big Flipping Sword: 20% of this box's damage as True DMG to the enemy with the highest HP (`dealt` is already x p).
         const sword = (dealt * SWORD_SHARE * share.sword) / p
         // On a stage the box itself can defeat the last enemies; with nobody standing the sword has no target.
@@ -437,9 +443,6 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
           const target = battle.highestHpAmong(ids, { attacker: me, ability: 'UNIQUE', hit: 0 })
           battle.dealFlatDamage({ attacker: me, enemy: target, amount: sword, kind: 'TRUE', label: 'BIG_FLIPPING_SWORD' })
         }
-        // Kaboom Eggsplosion: 2 Skill Points. Funky Munch Bean: 3 Punchline.
-        if (share.kaboom > 0) battle.gainSkillPoints(KABOOM_SKILL_POINTS * share.kaboom, me)
-        if (share.bean > 0) elation.gainPunchline(FUNKY_PUNCHLINE * share.bean, me)
       }
 
       // The Zone: every Skill Point an ally consumes, while she is in Godmode and holds Certified Banger.
@@ -513,7 +516,9 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
         enhancedLeft = 0
         e2Gained = 0
         e2Given = 0
-        mmr = e >= 1 ? tidy(mmr * E1_RETAIN) : 0
+        // E1 keeps CurScore - ceil(CurScore x (1 - 0.2)) (`UltraEnd_Insert`, Rank01: ModifySP(0 - ceil(CurScore x 0.8)); framework
+        // review-sw999-1506-2026-12-08 item 4): floor(20%) for whole Hidden MMR. Applied to the expected value (KNOWN APPROXIMATIONS).
+        mmr = e >= 1 ? tidy(Math.max(0, mmr - Math.ceil(mmr * (1 - E1_RETAIN) - 1e-9))) : 0
       }
 
       /**
@@ -550,7 +555,7 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
           // SW4 (framework ledger 98, KC3 recording): the Hidden MMR factor is on every hit she deals during the use: bounces, the
           // boxes, the Final Hit, and the hits other kits make her deal in it (Yao Guang's Great Boon, Pearl's proc). The config's
           // `_M_SilverWolf999_00_IsDuringSkill11` (on her from `Skill11_Entry` to the end of `Skill11_End_Phase02`), `OnBeforeHitAll` ->
-          // `Attacker_BaseDamageMultiRatio`. Read at each attack: a box's Funky Munch Bean counts from the next attack.
+          // `Attacker_BaseDamageMultiRatio`. Read at each attack: a box's Funky Munch Bean counts from that box's own hit on.
           battle.scaleActionDamage(() => mmrDamageFactor(mmr))
           if (!continuing) progress = { shots: ENHANCED_BOUNCES, boxes: ENHANCED_LOOT_BOXES }
           const use = progress!
@@ -640,10 +645,14 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
 
           skill: {
             kind: 'skill',
-            // The continuation is the Enhanced Basic ATK again (`_M_SilverWolf999_00_AutoSkill11`: Godmode turns use Skill11).
-            canUse: () => battle.skillPoints >= 1 - 1e-9 && !inContinuation,
+            // Not in Godmode (framework review-sw999-1506-2026-12-08 item 1, SW999-G1): Skill02's `UsableConditions` / `VisibleCondition`
+            // in `Avatar_SilverWolf999_00_Config.json` = `ByIsContainModifier` Caster `MAvatar_SilverWolf999_00_Ultra` Inverse, and Godmode
+            // turns use Skill11 (`_M_SilverWolf999_00_AutoSkill11`); the continuation is one of those turns. User, 2026-12-08: the kit
+            // must not offer a move the game does not allow.
+            canUse: () => !godmode && battle.skillPoints >= 1 - 1e-9,
             use: () =>
               battle.performAction(me, 'skill', 'skill', () => {
+                if (godmode) throw new Error('silverWolfLv999: her Skill cannot be used in Godmode (Skill02 UsableConditions)')
                 battle.spendSkillPoints(Math.min(1, battle.skillPoints), me)
                 elation.gainPunchline(SKILL_PUNCHLINE, me)
                 const parts: HitPart[] = [{ shape: 'aoe', scaling: s.skill, hit: 0, toughness: TOUGHNESS_SKILL }]
