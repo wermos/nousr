@@ -22,8 +22,9 @@ import { applyEnemyEffects, StageEffects } from './stageEffects'
  * _MaxDelaySliceScore 2000 (the two 2,000-point parts above, confirmed) and Strong_Challenge_Battle_MaxDelaySlice **200** (the hash
  * 118995597 = "MaxDelaySlice"). The HUD and the COMMUNITY (rarittel.com AS calculator, "from an initial value of 2000") give 2,000
  * action value; how the 200 becomes 2,000 is not in the data we hold (read as 200 slices of 10 AV, a x10 in code: inferred). Built: a
- * 2,000 AV timer, the time part continuous; if the score counts whole slices, the time points move in steps of 10 AV (at most 10
- * points a node). IN-GAME CHECK: the timer at battle start, and whether the time points come in steps.
+ * 2,000 AV timer; the time part counts whole AV (`asScore` floors timer - defeat time, which matches ledger 46: 3,293 = 2,000 + 1,293);
+ * if the game counts 10-AV slices, the time points move in steps of 10 (at most 10 points a node). IN-GAME CHECK: the timer at battle
+ * start, and whether the time points come in steps.
  * PERIOD "Ruinous Embers" (MazeBuff 3110018 = [0.25, 0.15], game text): enemies take +25% Skill DMG and +15% Elation DMG; breaking a
  * "Steadfast Safeguard" enemy dispels control debuffs on allies (none in NouSR) and activates all their Ultimates.
  * STEADFAST SAFEGUARD (boss trait SkillEX01 = [0.5, 1, 1.5] on all three bosses; game text: "Damage received ... is greatly reduced.
@@ -69,10 +70,11 @@ export const AS_TIMER_ID = 'as.timer'
 /**
  * Steadfast Safeguard: SkillEX01 = [Common_Defence, WeaknessDMGUpRatio, BreakDelay] (the boss configs pass MDF_IF_BOSS_Common_Defence =
  * SkillEX01[0], MDF_IF_BOSS_WeaknessDMGUpRatio = SkillEX01[1], MDF_IF_BOSS_BreakDelay = SkillEX01[2] to the SuperArmorController,
- * Monster_W4_Pollux_00_Ability_IF SkillP01; ledger row 46). In-game boss trait text (recording 06.23.45.29, 0:01): "Boss Mirage and its summons
- * take 50% less DMG. After its Weakness is broken, its action is additionally delayed and the DMG it receives increases by 100%."
+ * Monster_W4_Pollux_00_Ability_IF SkillP01; ledger row 46), read from the stage file's `as.steadfast_safeguard.params` (3023: [0.5, 1,
+ * 1.5]). In-game boss trait text (recording 06.23.45.29, 0:01): "Boss Mirage and its summons take 50% less DMG. After its Weakness is
+ * broken, its action is additionally delayed and the DMG it receives increases by 100%." Applied to the Boss only (the controller sits
+ * on its own config; recording 2026.12.07 23.48.25: the 0.5 factor on the Conductor, none on a Daybreak member).
  */
-export const STEADFAST = { dmgReduction: 0.5, brokenDmgTaken: 1, breakDelay: 1.5 } as const
 
 /** The node's points (StrongChallenge_Scoring_Ability_0001 / _0002): HP part, plus the time part when the Boss was defeated. */
 export function asScore(o: { removed: number, total: number, defeatedAt?: number, timer: number }): { hp: number, time: number } {
@@ -82,17 +84,24 @@ export function asScore(o: { removed: number, total: number, defeatedAt?: number
   return { hp: AS_HP_POINTS, time: (AS_TIME_POINTS * slices) / o.timer }
 }
 
-/** The period's DMG taken (MazeBuff 3110018 params [Skill, Elation], the stage file's `period_buff`); this period's values without one. */
+/**
+ * The period's DMG taken (MazeBuff 3110018 params [Skill, Elation], the stage file's `period_buff`). Missing params are an error naming
+ * the stage, not this period's values in silence (framework review-harsh F-22 / F-23): a new period's buff is decoded first
+ * (framework/endgame/new-reset.md step 4).
+ */
 function periodParams(stage: Stage): { skill: number, elation: number } {
-  const p = stage.periodBuff?.params ?? []
-  return { skill: p[0] ?? 0.25, elation: p[1] ?? 0.15 }
+  const p = (stage.periodBuff?.params ?? []).filter((x): x is number => typeof x === 'number')
+  if (p.length < 2) throw new Error(`Stage "${stage.id}": period_buff ${stage.periodBuff?.id ?? '(none)'} has no [Skill, Elation] DMG-taken params; decode the period's buff (framework/endgame/new-reset.md step 4)`)
+  return { skill: p[0]!, elation: p[1]! }
 }
 
+/** Steadfast Safeguard's [DMG reduction, broken DMG taken, break delay] (`as.steadfast_safeguard.params`); missing ones are an error. */
 function steadfastParams(stage: Stage): { dmgReduction: number, breakDelay: number, brokenDmgTaken: number } {
   const as = isRecord(stage.as) ? stage.as : {}
   const ss = isRecord(as.steadfast_safeguard) ? as.steadfast_safeguard : {}
   const p = Array.isArray(ss.params) ? ss.params.filter((x): x is number => typeof x === 'number') : []
-  return p.length >= 3 ? { dmgReduction: p[0]!, brokenDmgTaken: p[1]!, breakDelay: p[2]! } : { ...STEADFAST }
+  if (p.length < 3) throw new Error(`Stage "${stage.id}": as.steadfast_safeguard has no [Common_Defence, WeaknessDMGUpRatio, BreakDelay] params (boss trait SkillEX01)`)
+  return { dmgReduction: p[0]!, brokenDmgTaken: p[1]!, breakDelay: p[2]! }
 }
 
 /** The option's changes to the enemies (`enemy-res`: Literary Brilliance), on copies; summons too. */

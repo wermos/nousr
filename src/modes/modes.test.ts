@@ -242,15 +242,22 @@ describe('Pure Fiction in a battle', () => {
 })
 
 describe('Apocalyptic Shadow in a battle', () => {
-  const asStage = (bossHp: number) => parseStage({
+  const asStage = (bossHp: number, over: Record<string, unknown> = {}) => parseStage({
     format: 'nousr-stage', version: 1, id: 'as-test', mode: 'as', name: 'AS test node 1', level: 90,
     cycles: { first: 150, later: 100 },
     waves: [{ enemies: ['boss'] }],
     enemies: { boss: enemy({ rank: 'LittleBoss', hp: bossHp, toughness: 60, max_phase: 2, spd: 10 }) },
     period_buff: { id: 3110018, params: [0.25, 0.15] },
     as: { boss: 'boss', steadfast_safeguard: { params: [0.5, 1, 1.5] }, score_targets: [{ value: 4000 }, { value: 5200 }, { value: 6600 }] },
+    ...over,
   })
   const basic: Rule[] = [{ unit: 'a', use: 'basic', when: [] }]
+
+  // Review-harsh F-22 / F-23: no silent fallback to this period's numbers.
+  it('a stage without its period params or Steadfast params is an error naming the stage', () => {
+    expect(() => battleOn(asStage(1e9, { period_buff: { id: 3110018, params: [] } }), basic, 1)).toThrow(/as-test.*period_buff 3110018 has no \[Skill, Elation\]/)
+    expect(() => battleOn(asStage(1e9, { as: { boss: 'boss', steadfast_safeguard: { params: [0.5] }, score_targets: [{ value: 4000 }, { value: 5200 }, { value: 6600 }] } }), basic, 1)).toThrow(/as-test.*steadfast_safeguard has no/)
+  })
 
   it('Steadfast Safeguard [0.5, 1, 1.5] = DMG x0.5 unbroken (outside the kernel, not RES), DMG taken +100% once broken, +150% delay on the break; Energy filled', () => {
     // Ledger row 45: the configs name the params Common_Defence / WeaknessDMGUpRatio / BreakDelay; the in-game text says +100%.

@@ -165,7 +165,11 @@ Consequence of S6 to keep in mind: with an enemy profile, effects that trigger o
 - **Hits no kit prices** (enemy helpers' and death blasts' DMG, an enemy's own Toughness-layer Break DMG: `plainHit` in
   `src/battle/enemyMechanics.ts`) use DEF at equal levels (x0.5 less any DEF reduction), the target's RES and the DMG-taken rules
   that hold for any attacker; ally debuffs are attacker-side buffs in the kernel and are not in them. About right for level-matched
-  endgame enemies, off for level gaps. (Apocalyptic Shadow's Steadfast Safeguard and timer: `src/modes/apocalypticShadow.ts` header.)
+  endgame enemies, off for level gaps.
+- **Apocalyptic Shadow's timer and Steadfast Safeguard** (`src/modes/apocalypticShadow.ts` header). The timer is 2,000 AV (community
+  reading of MaxDelaySlice 200) and the time points count whole AV (ledger 46 matched); if the game counts 10-AV slices they move in
+  steps of 10. Steadfast's -50% is a separate DMG reduction on the Boss only (settled 2026-12-08, conductor-dmg-gap.md); the trait text
+  says "and its summons", the recording shows none on a Daybreak member. Its +100% while broken and 150% break delay are data only.
 
 ## Open questions
 
