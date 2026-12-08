@@ -429,6 +429,14 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
 - **Guide, an extra action every turn:** To Stay the Fallen (Skill01) and To Mourn the Departing / To Bury the Slumbered in one turn
   (seen 0:35-0:37).
 - **Guide, Corrosive Retaliation:** while it charges, each attack that hits an Arm costs the attacker 600 (mitigated).
+- **Guide, heals in Fragrance of Death (framework as-n2-gap.md):** each attack on the Guide or an Arm in the state heals every ally 30%
+  of its Max HP x the share of the counter it took (30% for the whole counter); an Arm broken in the state heals every ally 30% of its Max
+  HP if in HP Overload, else 15% (an Arm broken while the Guide charges: none). The Arm-break heal is SEEN (recording 06.23.45.29 2:16.5:
+  +1,329 on Archer = 0.3 x 4,432 after Rin's Ultimate). Check the counter heal: the green numbers on allies after one hit in the state
+  vs that hit's share of the counter icon.
+- **Lent Weakness RES (AS10, framework as-n2-gap.md):** a hit on an Arm whose Weakness to that element is lent by the other Arm is priced
+  at RES 0 (Fribbels' weak = RES 0), although its data RES is 20%. Supported by Archer's three Skills on the left Arm at 2:26-2:41
+  (fit within 1.6%; RES 20% would leave +17 to +20%). Check: Archer's Skill on the left Arm with the right Arm broken vs not broken.
 - **HP Overload / Death Rattle:** an ally at 0 HP or below stays up with negative HP (the sim floors it at -100% Max HP: the real floor
   is not in the data), deals 90% less DMG (a separate multiplier) and has -50% Break Efficiency; it falls at the start of its third turn
   still below 0. Check: the lowest negative HP number shown, and how many turns an ally acts in Death Rattle.

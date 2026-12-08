@@ -145,6 +145,11 @@ export interface PartBroken {
   kind: 'part-broken'
   toughness: number
   hpLoss: number
+  /**
+   * While its summoner is in its `charge-state` state: every ally is healed by a share of its own Max HP when the part's break insert
+   * runs, `overloaded` for an ally below 0 HP (`negative-hp`), `other` for the rest. Absent: no heal.
+   */
+  stateHeal?: { other: number, overloaded: number }
   source?: string
 }
 
@@ -163,6 +168,11 @@ export interface ChargeState {
   emptyHpLoss: number
   actionDelay: number
   enterAttack?: string
+  /**
+   * In the state: every ally is healed by this x the share of the counter an attack took x the ally's own Max HP (once per attack,
+   * at its end; the whole counter heals `counterHeal` of Max HP). Absent: no heal.
+   */
+  counterHeal?: number
   source?: string
 }
 
@@ -549,10 +559,14 @@ export function parseInteractions(
         break
       }
       case 'part-broken': {
-        const e: PartBroken = { kind: 'part-broken', toughness: need('toughness'), hpLoss: need('hp_loss'), ...src }
+        const heal = raw.state_heal === undefined && raw.state_heal_overloaded === undefined
+          ? undefined
+          : { other: need('state_heal'), overloaded: need('state_heal_overloaded') }
+        const e: PartBroken = { kind: 'part-broken', toughness: need('toughness'), hpLoss: need('hp_loss'), ...(heal !== undefined && { stateHeal: heal }), ...src }
         out.push(e)
         readings.push(`${key}: when it is Weakness Broken while its summoner is not, the summoner loses ${e.toughness} Toughness (${round(e.toughness / 3)} on ` +
-          `the bar, through Toughness Protection) and ${round(e.hpLoss * 100)}% of its Max HP after the action`)
+          `the bar, through Toughness Protection) and ${round(e.hpLoss * 100)}% of its Max HP after the action` +
+          (heal !== undefined ? `; while the summoner is in its charge state, every ally first restores ${round(heal.overloaded * 100)}% of its Max HP if below 0 HP, else ${round(heal.other * 100)}%` : ''))
         break
       }
       case 'weakness-from-summons': {
@@ -568,7 +582,8 @@ export function parseInteractions(
         const e: ChargeState = {
           kind: 'charge-state', dmgReduction: need('dmg_reduction'), toughnessProtection: raw.toughness_protection === true, fill: need('fill'),
           counter: need('counter'), emptyHpLoss: need('empty_hp_loss'), actionDelay: need('action_delay'),
-          ...(typeof raw.enter_attack === 'string' && { enterAttack: raw.enter_attack }), ...src,
+          ...(typeof raw.enter_attack === 'string' && { enterAttack: raw.enter_attack }),
+          ...(raw.counter_heal !== undefined && { counterHeal: need('counter_heal') }), ...src,
         }
         if (e.dmgReduction >= 1) problems.push(`${where}.dmg_reduction must be below 1`)
         if (!(e.fill > 0)) problems.push(`${where}.fill must be above 0`)
@@ -576,7 +591,8 @@ export function parseInteractions(
         readings.push(`${key}: while charging DMG taken -${round(e.dmgReduction * 100)}%${e.toughnessProtection ? ' and Toughness Protection' : ''}; ` +
           `allies' HP loss fills a gauge by ${round(e.fill * 100)}% of the share of Max HP lost; full: after the action the protections go and a ` +
           `counter of ${round(e.counter * 100)}% of its Max HP is lowered by DMG on it and its linked summons; at 0 it is Weakness Broken and ` +
-          `loses ${round(e.emptyHpLoss * 100)}% of its Max HP${e.actionDelay > 0 ? `; entering the state sets its action gauge to ${round(e.actionDelay)} full gauges` : ''}`)
+          `loses ${round(e.emptyHpLoss * 100)}% of its Max HP${e.actionDelay > 0 ? `; entering the state sets its action gauge to ${round(e.actionDelay)} full gauges` : ''}` +
+          (e.counterHeal !== undefined ? `; each attack heals every ally ${round(e.counterHeal * 100)}% of its Max HP x the share of the counter it took` : ''))
         break
       }
       case 'retaliation': {

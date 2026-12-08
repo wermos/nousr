@@ -351,3 +351,65 @@ describe('charge-state', () => {
     expect(b.enemies.hp('enemy1')).toBe(4900)
   })
 })
+
+describe('heals in a charge state (counterHeal, part-broken stateHeal)', () => {
+  // Data: the Guide's _Strengthen_Shield heals AllLightTeam (energy bar before the attack - after) x SkillP03[1] of their Max HP; the
+  // Arms' _SkillP01_Insert02_Phase02 (run from _Link, which Fragrance of Death adds) heals SkillP01[3] / [2] of Max HP.
+  const charge = (over: Partial<ChargeState> = {}): ChargeState => ({
+    kind: 'charge-state', dmgReduction: 0.9, toughnessProtection: true, fill: 2, counter: 0.25, emptyHpLoss: 0.15, actionDelay: 0, ...over,
+  })
+  const heals = (b: Battle) => {
+    const out: string[] = []
+    b.timeline.bus.on('healed', (e) => out.push(`${Math.round(b.timeline.now)} ${e.unit} ${Math.round(e.amount + e.overheal)} ${e.source}`))
+    return out
+  }
+
+  it('each attack on it in the state heals every ally counterHeal x the share of the counter it took x Max HP; nothing while charging', () => {
+    // Full after the boss's AV-500 turn; counter 2,500: the AV-600 and AV-700 hits take 1,000 each (0.3 x 0.4 x 1,000 = 120), the AV-800
+    // hit only the 500 left (60). In all, 0.3 of Max HP.
+    const b = battle(enemy('boss', 10_000, [charge({ counterHeal: 0.3 })], {}, { spd: 100, toughness: 900 }), { cycles: 8 })
+    const seen = heals(b)
+    b.run()
+    expect(seen).toEqual(['600 a 120 enemy1', '700 a 120 enemy1', '800 a 60 enemy1'])
+  })
+
+  it('without counterHeal the state heals nobody', () => {
+    const b = battle(enemy('boss', 10_000, [charge()], {}, { spd: 100, toughness: 900 }), { cycles: 8 })
+    const seen = heals(b)
+    b.run()
+    expect(seen).toEqual([])
+  })
+
+  // The boss's AV-100 strike fills the gauge at once (fill 10); the ally breaks the L Arm (a 30 bar) with its first Basic. `atk` sets
+  // the strike: 100 leaves the ally at 900, 1,100 at -100 (negative HP allowed by `negative-hp`).
+  const partHeal = { kind: 'part-broken', toughness: 0, hpLoss: 0, stateHeal: { other: 0.15, overloaded: 0.3 } } as const
+  const armsFight = (atk: number, firstHit: number) => {
+    const boss = withArms(
+      [linked(), charge({ fill: 10, counter: 0.9 }), { kind: 'negative-hp', turns: 5, dmgDown: 0, breakDown: 0 }],
+      [arm('armL', ['Fire'], [partHeal]), arm('armR', ['Ice'], [partHeal])],
+      { spd: 100, toughness: 900, atk },
+    )
+    const b = battle(boss, { ...at('armL'), cycles: 3, members: [{ ...member, stats: { maxHp: 1000, def: 0, baseSpd: firstHit } }] })
+    return { b, seen: heals(b) }
+  }
+
+  it('a part broken while its summoner is in the state heals every ally first: stateHeal.other of Max HP at 0 HP or more', () => {
+    // Ally SPD 50: its first Basic at AV 200, after the AV-100 strike (900 HP, state on): the break heals 150 (100 restored).
+    const { b, seen } = armsFight(100, 50)
+    b.run()
+    expect(seen[0]).toBe('200 a 150 enemy1')
+  })
+
+  it('stateHeal.overloaded for an ally below 0 HP', () => {
+    const { b, seen } = armsFight(1100, 50)
+    b.run()
+    expect(seen[0]).toBe('200 a 300 enemy1')
+  })
+
+  it('a part broken while its summoner is still charging heals nobody', () => {
+    // Ally SPD 100: its first Basic at AV 100 breaks the Arm before the boss's strike (the gauge is still empty).
+    const { b, seen } = armsFight(100, 100)
+    b.run()
+    expect(seen.filter((l) => l.startsWith('100 '))).toEqual([])
+  })
+})

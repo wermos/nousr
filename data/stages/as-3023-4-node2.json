@@ -251,7 +251,8 @@
           "empty_hp_loss": 0.15,
           "action_delay": 2,
           "enter_attack": "skill05",
-          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: SkillP01 (AllDamageReduce SkillP03[4], WeakControl, BloodPool); MMonster_W4_Pollux_00_IF_Status OnListenHPChange (TeamLight, HP change < 0, not Strengthen / BreakMark / broken): _EnergyValue += HP lost / Max HP x SkillP02[2] (max 1) -> at 1, after the turn / skill: Skill05 (Fragrance of Death; SetActionDelay Skill05[2]); MMonster_W4_Pollux_00_IF_Strengthen OnCreate removes AllDamageReduce + WeakControl, _Strengthen_Shield = SkillP03[0] x MaxHP lowered by the DMG of every hit on the Guide or its summons; at 0 or on a break: _Strengthen_BreakMark (DamageStance = current Toughness, TriggerCountDown, at the attack's end) + Stun_Insert LoseHPByRatio SkillP03[3]; Status OnBeingBreak while BloodPool removes both protections; _Strengthen_Break OnDestroy (break ends): BloodPool again (gauge from 0); PassiveSkill_Insert (phase change) adds AllDamageReduce + WeakControl again",
+          "counter_heal": 0.3,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: SkillP01 (AllDamageReduce SkillP03[4], WeakControl, BloodPool); MMonster_W4_Pollux_00_IF_Status OnListenHPChange (TeamLight, HP change < 0, not Strengthen / BreakMark / broken): _EnergyValue += HP lost / Max HP x SkillP02[2] (max 1) -> at 1, after the turn / skill: Skill05 (Fragrance of Death; SetActionDelay Skill05[2]); MMonster_W4_Pollux_00_IF_Strengthen OnCreate removes AllDamageReduce + WeakControl, _Strengthen_Shield = SkillP03[0] x MaxHP lowered by the DMG of every hit on the Guide or its summons; each attack on them heals AllLightTeam HealByTargetMaxHP (energy bar before the attack - after) x MDF_ShieldAttack_HealRatio (#1633951709 = SkillP03[1] via the Guide config's #748314410); at 0 or on a break: _Strengthen_BreakMark (DamageStance = current Toughness, TriggerCountDown, at the attack's end) + Stun_Insert LoseHPByRatio SkillP03[3]; Status OnBeingBreak while BloodPool removes both protections; _Strengthen_Break OnDestroy (break ends): BloodPool again (gauge from 0); PassiveSkill_Insert (phase change) adds AllDamageReduce + WeakControl again",
           "text": "Game text SkillP02 \"Inky Fog of a Near-Death Dream\": decreases DMG received and Toughness Protection; allies losing HP fill \"Desperate Bubble\"; full: \"Fragrance of Death\" removes both; when it is dispelled the unit takes DMG and is Weakness Broken. Recording 06.23.45.29: gauge full ~97 AV, FoD to 320 AV, HP 51 -> 34% at once, Weakness Broken."
         },
         {
@@ -273,8 +274,8 @@
         {
           "kind": "note",
           "modelled": false,
-          "text": "not run: Skill06 being fatal to allies in it, the heal of allies while the FoD counter drops (share x SkillP03[1]) and on an Arm break in FoD (SkillP01 of the Arm), Skill04 (restore a broken Arm) as its extra action in FoD, Skill02 of the Arms (blast + 8% Max HP Atrophy) in FoD, the Skill06 step of its second life in FoD (AIFlag 3), +SPD in FoD (Skill05[0] per turn)",
-          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: _SkillP01_NegativeBlood_*, _Strengthen_Shield HealHP, Monster_W4_Pollux_00_Strengthen_SpeedAdded, Monster_W4_Pollux_00_IF_AI Phase2_Strengthen"
+          "text": "not run: Skill06 being fatal to allies in it, Skill04 (restore a broken Arm) as its extra action in FoD, Skill02 of the Arms (blast + 8% Max HP Atrophy) in FoD, the Skill06 step of its second life in FoD (AIFlag 3), +SPD in FoD (Skill05[0] per turn)",
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: _SkillP01_NegativeBlood_*, Monster_W4_Pollux_00_Strengthen_SpeedAdded, Monster_W4_Pollux_00_IF_AI Phase2_Strengthen"
         },
         {
           "kind": "timed-vulnerability",
@@ -585,7 +586,9 @@
           "kind": "part-broken",
           "toughness": 210,
           "hp_loss": 0.03,
-          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: MMonster_W4_PolluxPart_00_IF_Reflex / _Link OnBeingBreak (not while MinionsSuperArmorBreak) -> TurnInsertAbility Monster_W4_PolluxPart_00_IF_SkillP01_Insert01 / 02_Phase02: WeakControl lifted, DamageStance on CasterSummoner #-451571518 (SkillP01[0]), LoseHPByRatio #175956013 (SkillP01[1]) Floor 1 (Monster_W4_PolluxPart_00_Config_IF DynamicValues)",
+          "state_heal": 0.15,
+          "state_heal_overloaded": 0.3,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: MMonster_W4_PolluxPart_00_IF_Reflex / _Link OnBeingBreak (not while MinionsSuperArmorBreak) -> TurnInsertAbility Monster_W4_PolluxPart_00_IF_SkillP01_Insert01 / 02_Phase02: WeakControl lifted, DamageStance on CasterSummoner #-451571518 (SkillP01[0]), LoseHPByRatio #175956013 (SkillP01[1]) Floor 1; _Link (added by Skill05_Phase02, Fragrance of Death) runs _Insert02_Phase02, which first heals AllLightTeam HealByTargetMaxHP #-1192650092 (SkillP01[3]) for an ally with _NegativeBlood_Target_Display (HP Overload), else #-696162367 (SkillP01[2]) (Monster_W4_PolluxPart_00_Config_IF DynamicValues)",
           "text": "Game text \"Death Blooms\": \"When Breaking The Long Arms of Sorrow, reduces Guide of Withering and Decay's Toughness and HP.\""
         },
         {
@@ -742,7 +745,9 @@
           "kind": "part-broken",
           "toughness": 210,
           "hp_loss": 0.03,
-          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: MMonster_W4_PolluxPart_00_IF_Reflex / _Link OnBeingBreak (not while MinionsSuperArmorBreak) -> TurnInsertAbility Monster_W4_PolluxPart_00_IF_SkillP01_Insert01 / 02_Phase02: WeakControl lifted, DamageStance on CasterSummoner #-451571518 (SkillP01[0]), LoseHPByRatio #175956013 (SkillP01[1]) Floor 1 (Monster_W4_PolluxPart_01_Config_IF DynamicValues)",
+          "state_heal": 0.15,
+          "state_heal_overloaded": 0.3,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: MMonster_W4_PolluxPart_00_IF_Reflex / _Link OnBeingBreak (not while MinionsSuperArmorBreak) -> TurnInsertAbility Monster_W4_PolluxPart_00_IF_SkillP01_Insert01 / 02_Phase02: WeakControl lifted, DamageStance on CasterSummoner #-451571518 (SkillP01[0]), LoseHPByRatio #175956013 (SkillP01[1]) Floor 1; _Link (added by Skill05_Phase02, Fragrance of Death) runs _Insert02_Phase02, which first heals AllLightTeam HealByTargetMaxHP #-1192650092 (SkillP01[3]) for an ally with _NegativeBlood_Target_Display (HP Overload), else #-696162367 (SkillP01[2]) (Monster_W4_PolluxPart_01_Config_IF DynamicValues)",
           "text": "Game text \"Death Blooms\": \"When Breaking The Long Arms of Sorrow, reduces Guide of Withering and Decay's Toughness and HP.\""
         },
         {
