@@ -81,7 +81,8 @@ console.log(`Latest groups: PF ${latest.pf}, AS ${latest.as}.`)
 if (missingCurrent.length > 0) console.log(`Latest-period options with no effects entry (decode them, docs/new-reset.md):\n  ${missingCurrent.join('\n  ')}`)
 
 if (process.argv.includes('--check')) {
-  const same = existsSync(OUT) && readFileSync(OUT, 'utf8') === json
+  // Line endings aside: a Windows checkout (core.autocrlf) has CRLF files.
+  const same = existsSync(OUT) && readFileSync(OUT, 'utf8').replace(/\r\n/g, '\n') === json
   if (!same) console.log('data/stage-buffs/options.json is out of date: run without --check.')
   process.exit(same && missingCurrent.length === 0 ? 0 : 1)
 }
