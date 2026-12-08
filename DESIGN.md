@@ -677,6 +677,17 @@ listener that waits for "the turn's unit has acted" (Phainon's Ultimate window) 
   owner decides the target (a kit: no id branches in the engine). Tests: `timeline.test.ts` ("a gauge-change handler ..."),
   `phainon.test.ts` ("advance and delay on Phainon while transformed").
 
+## Chance to be targeted (local fork, 2026-12-09; framework review PH-R17)
+
+`allyHit.targeted`: the chance that an enemy attack has the ally among its targets at all (hit at least once). The engine is in
+expected value, so `hits` is the expected number of hits; for an effect that fires once per ability that targets the unit ("when
+targeted by an ability": Phainon's Coreflame) the expected count overstates a bounce: k hits at a share s target it with chance
+1 - (1 - s)^k, not min(1, k s). Every other shape hits an ally at most once, so there `targeted` = min(1, hits) (a blast's main and
+adjacent hits are exclusive: own share plus the neighbours'). Optional on the event (tests emit it by hand); readers take
+`targeted ?? Math.min(1, hits)`. The `chance` used for an attack's DoT and ally delay is unchanged. Trend of the Universal Market
+and Longevous Disciple compute the same from the profile in the module; they could read this field. Tests: `enemies.test.ts`
+("targeted: ...").
+
 ## Fail fast on invalid numbers (local fork, 2026-12-08; framework ledger 112)
 
 User decision: an error is better than a silent wrong number. `Battle.attack` throws, naming the attacker, ability and hit, when a

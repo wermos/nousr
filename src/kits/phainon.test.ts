@@ -279,6 +279,17 @@ describe('Coreflame', () => {
     t.battle.timeline.bus.emit('allyHit', { unit: 'a', enemy: 'e', attack: 'sweep', hits: 1, damage: 0 })
     expect(t.q('coreflame')).toBeCloseTo(1.4, 9)
   })
+
+  it('an enemy bounce gives the chance it targets him at all (allyHit.targeted), not min(1, expected hits) (review PH-R17)', () => {
+    // Data: `PassiveSkill01` +1 per ability that has him among its targets. A 5-hit bounce at a 1/3 share: 1.67 expected hits, but
+    // he is among its targets with chance 1 - (2/3)^5 = 0.868.
+    const t = setup()
+    const targeted = 1 - (2 / 3) ** 5
+    t.battle.timeline.bus.emit('allyHit', { unit: 'ph', enemy: 'e', attack: 'volley', hits: 5 / 3, damage: 0, targeted })
+    expect(t.q('coreflame')).toBeCloseTo(targeted, 9)
+    t.battle.timeline.bus.emit('allyHit', { unit: 'ph', enemy: 'e', attack: 'volley', hits: 0.5, damage: 0, targeted: 0.4 })
+    expect(t.q('coreflame')).toBeCloseTo(targeted + 0.4, 9)
+  })
 })
 
 describe('Bide in Flames', () => {
@@ -578,7 +589,8 @@ describe('Khaslana\'s abilities', () => {
   it('Bloodthorn Ferry: +2 Scourge, 250% / 75% blast on BASIC hit 0 (275% / 82.5% at E3), restores 20% Max HP', () => {
     for (const [e, main, adj] of [[1, 2.5, 0.75], [3, 2.75, 0.825]] as const) {
       const t = khaslana(e)
-      t.battle.party.takeDamage('ph', 20_000, 'x')
+      // Not a killing blow (10,000 HP now): that would end the transformation after the next action (review PH-R16).
+      t.battle.party.takeDamage('ph', 5_000, 'x')
       const hp = t.battle.party.get('ph').hp
       const sp = t.battle.skillPoints
       use(t, 'ph', 'bloodthorn_ferry')
@@ -691,6 +703,28 @@ describe('Khaslana\'s abilities', () => {
     }
   })
 
+  it('Soulscorch: +1 stack per enemy action (each of a multi-action turn, one inserted outside a turn), none for a skipped turn (review PH-R14)', () => {
+    // Data (`MAvatar_Phainon_00_Guard`): +1 per enemy attack on him (`OnAfterBeingAttacked`), +1 per enemy action that did not
+    // attack him (`_haveNotGainCountFromEnemyAction` at `OnListenAfterAction`). One engine action = one attack or none.
+    const t = khaslana(1, 3)
+    use(t, 'ph', 'soulscorch_edict')
+    const bus = t.battle.timeline.bus
+    const turn = (unit: string, serial: number) => ({ unit, serial, index: serial, at: 0, cycle: 1 })
+    bus.emit('turnStart', turn('enemy1', 5_001))
+    bus.emit('enemyAction', { enemy: 'enemy1', attack: 'strike' })
+    bus.emit('enemyAction', { enemy: 'enemy1', attack: 'strike' })
+    bus.emit('turnEnd', turn('enemy1', 5_001))
+    expect(t.q('soulscorch')).toBe(3)
+    // A skill an enemy inserts outside its turn (a counter, a phase change's action).
+    bus.emit('enemyAction', { enemy: 'enemy2', attack: 'strike' })
+    expect(t.q('soulscorch')).toBe(4)
+    // A frozen turn: no action, no stack.
+    bus.emit('turnStart', turn('enemy3', 5_002))
+    bus.emit('enemyTurnSkipped', { enemy: 'enemy3', reason: 'frozen' })
+    bus.emit('turnEnd', turn('enemy3', 5_002))
+    expect(t.q('soulscorch')).toBe(4)
+  })
+
   it('E4: the Edict starts with 5 stacks', () => {
     const t = khaslana(4)
     use(t, 'ph', 'soulscorch_edict')
@@ -709,6 +743,64 @@ describe('Khaslana\'s abilities', () => {
     t.battle.run()
     expect(seen.slice(0, 7)).toEqual([[1, 6], [2, 5], [3, 4], [4, 3], [5, 2], [6, 1], [7, 0]])
     expect(t.q('enemy_count')).toBe(3)
+  })
+})
+
+describe('the killing blow (Divine Vessel; review PH-R16: an inserted action, as soon as the action that dealt it is over)', () => {
+  function khaslana(enemies = 3) {
+    const t = setup(1, { enemies })
+    charge(t, 12)
+    use(t, 'ph', 'ultimate')
+    // The countdown's first turn (event 0, at once): 7 events left, the final hit after a blow at 1 - 0.125 x 7 = 0.125.
+    const clock = (t.battle as unknown as { summonMap: Map<string, { takeTurn: (turn: unknown) => void }> }).summonMap.get(CLOCK)!
+    clock.takeTurn({ unit: CLOCK, serial: 10_001, index: 1, at: 0, cycle: 1 })
+    t.dealt.length = 0
+    return t
+  }
+  const blow = (t: Setup) => t.battle.party.takeDamage('ph', 1e9, 'enemy1')
+  const names = (t: Setup) => t.actions.filter((a) => a.actor === 'ph').map((a) => a.action)
+
+  it('right after the enemy attack that dealt it, not at the end of the enemy turn (a second action of that turn meets the team)', () => {
+    const t = khaslana()
+    blow(t)
+    expect(t.battle.party.get('ph').hp).toBeCloseTo(0.25 * t.battle.party.get('ph').maxHp, 6)
+    expect(t.q('transformed')).toBe(true)
+    t.battle.timeline.bus.emit('enemyAttackDone', { enemy: 'enemy1', attack: 'strike' })
+    expect(names(t).at(-1)).toBe('final_hit')
+    expect(t.q('transformed')).toBe(false)
+    expect(total(t, 'ULT')).toBeCloseTo(3000 * 9.6 * 0.125, 6)
+  })
+
+  it('inside an ally action (an enemy counter to his attack): after that action ends', () => {
+    const t = khaslana()
+    t.battle.performAction('ph', 'probe', 'basic', () => {
+      blow(t)
+      t.battle.timeline.bus.emit('enemyAttackDone', { enemy: 'enemy1', attack: 'counter' })
+      expect(t.q('transformed')).toBe(true)
+    })
+    // Serials: the final hit is a new action once the probe is over (the log's listener order puts it first in `t.actions`).
+    const serial = (name: string) => t.actions.find((a) => a.action === name)!.serial
+    expect(serial('final_hit')).toBeGreaterThan(serial('probe'))
+    expect(t.q('transformed')).toBe(false)
+  })
+
+  it('outside any attack or action (HP lost in a turn): at the end of that turn, whoever owns it', () => {
+    const t = khaslana()
+    blow(t)
+    t.battle.timeline.bus.emit('turnEnd', { unit: CLOCK, serial: 10_002, index: 2, at: 0, cycle: 1 })
+    expect(names(t).at(-1)).toBe('final_hit')
+    expect(t.q('transformed')).toBe(false)
+  })
+
+  it("no Counter after it, even with Soulscorch up (the limbo's LimboMark blocks the insert)", () => {
+    const t = khaslana()
+    use(t, 'ph', 'soulscorch_edict')
+    blow(t)
+    t.battle.timeline.bus.emit('enemyAttackDone', { enemy: 'enemy1', attack: 'strike' })
+    expect(names(t).slice(-2)).toEqual(['soulscorch_edict', 'final_hit'])
+    expect(t.dealt.filter((d) => d.ability === 'FUA')).toHaveLength(0)
+    expect(t.q('soulscorch')).toBe(0)
+    expect(t.battle.party.damageTakenMultiplier('ph')).toBe(1)
   })
 })
 
