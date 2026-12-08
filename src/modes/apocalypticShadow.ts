@@ -44,6 +44,12 @@ import { applyEnemyEffects, StageEffects } from './stageEffects'
  * read as RES the sim gave 0.280 (0.7 x 0.12 / (0.25 x 1.2)), i.e. the 0.857 gap. DMG taken +100% while broken, an extra 150% action
  * delay on break (not in the text). On break every character's Energy is filled ("activates their Ultimates") and Skill Points are
  * filled.
+ * THE 50% IS GONE FOR THE REST OF THE PHASE ONCE BROKEN (2026-12-08, review-sw4-conductor CD-R2): the controller's OnBeingBreak removes
+ * MCommon_SuperArmor_IF and adds MCommon_SuperArmorBreak_IF; OnEndBreak removes only the Break one; MCommon_SuperArmor_IF comes back only
+ * at OnCreate and at OnHPChange with ByCompareHPRatio Equal 1 (full HP: the next phase's refill). So after the break ends in the same
+ * phase the Boss has neither the 50% reduction nor the +100% until its next phase (`steadfastLost`, reset when its HP is refilled:
+ * enemyPhaseChanged / enemyRevived).
+ * IN-GAME CHECK: a Boss that recovers from its break before its phase ends takes x2 the pre-break damage from the same hit.
  * PHASES: the Bosses have 2 phases. Their stage files carry the phases decoded from game data (`phases`: each phase's Max HP ratio,
  * turn pattern and entry, tools/gamedata/stages/phases.mjs; the engine runs them, src/battle/enemies.ts): the HP bar refills on the
  * phase change, and the score's "Boss total HP" is every phase's Max HP added up (`phaseMaxHps`). A stage file without `phases` falls
@@ -122,6 +128,8 @@ export class ApocalypticShadowRun implements StageModeInstance {
   private bossId: UnitId | undefined
   private defeatedAt: number | undefined
   private breaks = 0
+  /** The Boss lost MCommon_SuperArmor_IF to a break in this phase (back at the next phase's full-HP refill; see the header). */
+  private steadfastLost = false
   private readonly period: { skill: number, elation: number }
   private readonly steadfast: { dmgReduction: number, breakDelay: number, brokenDmgTaken: number }
   private readonly axiom: StageEffects | undefined
@@ -147,9 +155,14 @@ export class ApocalypticShadowRun implements StageModeInstance {
     timeline.bus.on('enemyDefeated', ({ enemy, at }) => {
       if (enemy === this.bossId && this.defeatedAt === undefined) this.defeatedAt = at
     })
+    // Back at full HP (the controller's OnHPChange, HP ratio 1): the next phase, or a refill to full HP (`phaseRefill`, a Voracity revive).
+    const restored = ({ enemy }: { enemy: UnitId }) => { if (enemy === this.bossId) this.steadfastLost = false }
+    timeline.bus.on('enemyPhaseChanged', restored)
+    timeline.bus.on('enemyRevived', restored)
     timeline.bus.on('weaknessBroken', ({ enemy }) => {
       if (enemy !== this.bossId) return
       this.breaks += 1
+      this.steadfastLost = true
       timeline.delay(enemy, this.steadfast.breakDelay)
       // "activating all targets' Ultimates" and "recovering all targets' Skill Points".
       for (const m of battle.members) {
@@ -167,9 +180,10 @@ export class ApocalypticShadowRun implements StageModeInstance {
       { stat: 'VULNERABILITY', value: this.period.elation, target: 'team', damageType: 'ELATION', label: 'Ruinous Embers (Elation DMG taken)' },
     ]
     if (enemy === this.bossId) {
-      // Unbroken: AllDamageReduce (a separate multiplier, not RES; see the header). Broken: AllDamageTypeTakenRatio.
+      // Unbroken: AllDamageReduce (a separate multiplier, not RES), until the first break of the phase. Broken: AllDamageTypeTakenRatio.
+      // Recovered from a break in the same phase: neither (see the header).
       if (this.battle.enemies.isBroken(enemy)) out.push({ stat: 'VULNERABILITY', value: this.steadfast.brokenDmgTaken, target: 'team', label: 'Steadfast Safeguard (broken)' })
-      else if (this.steadfast.dmgReduction > 0) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -this.steadfast.dmgReduction, target: 'team', label: 'Steadfast Safeguard' })
+      else if (!this.steadfastLost && this.steadfast.dmgReduction > 0) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -this.steadfast.dmgReduction, target: 'team', label: 'Steadfast Safeguard' })
     }
     if (this.axiom) out.push(...this.axiom.injectedBuffs(_attacker))
     return out
@@ -222,7 +236,7 @@ export const ApocalypticShadow: ModeModule = {
       modelled: [
         `Apocalyptic Shadow rules (src/modes/apocalypticShadow.ts): score = 2,000 x Boss HP share removed, + 2,000 x action value left / ${AS_TIMER_AV} ` +
           `when the Boss is defeated (game data); the battle ends when the timer runs out; enemies take +${p.skill * 100}% Skill DMG and ` +
-          `+${p.elation * 100}% Elation DMG; Steadfast Safeguard on the Boss: DMG taken -${s.dmgReduction * 100}% (a DMG reduction, not RES) until broken, then +${s.breakDelay * 100}% ` +
+          `+${p.elation * 100}% Elation DMG; Steadfast Safeguard on the Boss: DMG taken -${s.dmgReduction * 100}% (a DMG reduction, not RES) until its first break of the phase, then +${s.breakDelay * 100}% ` +
           `action delay, DMG taken +${s.brokenDmgTaken * 100}% while broken, and all Energy and Skill Points filled`,
         `IN-GAME CHECK: the ${AS_TIMER_AV} AV timer (community value); Steadfast Safeguard's numbers in the text's order; each Boss phase refills ` +
           "the HP bar to that phase's Max HP (the decoded phases)",

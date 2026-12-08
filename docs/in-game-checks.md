@@ -362,6 +362,14 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
   AllDamageReduce; recording 2026.12.07 23.48.25: Conductor / Daybreak member = 0.2400 and 1.1200 with Yao Guang's RES PEN 20% up,
   = (0.5 x Lasting Antibac) / 0.25 exactly; framework validation/conductor-dmg-gap.md). Still open: the +100% while broken (one
   hit's damage before and after a break, same buffs) and the 150% delay (data only).
+  - **Lost for the rest of the phase at the break (config, review-sw4-conductor CD-R2; built).** The controller's OnBeingBreak removes
+    the 50% (`MCommon_SuperArmor_IF`), OnEndBreak removes only the +100%, and the 50% comes back only at full HP (the next phase). Check:
+    any recording where an AS Boss recovers from its break before its phase ends: the same hit after the recovery should deal x2 what
+    it dealt before the break (same buffs).
+  - **The RES cap no longer applies to it (CD-R5; built, follows from the DMG-reduction reading).** Under the old RES reading an
+    off-element hit (e.g. Ice on the Conductor: RES 60% + 50% = 110%, capped at 90%) gave x0.10; now it is x0.40 x 0.5 = x0.20, which
+    doubles off-element teams on the Bosses (biggest mover: `archer-team-as-node3` 2,105 -> 2,301). Check: one off-element hit on an
+    AS Boss (not broken, not Weakness), priced with the attacker's state.
 - **AS Boss phases.** Each phase has the full Max HP (the bar refills); the score's Boss HP is both phases. Check: the HP bar at the
   phase change; the score after defeating phase 1 only.
 - **Stage buffs (Cacophony / Finality's Axiom, docs/stage-buffs.md).** Decoded from the ability configs into data/stage-buffs/effects.json.

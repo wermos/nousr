@@ -268,6 +268,36 @@ describe('Apocalyptic Shadow in a battle', () => {
     expect(battle.party.get('a').energy).toBe(100)
   })
 
+  it('Steadfast Safeguard is lost at the break for the rest of the phase (x1 after the break ends), back at the next phase (CD-R2)', () => {
+    // Controller config: OnBeingBreak removes MCommon_SuperArmor_IF, OnEndBreak removes only the Break modifier, OnHPChange at full HP
+    // re-adds it. A Boss at SPD 100 recovers from its break inside phase 1 (12,000 HP); the fake kernel ignores the broken +100%.
+    const stage = parseStage({
+      format: 'nousr-stage', version: 1, id: 'as-test-recover', mode: 'as', name: 'AS test node 1', level: 90,
+      cycles: { first: 150, later: 100 },
+      waves: [{ enemies: ['boss'] }],
+      enemies: { boss: enemy({ rank: 'LittleBoss', hp: 12_000, toughness: 60, max_phase: 2, spd: 100 }) },
+      period_buff: { id: 3110018, params: [0.25, 0.15] },
+      as: { boss: 'boss', steadfast_safeguard: { params: [0.5, 1, 1.5] }, score_targets: [{ value: 4000 }, { value: 5200 }, { value: 6600 }] },
+    })
+    const { battle } = battleOn(stage, basic, 20)
+    const hits: { damage: number, phase: number, broken: boolean, brokenBefore: boolean }[] = []
+    const brokenIn = new Set<number>()
+    battle.timeline.bus.on('damageDealt', (d) => {
+      if (d.damage <= 0) return
+      const phase = battle.enemies.phaseOf(d.enemy)
+      hits.push({ damage: d.damage, phase, broken: battle.enemies.isBroken(d.enemy), brokenBefore: brokenIn.has(phase) })
+    })
+    battle.timeline.bus.on('weaknessBroken', ({ enemy }) => { brokenIn.add(battle.enemies.phaseOf(enemy)) })
+    battle.run()
+    // Unbroken before the phase's first break: x0.5; broken, or recovered in the same phase: 1,000.
+    expect(hits.map((h) => h.damage)).toEqual(hits.map((h) => (h.broken || h.brokenBefore ? 1000 : 500)))
+    const recovered = hits.filter((h) => h.phase === 1 && !h.broken && h.brokenBefore)
+    expect(recovered.length).toBeGreaterThan(0)
+    expect(recovered.every((h) => h.damage === 1000)).toBe(true)
+    const phase2 = hits.filter((h) => h.phase === 2)
+    expect(phase2[0]).toMatchObject({ damage: 500, broken: false, brokenBefore: false })
+  })
+
   it('Steadfast Safeguard is on the Boss only: one blast deals x0.5 to the Boss and the full amount to an add', () => {
     const stage = parseStage({
       format: 'nousr-stage', version: 1, id: 'as-test-add', mode: 'as', name: 'AS test node 1', level: 90,
