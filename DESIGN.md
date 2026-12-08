@@ -378,12 +378,14 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   **Linked parts and charge states (2026-12-05, framework ledger 47; the Guide of Withering and Decay):** `linked-summons` (summons on the
   field from the enemy's appearance, before / after it in the line; with `sharedHp` a hit on one is priced against the summon and takes
   the summoner's HP: `Enemies.hpHolder`, the summon never leaves by damage), `part-broken` (on a summon: its break costs its summoner
-  Toughness through Toughness Protection and a share of Max HP, after the action, not while the summoner is broken), `weakness-from-summons`
+  Toughness through Toughness Protection and a share of Max HP, after the action, not while the summoner is broken; `stateHeal`: while the
+  summoner is in its charge state it first heals every ally a share of Max HP, more below 0 HP), `weakness-from-summons`
   (the enemy's own Weakness replaced; a broken summon lends its listed Weakness to it and its other summons until the break ends:
   `Battle.weaknessesOf` asks `EnemyMechanics.weaknessesOf`), `super-armor.followsSummoner` (reduction / broken state / DMG taken follow
   the summoner's break), `charge-state` (a protection state gated by a gauge that allies' HP loss fills (`hpLost`); full: after the action
   a counter of Max HP lowered by DMG on it and its linked summons; at 0 or on a break in the state: Weakness Broken and an HP loss after the
-  action; the gauge restarts when the break ends, the protections only at a phase change; bus event `enemyChargeState`). "After the
+  action; the gauge restarts when the break ends, the protections only at a phase change; `counterHeal`: each attack heals every ally that
+  share of Max HP x the share of the counter it took, at the attack's end; bus event `enemyChargeState`). "After the
   action" = `Enemies.onSettle` hooks (start of every `settle`). The line order is `order` (a summon placed before / after its summoner sits
   between it and its neighbour); a stage enemy key in `enemy_target` may name a summon.
   **Summoned squads with a protective state (2026-12-05, framework ledger 49; The Long-Suffering Conductor's Daybreak Squadron):**
