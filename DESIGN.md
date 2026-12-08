@@ -499,7 +499,7 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   deals `multiplier` x ATK more to its target per OTHER holder that can act (not broken, not Frozen), at most `max`, each such hit giving
   the ally `energy_ratio` x the attack's Energy. First user: the Pheasants' Hemotort Resonance / Graze (Monster_W4_Turkey_00_AI and
   _Ability: Resonance once, Graze every turn after, joined by the other Pheasants at 120% each). Tests `src/battle/enemyPressure.test.ts`
-  "a shared state", `src/stage/stage.test.ts`; IN-GAME CHECK SS1 (docs/in-game-checks.md).
+  "a shared state", `src/stage/stage.test.ts`; IN-GAME CHECK PS1 (docs/in-game-checks.md).
 - **Recovery hold (2026-12-06, Ruan Mei's Thanatoplum Rebloom).** `Enemies.addRecoveryHold(rule)`: asked when a Weakness Broken enemy's
   turn comes and it would recover (not at a frozen turn, not at `resetToughness`); a rule that returns a delay keeps it broken, its turn
   passes without an action (`enemyTurnSkipped`, reason `break-extended`; durations on it tick, as at a frozen turn: IN-GAME CHECK) and its
