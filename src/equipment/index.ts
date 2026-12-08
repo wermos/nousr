@@ -39,6 +39,8 @@ import { WatchmakerMasterOfDreamMachinations } from './watchmakerMasterOfDreamMa
 import { FleetOfTheAgeless } from './fleetOfTheAgeless'
 import { PanCosmicCommercialEnterprise } from './panCosmicCommercialEnterprise'
 import { TheFinaleOfALie } from './theFinaleOfALie'
+import { TheHellWhereIdealsBurn } from './theHellWhereIdealsBurn'
+import { FlickeringStars } from './flickeringStars'
 import { TengokuLivestream } from './tengokuLivestream'
 import { FlowingNightglow } from './flowingNightglow'
 import { SprightlyVonwacq } from './sprightlyVonwacq'
@@ -117,11 +119,11 @@ export const InertSalsotto = setWithoutBehaviour({
  * Every light cone and set the simulator can run. An item not listed here stops a scenario (see
  * `resolveEquipment`). Add an item only once its text has been read in game.
  */
-export { TheFinaleOfALie, TengokuLivestream, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, MushyShroomysAdventures, EverGloriousMagicalGirl }
+export { TheFinaleOfALie, TheHellWhereIdealsBurn, FlickeringStars, TengokuLivestream, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, MushyShroomysAdventures, EverGloriousMagicalGirl }
 
 export { TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation }
 
-export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsntOver, TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation, WhenSheDecidedToSee, DivinerOfDistantReach, ColorsForTomorrow, DreamlitActor, WelcomeToTheCosmicCity, PunklordeStageZero, ThusBurnsTheDawn, AGroundedAscent, WavestriderCaptain, ArcadiaOfWovenDreams, MushyShroomysAdventures, ElationBrimmingWithBlessings, EverGloriousMagicalGirl, TheFinaleOfALie, TengokuLivestream, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
+export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsntOver, TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation, WhenSheDecidedToSee, DivinerOfDistantReach, ColorsForTomorrow, DreamlitActor, WelcomeToTheCosmicCity, PunklordeStageZero, ThusBurnsTheDawn, AGroundedAscent, WavestriderCaptain, ArcadiaOfWovenDreams, MushyShroomysAdventures, ElationBrimmingWithBlessings, EverGloriousMagicalGirl, TheFinaleOfALie, TheHellWhereIdealsBurn, FlickeringStars, TengokuLivestream, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
   GoodNightAndSleepWell, InTheNameOfTheWorld, TextureOfMemories,
   MemorysCurtainNeverFalls, PastAndFuture, TrendOfTheUniversalMarket,
   MakeFarewellsMoreBeautiful, TheStorysNextPage, ThisLoveForever, TheGreatCosmicEnterprise,
