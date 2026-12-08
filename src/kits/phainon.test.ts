@@ -710,6 +710,9 @@ describe("the transformation and Dan Heng PT's Souldragon (data: the teammates' 
     const tl = t.battle.timeline
     let atUlt: { suspended: boolean, gauge: number } | undefined
     let atFinal: { suspended: boolean, gauge: number } | undefined
+    // The Souldragon's turns (an unenhanced one is shield-only, no action in the log: DHPT re-review 2026-12-08 item 1).
+    const dragonTurns: number[] = []
+    tl.bus.on('turnStart', (turn) => { if (turn.unit === DRAGON) dragonTurns.push(turn.at) })
     tl.bus.on('actionUsed', (a) => {
       if (a.actor === 'ph' && a.action === 'ultimate') atUlt = { suspended: tl.isSuspended(DRAGON), gauge: tl.gauge(DRAGON) }
     })
@@ -722,27 +725,30 @@ describe("the transformation and Dan Heng PT's Souldragon (data: the teammates' 
     const ult = t.actions.find((a) => a.actor === 'ph' && a.action === 'ultimate')!
     const final = t.actions.find((a) => a.action === 'final_hit')!
     const inside = t.actions.filter((a) => a.at > ult.at && a.at < final.at - 1e-9 && a.actor !== 'ph')
-    return { t, ult, final, inside, atUlt: atUlt!, atFinal: atFinal! }
+    const dragonInside = dragonTurns.filter((at) => at > ult.at && at < final.at - 1e-9)
+    return { t, ult, final, inside, dragonInside, dragonTurns, atUlt: atUlt!, atFinal: atFinal! }
   }
 
   it('Phainon as the Bondmate: the Souldragon (his battle event) stays and keeps acting through the transformation, its gauge running', () => {
-    const { inside, atUlt, atFinal, final } = run('ph')
+    const { inside, dragonInside, atUlt, atFinal, final } = run('ph')
     expect(atUlt.suspended).toBe(false)
     expect(atFinal.suspended).toBe(false)
-    expect(inside.length).toBeGreaterThanOrEqual(2)
+    expect(dragonInside.length).toBeGreaterThanOrEqual(2)
+    // Nobody else acts inside; its shield-only turns are no action of his (an enhanced one would be his 'souldragon' Follow-Up).
     expect(inside.every((a) => a.actor === 'dhpt' && a.action === 'souldragon')).toBe(true)
     // Its turns 60.6 AV apart at most (165 SPD), sooner with Sylvanity's 15% per Khaslana attack.
-    expect(inside[0]!.at).toBeLessThan(10_000 / 165 + 1e-9)
+    expect(dragonInside[0]!).toBeLessThan(10_000 / 165 + 1e-9)
     expect(final.at).toBeCloseTo(10_000 / (0.66 * 94), 6)
   })
 
   it('another Bondmate: the Souldragon departs with that teammate (suspended, gauge kept) and comes back after the final hit', () => {
-    const { inside, atUlt, atFinal, t } = run('a')
+    const { inside, dragonInside, dragonTurns, final, atUlt, atFinal, t } = run('a')
     expect(atUlt.suspended).toBe(true)
     expect(atFinal.suspended).toBe(true)
     expect(atFinal.gauge).toBe(atUlt.gauge)
     expect(inside).toEqual([])
+    expect(dragonInside).toEqual([])
     expect(t.battle.timeline.isSuspended(DRAGON)).toBe(false)
-    expect(t.actions.some((a) => a.action === 'souldragon')).toBe(true)
+    expect(dragonTurns.some((at) => at > final.at)).toBe(true)
   })
 })

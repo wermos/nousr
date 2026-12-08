@@ -26,7 +26,11 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   knocked down (the battle removes it with him; this kit removes it with the Bondmate). Each action of it dispels 1
  *   debuff from all allies and gives all allies a Shield of 10% ATK + 200 (10.6% + 222.5 at E5) for 3 turns. While
  *   enhanced (after his Ultimate) it also launches a Follow-Up ATK: 80% of his ATK Physical to all enemies (88% at
- *   E3), the Follow-Up the kernel prices as `FUA`. The Sublimity trace adds a Shield of 5% ATK + 100 to the ally whose
+ *   E3) in four hits of 25% each (`BE_InsertAttack_Phase02`, HitSplitRatio 0.25: four AoE parts of one attack, so 4-pc
+ *   Ashblazing counts 4 hits per enemy; re-review 2026-12-08 item 2), the Follow-Up the kernel prices as `FUA`. Only that
+ *   enhanced turn is an action of his (`performAction` kind followUp); an unenhanced turn (`BE_InsertShield`, priority
+ *   AvatarBuffSelf, no damage) gives its shields without any action, so no Follow-Up reader sees it (re-review 2026-12-08
+ *   item 1). The Sublimity trace adds a Shield of 5% ATK + 100 to the ally whose
  *   Shield is lowest. E2: the enhancement lasts 4 actions, the Souldragon advances 100% after his Ultimate, and the
  *   shield of an enhanced action is doubled.
  * - Sylvanity trace: at the start of combat he advances 40%. When the Bondmate uses an attack he gets 6 energy and
@@ -149,6 +153,8 @@ const TOUGHNESS_BASIC = 30
 const TOUGHNESS_ULT = 60
 /** The text and the data say 60 (review DH-5); Fribbels' `toughnessDmg(10)` would be 30. */
 export const TOUGHNESS_FOLLOW_UP = 60
+/** Hits of the enhanced Follow-Up on each enemy (`BE_InsertAttack_Phase02`: four DamageByAttackProperty, HitSplitRatio 0.25). */
+export const FOLLOW_UP_HITS = 4
 
 /** The Additional DMG of Sublimity: "1 instance ... 40% of the Bondmate's ATK". */
 const SUBLIMITY_ADDITIONAL = 0.4
@@ -299,7 +305,12 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
         })
       }
 
-      /** One action of the Souldragon. Enhanced: the Follow-Up ATK, and the Bondmate's Additional DMG (K23). */
+      /**
+       * One turn of the Souldragon. Enhanced (`BE_InsertAttack`): the Follow-Up ATK, an action of his, and the Bondmate's Additional
+       * DMG (K23). Unenhanced (`BE_InsertShield`, priority AvatarBuffSelf): the dispel and the shields only, no attack, so NOT a
+       * Follow-Up and no action of his (re-review 2026-12-08 item 1, DH-R1: 4-pc Ashblazing, Wind-Soaring Valorous and other
+       * Follow-Up readers must not see it).
+       */
       const dragonTurn = () => {
         const enhanced = enhancedLeft > 0
         const currentAtk = atk()
@@ -307,9 +318,9 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
         // enhanced action (the talent's and Sublimity's), and "the Additional DMG dealt by the Bondmate becomes 200%" as both
         // of the enhanced action's Additional DMG (the Follow-Up's and Sublimity's).
         const factor = enhanced && e >= 2 ? 2 : 1
-        battle.performAction(me, 'souldragon', 'followUp', () => {
-          // Data order (`BE_InsertAttack`, review DH-8): the dispel, the shields (Sublimity's included), then the Follow-Up hits, the
-          // Bondmate's Additional DMG and Sublimity's Additional DMG. So the shields are up for the hits (Self-Enshrouded Recluse).
+        // Data order (`BE_InsertAttack`, review DH-8): the dispel, the shields (Sublimity's included), then the Follow-Up hits, the
+        // Bondmate's Additional DMG and Sublimity's Additional DMG. So the shields are up for the hits (Self-Enshrouded Recluse).
+        const shields = () => {
           shieldAll(s.talentShield, currentAtk, factor)
           // Sublimity: the ally whose Shield is lowest, the first in party order on a tie.
           const lowest = standingAllies().reduce<string | undefined>(
@@ -317,19 +328,32 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
             undefined,
           )
           if (lowest !== undefined) addShield(lowest, shieldAmount(s.sublimityShield, currentAtk) * factor, shieldCap(currentAtk))
-          if (enhanced) {
-            battle.attack({
-              attacker: me,
-              ability: 'FUA',
-              parts: [{ shape: 'aoe', scaling: s.followUp, hit: 0, toughness: TOUGHNESS_FOLLOW_UP }],
-            })
-            // The Follow-Up's Additional DMG: the same multiple of the Bondmate's ATK, to all enemies. Then Sublimity's one
-            // instance on the enemy whose HP is highest after that (data: in this order).
-            bondmateAdditional([{ shape: 'aoe', scaling: s.followUpAdditional * factor }])
-            if (bondmateOnField()) {
-              const target = battle.highestHpAmong(battle.enemies.ids, { attacker: bondmate!, ability: EXTRA_ABILITY, hit: battle.extraHitIndex(bondmate!, additionalHit.id) })
-              bondmateAdditional([{ shape: 'single', target, scaling: SUBLIMITY_ADDITIONAL * factor }])
-            }
+        }
+        if (!enhanced) {
+          shields()
+          return
+        }
+        battle.performAction(me, 'souldragon', 'followUp', () => {
+          shields()
+          // Four hits of 25% of the multiple on every enemy (`BE_InsertAttack_Phase02`: four DamageByAttackProperty on AllEnemy,
+          // HitSplitRatio 0.25; re-review 2026-12-08 item 2, DH-R2): one attack of four AoE parts, 15 toughness each (60 in all), so
+          // per-hit readers (4-pc Ashblazing) count 4 hits per enemy, as Fribbels' own table for him does.
+          battle.attack({
+            attacker: me,
+            ability: 'FUA',
+            parts: Array.from({ length: FOLLOW_UP_HITS }, () => ({
+              shape: 'aoe' as const,
+              scaling: s.followUp / FOLLOW_UP_HITS,
+              hit: 0,
+              toughness: TOUGHNESS_FOLLOW_UP / FOLLOW_UP_HITS,
+            })),
+          })
+          // The Follow-Up's Additional DMG: the same multiple of the Bondmate's ATK, to all enemies. Then Sublimity's one
+          // instance on the enemy whose HP is highest after that (data: in this order).
+          bondmateAdditional([{ shape: 'aoe', scaling: s.followUpAdditional * factor }])
+          if (bondmateOnField()) {
+            const target = battle.highestHpAmong(battle.enemies.ids, { attacker: bondmate!, ability: EXTRA_ABILITY, hit: battle.extraHitIndex(bondmate!, additionalHit.id) })
+            bondmateAdditional([{ shape: 'single', target, scaling: SUBLIMITY_ADDITIONAL * factor }])
           }
         })
         if (enhanced) enhancedLeft -= 1
