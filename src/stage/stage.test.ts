@@ -398,6 +398,8 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(c!.branch).toMatchObject({ when: 'first-action', repeat: 'then' })
     expect(() => parseStage(file({}, { boss: { pattern: ['first?saw!:clamp!'] } }))).toThrow(/keeps the step on both branches/)
     expect(() => parseStage(file({}, { boss: { pattern: ['first?saw:nope'] } }))).toThrow(/nope/)
+    // Review EA-6: a branch inside a OneMore chain would parse and do nothing.
+    expect(() => parseStage(file({}, { boss: { pattern: ['saw+first?saw:clamp'] } }))).toThrow(/inside a OneMore chain/)
   })
 
   it('ally_delay on an attack', () => {
