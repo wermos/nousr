@@ -1388,7 +1388,11 @@ export class Battle {
       random?: { hits: number, chance: number, group?: string },
       weight?: () => number,
     ) => {
-      if (!(scaling > 0)) return
+      // Fail fast (user, 2026-12-08; framework ledger 112): a NaN, infinite or negative multiple is a kit bug, never "no damage".
+      if (!Number.isFinite(scaling) || scaling < 0) {
+        throw new Error(`${spec.attacker}'s ${spec.ability} attack: hit ${hit} asks for a multiple of ${scaling}; a multiple must be a finite number of 0 or more`)
+      }
+      if (scaling === 0) return
       const byHit = multiples.get(enemy) ?? new Map<number, Asked>()
       const asked = byHit.get(hit) ?? { plain: 0, weighted: [] }
       if (weight === undefined) asked.plain += scaling
@@ -1472,7 +1476,10 @@ export class Battle {
           // Priced state by state: the part's weight is read in each world, and so is the hit's own price there.
           for (const world of worlds) {
             const w = world.weight * this.readInWorld(world.present, weight)
-            if (!(w > 0)) continue
+            if (!Number.isFinite(w) || w < 0) {
+              throw new Error(`${spec.attacker}'s ${spec.ability} attack: hit ${index} has a debuff-state weight of ${w}; a weight must be a finite number of 0 or more`)
+            }
+            if (w === 0) continue
             const worldHits = this.hitsOf(attacker, spec.ability, world.result)
             damage += w * multiple * this.damagePerUnitScaling(attacker, spec.ability, index, worldHits)
             scaling += w * multiple
@@ -2350,7 +2357,11 @@ export class Battle {
         `${attacker.key}'s ${ability} hit ${index} has no ATK, HP or DEF multiple from the kernel, so its damage cannot be priced per 100%`,
       )
     }
-    return hit.damage / hit.scaling
+    const perUnit = hit.damage / hit.scaling
+    if (!Number.isFinite(perUnit) || perUnit < 0) {
+      throw new Error(`${attacker.key}'s ${ability} hit ${index}: the kernel prices it at ${hit.damage} for a multiple of ${hit.scaling}; damage must be a finite number of 0 or more`)
+    }
+    return perUnit
   }
 }
 

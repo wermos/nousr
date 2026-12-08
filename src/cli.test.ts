@@ -298,8 +298,9 @@ describe('the schema as a contract at run time', () => {
     const dir = tempDir()
     writeJson(dir, 's.json', scenarioFile())
     const io = captureDeps(dir)
-    const kernel = io.deps.kernel()
-    io.deps.kernel = () => ({ ...kernel, actionDamage: () => fakeResult({ BASIC: [{ damage: Number.NaN, scaling: 1 }], SKILL: [{ damage: Number.NaN, scaling: 2 }] }, { ...BASIC }) })
+    // A NaN price used to be the way to break the schema; since the fail-fast rule (user 2026-12-08) the engine stops at it
+    // (src/battle/failFast.test.ts), so the result is broken here through its version field, which the schema says is a string.
+    io.deps.identity = { nousr: 42 as unknown as string, nousr_commit: null }
     const code = await main(['run', 's.json', '-o', 'o.json'], io.deps)
     expect(code).toBe(70)
     expect(io.err()).toContain('does not match schema/result.schema.json')

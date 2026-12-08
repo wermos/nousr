@@ -625,6 +625,13 @@ Rules the game text leaves open, settled by the user's own recordings (framework
   total of the 2026-12-04 check still holds).
 - Optional enemy `data/enemies/generic-moc-blast.json` (generic-moc with a Blast); generic-moc stays the baseline.
 
+## Fail fast on invalid numbers (local fork, 2026-12-08; framework ledger 112)
+
+User decision: an error is better than a silent wrong number. `Battle.attack` throws, naming the attacker, ability and hit, when a
+part's multiple, a debuff-state weight or the kernel's price per multiple is NaN, infinite or negative. Before, `!(scaling > 0)`
+read such a part as "deals nothing", so a NaN multiple dealt 0 without a trace (found by the sweep test, framework ledger 110). A
+multiple of exactly 0 still deals nothing. The CLI reports the throw as an internal error (exit 70). Tests: `src/battle/failFast.test.ts`.
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an
