@@ -306,6 +306,7 @@ function profile(monsterId, scale, ctx) {
     spd_pct: l.spd_pct ?? 0,
   }])) : undefined
   const shieldToughness = rot.shield_toughness ? withParams(rot.shield_toughness, skills, 'shield_toughness') : undefined
+  const sharedState = rot.shared_state ? withParams(rot.shared_state, skills, 'shared_state') : undefined
   // HardLevel-gated boss traits (traits.mjs): its own markers and, for a summon, its summoner's (they mark the summons).
   const summoner = ctx.summonerMonster !== undefined ? enemyStats(d, ctx.summonerMonster, scale) : undefined
   const traits = new Set([...activeMarkers(e), ...(summoner ? activeMarkers(summoner) : [])])
@@ -406,6 +407,7 @@ function profile(monsterId, scale, ctx) {
     extra_turns: Object.keys(extraTurns).length ? extraTurns : undefined,
     lock_on: lockOn,
     shield_toughness: shieldToughness,
+    shared_state: sharedState,
     per_turn: rot.per_turn,
     one_more_per_turn: oneMorePerTurn,
     conditional: rot.conditional,
@@ -765,6 +767,7 @@ function checks(files) {
     ['Judge: Glower gives 2 extra actions as the first action of a turn, 1 otherwise; its LifeTime-2 OneMore covers the next action (decoded)',
       JSON.stringify(judge?.extra_turns?.skill03) === '{"first":2,"other":1,"holds_after":{"first":1,"other":0}}'],
     ['Judge: the lock-on brings 3 single-target attacks', judge?.lock_on?.skill03?.attacks?.length === 3],
+    ['Pheasant: Hemotort Resonance shared until broken, a Graze assist = Skill01[1] 120% (Monster_W4_Turkey_00_Ability.json)', (() => { const r = byMonster(n3, 4062010)?.shared_state?.resonance; return r?.entered_by === 'skill02' && r?.ends_on_break === true && r?.assist?.multiplier === 1.2 && r?.assist?.max === 4 })()],
     ['Guide: an extra action (To Stay the Fallen) every turn', guide?.per_turn === 'skill01'],
   ]
   for (const [what, ok] of seen) {

@@ -63,9 +63,13 @@ export interface EnemyAttack {
    * "first?a:b" / "field<N?a:b", a `!` after the branch that keeps the step: src/stage/stage.ts). `when` 'first-action': `then`
    * when the action is the first of a turn that started holding OneMorePerTurn (the game's `OneMore`, held for that action only),
    * else `else`; 'field-below': `then` while fewer than `fieldBelow` enemies stand, else `else`. `repeat` names the branch that leaves
-   * the step in place (the AI sets the same flag again); otherwise the step is used up.
+   * the step in place (the AI sets the same flag again); otherwise the step is used up. 'holds-state' (local fork 2026-12-08, stage id
+   * "holds=<state>?a:b"): `then` while the enemy holds its shared state `state` (`EnemySpec.sharedStates`), else `else`.
    */
-  branch?: { when: 'first-action' | 'field-below', fieldBelow?: number, then: EnemyAttack, else: EnemyAttack, repeat?: 'then' | 'else' }
+  branch?: {
+    when: 'first-action' | 'field-below' | 'holds-state', fieldBelow?: number, state?: string, then: EnemyAttack, else: EnemyAttack,
+    repeat?: 'then' | 'else'
+  }
   /**
    * Stages only (2026-12-06): the game's "sweep" ("Starting from the leftmost target, uses a sweeping attack on 3 consecutive
    * targets": TargetSortByFormation in the skill's ability), which the expected-value engine runs as its blast fallback. Read only by

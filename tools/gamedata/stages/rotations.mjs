@@ -18,6 +18,8 @@
 //   its next `count` actions are `attack` (the last one `last`), SPD +`spd_pct` meanwhile; a break or phase change ends it.
 // `shield_toughness` {skill: n}: that attack on a shielded ally costs the enemy n Toughness instead: its own reduction (layers cross
 //   with carry-over, its own Break DMG per layer: `own_break`), not below 1 on the last layer (framework ledger 89, TL3).
+// `shared_state` {key: {name, entered_by, ends_on_break, assist?: {attack, multiplier, max, energy_ratio}}}: a state its kind shares
+//   (src/battle/enemies.ts `SharedState`), read by branch steps "holds=<key>?a:b".
 // Pattern ids may be OneMore chains "a+b" and branch steps "first?a:b" / "field<N?a:b" (`!` after the branch that keeps the step:
 //   ai-rotation.mjs, src/stage/stage.ts). `walk_check: true`: build-stages.mjs checks the pattern (and each phase's) against the AI walk
 //   with branch steps, so a hand rotation that only writes out the walk cannot drift from the data.
@@ -94,10 +96,24 @@ export const ROTATIONS = {
   },
   4062010: {
     // Ichor Memosprite: Pheasant (summon)
-    confidence: 'inferred',
-    pattern: ['skill02', 'skill01'],
+    confidence: 'decoded',
+    // Monster_W4_Turkey_00_AI: UseSkill02 when the caster lacks MMonster_W4_Turkey_00_Skill02_Power, UseSkill01 when it holds it (both
+    // score 0.5, exclusive predicates). Monster_W4_Turkey_00_Ability.json: Skill02_Phase02 adds the Power modifier (Hemotort Resonance)
+    // to every Pheasant (MonsterUniqueID 406201, AllDarkTeam) that lacks it; the modifier has no LifeTime and its only end is
+    // OnBeingBreak RemoveSelfModifier. Skill01_Phase02 (Graze): every OTHER Pheasant holding Power and not STAT_CTRL / DisableAction /
+    // Break assists (Assist_01 x up to 4, IndexStrict 0..3), each assist one more hit of the caster on the same target: Skill01[1]
+    // (120%), SPHitRatio 0.4 (Assist_00 checks Skill01_AssistCount 1..4).
+    pattern: ['holds=resonance?skill01:skill02'],
+    shared_state: {
+      resonance: {
+        name: 'Hemotort Resonance',
+        entered_by: 'skill02',
+        ends_on_break: true,
+        assist: { attack: 'skill01', multiplier: P('Skill01', 1), max: 4, energy_ratio: 0.4 },
+      },
+    },
     notes:
-      'Monster_W4_Turkey_00_AI: if it lacks the "Hemotort Resonance" power modifier it uses Skill02 (puts itself and every other Pheasant in Hemotort Resonance), otherwise Skill01 (Graze, 280%). How long Resonance lasts is in its ability file (not decoded): with one Resonance per Pheasant group the real pattern is Resonance once, then Graze every turn; [skill02, skill01] is the upper bound on Resonance turns.',
+      'Monster_W4_Turkey_00_AI: Hemotort Resonance (Skill02) when it lacks the Resonance modifier, else Hemotort Graze (Skill01, 280%). Resonance puts every Pheasant on the field that lacks it into the state; it lasts until that Pheasant is Weakness Broken (Monster_W4_Turkey_00_Ability.json Skill02_Phase02, MMonster_W4_Turkey_00_Skill02_Power OnBeingBreak). A Graze is joined by every other Pheasant in Resonance that can act (at most 4): each adds a hit of Skill01[1] (120%) on the same target, SPHitRatio 0.4 (Skill01_Phase02 / Assist_00 / Assist_01). Recording 06.42.19.30: 5:48 and 7:10 both new Pheasants show "Hemotort Resonance" at once; then Grazes (6:10, 7:16, 7:23).',
   },
 
   // ---------------- MoC 1036 floor 12, node 1 ----------------
