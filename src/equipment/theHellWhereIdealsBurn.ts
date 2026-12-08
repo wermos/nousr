@@ -12,22 +12,26 @@ import type { LightConeModule } from './equipment'
  * - The Skill Point limit ATK: Fribbels' switch `spAtkBuff` (default on). Config `MEquip_23046_Main` `OnEnterBattle`, only when the
  *   wave count equals 1 (`ByCompareWaveCount` Equal 1): it reads the team's max Skill Points (`SetDynamicValueByMaxBP`) and, if that is
  *   at least param 1 (6), adds `MEquip_23046_Buff` (ATK% = param 2) with no lifetime, so it is kept for the whole battle, later waves
- *   included. The module reads `Battle.skillPointCap` at `battleStart` (the engine's "enters combat", as When She Decided to See and
- *   Sprightly Vonwacq): every cap raise (Archer's Projection Magecraft, Rin Tohsaka's Elegant Conduct, Sparkle's Red Herring) happens
- *   when the kits are created, before it. Before `battleStart` (battle-entry inserts, the first Ultimate window) the switch is off.
+ *   included. The module reads `Battle.skillPointCap` once, the first time it is needed after the battle is built: at the wearer's
+ *   first pricing or at `battleStart`, whichever comes first. Every cap raise (Archer's Projection Magecraft, Rin Tohsaka's Elegant
+ *   Conduct, Sparkle's Red Herring) happens when the kits are created, after the equipment (so not in `create`) and before anything is
+ *   priced, so the value equals the cap at battle entry; the wearer's hits in battle-entry inserts (Archer's follow-up to the
+ *   Trailblazer (Remembrance)'s Technique hit, before `battleStart`) already have it, as the config's `OnEnterBattle` gives it before
+ *   anything resolves (review-lc-23046 finding 1).
  * - The Skill stacks: Fribbels' slider `atkBuffStacks` (0-4, default 4). Config: `OnAfterSkillUse` with `ByCurrentSkillType` Skill adds
  *   one layer of `MEquip_23046_Buff02` (ATK% = param 3 per layer, MaxLayer param 4 = 4), no lifetime. The module counts the wearer's
- *   own actions of kind 'skill' (`actionUsed` with the wearer as `actor`; Rin Tohsaka's Enhanced Skill is one, Archer's every Skill in
- *   Circuit Connection is one), capped at 4, kept for the battle. The layer comes after the Skill, so the Skill that adds it is priced
+ *   own actions of kind 'skill' (`actionUsed` with the wearer as `actor`; Archer's every Skill in Circuit Connection is one; the "End"
+ *   button is not an action), capped at 4, kept for the battle, later waves included. The layer comes after the Skill, so the Skill that adds it is priced
  *   without it: Archer's k-th Skill of the battle has min(k - 1, 4) stacks.
  *
  * IN-GAME CHECK (HW1): the Skill Point limit is read with every team member's cap raise already in (Archer's own +2 gives 7). The config
  *   runs at `OnEnterBattle` priority -80; a cap raise applied after it would leave a 5-limit team without the 40%.
  * IN-GAME CHECK (HW2): a stack added by the Skill that sets off Rin Tohsaka's Joint ATK already counts for Archer's half of that Joint
- *   ATK (the module's listener runs before the kits'; both are "after the Skill").
+ *   ATK (the module's listener runs before the kits' because equipment is created before kits; both are "after the Skill").
+ *
+ * A wearer off the Hunt path gets nothing: the kernel drops a light cone's effect for an off-path wearer (Fribbels).
  *
  * NOT MODELLED:
- * - A wearer's own hits before `battleStart` (a battle-entry Ultimate or Technique hit) are priced without the limit ATK.
  * - A cap that changes after the battle starts (no kit does that) is not re-read: the config reads it once at entry.
  */
 
@@ -49,18 +53,20 @@ export const TheHellWhereIdealsBurn: LightConeModule = {
       throw new Error(`The Hell Where Ideals Burn: superimposition must be 1 to 5, got ${level}`)
     }
 
-    let limitBuff = false
+    /** Latched on first need (see the header): the cap is final once the kits exist, before anything is priced. */
+    let limitBuff: boolean | undefined
+    const limit = () => (limitBuff ??= battle.skillPointCap >= LIMIT_THRESHOLD)
     let stacks = 0
 
     timeline.bus.on('battleStart', () => {
-      limitBuff = battle.skillPointCap >= LIMIT_THRESHOLD
+      limit()
     })
     timeline.bus.on('actionUsed', (action) => {
       if (action.actor === me && action.kind === 'skill' && stacks < MAX_STACKS) stacks += 1
     })
 
     return {
-      attackerState: () => ({ lightConeConditionals: { spAtkBuff: limitBuff, atkBuffStacks: stacks } }),
+      attackerState: () => ({ lightConeConditionals: { spAtkBuff: limit(), atkBuffStacks: stacks } }),
     }
   },
 }

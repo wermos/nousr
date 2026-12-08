@@ -24,9 +24,10 @@ function makeKernel(requests: DamageRequest[]): DamageKernel {
 /**
  * A kit whose member raises the Skill Point cap by `capRaise` at creation (as Archer's Projection Magecraft does). Actions: basic,
  * skill (kind 'skill'), ult, fua (kind 'followUp'). The member keyed 'm' answers every Skill of 'w' with a follow-up of its own in which
- * 'w' also attacks (as Rin Tohsaka's Joint ATK answers Archer's Skill).
+ * 'w' also attacks (as Rin Tohsaka's Joint ATK answers Archer's Skill). With `entryInsert`, 'm' also queues a battle-entry action in
+ * which 'w' attacks (as Archer's follow-up to the Trailblazer (Remembrance)'s Technique hit, before `battleStart`).
  */
-const kitWith = (capRaise: number): Kit => ({
+const kitWith = (capRaise: number, entryInsert = false): Kit => ({
   characterId: 'k',
   path: 'Hunt',
   element: 'Quantum',
@@ -49,6 +50,9 @@ const kitWith = (capRaise: number): Kit => ({
       })
     }
     return {
+      ...(self.key === 'm' && entryInsert && {
+        onBattleStart: () => battle.insertAtBattleStart(() => battle.performAction('m', 'entry', 'followUp', () => hit('w', 'FUA'))),
+      }),
       actions: { basic: act('basic', 'basic', 'BASIC'), skill: act('skill', 'skill', 'SKILL'), ult: act('ult', 'ultimate', 'ULT'), fua: act('fua', 'followUp', 'FUA') },
       attackerState: () => ({}),
       teammateState: () => ({}),
@@ -56,9 +60,9 @@ const kitWith = (capRaise: number): Kit => ({
   },
 })
 
-const member = (key: string, hell: boolean, capRaise: number, superimposition = 1): MemberSetup => ({
+const member = (key: string, hell: boolean, capRaise: number, superimposition = 1, entryInsert = false): MemberSetup => ({
   key,
-  kit: kitWith(capRaise),
+  kit: kitWith(capRaise, entryInsert),
   eidolon: 0,
   affinitiveEidolon: false,
   stats: { maxHp: 1e9, def: 1000, baseSpd: key === 'w' ? 100 : 50 },
@@ -67,10 +71,10 @@ const member = (key: string, hell: boolean, capRaise: number, superimposition = 
 })
 
 /** `wCap` / `mCap`: each member's cap raise; the base limit is 5. */
-function setup(opts: { wCap?: number, mCap?: number, superimposition?: number, cycles?: number, wUses?: string } = {}) {
+function setup(opts: { wCap?: number, mCap?: number, superimposition?: number, cycles?: number, wUses?: string, entryInsert?: boolean } = {}) {
   const requests: DamageRequest[] = []
   const battle = new Battle({
-    members: [member('w', true, opts.wCap ?? 2, opts.superimposition ?? 1), member('m', false, opts.mCap ?? 0)],
+    members: [member('w', true, opts.wCap ?? 2, opts.superimposition ?? 1), member('m', false, opts.mCap ?? 0, 1, opts.entryInsert ?? false)],
     policy: [{ unit: 'w', use: opts.wUses ?? 'skill', when: [] }, { unit: 'm', use: 'basic', when: [] }],
     profile,
     enemyCount: 1,
@@ -95,17 +99,21 @@ function setup(opts: { wCap?: number, mCap?: number, superimposition?: number, c
 }
 
 describe('The Hell Where Ideals Burn: the Skill Point limit ATK', () => {
-  it('a limit of 7 (the wearer\'s own +2) gives it from the start of battle; it is read at battleStart, not before', () => {
-    const t = setup({ wCap: 2 })
-    // Before battleStart (a direct use while the battle is being set up): off.
-    t.use('w', 'basic')
-    expect(t.own().at(-1)).toEqual({ ability: 'BASIC', spAtkBuff: false, atkBuffStacks: 0 })
-    // The kernel got the same switches.
-    expect(t.requests.at(-1)!.attacker.lightConeConditionals).toEqual({ spAtkBuff: false, atkBuffStacks: 0 })
+  it("a limit of 7 (the wearer's own +2) gives it from battle entry: a battle-entry insert, before battleStart, already has it", () => {
+    const t = setup({ wCap: 2, entryInsert: true })
     t.battle.run()
-    // In the run, the wearer's first Skill: limit ATK on, no stack yet.
-    expect(t.own()[1]).toEqual({ ability: 'SKILL', spAtkBuff: true, atkBuffStacks: 0 })
-    expect(t.requests.some((r) => r.attacker.lightConeId === '23046' && r.attacker.lightConeConditionals?.spAtkBuff === true)).toBe(true)
+    // The entry insert's hit (before battleStart), then the wearer's first Skill: limit ATK on for both, no stack yet.
+    expect(t.own().slice(0, 2)).toEqual([{ ability: 'FUA', spAtkBuff: true, atkBuffStacks: 0 }, { ability: 'SKILL', spAtkBuff: true, atkBuffStacks: 0 }])
+    // The kernel got the same switches.
+    expect(t.requests.find((r) => r.attacker.lightConeId === '23046')!.attacker.lightConeConditionals).toEqual({ spAtkBuff: true, atkBuffStacks: 0 })
+  })
+
+  it('read once: the cap is not re-read after the battle starts (the config reads it at entry)', () => {
+    const t = setup({ wCap: 0, mCap: 0 })
+    t.battle.run()
+    t.battle.raiseSkillPointCap(3)
+    t.use('w', 'basic')
+    expect(t.own().at(-1)!.spAtkBuff).toBe(false)
   })
 
   it("the threshold is 6: a teammate's +1 (limit 6) is enough, the base limit 5 is not", () => {
@@ -144,6 +152,17 @@ describe('The Hell Where Ideals Burn: the Skill stacks', () => {
     const all = t.own()
     expect(all.filter((s) => s.ability === 'SKILL').map((s) => s.atkBuffStacks)).toEqual([0, 1, 2, 3, 4, 4])
     expect(all.at(-1)).toEqual({ ability: 'FUA', spAtkBuff: true, atkBuffStacks: 4 })
+  })
+
+  it('a wave change keeps the stacks and the limit ATK (no lifetime, no wave reset; review-lc-23046 finding 4)', () => {
+    const t = setup()
+    t.battle.run()
+    t.use('w', 'skill')
+    t.use('w', 'skill')
+    t.battle.timeline.bus.emit('waveStarted', { wave: 2, enemies: [], at: t.battle.timeline.now })
+    t.use('w', 'skill')
+    // The battle's 1st Skill was in the run; the 4th (after the wave change) has 3 stacks.
+    expect(t.own().filter((s) => s.ability === 'SKILL').map((s) => `${s.atkBuffStacks}:${s.spAtkBuff}`)).toEqual(['0:true', '1:true', '2:true', '3:true'])
   })
 
   it('superimposition outside 1-5 is an error', () => {

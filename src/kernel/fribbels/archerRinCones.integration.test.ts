@@ -22,6 +22,9 @@ import { FribbelsKernel } from './fribbelsKernel'
  *   follow-up equal a request written from the text: Hell's limit ATK on (cap 5 + 2 + 2 = 9), its stacks 0, 1, 2, 3, 4 (one after each
  *   Skill; the Joint and the follow-up after Skill 2 have 2), Radiant Crown off for Skill 1 and on from Skill 2 (2 + 2 Skill Points
  *   consumed by Archer in his turn), and Rin's half of the Joint ATK with Radiant Crown as the attacker.
+ * - Rin's own Enhanced Skill in her turn: from 6 Skill Points it consumes 4 and every hit of it has Radiant Crown (Skill DMG +72% and the
+ *   DEF ignore); from 5 it consumes 3 and has none (review-lc-23061 item 17). Priced per 100% of each hit's multiple (the bounce count
+ *   does not change that price).
  */
 
 /** Genius of Brilliant Stars 2 + Musketeer 2 (no DEF ignore of its own, so the DEF check sees only the cone's), Tengoku. */
@@ -101,13 +104,15 @@ interface RinState {
   talentCd?: boolean
   poise?: boolean
   tengoku?: boolean
+  enhanced?: boolean
+  spConsumed?: number
 }
 /** Rin's request, from the text's switches (plain Skill / Basic ATK / Joint). */
 const rinRequest = (st: RinState): DamageRequest => ({
   attacker: {
     ...rinUnit(st.s ?? 1),
     characterConditionals: {
-      enhancedSkill: false, skillBounces: 0, enhancedSkillSpConsumed: 0, talentCdBuff: st.talentCd ?? false, elegantConduct: true,
+      enhancedSkill: st.enhanced ?? false, skillBounces: 0, enhancedSkillSpConsumed: st.spConsumed ?? 0, talentCdBuff: st.talentCd ?? false, elegantConduct: true,
       ladylikePoise: st.poise ?? true, ultDmgTakenDebuff: false, e2Buffs: false, e4TalentCdStacks: false, e6ResPen: false,
     },
     lightConeConditionals: { radiantCrown: st.crown ?? false },
@@ -197,4 +202,31 @@ describe('a Circuit Connection turn at E1, Archer with Hell and Rin with Flicker
     near(of('rin', 'UNIQUE')[0]!, perUnit(rinRequest({ crown: true, poise: true, tengoku: true }), 'UNIQUE') * 3)
     expect(perUnit(rinRequest({ crown: true, poise: true, tengoku: true }), 'UNIQUE')).toBeGreaterThan(perUnit(rinRequest({ crown: false, poise: true, tengoku: true }), 'UNIQUE'))
   })
+})
+
+describe("Rin's own Enhanced Skill triggers Flickering Stars", () => {
+  for (const [before, consumed, crown] of [[6, 4, true], [5, 3, false]] as const) {
+    it(`from ${before} Skill Points: ${consumed} consumed in her turn, Radiant Crown ${crown ? 'on' : 'off'} for its own hits`, () => {
+      const battle = new Battle({
+        members: [{ ...rin(), stats: { maxHp: BIG, def: 1000, baseSpd: 200 } }, { ...archer(), stats: { maxHp: BIG, def: 1000, baseSpd: 50 } }],
+        policy: [{ unit: 'rin', use: 'skill', when: [] }, { unit: 'archer', use: 'basic', when: [] }],
+        profile,
+        enemyCount: 1,
+        weaknesses: 'all',
+        cycles: 1,
+        start: { energy: 0, skillPoints: 3, techniques: false },
+        kernel,
+      })
+      const dealt: EngineEvents['damageDealt'][] = []
+      battle.timeline.bus.on('damageDealt', (d) => dealt.push(d))
+      battle.gainSkillPoints(before - 3, 'x')
+      const r = battle.run()
+      expect(r.actions[0]).toMatchObject({ actor: 'rin', action: 'enhanced_skill', skillPointsBefore: before, skillPointsAfter: 2 })
+      const hits = dealt.filter((d) => d.attacker === 'rin' && d.ability === 'SKILL')
+      expect(hits.length).toBeGreaterThan(1)
+      // Her Talent's CRIT DMG (her own consumption), Ladylike Poise (start of battle), her Tengoku (3 or more consumed in the turn).
+      const price = perUnit(rinRequest({ enhanced: true, spConsumed: consumed, talentCd: true, poise: true, tengoku: true, crown }), 'SKILL')
+      for (const d of hits) near(d.damage / d.scaling, price)
+    })
+  }
 })

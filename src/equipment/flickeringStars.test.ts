@@ -29,6 +29,7 @@ function makeKernel(requests: DamageRequest[]): DamageKernel {
  * - half: +2, consumes 2, a SKILL hit (two of these in two turns are 4 over two turns).
  * - forOther: +4, then 4 consumed with `by` the other member (not the turn's owner), a SKILL hit.
  * - twoOnce: 'two' the first time, a no-Skill-Point SKILL hit after that.
+ * - twoFirstThird: 'two' at the member's 1st and 3rd use, a no-Skill-Point SKILL hit otherwise.
  */
 const testKit: Kit = {
   characterId: 'k',
@@ -38,6 +39,7 @@ const testKit: Kit = {
   create: (battle, self) => {
     const other = self.key === 'w' ? 'm' : 'w'
     let usedTwo = false
+    let uses = 0
     const hit = (ability: string) => battle.attack({ attacker: self.key, ability, parts: [{ shape: 'single', scaling: 1, hit: 0 }] })
     const act = (name: string, body: () => void, ability = 'SKILL') => ({
       kind: 'skill' as const,
@@ -61,6 +63,13 @@ const testKit: Kit = {
         }),
         half: act('half', () => {
           battle.gainSkillPoints(2)
+          battle.spendSkillPoints(2)
+        }),
+        twoFirstThird: act('twoFirstThird', () => {
+          uses += 1
+          if (uses !== 1 && uses !== 3) return
+          battle.gainSkillPoints(4)
+          battle.spendSkillPoints(2)
           battle.spendSkillPoints(2)
         }),
         twoOnce: act('twoOnce', () => {
@@ -163,6 +172,25 @@ describe('Flickering Stars: duration', () => {
     // w's turns at 100, 200, 300, 400, 500 (550 AV). The turnEnd listeners run before the countdown: still there at the 3rd turn's
     // end, gone at the 4th.
     expect(atWTurnEnd).toEqual([true, true, true, false, false])
+  })
+
+  it("gained in the wearer's own turn: that turn does not count, it lasts to the end of its 3rd turn after (review 23061 item 7)", () => {
+    // w triggers it in its first turn (100 AV); its turns at 100 ... 600 (650 AV).
+    const t = setup({ m: 'basic', w: 'twoOnce', cycles: 6 })
+    const atWTurnEnd: boolean[] = []
+    t.battle.timeline.bus.on('turnEnd', (turn) => turn.unit === 'w' && atWTurnEnd.push(t.crown()))
+    t.battle.run()
+    expect(atWTurnEnd).toEqual([true, true, true, true, false, false])
+  })
+
+  it('a later turn that reaches 4 again refreshes it to 3 turns (Stacking ReplaceByCaster; review 23061 item 5)', () => {
+    // m triggers it at its 1st turn (83.3 AV) and again at its 3rd (250 AV), between w's 2nd and 3rd turns. Without the refresh it
+    // would end with w's 3rd turn (300); with it, w's next 3 turns from 250: 300, 400, 500.
+    const t = setup({ m: 'twoFirstThird', cycles: 6 })
+    const atWTurnEnd: boolean[] = []
+    t.battle.timeline.bus.on('turnEnd', (turn) => turn.unit === 'w' && atWTurnEnd.push(t.crown()))
+    t.battle.run()
+    expect(atWTurnEnd).toEqual([true, true, true, true, true, false])
   })
 })
 
