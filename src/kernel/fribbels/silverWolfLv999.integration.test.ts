@@ -210,9 +210,13 @@ describe('her actions, priced as Fribbels prices them', () => {
       give(119)
       act.ultimate!.use() // Hidden MMR 1 + 119 - 60 + 20 + 20 = 100
       const before = dealt.length
+      const from = spy.calls.length
       battle.member('sparkle').instance.actions.skill!.use()
-      const request = spy.mine(0, (r) => r.attacker.characterConditionals?.godmodePlayer === true && r.attacker.characterConditionals?.hiddenMmr === 100)[0]!
-      expect(request.attacker.characterConditionals).toMatchObject({ certifiedBangerStacks: 20 })
+      const request = spy.mine(from)[0]!
+      // The box's Funky Munch Bean comes before its damage (Item3_AfterBox: +3 Punchline before the damage task; review-sw999-1506-2026-12-08
+      // item 2): the battle's first roll is uniform, so the box is priced at 100 + 3 x 1/3 = 101 Hidden MMR (not 100).
+      expect(request.attacker.characterConditionals).toMatchObject({ certifiedBangerStacks: 20, godmodePlayer: true })
+      expect(request.attacker.characterConditionals!.hiddenMmr).toBeCloseTo(101, 9)
       const expected = kernel.actionDamage(request)
       expect(expected.hits.UNIQUE![0]!.scaling).toBeCloseTo(0.9 / enemies, 12)
       const mine = dealt.slice(before)
@@ -307,13 +311,8 @@ describe('SW4: the Hidden MMR factor through the real kernel', () => {
     closeTo(boxes.at(-1)!.damage / finalHit.damage, 0.9)
     // The Great Boon after it (1 instance: no Skill Point consumed): Fribbels' hit x the factor (KC3: 1.42 = 1.09 x 1.3).
     closeTo(greatBoon() - boonBefore, boonHit.damage * factor)
-
-    // Her Skill in Godmode (Skill Points consumed: 2 instances): Fribbels' Great Boon, no factor.
-    const boonAtSkill = greatBoon()
-    act.skill!.use()
-    const skillBoon = battle.kernelHits('sw', 'SKILL').at(-1)!
-    expect(skillBoon.scaling).toBeCloseTo(0.2, 12)
-    closeTo(greatBoon() - boonAtSkill, 2 * skillBoon.damage)
+    // (Her Skill is not usable in Godmode, Skill02 UsableConditions: the unit test covers a later action of hers without the factor.)
+    expect(act.skill!.canUse()).toBe(false)
   })
 })
 

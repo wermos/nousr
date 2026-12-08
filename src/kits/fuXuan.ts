@@ -25,7 +25,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   by 5% of her Max HP + 133), Liuren (below).
  * - E1 the Knowledge effect adds CRIT DMG 30% (Fribbels' same `skillActive` switch: the CRIT Rate, the CRIT DMG, the HP and her
  *   65% reduction are all one effect that lasts as long as the Matrix, so one switch is exact). E4 when another ally under the
- *   Matrix is attacked, she regenerates 5 energy. E6 the Matrix keeps a tally of all HP the team loses once it has been activated;
+ *   Matrix is attacked, she regenerates 5 energy. E6 the Matrix keeps a tally of all HP the team loses while it is up;
  *   her Ultimate deals 200% of the tally extra (as a share of her Max HP), capped at 120% of her Max HP, and the tally resets after
  *   the Ultimate. E3 and E5 are level raises (above).
  *
@@ -54,10 +54,12 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   Confirmed by the data (`ByIsContainModifier ListenLifeTime` checked before the Matrix is re-added).
  * - Knowledge's Max HP raises Max HP only: current HP stays where it was (the party's rule, DESIGN.md), and the bonus is snapshot at
  *   activation, not tracked (data: `JianZhi` `OnStack`; review FX-6, until 2026-12-06 also refreshed at her turn starts).
- * - E4's 5 energy is gained per attack on an ally, as the expected number of hits (an AoE on 3 other allies is 3), scaled by her Energy
+ * - E4's 5 energy is gained once per attack per other ally attacked, as the chance that ally is hit at least once (an AoE on 3 other
+ *   allies is 3 x 5; a 3-hit bounce is 1 - (1 - share)^3 per ally, data `HitDamageSplit` OnAfterBeingAttacked), scaled by her Energy
  *   Regeneration Rate like the Skill's energy. Memosprites count as allies.
- * - E6's tally counts every point of HP any ally or memosprite loses (damage after shields, HP spent, the share she takes herself) from
- *   the first activation on, also while the Matrix is down; the cap is applied as HP is added.
+ * - E6's tally counts every point of HP any ally or memosprite loses (damage after shields, HP spent, the share she takes herself) while
+ *   the Matrix is up (data `Rank06`: the HP listener checks the Matrix on her; the text's "once activated" is read through it); the cap is
+ *   applied as HP is added.
  * - HP Restore is queued whenever she loses HP into 50% or less and runs after the current action, checking again then (data
  *   `ExChangeHP`, review FX-3; until 2026-12-06 it healed inside the hit). The Ultimate's new count queues it at once if she is already at
  *   50% or less (data, review FX-2; until 2026-12-06 it waited for her next HP loss). FX-IG2 / FX-IG4: does she heal right after her
@@ -68,8 +70,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - The Ultimate's heal reaches memosprites as well as characters ("all other allies").
  * - E2 ("any ally target struck by a killing blow while the Matrix is active: all ally targets struck by a killing blow during this
  *   action are not knocked down and 70% of their Max HP is restored, once per battle") is a `Party.addKnockdownGuard`. "Ally target"
- *   is every party unit: she herself, the other characters and memosprites. "During this action" is the turn in progress (the first
- *   save uses the battle's one charge, and every further unit that reaches 0 HP in that same turn is saved too); outside any turn
+ *   is every character, she herself included, not memosprites (data `Rank02` on `AllTeamMemberWithUnselectable.RemoveServant`).
+ *   "During this action" is the turn in progress (the first save uses the battle's one charge, and every further unit that reaches 0 HP in that same turn is saved too); outside any turn
  *   (a test calling the party directly) every call is its own action. "Struck by a killing blow" is the loss that reached the unit
  *   after the redirect, its shields and a backup rule (Netherwing), as `KnockdownGuard` documents: Netherwing's rule comes first, so a
  *   covered ally is held at 1 HP and is never struck by one. The restore is the HP set by the guard (`knockdownPrevented`), not a
@@ -169,9 +171,8 @@ export const FuXuan: Kit = {
     /** True while the kernel is asked for her Max HP without her own Knowledge (see `maxHpWithoutKnowledge`). */
     let withoutKnowledge = false
     let restoreCount = RESTORE_START
-    /** E6's tally of HP the team lost, in HP. It runs from the first activation of the Matrix. */
+    /** E6's tally of HP the team lost, in HP, counted while the Matrix is up. */
     let tally = 0
-    let tallyRunning = false
     /** The Max HP each character holds from Knowledge right now, so it can be taken off again. */
     const knowledgeHp = new Map<UnitId, number>()
 
@@ -206,7 +207,6 @@ export const FuXuan: Kit = {
 
     timeline.bus.on('modifierApplied', ({ modifier }) => {
       if (modifier.id !== MATRIX_MODIFIER || modifier.target !== me) return
-      tallyRunning = true
       syncKnowledgeHp()
     })
     timeline.bus.on('modifierRemoved', ({ modifier }) => {
@@ -250,7 +250,9 @@ export const FuXuan: Kit = {
       let used = false
       let usedInTurn: number | undefined
       party.addKnockdownGuard('fuxuan.e2', ({ unit }) => {
-        if (!matrixUp()) return undefined
+        // Not memosprites: `MAvatar_FuXuan_00_Rank02` goes to `AllTeamMemberWithUnselectable.RemoveServant`, and to a unit created later
+        // only if `ByTargetEntityType Servant` Inverse (framework review-fuxuan-1208-2026-12-08 item 23).
+        if (!matrixUp() || battle.isMemosprite(unit)) return undefined
         const turn = timeline.activeTurn?.serial
         if (used && (turn === undefined || turn !== usedInTurn)) return undefined
         used = true
@@ -265,8 +267,10 @@ export const FuXuan: Kit = {
      * HP Restore (data `MAvatar_FuXuan_00_ExChangeHP`, review FX-3): an HP change that leaves her at 50% or less (alive, a count left)
      * queues the restore as an inserted ability (`TurnInsertAbility`, `AvatarHealSelf`), which runs after the current action and
      * checks the condition again then (healed above 50% meanwhile: the count is kept; knocked down by a later hit of the same action:
-     * nothing). NouSR has no "enemy action over" event, so the queued restore runs at the next of: an ally action starting (the
-     * Ultimate window after the enemy's action) or ending, and the end of the turn. Outside any turn or action it runs at once.
+     * nothing). The queued restore runs at the next of: an enemy's attack finishing (`enemyAttackDone`: an enemy that acts more than once
+     * in a turn, a `OneMore` chain or a stage's `extra_actions`, gets her restore between its actions; framework
+     * review-fuxuan-1208-2026-12-08 item 5, IN-GAME CHECK FX-R1), an ally action starting (the Ultimate window after the enemy's action)
+     * or ending, and the end of the turn. Outside any turn or action it runs at once.
      */
     let restorePending = false
     const restoreDue = () => {
@@ -286,20 +290,29 @@ export const FuXuan: Kit = {
       restorePending = true
       if (timeline.activeTurn === undefined && battle.actionSerialInProgress === undefined) resolveRestore()
     }
+    timeline.bus.on('enemyAttackDone', () => resolveRestore())
     timeline.bus.on('actionStarted', () => resolveRestore())
     timeline.bus.on('actionUsed', () => resolveRestore())
     timeline.bus.on('turnEnd', () => resolveRestore())
 
     timeline.bus.on('hpLost', ({ unit, amount }) => {
-      if (tallyRunning && e >= 6 && battle.isAlly(unit)) tally = Math.min(E6_TALLY_CAP * party.get(me).maxHp, tally + amount)
+      // E6: only while the Matrix is up (`MAvatar_FuXuan_00_Rank06` OnListenHPChange: `ByIsContainModifier` the Matrix on her; framework
+      // review-fuxuan-1208-2026-12-08 item 25).
+      if (e >= 6 && matrixUp() && battle.isAlly(unit)) tally = Math.min(E6_TALLY_CAP * party.get(me).maxHp, tally + amount)
       if (unit === me) queueRestore()
     })
 
     // E4: another ally under the Matrix is attacked.
     if (e >= 4) {
-      timeline.bus.on('allyHit', ({ unit, hits }) => {
+      // Once per attack per teammate attacked (`HitDamageSplit` OnAfterBeingAttacked): 5 x the chance the ally was hit at least once. For a
+      // bounce of n hits with share q that is 1 - (1 - q)^n, not the expected hit count q x n (framework review-fuxuan-1208-2026-12-08
+      // item 24); for the other shapes the event's `hits` is already that chance (1 for an AoE, the share for a single target or a blast).
+      timeline.bus.on('allyHit', ({ unit, enemy, attack, hits }) => {
         if (unit === me || !battle.isAlly(unit) || !matrixUp() || !alive()) return
-        party.gainEnergy(me, E4_ENERGY * hits)
+        const spec = battle.enemies.profileOf(enemy).attacks.find((a) => a.id === attack)
+        if (spec === undefined) throw new Error(`Fu Xuan E4: no enemy attack "${attack}" in ${enemy}'s profile`)
+        const chance = spec.target === 'bounce' && spec.hits > 0 ? 1 - (1 - Math.min(1, hits / spec.hits)) ** spec.hits : Math.min(1, hits)
+        party.gainEnergy(me, E4_ENERGY * chance)
       })
     }
 

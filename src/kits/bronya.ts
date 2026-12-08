@@ -23,9 +23,12 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   + 20% (E3: 21.6%) for 2 turns (`ULT_MODIFIER` on every character, counted at the end of each holder's own turns). The config adds it
  *   with `LifeStepImmediately`, so a holder whose turn is in progress (an Ultimate cast after that ally's action, before its turn ends)
  *   counts that turn. Her CRIT DMG is read when the Ultimate is used (`Bronya_00_Skill03_Phase02`: `SetDynamicValueByProperty
- *   MDF_CriticalDamageBase ReadTarget Caster Value CriticalDamageBase` at the cast: a snapshot) from her sheet: the member's basic CRIT DMG
- *   (`MemberSetup.stats.critDmg`, the kernel's basic stats: base, traces, light cone, relics, always-on set parts), so no in-battle buff
- *   (a teammate's Broken Keel, an earlier Ultimate of hers) reaches it. Fribbels: `ultBuff` + `teammateCDValue` (the snapshot) for a
+ *   MDF_CriticalDamageBase ReadTarget Caster Value CriticalDamageBase` at the cast: a snapshot): the member's basic CRIT DMG
+ *   (`MemberSetup.stats.critDmg`, the kernel's basic stats: base, traces, light cone, relics, always-on set parts) plus the in-battle
+ *   buffs that stack into the same property, as recorded on her modifiers (`ModifierStore.critDmgBase`: Broken Keel's team +10%
+ *   `MRelic_310_Sub`, Sacerdos' Relived Ordeal's stacks `MRelic_121_Sub`; framework review-bronya-1101-2026-12-08 row 1: 92 of the 109
+ *   CRIT DMG `StackProperty` uses in the avatar / equipment configs stack `CriticalDamageBase`). Conversions stack `CriticalDamageConvert`
+ *   and are left out: her own earlier Ultimate, Sparkle's Skill (no module records them as `critDmgBase`). Fribbels: `ultBuff` + `teammateCDValue` (the snapshot) for a
  *   teammate; for herself `ultBuff` alone: Fribbels' `BronyaCdConditional` converts her own live CRIT DMG, not the snapshot. Her own
  *   damage is one Basic ATK a turn, so that difference is left (framework review BR-2).
  * - Technique (Banner of Command): with her technique on (K31), all allies' ATK +15% for 2 turns at the start of the battle (config: the
@@ -46,8 +49,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * teammate's hit the same plus `teammateCDValue`.
  *
  * IN-GAME CHECK notes (readings the text and the decoded data do not settle):
- * - What the game's `CriticalDamageBase` holds: read here as the character screen's CRIT DMG without in-battle buffs (Fribbels' basic
- *   stats, which count a relic set's always-on 2-piece CRIT DMG as part of it).
+ * - What the game's `CriticalDamageBase` holds: the character screen's CRIT DMG (Fribbels' basic stats, which count a relic set's
+ *   always-on 2-piece CRIT DMG as part of it) plus in-battle `CriticalDamageBase` buffs (Broken Keel, Sacerdos); a buff whose module
+ *   does not record `critDmgBase` is missed. Check BR-CD (framework test plan).
  * - The Ultimate's 2 turns with `LifeStepImmediately`: the turn in progress of the holder whose turn it is counts.
  * - E1's cooldown covers her next turn (lifetime 1 given during her own turn).
  * - E2: "after taking action" is after the target's next action of any kind (its Ultimate included), whichever comes first after the
@@ -110,8 +114,8 @@ export const Bronya: Kit = {
     const e = self.eidolon
     if (e >= 4) {
       throw new Error(
-        `NOT MODELLED: Bronya E${e} (E4's Follow-Up ATK after an ally's Basic ATK on a Wind-weak enemy, E5's levels, E6's longer Skill ` +
-          `buff). Run her at E3 or lower.`,
+        `NOT MODELLED: Bronya E${e} (E4's Follow-Up ATK after an ally's Basic ATK on a Wind-weak enemy, E6's longer Skill buff; E5's ` +
+          `levels are in bronyaScalings, but E5 implies E4). Run her at E3 or lower.`,
       )
     }
     const s = bronyaScalings(e)
@@ -207,10 +211,11 @@ export const Bronya: Kit = {
           use: () =>
             battle.performAction(me, 'ultimate', 'ultimate', () => {
               party.setEnergy(me, 0)
-              // CriticalDamageBase: her sheet CRIT DMG, without in-battle buffs.
+              // CriticalDamageBase at the cast: her sheet CRIT DMG plus the in-battle `CriticalDamageBase` buffs on her that a modifier
+              // records (Broken Keel's +10%, Sacerdos' stacks); not her own earlier Ultimate (a Convert buff, never recorded there).
               const sheet = self.stats.critDmg
               if (sheet === undefined) throw new Error(`${me}'s Ultimate reads her basic CRIT DMG, but the member has no stats.critDmg`)
-              snapshotCd = sheet
+              snapshotCd = sheet + modifiers.critDmgBase(me)
               for (const member of battle.members) {
                 if (party.get(member.key).downed) continue
                 // LifeStepImmediately: the holder's turn in progress counts.

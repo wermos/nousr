@@ -99,11 +99,13 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     { name: 'Rin Tohsaka', kit: RinTohsaka },
     // Robin (original, 1309): local fork 2026-12-04; independent review done, Flowing Nightglow wearer DMG fixed in her kit.
     { name: 'Robin', kit: Robin },
-    // Sparxie (1501) on the Elation core (src/battle/elation.ts, docs/elation.md): local fork 2026-12-04; review pending.
+    // Sparxie (1501) on the Elation core (src/battle/elation.ts, docs/elation.md): local fork 2026-12-04; independent review 2026-12-04
+    // (no defect in the kit, one Elation-core fix; framework/validation/kit-status.md).
     { name: 'Sparxie', kit: Sparxie },
     // Phainon (1408): local fork 2026-12-04; Coreflame-while-transformed verified in game (none gained); independent review done (Scourge cap fixed).
     { name: 'Phainon', kit: Phainon },
-    // Silver Wolf LV.999 (1506) on the Elation core: local fork 2026-12-04; review pending.
+    // Silver Wolf LV.999 (1506) on the Elation core: local fork 2026-12-04; reviewed (2026-12-04; framework review-sw-kill-turn.md,
+    // review-sw4-conductor.md; re-review review-sw999-1506-2026-12-08.md, its fixes 2026-12-08).
     {
       name: 'Silver Wolf LV.999',
       kit: SilverWolfLv999,
@@ -120,11 +122,13 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     },
     // Herta (1013, 4-star Erudition): local fork 2026-12-06; Talent on the generic enemyHpChanged hook. Reviewed (framework/validation/review-herta-1013.md; fixes ledger 58).
     { name: 'Herta', kit: Herta },
-    // Ruan Mei (1303, E0-E1) and Bronya (1101, E0-E3): local fork 2026-12-06; independent review pending. IN-GAME CHECKs in the kit
+    // Ruan Mei (1303, E0-E1) and Bronya (1101, E0-E3): local fork 2026-12-06; reviewed (framework review-ruanmei-bronya-2026-12.md; Bronya
+    // re-reviewed, review-bronya-1101-2026-12-08.md). IN-GAME CHECKs in the kit
     // headers, docs/in-game-checks.md and framework/validation/assumptions.md.
     { name: 'Ruan Mei', kit: RuanMei },
     { name: 'Bronya', kit: Bronya },
-    // Trailblazer (Remembrance) (8008, Stelle), with the ability configs decoded (local fork, 2026-12-07); independent review pending.
+    // Trailblazer (Remembrance) (8008, Stelle), with the ability configs decoded (local fork, 2026-12-07); reviewed (framework
+    // review-rmc-8008.md; re-review review-rmc-8008-2026-12-08.md).
     // IN-GAME CHECKs in the kit header and docs/in-game-checks.md (RMC-1 ...).
     {
       name: 'Trailblazer (Remembrance)',

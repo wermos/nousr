@@ -50,6 +50,8 @@ export const SACERDOS_ONE_STACK = "Sacerdos' Relived Ordeal 1x"
 export const SACERDOS_TWO_STACKS = "Sacerdos' Relived Ordeal 2x"
 const MAX_STACKS = 2
 const TURNS = 2
+/** The 4-piece's CRIT DMG per stack (text: 18%). */
+const CD_PER_STACK = 0.18
 
 /** The id of the CRIT DMG stacks a wearer gives. */
 export const sacerdosModifierId = (wearer: UnitId): string => `set.121.cd:${wearer}`
@@ -96,7 +98,9 @@ export const SacerdosRelivedOrdeal: SetModule = {
       const [target] = candidates
       if (target === undefined || battle.party.get(target).downed) return
       const stacks = Math.min(MAX_STACKS, (modifiers.get(target, id)?.stacks ?? 0) + 1)
-      modifiers.apply({ id, target, source: me, stacks, duration: { turns: TURNS, tick: 'turnEnd' } })
+      // `MRelic_121_Sub` stacks `CriticalDamageBase` (RelicAbility.json): recorded for live `CriticalDamageBase` readers (Bronya's Ultimate,
+      // framework review-bronya-1101-2026-12-08 row 1); priced through `teamRelicSet` below.
+      modifiers.apply({ id, target, source: me, stacks, duration: { turns: TURNS, tick: 'turnEnd' }, critDmgBase: CD_PER_STACK * stacks })
     })
 
     return {

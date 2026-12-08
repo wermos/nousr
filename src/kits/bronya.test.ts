@@ -166,6 +166,19 @@ describe('Bronya: Skill', () => {
     expect(atEnd.slice(0, 2)).toEqual([true, false])
   })
 
+  it('on herself, in her turn: the boost covers her NEXT turn (the turn it was given in does not count; LifeTime 1, no LifeStepImmediately)', () => {
+    const s = setup({ cycles: 3, spd: 100, dpsSpd: 1, supSpd: 1 })
+    const atStart: boolean[] = []
+    s.battle.timeline.bus.on('turnStart', (t) => {
+      if (t.unit !== 'bronya') return
+      atStart.push(s.mods.has('bronya', SKILL_MODIFIER))
+      if (atStart.length === 1) s.act.skill!.use('bronya')
+    })
+    s.battle.run()
+    // Turn 1: none yet (the Skill is used in it); turn 2: on; turn 3: gone (ended with turn 2).
+    expect(atStart.slice(0, 3)).toEqual([false, true, false])
+  })
+
   it('on herself: no advance, her own skillBuff', () => {
     const s = setup()
     const before = s.battle.timeline.gauge('bronya')
@@ -193,6 +206,23 @@ describe('Bronya: Ultimate', () => {
     s.ult()
     // With her own boost the fake kernel reports 150%; the snapshot reads her sheet, 80%.
     expect(s.told().teammateCDValue).toBe(0.8)
+  })
+
+  it("in-battle CriticalDamageBase buffs on her at the cast count (Broken Keel's +10%, recorded as critDmgBase); a snapshot", () => {
+    // Bronya_00_Skill03_Phase02 reads her CriticalDamageBase property, into which in-battle CRIT DMG buffs stack (MRelic_310_Sub:
+    // StackProperty CriticalDamageBase 0.1): 80% sheet + 10% = 90% (framework review-bronya-1101-2026-12-08 row 1).
+    const s = setup()
+    s.mods.apply({ id: 'test.keel', target: 'bronya', source: 'sup', critDmgBase: 0.1 })
+    s.ult()
+    expect(s.told().teammateCDValue).toBeCloseTo(0.9, 12)
+    // A snapshot: the buff ending after the cast changes nothing.
+    s.mods.remove('bronya', 'test.keel')
+    expect(s.told().teammateCDValue).toBeCloseTo(0.9, 12)
+    // A buff on a teammate is not hers.
+    const t = setup()
+    t.mods.apply({ id: 'test.keel', target: 'dps', source: 'sup', critDmgBase: 0.1 })
+    t.ult()
+    expect(t.told().teammateCDValue).toBe(0.8)
   })
 
   it('refuses an Ultimate when the member has no basic CRIT DMG (a scenario run always sets it)', () => {
