@@ -1828,7 +1828,9 @@ export class Enemies {
       const damage = atk * mitigation * (mainHits * (attack.multiplier + extraMain) + adjacentHits * attack.adjacentMultiplier + main) +
         maxHp * mitigation * (mainHits * byMaxHp + adjacentHits * (attack.adjacentMaxHpRatio ?? 0))
       const shielded = this.party.shield(ally) > 0
-      return { ally, hits: mainHits + adjacentHits, mainHits, damage, shielded, chance: Math.min(1, mainHits + adjacentHits) }
+      // At least one hit: the bounce's hits each pick a target by aggro (independent); every other shape hits an ally at most once.
+      const targeted = attack.target === 'bounce' ? 1 - (1 - share) ** attack.hits : Math.min(1, mainHits + adjacentHits)
+      return { ally, hits: mainHits + adjacentHits, mainHits, damage, shielded, chance: Math.min(1, mainHits + adjacentHits), targeted }
     })
 
     if (this.timeline.bus.listened('enemyAttackPlanned')) this.emitPlanned(enemy, attack, allies, atk, extraMain)
@@ -1842,14 +1844,14 @@ export class Enemies {
       if (totalMain > 0 && onShields > 0) this.reduceToughness(enemy, selfToughness * (onShields / totalMain), { floor: 1, by: enemy })
     }
 
-    for (const { ally, hits, mainHits, damage, chance } of plan) {
+    for (const { ally, hits, mainHits, damage, chance, targeted } of plan) {
       if (hits <= 0) continue
       // A memosprite that left earlier in this same attack (its owner downed by an earlier hit) is skipped.
       if (!this.party.has(ally)) continue
       this.party.takeDamage(ally, damage, enemy)
       // A memosprite defeated by this very attack has left the party: it gains no energy.
       if (this.party.has(ally)) this.party.gainEnergy(ally, hits * attack.energy + mainHits * assist.count * assist.energyRatio * attack.energy)
-      this.timeline.bus.emit('allyHit', { unit: ally, enemy, attack: attack.id, hits, damage })
+      this.timeline.bus.emit('allyHit', { unit: ally, enemy, attack: attack.id, hits, damage, targeted })
       if (attack.dot !== undefined && this.party.has(ally) && !this.party.get(ally).downed) this.addDot(ally, enemy, attack.dot, chance)
       if (attack.allyDelay !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.timeline.delay(ally, attack.allyDelay * chance)
     }

@@ -24,8 +24,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   (below). E1: CRIT DMG +50% for 3 turns (Fribbels `e1Buffs`).
  * - Talent (Pyric Corpus): Coreflame, cap 12 plus 3 overflow points (no cap on overflow at E6), the overflow given back as
  *   Coreflame when the transformation ends. +1 Coreflame whenever he is targeted by an ability of another unit; when it is a
- *   teammate's, CRIT DMG +30% (33% at E5) for 3 turns (Fribbels `cdBuff`). Enemies: each enemy attack that reaches him gives
- *   min(1, its expected hits on him) (the expected-value engine splits a single-target attack by aggro).
+ *   teammate's, CRIT DMG +30% (33% at E5) for 3 turns (Fribbels `cdBuff`). Enemies: each enemy attack gives the chance that it has him
+ *   among its targets (`allyHit.targeted`: a single-target attack's aggro share; a bounce's 1 - (1 - share)^hits; review PH-R17).
  * - Traces: March to Oblivion (A2, +1 Coreflame at battle start, +3 when the transformation ends), Bide in Flames (A4, DMG +45%
  *   for 4 turns on receiving a heal or a Shield from a teammate, at most once per turn; +1 Coreflame on receiving energy from a
  *   teammate's ability). The DMG +45% is injected (K15a, `DMG_PERCENT`, Fribbels' `StatKey.BOOST`, the stat its own switch uses) with
@@ -79,14 +79,16 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   character lasts 1 turn longer and the turn ends (see below for how the turn ends). ATK +80% and Max HP +270% (88% / 297% at
  *   E5, Fribbels' `transformedState`; the party's Max HP is raised by what the kernel reports and lowered again at the end). After
  *   each attack (Bloodthorn Ferry, Stardeath Verdict, the Counter, the final hit) he restores 20% of his Max HP. A killing blow
- *   leaves him at 25% of his Max HP and launches the final hit at once, its multiple 12.5% lower per Khaslana extra turn still to
- *   come (a knockdown guard). When the transformation ends, every ally's SPD +15% for 1 turn (their own turns, Fribbels' `spdBuff`).
+ *   leaves him at 25% of his Max HP and launches the final hit as soon as the action that dealt it is over (an inserted action: right
+ *   after the enemy attack, review PH-R16), its multiple 12.5% lower per Khaslana extra turn still to come (a knockdown guard), and
+ *   no Counter follows it (the limbo's `LimboMark` blocks the Counter's insert). When the transformation ends, every ally's SPD +15% for 1 turn (their own turns, Fribbels' `spdBuff`).
  * - Creation: Bloodthorn Ferry (`bloodthorn_ferry`, Enhanced Basic): +2 Scourge, 250% / 75% ATK blast (275% / 82.5% at E3),
  *   toughness 90 / 60. Fribbels BASIC hit 0 with `transformedState`. No Skill Point (the text gives none).
  * - Calamity: Soulscorch Edict (`soulscorch_edict`, Enhanced Skill): +Scourge equal to the number of enemies, 1 Soulscorch stack
  *   (+4 at E4), and all enemies act at once: each is advanced 100% (the same reading as Sunday's "immediately take action").
- *   While Soulscorch is up he takes 75% less DMG (`Party.setDamageReduction`). Each enemy turn taken (not skipped) while it is up
- *   adds a stack. After the last of the forced enemies' turns, the Counter (an extra turn of the countdown unit, so it comes right
+ *   While Soulscorch is up he takes 75% less DMG (`Party.setDamageReduction`). Each enemy action while it is up adds a stack (the
+ *   data: one per enemy attack on him, one per enemy action that does not attack him; a multi-action turn gives one per action;
+ *   review PH-R14). After the last of the forced enemies' turns, the Counter (an extra turn of the countdown unit, so it comes right
  *   after them): 40% ATK to all enemies plus 4 random hits of 30% (44% / 33% at E5), every multiple x (1 + 20% x stacks), Skill and
  *   Follow-Up DMG (Fribbels FUA hit 0, whose own multiple is 40% + 4 x 30% with no stacks), toughness 15 to every enemy and 30
  *   per random hit (see Toughness below); then Soulscorch ends. If Soulscorch is still up when one of Khaslana's extra turns starts, the Counter
@@ -134,16 +136,19 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   Bondmate). PH-E: only a kill counts for E1, not an enemy leaving with its summoner (the data's valid-killer check).
  * - Blast/AoE ally abilities (Sparkle's Ultimate, Dan Heng PT's Shields) count as "targeting" him; a summon's action (the
  *   Souldragon's) does not — VERIFIED IN GAME 2026-12-04 (recording 07.16.23.11: Sparkle Ult +1 at 0:44, Souldragon Shield +0 at 2:50).
- * - Enemy attacks give min(1, expected hits) Coreflame per attack.
+ * - Enemy attacks give the chance they target him (at least one hit) in Coreflame, one per ability (data: `PassiveSkill01`).
  * - VERIFIED IN GAME (2026-12-04, account recording 07.16.23.11: 10 Coreflame before the Ult, exactly 3 after a transformation in
  *   which enemies hit Khaslana): no Coreflame is gained while transformed. At the end the overflow held from before the Ult is added
  *   back first, then A2's 3.
  * - Scourge left over after a transformation is kept (the text never clears it); the Technique's 2 Scourge carry into the first.
- * - Soulscorch: "takes action" read as a 100% advance; one stack per enemy turn taken; the multiple is base x (1 + 0.2 x stacks)
- *   with no cap, the Edict's own stack included.
+ * - Soulscorch: "takes action" read as a 100% advance; one stack per enemy action (an enemy skill inserted outside its turn
+ *   counted as an action: `OnListenAfterAction` for inserts not verified); the multiple is base x (1 + 0.2 x stacks) with no cap,
+ *   the Edict's own stack included.
  * - PH-F: the split hits' toughness 60 / n (`HitSplitRatio` read as splitting toughness too); the Counter's bounces 30 each; Stardeath's
  *   split part only with 4 Scourge.
- * - Bide in Flames' "once per turn" is per any unit's turn; outside turns (battle start) it always triggers.
+ * - Bide in Flames' "once per turn" is per any unit's turn (data, 2026-12-09: `M_Phainon_00_Tree02_CD` is
+ *   `MReference_Mark_RemoveOnTurnEnd` = `OnListenTurnEnd` RemoveSelfModifier, `GlobalModifier_Reference.json`: any unit's turn end;
+ *   review PH-R21); outside turns (battle start) it always triggers.
  * - The Ultimate during an ally character's turn extends every buff on that character (any source, any clock) by 1 turn.
  * - After the transformation Phainon resumes with the gauge he had.
  * - PH-R8: an advance on him in the middle of the transformation moves the next countdown event (the redirect), not nothing: his own
@@ -297,7 +302,6 @@ export const Phainon: Kit = {
     let soulscorch = 0
     /** Enemies the Edict made act, whose turn has not come yet. */
     const forced = new Set<UnitId>()
-    let enemySkipped = false
     /** Max HP added by the transformation (removed at its end). */
     let hpAdded = 0
     let earlyEnd = false
@@ -339,8 +343,10 @@ export const Phainon: Kit = {
     timeline.bus.on('energyGained', ({ unit }) => {
       if (unit === me) party.setEnergy(me, 0)
     })
-    timeline.bus.on('allyHit', ({ unit, hits }) => {
-      if (unit === me && hits > 0) gainCoreflame(Math.min(1, hits))
+    // An enemy ability: +1 per ability that has him among its targets, i.e. the chance it hits him at least once (`allyHit.targeted`: for
+    // a bounce 1 - (1 - share)^hits, not min(1, expected hits); review PH-R17, 2026-12-09).
+    timeline.bus.on('allyHit', ({ unit, hits, targeted }) => {
+      if (unit === me && hits > 0) gainCoreflame(targeted ?? Math.min(1, hits))
     })
     const bide = (unit: UnitId, source: UnitId) => {
       if (unit !== me || !isTeammateOwned(source) || downed()) return
@@ -426,17 +432,17 @@ export const Phainon: Kit = {
 
     // ---------------------------------------------------------------- Soulscorch: the forced enemy turns and the Counter
 
-    timeline.bus.on('enemyTurnSkipped', () => {
-      enemySkipped = true
-    })
-    timeline.bus.on('turnStart', (turn) => {
-      if (battle.enemies.has(turn.unit)) enemySkipped = false
+    // +1 stack per enemy action (review PH-R14, 2026-12-09). The data (`MAvatar_Phainon_00_Guard`): +1 per enemy attack on him
+    // (`OnAfterBeingAttacked`, attacker on TeamDark) and +1 for an enemy action that did not attack him (`OnListenBeforeSkillUse` sets
+    // `_haveNotGainCountFromEnemyAction`, `OnListenAfterAction` adds the stack if no attack cleared it). An engine action is one attack
+    // or none, so each enemy action (`enemyAction`: every action of a OneMore chain or an extra action in its turn, a skill inserted
+    // outside its turn) gives one; a skipped turn (Freeze) has no action and gives none.
+    timeline.bus.on('enemyAction', () => {
+      if (soulscorch > 0 && transformed) soulscorch += 1
     })
     timeline.bus.on('turnEnd', (turn) => {
       if (!battle.enemies.has(turn.unit)) return
-      if (soulscorch > 0 && !enemySkipped) soulscorch += 1
       if (forced.delete(turn.unit) && forced.size === 0 && soulscorch > 0 && transformed) battle.grantExtraTurn(clock)
-      if (earlyEnd) killingBlowEnd()
     })
     // A stage: a forced enemy defeated before its turn will not take it; the Counter comes once the others have acted.
     timeline.bus.on('enemyDefeated', ({ enemy }) => {
@@ -620,16 +626,37 @@ export const Phainon: Kit = {
       endTransformation()
     }
 
-    // Divine Vessel: a killing blow during the transformation leaves him at 25% and launches the final hit at once.
+    // Divine Vessel: a killing blow during the transformation leaves him at 25% and launches the final hit. The data (`OnLimboWaitHeal`):
+    // `TurnInsertAbility Skill31_SelectTarget_OnLimbo` at priority AvatarReviveSelf, so it comes as soon as the action that dealt the
+    // blow is over: right after the enemy attack (`enemyAttackDone`, also between the actions of one enemy turn), after the outermost ally
+    // action when the blow came inside one (an enemy's counter to his attack), else at the end of the turn (review PH-R16, 2026-12-09;
+    // before: only at the end of an enemy turn).
     party.addKnockdownGuard(`${me}.divine_vessel`, ({ unit }) => {
       if (unit !== me || !transformed || earlyEnd) return undefined
       earlyEnd = true
       return KILLING_BLOW_HP * party.get(me).maxHp
     })
+    /** Actions in progress (nested ones included): the killing blow's final hit waits for the outermost to end. */
+    let actionDepth = 0
+    timeline.bus.on('actionStarted', () => {
+      actionDepth += 1
+    })
+    timeline.bus.on('actionUsed', () => {
+      actionDepth = Math.max(0, actionDepth - 1)
+      if (actionDepth === 0) killingBlowEnd()
+    })
+    timeline.bus.on('enemyAttackDone', () => {
+      if (actionDepth === 0) killingBlowEnd()
+    })
+    timeline.bus.on('turnEnd', () => killingBlowEnd())
     function killingBlowEnd(): void {
       if (!earlyEnd || !transformed) return
       earlyEnd = false
       stopRedirect()
+      // No Counter after a killing blow: the limbo adds `MAvatar_Phainon_00_Ultra_LimboMark`, and both the Counter's insert
+      // (`ActivePredicate`) and the check that launches it require its absence (review PH-R16, 2026-12-09; before: Soulscorch's
+      // Counter came after the final hit, from `endTransformation`).
+      soulscorch = 0
       // Extra turns still to come: the 8 less the countdown turns already taken.
       finalHit(Math.max(0, 1 - FINAL_HIT_STEP * (KHASLANA_TURNS - ticks)))
       endTransformation()

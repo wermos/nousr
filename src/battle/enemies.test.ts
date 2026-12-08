@@ -186,6 +186,26 @@ describe('other attack shapes', () => {
     expect(hits.reduce((sum, h) => sum + h.hits, 0)).toBeCloseTo(5, 12)
   })
 
+  it('targeted: the chance of at least one hit, 1 - (1 - share)^hits for a bounce; min(1, hits) for the other shapes (review PH-R17)', () => {
+    const bounce = setup(only({ target: 'bounce', multiplier: 0.6, hits: 5, energy: 5 }))
+    bounce.timeline.step((turn) => bounce.enemies.takeTurn(turn))
+    for (const [unit, share] of Object.entries(SHARE)) {
+      expect(bounce.hits.find((h) => h.unit === unit)!.targeted).toBeCloseTo(1 - (1 - share) ** 5, 12)
+    }
+    // The tank: 5 x 6/18 = 1.67 expected hits, an 86.8% chance to be hit at all.
+    expect(bounce.hits.find((h) => h.unit === 'tank')!.targeted).toBeCloseTo(0.8683, 4)
+    const single = setup(only({ target: 'single', multiplier: 2.5 }))
+    single.timeline.step((turn) => single.enemies.takeTurn(turn))
+    for (const hit of single.hits) expect(hit.targeted).toBeCloseTo(hit.hits, 12)
+    const blast = setup(only({ target: 'blast', multiplier: 2.5, adjacent_multiplier: 1.8 }))
+    blast.timeline.step((turn) => blast.enemies.takeTurn(turn))
+    // Main or adjacent are exclusive (one main target): its own share plus the neighbours' shares.
+    expect(blast.hits.find((h) => h.unit === 'bruiser')!.targeted).toBeCloseTo(SHARE.tank + SHARE.bruiser + SHARE.support, 12)
+    const aoe = setup(only({ target: 'aoe', multiplier: 3 }))
+    aoe.timeline.step((turn) => aoe.enemies.takeTurn(turn))
+    expect(aoe.hits.map((h) => h.targeted)).toEqual([1, 1, 1, 1])
+  })
+
   it('blast: the main hit by own share, the adjacent hit by the neighbours\' shares', () => {
     const { enemies, hits, timeline } = setup(only({ target: 'blast', multiplier: 2.5, adjacent_multiplier: 1.8 }))
     timeline.step((turn) => enemies.takeTurn(turn))

@@ -618,6 +618,11 @@ Re-review 2026-12-08 (local fork; framework `validation/review-phainon-1408-2026
    `RedirectActionDelayChange`), so Eagle of Twilight Line's 25% on the Ultimate is lost; a delay on him is lost. Open: whether Eagle
    also triggers on the final hit (read: yes, his gauge 25% advanced when he comes back), and whether his own `LockActionDelayChange`
    blocks an outside advance before the redirect (no modelled source does this).
+12. **The killing blow and Soulscorch per action (PH-R16, PH-R14; built 2026-12-09 from the data).** A killing blow on Khaslana
+   inserts the final hit (`TurnInsertAbility` at AvatarReviveSelf) right after the attack that dealt it, so an enemy with a second
+   action in that turn meets the returned team; no Counter follows even with Soulscorch up (`LimboMark`). Soulscorch gains one stack
+   per enemy action. Check (one clip): Khaslana downed by a multi-action enemy (a OneMore boss) during Soulscorch: does the final hit
+   come before the enemy's next action, with no Counter, and did the Soulscorch count rise by 1 per action of that turn?
 
 ## Dan Heng • Permansor Terrae's Technique (local fork, 2026-12-06; framework ledger 64, assumptions DH-T1 to DH-T3)
 
