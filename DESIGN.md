@@ -437,6 +437,9 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   `StanceValue` Toughness, and `MCommon_DefenceRatioDown` -> `def_down` (chance x (1 + its effect hit rate) x (1 - target Effect RES),
   priced as DEF_PEN x chance on the target, one per blasting enemy). `death-punchline`: the Punchline-gain task, behind a ladder of
   `ByCompareDynamicValue <key> Less <param>` whose key is checked to be (DMG summed from SetDynamicValueByDamageDataProperty) / its MaxHP
+  (both read after its death: **Max HP at death** (DP1, 2026-12-08) = `Enemies.maxHpAtDeath` = Max HP x `EnemyProfile.deathHpRatio`; the
+  game drops a dying unit's modifiers without `KeepOnDeathrattle`, so Pure Fiction's wave HP (`wave_ability.hp_kept_at_death: false`,
+  decoded by build-stages.mjs `waveHpKeptAtDeath`) is gone: PF sets the ratio to 1 / (1 + p2); recording: 10,636 = 50% of the Sting's base HP)
   -> tiers by the killing action's DMG / Max HP, each with the killer buff its rank marker guards (`StackProperty` Elation -> injected
   ELATION, `LifeTime` turns). An insert behind a condition, an attack on the player's team or any other task is a `modelled: false` note.
   Engine: any defeat that is not forced runs them, whoever dealt it (a kill by a blast chains through the normal kill path in the same
@@ -767,6 +770,12 @@ assumes all three stacks for the whole Ultimate.
 
 **Technique hits (local fork, 2026-12-07):** `Battle.techniqueAttack` deals a Technique's wave-start hit outside any action and emits
 `techniqueAttack` (Archer's Talent reacts to it). Used by the Trailblazer (Remembrance), priced on her Basic ATK request per 100% ATK.
+
+**Action-scoped DMG factor (local fork, 2026-12-08):** `Battle.scaleActionDamage(factor, attacker?)`, called inside an action's body,
+multiplies the multiples of every `attack` by that unit (default the actor) credited to the action: its body and the bare attacks its
+`actionUsed` listeners book (another kit's proc dealt as that unit), not nested actions, True / flat DMG or Break DMG; read at each attack.
+The game's pattern "modifier on the attacker for the ability's span, `OnBeforeHitAll` -> `ModifyDamageData`" (`OnBeforeHitAll` fires on
+the owner's own hits, whoever's ability made them). Used by Silver Wolf LV.999's Enhanced Basic ATK (SW4, framework ledger 98).
 
 **Not modelled yet:** the 200% ATK hit of Acheron's technique (Fribbels has no number for technique damage);
 the technique's Quadrivalent Ascendance stack is modelled.

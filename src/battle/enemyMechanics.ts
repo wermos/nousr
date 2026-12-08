@@ -1402,7 +1402,8 @@ export class EnemyMechanics {
   /** `DeathBlast`: DMG and Toughness to every other enemy standing, then its DEF reduction; kills resolve in the same settle. */
   private deathBlast(enemy: UnitId, def: DeathBlast, wasMarked: boolean): void {
     const { enemies, timeline } = this.battle
-    const amount = (wasMarked ? def.markedHpRatio : def.hpRatio) * enemies.maxHp(enemy)
+    // Its Max HP at death (DP1): without what modifiers removed at its death added (Pure Fiction's wave HP).
+    const amount = (wasMarked ? def.markedHpRatio : def.hpRatio) * enemies.maxHpAtDeath(enemy)
     const toughness = wasMarked ? def.markedToughness : def.toughness
     const blast = `blast:${enemy}`
     for (const other of [...enemies.ids]) {
@@ -1427,7 +1428,8 @@ export class EnemyMechanics {
   /** `DeathPunchline`: the team's Punchline by the killing action's DMG / Max HP, and the tier's buff for the killer. */
   private deathPunchline(enemy: UnitId, def: DeathPunchline, killer: UnitId | undefined): void {
     const { enemies, party, timeline } = this.battle
-    const maxHp = enemies.maxHp(enemy)
+    // The insert reads the caster's MaxHP after its death (DP1: Pure Fiction's wave HP is gone by then).
+    const maxHp = enemies.maxHpAtDeath(enemy)
     const ratio = def.ratio !== undefined && maxHp > 0 ? (this.actionDamage.get(enemy)?.total ?? 0) / maxHp : 0
     const tier = def.tiers.find((t) => t.below === undefined || ratio < t.below)
     if (tier === undefined) return

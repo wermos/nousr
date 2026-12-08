@@ -584,9 +584,14 @@ Solitude" (Ice, 15%, 30 Toughness), Furbo Journalist "Ugly Close-Up" (rating = t
 Punchline and the killer Elation +10%; below 100% A = 5 and +20%; else S = 10 and +50%; the buff lasts 2 turns). Also Juvenile Sting
 "Entomon Eulogy" (Wind, 15%; its DMG-taken debuff is behind a condition and not run).
 
-1. **Whose Max HP (DP1).** `FormulaType ByMaxHP` read as the dying enemy's own Max HP (the formula Tribbie's Basic ATK uses for "of
-   Tribbie's Max HP"), after the PF wave's HP multiplier. Check: one Candle Flame hit on an add (wave 2: 0.4 x 262,630 x DEF 0.5 x RES
-   0.8 x 0.9 = about 37,800 on a Servant of Tides; more once a DEF reduction is on it).
+1. **Whose Max HP (DP1): SETTLED 2026-12-08, its Max HP at death, without the PF wave's HP.** `FormulaType ByMaxHP` is the dying
+   enemy's own Max HP (the formula Tribbie's Basic ATK uses for "of Tribbie's Max HP"), read after its death: the game drops a dying
+   unit's modifiers without the flag `KeepOnDeathrattle`, and the PF wave ability's HPAddedRatio modifier has none (stage file
+   `wave_ability.hp_kept_at_death: false`), so the blast and the Ugly Close-Up rating see the unscaled Max HP
+   (`EnemyProfile.deathHpRatio` = 1 / (1 + p2), `Enemies.maxHpAtDeath`). Seen: PF 2028 node 2 wave 2 (HP x10), a Juvenile Sting's
+   Entomon Eulogy hit the Moonlit Pegasus for 10,636 = 50% x 39,394 (its base Max HP) x DEF 0.5 x RES 0.8 x 0.9 x DMG taken 1.5
+   (framework recordings/h1-h2-herta.md); I1 video 1:52 (node 1 wave 2): Candle Flame 4,202 on two adds = 0.4 x 26,263 x 0.5 x 0.8
+   (x10 would be 42,020). Still open: a Voracity-revived enemy's suppressed Max HP at death (DirtyHPRatio: assumed still off).
 2. **Chains and respawns (DP2).** A kill by a death blast sets off the victim's own death passive (no killer condition in the data), and
    every death blast of one action resolves before Pure Fiction's respawns appear (the blasts never hit the new units). Check on the I1
    video (1:51-1:55, 2:04-2:13): do the blasts of a chain hit units that respawned during it?
@@ -598,7 +603,8 @@ Punchline and the killer Elation +10%; below 100% A = 5 and +20%; else S = 10 an
 5. **The rating (DP5).** The killing attack's DMG on the Journalist is everything the killing action dealt to it, overkill included,
    with the hits booked in reaction to that action (the game sums `MDF_HitDamage` from its last OnBeforeBeingAttacked). Not modelled:
    the game keeps summing across a "together attack" (DamageTag 40, meaning not decoded: possibly the Aha Instant's Elation Skills as
-   one attack). Check: the rating after a kill by a single Elation Skill inside an Aha Instant (the I1 video showed S at 0:44).
+   one attack). Check: the rating after a kill by a single Elation Skill inside an Aha Instant (the I1 video showed S at 0:44). Since DP1 the
+   rating's Max HP is the unscaled one (wave 1: 1/5), so a 0.74 of the scaled HP (the whole A1 Instant summed, ledger 67: A) is 3.7 (S): the I1 S rating no longer needs the together-attack reading.
 6. **Who is photographed (DP6).** The killer (a memosprite's or a battle event's hit: its creator); with no ally killer (a death blast,
    Concordant Truce) a random ally: NouSR splits the Elation buff evenly over the standing characters. Each photo's buff is its own
    (Stacking Multiple). Not modelled: in the data a True DMG or "Pursued" hit does not change who counts as the killer (the previous
