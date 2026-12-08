@@ -443,6 +443,20 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(() => withInteractions([{ kind: 'charge-state', dmg_reduction: 0.5, fill: 0, counter: 0.3, empty_hp_loss: 0.15, action_delay: 0 }])).toThrow(/fill must be above 0/)
   })
 
+  it('reads the heals of a charge state (counter_heal) and of a part broken in it (state_heal / state_heal_overloaded)', () => {
+    const s = withInteractions([
+      { kind: 'part-broken', toughness: 210, hp_loss: 0.03, state_heal: 0.15, state_heal_overloaded: 0.3 },
+      { kind: 'charge-state', dmg_reduction: 0.9, toughness_protection: true, fill: 0.2, counter: 0.3, empty_hp_loss: 0.15, action_delay: 2, counter_heal: 0.3 },
+    ])
+    expect(s.enemies.boss!.interactions).toEqual([
+      { kind: 'part-broken', toughness: 210, hpLoss: 0.03, stateHeal: { other: 0.15, overloaded: 0.3 } },
+      { kind: 'charge-state', dmgReduction: 0.9, toughnessProtection: true, fill: 0.2, counter: 0.3, emptyHpLoss: 0.15, actionDelay: 2, counterHeal: 0.3 },
+    ])
+    // One of the pair alone is a file error (both are read from the same insert).
+    expect(() => withInteractions([{ kind: 'part-broken', toughness: 210, hp_loss: 0.03, state_heal: 0.15 }])).toThrow(/state_heal_overloaded must be a number/)
+    expect(() => withInteractions([{ kind: 'charge-state', dmg_reduction: 0.9, fill: 0.2, counter: 0.3, empty_hp_loss: 0.15, action_delay: 0, counter_heal: -1 }])).toThrow(/counter_heal must be a number/)
+  })
+
   const of = (id: string, key: string) => loadStage(id).enemies[key]!.interactions
 
   it('the Guide of Withering and Decay (generated, AS 3023 node 2): both Arms linked (L before, R after, shared HP), no own Weakness, the Fragrance of Death charge state; the Arms\' break costs and super armor', () => {
@@ -452,10 +466,10 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
       summons: [{ key: 'the-long-arms-of-sorrow-401207604', place: 'before' }, { key: 'the-long-arms-of-sorrow-401207704', place: 'after' }], sharedHp: true,
     })
     expect(g.find((x) => x.kind === 'weakness-from-summons')).toMatchObject({ own: [] })
-    expect(g.find((x) => x.kind === 'charge-state')).toMatchObject({ dmgReduction: 0.9, toughnessProtection: true, fill: 0.2, counter: 0.3, emptyHpLoss: 0.15, actionDelay: 2 })
+    expect(g.find((x) => x.kind === 'charge-state')).toMatchObject({ dmgReduction: 0.9, toughnessProtection: true, fill: 0.2, counter: 0.3, emptyHpLoss: 0.15, actionDelay: 2, counterHeal: 0.3 })
     for (const armKey of ['the-long-arms-of-sorrow-401207604', 'the-long-arms-of-sorrow-401207704']) {
       const a = of('as-3023-4-node2', armKey)
-      expect(a.find((x) => x.kind === 'part-broken'), armKey).toMatchObject({ toughness: 210, hpLoss: 0.03 })
+      expect(a.find((x) => x.kind === 'part-broken'), armKey).toMatchObject({ toughness: 210, hpLoss: 0.03, stateHeal: { other: 0.15, overloaded: 0.3 } })
       expect(a.find((x) => x.kind === 'super-armor'), armKey).toMatchObject({ dmgReduction: 0.5, brokenDmgTaken: 1, breakDelay: 0, breakSelfDamage: 0, followsSummoner: true })
     }
     const stage = loadStage('as-3023-4-node2')

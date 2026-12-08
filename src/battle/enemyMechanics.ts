@@ -84,6 +84,8 @@ interface ChargeRun {
   pendingBreak: boolean
   /** The state ended in a break: the HP loss comes after the action. */
   pendingEmpty: boolean
+  /** In the state: the share of the counter (0 to 1) taken since the last heal (`counterHeal`). */
+  drained: number
 }
 
 /**
@@ -254,6 +256,7 @@ export class EnemyMechanics {
     })
     bus.on('attackResolved', ({ attacker }) => {
       this.rageAllyAttack(attacker)
+      this.counterHeals()
       this.breakPending()
       this.retaliate()
       if (battle.attackInProgress?.standalone === true) this.tallyAttack(true)
@@ -695,7 +698,7 @@ export class EnemyMechanics {
     if (this.battle.enemies.phaseOf(enemy) === 1) this.phaseSummons(enemy, 1)
     const charge = this.of<ChargeState>(enemy, 'charge-state')[0]
     if (charge !== undefined) {
-      const run: ChargeRun = { def: charge, mode: 'charging', gauge: 0, protections: false, counter: 0, pendingState: false, pendingBreak: false, pendingEmpty: false }
+      const run: ChargeRun = { def: charge, mode: 'charging', gauge: 0, protections: false, counter: 0, pendingState: false, pendingBreak: false, pendingEmpty: false, drained: 0 }
       this.charges.set(enemy, run)
       this.startCharging(enemy, run, true)
     }
@@ -942,10 +945,29 @@ export class EnemyMechanics {
     const run = this.charges.get(owner)
     if (run?.mode !== 'state' || run.pendingBreak) return
     if (owner !== enemy && !this.linked.get(owner)?.includes(enemy)) return
+    const full = run.def.counter * enemies.maxHp(owner)
+    if (full > 0) run.drained += Math.min(damage, run.counter) / full
     run.counter -= damage
     if (run.counter <= 1e-9) {
       run.counter = 0
       run.pendingBreak = true
+    }
+  }
+
+  /**
+   * The end of an attack (and after each action, for DMG outside an attack): each charge state's `counterHeal` heals every standing
+   * ally by the share of the counter taken since the last heal x `counterHeal` x that ally's Max HP. Data: `_Strengthen_Shield`
+   * OnListenAfterBeingHitAll (the Guide or its summons hit) HealHP AllLightTeam HealByTargetMaxHP (energy bar before the attack - after)
+   * x MDF_ShieldAttack_HealRatio (SkillP03[1]); the last hit that empties it heals its share at once.
+   */
+  private counterHeals(): void {
+    const { party } = this.battle
+    for (const [enemy, run] of this.charges) {
+      const share = run.drained
+      run.drained = 0
+      const ratio = run.def.counterHeal
+      if (ratio === undefined || !(share > 0)) continue
+      for (const unit of party.standing()) party.heal(unit, share * ratio * party.get(unit).maxHp, enemy)
     }
   }
 
@@ -965,7 +987,8 @@ export class EnemyMechanics {
 
   /** After each action and turn (`Enemies.settle`, before deaths resolve): parts' costs, a full gauge's state, a spent state's HP loss. */
   private afterAction(): void {
-    const { enemies } = this.battle
+    const { enemies, party } = this.battle
+    this.counterHeals()
     this.breakPending()
     this.tallyAttack()
     this.ragePending()
@@ -976,6 +999,14 @@ export class EnemyMechanics {
     for (const { owner, def } of parts) {
       // The game's insert runs only while the summoner stands and is not broken (the part is not broken by its summoner's break).
       if (!enemies.has(owner) || enemies.isBroken(owner) || !(enemies.hp(owner) > 0)) continue
+      // In the summoner's charge state the insert heals every ally first (`stateHeal`; data: the Arms' _SkillP01_Insert02_Phase02, run
+      // from `_Link`, which Fragrance of Death adds: HealHP AllLightTeam HealByTargetMaxHP SkillP01[3] with the HP Overload display, else [2]).
+      if (def.stateHeal !== undefined && this.charges.get(owner)?.mode === 'state') {
+        for (const unit of party.standing()) {
+          const m = party.get(unit)
+          party.heal(unit, (m.hp < 0 ? def.stateHeal.overloaded : def.stateHeal.other) * m.maxHp, owner)
+        }
+      }
       if (def.toughness > 0 && enemies.reduceToughness(owner, def.toughness, { throughProtection: true })) this.mechanicBreak(owner)
       if (def.hpLoss > 0) enemies.loseHp(owner, def.hpLoss * enemies.maxHp(owner), { floor: 1 })
     }
