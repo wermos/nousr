@@ -178,6 +178,11 @@ export const Archer: Kit = {
     // (MAvatar_Archer_00_BPSkill_AddDamagePercentage) and sets MDF_Skill02UseCountInCaps / MDF_InBonus to 0: when the next wave's
     // enemies appear the chain and its stacks are gone, and the turn ends after the Skill that cleared the wave. Creator clears of MoC
     // 1036 node 1 (framework showcases archer-3cost 1:38, archer-5cost 2:04): no further Skill after the wave-1 kill.
+    // Pure Fiction: a respawn is not a wave (no `waveStarted`), so the chain survives it. Data (framework review N1F-R5,
+    // review-triage-2026-12-08.md): a respawn is a SummonMonster of the stage's battle event (BattleEventConfig 31001,
+    // BattleEventAbility_SummonMonsterInfinite_Insert), whose ability marks the summoned enemies itself and all enemies only on
+    // OnWaveMonster, so OnWaveMonster does not fire at a respawn. IN-GAME CHECK (with Herta's HE9, docs/in-game-checks.md): in PF
+    // wave 1, Archer's Skill kills the last enemy on the field while respawns are queued; does the chain go on (built: yes)?
     timeline.bus.on('waveStarted', () => exitCircuit())
 
     // Guardian.
