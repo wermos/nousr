@@ -317,15 +317,16 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
         if (unit === me) e2Left = 1
       })
 
-      timeline.bus.on('actionStarted', ({ actor, owner, kind }) => {
-        if (kind === 'followUp' || kind === 'elationSkill') return
-        // E4: an ally target with 0 Max Energy actively uses an ability (Mem included, by the config).
-        if (e >= 4 && party.has(actor) && battle.isAlly(actor) && party.get(actor).maxEnergy <= 0) addCharge(E4_CHARGE)
-        // E2: an ally memosprite other than Mem uses an ability.
-        if (e >= 2 && owner !== undefined && actor !== mem && battle.isAlly(actor) && e2Left > 0 && !party.get(me).downed) {
+      timeline.bus.on('actionStarted', ({ actor, kind }) => {
+        // E2: an ally memosprite other than Mem uses an ability, a follow-up included (M_PlayerBoy_30_Rank02: OnListenBeforeSkillUse
+        // and OnListenInsertAbilityStart of `ServantEntityList - Caster.GetServant`, TeamLight; a summon is no servant; review RMC-R5).
+        if (e >= 2 && battle.isMemosprite(actor) && actor !== mem && battle.isAlly(actor) && e2Left > 0 && !party.get(me).downed) {
           e2Left -= 1
           party.gainEnergy(me, E2_ENERGY)
         }
+        if (kind === 'followUp' || kind === 'elationSkill') return
+        // E4: an ally target with 0 Max Energy actively uses an ability (Mem included, by the config).
+        if (e >= 4 && party.has(actor) && battle.isAlly(actor) && party.get(actor).maxEnergy <= 0) addCharge(E4_CHARGE)
       })
 
       // ---------------------------------------------------------------- pricing

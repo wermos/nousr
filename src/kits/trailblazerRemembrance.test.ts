@@ -79,6 +79,15 @@ const owner: Kit = {
         use: () => battle.addMemosprite({ id: 'o.sprite', owner: self.key, name: 'sprite', maxHp: 100, baseAggro: 1, takeTurn: () => {} }),
       },
       sprite: { kind: 'skill', canUse: () => true, use: () => battle.performAction('o.sprite', 'sprite', 'skill', () => {}) },
+      spriteFollowUp: { kind: 'skill', canUse: () => true, use: () => battle.performAction('o.sprite', 'spriteFollowUp', 'followUp', () => {}) },
+      pet: {
+        kind: 'skill',
+        canUse: () => true,
+        use: () => {
+          if (!battle.isSummon('o.pet')) battle.addSummon({ id: 'o.pet', owner: self.key, baseSpd: 1, takeTurn: () => {} })
+          battle.performAction('o.pet', 'pet', 'skill', () => {})
+        },
+      },
     },
     attackerState: () => ({}),
     teammateState: () => ({}),
@@ -500,6 +509,16 @@ describe('eidolons E2 and E4', () => {
         expect(energy(t)).toBe(after + 8)
       }
     }
+  })
+
+  // Review RMC-R5: the config listens to servants' skill uses AND insert abilities (follow-ups); a summon is not a servant.
+  it('E2: a memosprite follow-up counts; a summon acting does not', () => {
+    const t = setup(2, { withOwner: true })
+    use(t, 'o', 'pet')
+    expect(energy(t)).toBe(0)
+    use(t, 'o', 'summon')
+    use(t, 'o', 'spriteFollowUp')
+    expect(energy(t)).toBe(8)
   })
 
   it('E4: an ally with 0 Max Energy using an ability gives Mem 3% Charge; one with energy does not; not before E4', () => {
