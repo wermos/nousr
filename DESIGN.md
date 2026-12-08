@@ -771,6 +771,12 @@ assumes all three stacks for the whole Ultimate.
 **Technique hits (local fork, 2026-12-07):** `Battle.techniqueAttack` deals a Technique's wave-start hit outside any action and emits
 `techniqueAttack` (Archer's Talent reacts to it). Used by the Trailblazer (Remembrance), priced on her Basic ATK request per 100% ATK.
 
+**Action-scoped DMG factor (local fork, 2026-12-08):** `Battle.scaleActionDamage(factor, attacker?)`, called inside an action's body,
+multiplies the multiples of every `attack` by that unit (default the actor) credited to the action: its body and the bare attacks its
+`actionUsed` listeners book (another kit's proc dealt as that unit), not nested actions, True / flat DMG or Break DMG; read at each attack.
+The game's pattern "modifier on the attacker for the ability's span, `OnBeforeHitAll` -> `ModifyDamageData`" (`OnBeforeHitAll` fires on
+the owner's own hits, whoever's ability made them). Used by Silver Wolf LV.999's Enhanced Basic ATK (SW4, framework ledger 98).
+
 **Not modelled yet:** the 200% ATK hit of Acheron's technique (Fribbels has no number for technique damage);
 the technique's Quadrivalent Ascendance stack is modelled.
 

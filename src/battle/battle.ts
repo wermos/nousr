@@ -529,6 +529,8 @@ export class Battle {
   private readonly damageByCycle: number[]
   private readonly damageByMember: Record<string, number> = {}
   private readonly actionLog: EngineEvents['actionUsed'][] = []
+  /** Per action serial: the DMG factors `scaleActionDamage` set on it, kept until its `actionUsed` listeners have run. */
+  private readonly actionDamageScales = new Map<number, Array<{ attacker: string, factor: () => number }>>()
   private readonly downed: string[] = []
   private readonly downedAt: { member: string, at: number, cycle: number }[] = []
   private readonly damageByAbility: Record<string, Record<string, number>> = {}
@@ -1097,6 +1099,9 @@ export class Battle {
       this.enemies.dropLimboTargets()
       this.timeline.bus.emit('actionStarted', { actor, ...(startOwner !== undefined && { owner: startOwner }), action, kind, serial: mine.serial, at: mine.at })
       body()
+    } catch (error) {
+      this.actionDamageScales.delete(mine.serial)
+      throw error
     } finally {
       this.current = outer
       this.reactingTo = outerReaction
@@ -1138,6 +1143,7 @@ export class Battle {
       this.timeline.bus.emit('actionUsed', event)
     } finally {
       this.reactingTo = outerReaction
+      this.actionDamageScales.delete(mine.serial)
     }
     // A stage: enemies at 0 HP leave (or revive) once a top-level action has fully resolved (`Enemies.settle`).
     if (outer === undefined) this.enemies.settle()
@@ -1264,6 +1270,40 @@ export class Battle {
     return distribution
   }
 
+  /**
+   * Scales the DMG `attacker` (default: the actor) deals while the action in progress resolves: every `attack` by that unit credited
+   * to this action (`creditedActionSerial`): its body, and the bare attacks its `actionUsed` listeners book for it (Yao Guang's Great
+   * Boon, Pearl's proc: damage another kit makes that unit deal). Not a nested action with a serial of its own, not `dealFlatDamage`
+   * (True / flat DMG), not Break DMG. `factor` is read at each attack (a value that changes during the action counts from the next
+   * attack), and multiplies each part's multiple, not its Toughness. Several factors on one action multiply.
+   * The game's pattern: a modifier on the attacker for the ability's span with `OnBeforeHitAll` -> `ModifyDamageData`
+   * (`Attacker_BaseDamageMultiRatio`); `OnBeforeHitAll` fires before every hit the modifier's owner deals (relic 4-pieces use it for the
+   * wearer's own hits), whoever's ability made the hit. Silver Wolf LV.999's Enhanced Basic ATK (`_M_SilverWolf999_00_IsDuringSkill11`).
+   */
+  scaleActionDamage(factor: () => number, attacker?: string): void {
+    const current = this.current
+    if (current === undefined) throw new Error('scaleActionDamage: no action in progress')
+    const unit = attacker ?? current.actor
+    const list = this.actionDamageScales.get(current.serial) ?? []
+    list.push({ attacker: unit, factor })
+    this.actionDamageScales.set(current.serial, list)
+  }
+
+  /** The product of the `scaleActionDamage` factors on `attacker`'s attacks now (1 when none). */
+  private actionDamageFactor(attacker: string): number {
+    const serial = this.creditedActionSerial
+    const list = serial === undefined ? undefined : this.actionDamageScales.get(serial)
+    if (list === undefined) return 1
+    let product = 1
+    for (const scale of list) {
+      if (scale.attacker !== attacker) continue
+      const f = scale.factor()
+      if (!(f >= 0) || !Number.isFinite(f)) throw new Error(`scaleActionDamage: ${attacker}'s factor must be a finite number >= 0, got ${f}`)
+      product *= f
+    }
+    return product
+  }
+
   /** Serial of the action in progress, or undefined between actions (a bare attack). */
   get actionSerialInProgress(): number | undefined {
     return this.current?.serial
@@ -1296,6 +1336,16 @@ export class Battle {
    * (ledger row 45). With an enemy profile (enemies never die) a bounce is split evenly as before.
    */
   attack(spec: AttackSpec): number {
+    // An action-scoped DMG factor (`scaleActionDamage`) multiplies every part's multiple.
+    const factor = this.actionDamageFactor(spec.attacker)
+    if (factor !== 1) {
+      spec = {
+        ...spec,
+        parts: spec.parts.map((part) => (part.shape === 'blast'
+          ? { ...part, scaling: part.scaling * factor, adjacent: part.adjacent * factor }
+          : { ...part, scaling: part.scaling * factor })),
+      }
+    }
     const outer = this.attackSpecInProgress
     this.attackSpecInProgress = spec
     try {

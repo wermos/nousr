@@ -11,6 +11,7 @@ import { PunklordeStageZero } from '../../equipment/punklordeStageZero'
 import { WelcomeToTheCosmicCity } from '../../equipment/welcomeToTheCosmicCity'
 import type { Kit } from '../../kits/kit'
 import { mmrDamageFactor, SilverWolfLv999, silverWolfLv999Scalings } from '../../kits/silverWolfLv999'
+import { YaoGuang } from '../../kits/yaoGuang'
 import type { DamageKernel, DamageRequest, DamageResult, InjectedBuff, KernelBuild } from '../types'
 import { FribbelsKernel } from './fribbelsKernel'
 
@@ -233,6 +234,86 @@ describe('her actions, priced as Fribbels prices them', () => {
       expect(expected.hits.ELATION_SKILL![0]!.scaling).toBeCloseTo((6 * silverWolfLv999Scalings(0).honkai) / enemies, 12)
       closeTo(sum(dealt, 'ELATION_SKILL'), enemies * expected.damage.ELATION_SKILL!)
     }
+  })
+})
+
+/**
+ * SW4 (framework ledger 98, KC3 recording 2026-12-07): the Hidden MMR factor is on every hit she deals during the Enhanced Basic ATK
+ * (config `_M_SilverWolf999_00_IsDuringSkill11`, `OnBeforeHitAll`): the boxes and Yao Guang's Great Boon too, which Fribbels prices
+ * without it. In game: box = 0.900 x the Final Hit; the Great Boon 1.42 x Fribbels' price (1.09 x the factor 1.3).
+ */
+describe('SW4: the Hidden MMR factor through the real kernel', () => {
+  it("her Enhanced Basic ATK's boxes and Yao Guang's Great Boon after it carry the factor (Fribbels' price x 1.3); after her Skill the Great Boon does not", () => {
+    const spy = new Spy(kernel)
+    const yg: MemberSetup = {
+      key: 'yg',
+      kit: YaoGuang,
+      eidolon: 0,
+      affinitiveEidolon: false,
+      stats: { maxHp: 1_000_000, def: 1000, baseSpd: 120 },
+      kernel: { unit: { characterId: '1502', lightConeId: '23054', eidolon: 0, superimposition: 1 }, build },
+    }
+    const battle = new Battle({
+      members: [sw(0), yg],
+      policy: [{ unit: 'sw', use: 'basic', when: [] }],
+      profile,
+      enemyCount: 1,
+      weaknesses: 'all',
+      cycles: 2,
+      start: { energy: 0, skillPoints: 5, techniques: false },
+      kernel: spy,
+    })
+    const dealt: EngineEvents['damageDealt'][] = []
+    battle.timeline.bus.on('damageDealt', (e) => dealt.push(e))
+    const act = battle.member('sw').instance.actions
+    const mmr = () => battle.member('sw').instance.quantities!.hidden_mmr!() as number
+    const greatBoon = () => battle.member('yg').instance.quantities!.great_boon_damage!() as number
+    const give = (n: number) => {
+      battle.elation.gainPunchline(n, 'test')
+      battle.elation.losePunchline(n, 'test')
+    }
+    battle.elation.onBattleStart()
+    give(299) // the cap, 300
+    act.ultimate!.use() // 300 - 60 + 20 (Secret Level Maxed) + 20 (the light cone) = 280
+    give(20) // 300 again: a Funky Munch Bean adds nothing, so every hit of the use is priced in one state
+    expect(mmr()).toBe(300)
+    battle.elation.grantCertifiedBanger('yg', 60)
+    const factor = mmrDamageFactor(300)
+    expect(factor).toBeCloseTo(1.3, 12)
+
+    const before = dealt.length
+    const boonBefore = greatBoon()
+    act.basic!.use()
+    const mine = dealt.slice(before)
+    const basicHits = battle.kernelHits('sw', 'BASIC')
+    const uniqueHits = battle.kernelHits('sw', 'UNIQUE')
+    // Fribbels' BASIC for her in Godmode: hit 0 the Enhanced Basic ATK (3.4 x factor on 1 enemy), hit 1 the Talent's 40%, then the Great
+    // Boon Fribbels appends for Yao Guang (20%).
+    expect(basicHits[0]!.scaling).toBeCloseTo(3.4 * factor, 12)
+    const boonHit = basicHits.at(-1)!
+    expect(boonHit.scaling).toBeCloseTo(0.2, 12)
+    const perUnit = basicHits[0]!.damage / basicHits[0]!.scaling!
+    // Each box: 90% at Fribbels' UNIQUE price x the factor (Fribbels: x1).
+    const boxes = mine.filter((d) => d.ability === 'UNIQUE')
+    expect(boxes).toHaveLength(3)
+    for (const box of boxes) closeTo(box.damage, uniqueHits[0]!.damage * factor)
+    // The Final Hit: 100% at the Enhanced Basic ATK's price per 100%, x the factor.
+    const lastBox = mine.indexOf(boxes.at(-1)!)
+    const finalHit = mine.slice(lastBox + 1).find((d) => d.ability === 'BASIC')!
+    closeTo(finalHit.damage, perUnit * factor)
+    // Box / Final Hit: in game 0.900 (Fribbels' reading 0.9 / 1.3 = 0.69). The two prices per 100% are the same here (both Elation DMG
+    // with her Certified Banger), so the ratio is 0.9 exactly.
+    closeTo(uniqueHits[0]!.damage / uniqueHits[0]!.scaling!, perUnit)
+    closeTo(boxes.at(-1)!.damage / finalHit.damage, 0.9)
+    // The Great Boon after it (1 instance: no Skill Point consumed): Fribbels' hit x the factor (KC3: 1.42 = 1.09 x 1.3).
+    closeTo(greatBoon() - boonBefore, boonHit.damage * factor)
+
+    // Her Skill in Godmode (Skill Points consumed: 2 instances): Fribbels' Great Boon, no factor.
+    const boonAtSkill = greatBoon()
+    act.skill!.use()
+    const skillBoon = battle.kernelHits('sw', 'SKILL').at(-1)!
+    expect(skillBoon.scaling).toBeCloseTo(0.2, 12)
+    closeTo(greatBoon() - boonAtSkill, 2 * skillBoon.damage)
   })
 })
 
