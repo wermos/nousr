@@ -271,7 +271,10 @@ what to look at is in [docs/elation.md](elation.md), "IN-GAME CHECKs". Biggest e
    is read as: only after an Imagenate for the 60% (E6's 240% after every Enhanced Basic ATK), on every enemy, with the Punchline
    taken into account when it is dealt, credited to the Archetype. Check: with an Elation Archetype, Pearl's Enhanced Basic ATK on
    3 enemies; count the Ice Elation numbers after her own hits (one per enemy, or one on the target) and note the Punchline shown.
-   Her Elation Skill's proc on an ally's next attack uses the Punchline taken into account when the proc is dealt.
+   Her Elation Skill's proc on an ally's next attack is priced with THAT ally's Certified Banger as the Punchline (framework ledger 75:
+   matched with Yao Guang, 46,921 vs 46,859). A non-Elation ally holds none, so its proc is priced at 0 Punchline: unverified (review
+   PE-1; no fielded team has Pearl with a non-Elation dealer). Check: after Pearl's Elation Skill, a non-Elation ally's attack on a known
+   enemy; read the proc's number.
 8. Silver Wolf LV.999's Top Loot Box effect (`LootBoxDraw` in `src/kits/silverWolfLv999.ts`): settled from her ability config
    (`SilverWolf999_00_RollItemIndex`: weights by Skill Points and Hidden MMR, the item drawn x0.01, the others reset to 1; framework
    ledger 73, checked on 36 boxes of a recording) and the Technique box is always a Funky Munch Bean. Left: the battle's first roll.
@@ -782,7 +785,7 @@ light cone's +100% covers Mem's half of the Enhanced Basic ATK too (Fribbels giv
 3. **Extra action at Decaying Shadow's opener (DR3).** Settled (framework ledger 74): it attacked on its first turn (0:07.3, ~44 AV).
    The generator now reads a bare `OneMore` a skill adds to the caster as 1 extra action (`extra_turns.skill01: 1`).
 
-## Extra actions, summon timers and Moon Rage (local fork, 2026-12-07; framework ledger 74; checks EA1-EA4, ST1-ST3, MR1-MR6)
+## Extra actions, summon timers and Moon Rage (local fork, 2026-12-07; framework ledger 74; checks EA1-EA5, ST1-ST3, MR1-MR6)
 
 `one_more_per_turn` (tools/gamedata/stages/extra-actions.mjs), `summon-timer` with `phases` (tools/gamedata/stages/summon-events.mjs) and
 `rage-state` (tools/gamedata/stages/interactions.mjs, Hoolay) in the stage files; run by `src/battle/enemies.ts` and
@@ -798,6 +801,10 @@ Rage after the 6th enemy attack of the wave and later uses Lupine Chase.
    Break that resets an AI flag, the Winged Serpent's next turn.
 3. **Holders through a phase change or a modifier (EA3).** Yabuli holds it from phase 2 (its phase-change insert adds it); the Conductor and
    King Pom-Pom from their phase-1 passive (read as all phases). Check: King Pom-Pom's turns in phase 2.
+3a. **A holder broken during its own turn (EA5).** A `OneMorePerTurn` holder Weakness Broken between the actions of one turn (by an
+   out-of-turn ally action between them: an Ultimate, a counter, an Aha Instant; ledger 77) still takes its remaining extra action here
+   (`Enemies.takeTurn` loops while it stands; framework review EA-9). Data not decoded (`GlobalModifier_Common_Specific` `OneMore`).
+   Check: break the Winged Serpent or the Judge with an Ultimate between its two actions; does the second action come?
 4. **Summon timer kinds (ST1).** Summon the Pack picks Sableclaw or Eclipse at 50/50 (`RandomConfig`); NouSR alternates them (expected
    value), and puts each summon at the end of the line (the game: first or last by Hoolay's side). Check: the kinds in a recording.
 5. **Summon timer in phase 2 (ST2).** Two wolftroopers per turn in phase 2, the second's first turn after 0.33 of a gauge (SkillP03[2]).

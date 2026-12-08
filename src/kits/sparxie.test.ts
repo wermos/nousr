@@ -452,7 +452,7 @@ describe('Technique and a whole battle', () => {
     expect(battle.skillPoints).toBe(4)
   })
 
-  it('runs a battle with a Skill-chain policy: livestreams end with a Bloom, Aha acts, nothing is left open', () => {
+  it('smoke: runs a battle with a Skill-chain policy: livestreams end with a Bloom, Aha acts, nothing is left open (fake kernel; counts not pinned)', () => {
     const policy: Rule[] = [
       { unit: 'sparxie', use: 'ultimate', when: [] },
       { unit: 'sparxie', use: 'skill', when: [] },

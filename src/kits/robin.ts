@@ -62,7 +62,10 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *
  * IN-GAME CHECK notes (readings the text does not settle):
  * - The Concerto ATK follows her live ATK (re-read after every action and at every turn start), rather than a snapshot at the Ultimate.
- * - "Makes all teammates immediately take action" advances ally characters only, not memosprites or summons.
+ * - "Makes all teammates immediately take action" advances ally characters only, not memosprites or summons. The data leans the other
+ *   way: the Ultimate adds `MAvatar_Robin_00_Skill03_BonusAction` on plain `AllTeammate`, and designers write `AllTeammate.RemoveServant`
+ *   when they mean characters only (Bailu's revive, a Hyacine Ultimate effect; framework review N1F-R1). Check: Robin's Ultimate with
+ *   Mem (or another memosprite) out; read its place on the Action Order. No fielded team has Robin with a memosprite.
  * - "Exits the Concerto state and immediately takes action": a regular turn of hers right after the countdown's turn (gauge 0), so
  *   her Skill's duration counts down at its start. The Ultimate window that opens around the countdown's turn comes after Concerto
  *   has ended.

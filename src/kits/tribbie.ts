@@ -36,8 +36,6 @@ import type { Kit, KitInstance } from './kit'
  * - Cyrene's effect is read from `Battle.cyreneEffect` (off unless a Cyrene kit turns it on for her), see "Cyrene" below.
  * - Memosprite attacks now count: `isAlly` covers memosprites, so a memosprite's action triggers the Zone's Additional DMG
  *   and the Pebble energy like an ally target's attack (the text says "ally target"). The Additional DMG is priced as hers.
- * - The talent follow-up's retarget when its target is defeated before it lands. Enemies are never defeated
- *   in this model.
  * - The technique's own Attack hit: Fribbels does not price it and the engine has no toughness-only hit.
  * - The Zone's Max HP trace as a change to her party HP: it is only reflected in the damage multiple, through
  *   Fribbels' own HP buff (the alliesMaxHp conditional).

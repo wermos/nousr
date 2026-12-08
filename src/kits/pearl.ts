@@ -99,6 +99,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - The low-HP reduction reads current HP when the attack is planned; it holds while Pearl is on the field.
  * - The Elation Skill's tier is read when the skill is used; a second Elation Skill before an ally's attack replaces its pending proc.
  * - "Next attack" = the ally's next action that hits an enemy (an attacking Elation Skill counts).
+ * - The proc on a non-Elation ally is priced with its own Certified Banger, i.e. 0 Punchline (framework review PE-1; ledger 75 matched
+ *   it for an Elation ally only). docs/in-game-checks.md, Elation item 7.
  * - The Imagenate 15% Elation DMG hits all enemies (the attack's own targets; the text names none).
  * - The Ultimate's extra turn comes on top of the 30% advance (the text gives both for 4+ Elation characters).
  * - The extra turn's 60 Punchline is a gain: it counts in `accumulatedPunchline` (Ever-Glorious Magical Girl, Silver Wolf LV.999's
