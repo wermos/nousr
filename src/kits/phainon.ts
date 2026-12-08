@@ -334,6 +334,11 @@ export const Phainon: Kit = {
       if (action.kind === 'ultimate') return
       if (turnOwner !== undefined && (battle.ownerOf(action.owner ?? action.actor) ?? action.actor) === turnOwner) turnActed = true
     })
+    // A turn whose body ran without an action (Dan Heng PT's shield-only Souldragon turn, DHPT re-review 2026-12-08 item 1) is over
+    // too: the window after it opens (`turnActionsDone`, emitted before that window).
+    timeline.bus.on('turnActionsDone', (turn) => {
+      if (timeline.activeTurn?.serial === turn.serial) turnActed = true
+    })
     const windowOpen = () => timeline.activeTurn === undefined || turnOwner === undefined || turnActed
 
     // A teammate acting while it has departed is a policy that does not hold its Ultimate.

@@ -729,6 +729,28 @@ describe("the transformation and Dan Heng PT's Souldragon (data: the teammates' 
     return { t, ult, final, inside, dragonInside, dragonTurns, atUlt: atUlt!, atFinal: atFinal! }
   }
 
+  // DHPT re-review 2026-12-08 item 1: a shield-only Souldragon turn is no action of his. The window after it must still open (a turn
+  // with no action is over once its body has run: Battle emits turnActionsDone), as it did when every Souldragon turn was an action.
+  it("the Ultimate window: closed at a shield-only Souldragon turn's start, open after its body (no action in it)", () => {
+    const t = setup(1, { policy: [{ unit: 'ph', use: 'basic', when: [] }, { unit: 'dhpt', use: 'basic', when: [] }, { unit: 'a', use: 'basic', when: [] }], members: [phSetup(1), dhptSetup, helperSetup('a', 90)] })
+    use(t, 'dhpt', 'skill', 'a')
+    charge(t, 12)
+    const seen: boolean[] = []
+    const tl = t.battle.timeline
+    // Probe the two Ultimate windows of the first Souldragon turn (before and after its body) from inside Battle.ultimateWindow.
+    const battle = t.battle as unknown as { ultimateWindow: () => void }
+    const window = battle.ultimateWindow.bind(t.battle)
+    battle.ultimateWindow = () => {
+      if (tl.activeTurn?.unit === DRAGON && seen.length < 2) seen.push(t.ph.actions.ultimate!.canUse())
+      window()
+    }
+    let actions = 0
+    tl.bus.on('actionUsed', (a) => { if (a.action === 'souldragon') actions += 1 })
+    t.battle.run()
+    expect(seen).toEqual([false, true])
+    expect(actions).toBe(0)
+  })
+
   it('Phainon as the Bondmate: the Souldragon (his battle event) stays and keeps acting through the transformation, its gauge running', () => {
     const { inside, dragonInside, atUlt, atFinal, final } = run('ph')
     expect(atUlt.suspended).toBe(false)

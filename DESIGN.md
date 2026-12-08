@@ -631,6 +631,13 @@ Rules the game text leaves open, settled by the user's own recordings (framework
   Not built yet: today the phase change acts at once after the action that emptied the bar.
 - Optional enemy `data/enemies/generic-moc-blast.json` (generic-moc with a Blast); generic-moc stays the baseline.
 
+## Turns without an action (local fork, 2026-12-08; framework ledger #?)
+
+A unit's turn may hold no action: Dan Heng PT's unenhanced Souldragon turn (`BE_InsertShield`) only dispels and shields, so it is not a
+Follow-Up ATK and the kit runs it without `performAction` (DHPT re-review item 1; no 'followUp' reader sees it). `Battle.takeTurn` emits
+`turnActionsDone` after the body of an enemy, summon, memosprite or battle-event turn and before the Ultimate window after it, so a
+listener that waits for "the turn's unit has acted" (Phainon's Ultimate window) opens on a turn without an action too.
+
 ## Fail fast on invalid numbers (local fork, 2026-12-08; framework ledger 112)
 
 User decision: an error is better than a silent wrong number. `Battle.attack` throws, naming the attacker, ability and hit, when a
