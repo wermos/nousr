@@ -64,13 +64,25 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   `ListenFirstSummon`), Petite Parable (Baddies! Trouble! +5% Charge, before its hits), Magnets and Long Chains (the A6 above),
  *   Unfinished Epilogue (special trace, PointSpecial1: Epic after each Ultimate, max 2, and the Enhanced Basic ATK).
  * - E1 above. E2: when an ally memosprite other than Mem uses an ability, +8 energy for her, once per her turn (reset at her turn start).
- *   E3 / E5 levels. E4: +3% Charge when an ally target with 0 Max Energy uses an ability (Mem itself counts, see the config note), and
+ *   E3 / E5 levels. E4: +3% Charge when an ally target with 0 Max Energy uses an ability (Mem itself counted: an unverified reading, below), and
  *   the +6% above. E6: the Ultimate's CRIT Rate 100%.
  *
  * Text against config (the config is followed):
- * - E4: the text's "an ally target with 0 Max Energy actively uses an ability" includes Mem: `M_PlayerBoy_30_Rank04` listens to
- *   `OnListenBeforeSkillUse` of `AllTeamMemberWithUnselectable.WithServantAndDummyCharacter` with `MaxSP <= 0`, which Mem is. So each
- *   of Mem's own actions gives +3% (before the action; Lemme! Help You! then sets Charge to 0, so only Baddies! Trouble! keeps it).
+ * - E4: `M_PlayerBoy_30_Rank04` listens to `OnListenBeforeSkillUse` of `AllTeamMemberWithUnselectable.WithServantAndDummyCharacter` with
+ *   `ByCompareAbilityProperty MaxSP <= 0`. The kit counts Mem as such an ally (a memosprite has `maxEnergy` 0 in the engine), so each of
+ *   Mem's own actions gives +3% (before the action; Lemme! Help You! then sets Charge to 0, so only Baddies! Trouble! keeps it).
+ *   UNVERIFIED (framework review-rmc-8008-2026-12-08 finding 1, RMC-E4M; re-read 2026-12-08): no table or config gives Mem's `MaxSP`.
+ *   Against the reading: Mem's config syncs every property except the SPD ones (`SyncPropertyExceptList`; Castorice's and Cyrene's also
+ *   exclude HP), so Mem may carry her 160; every memosprite config runs `Avatar_Common_PassiveSkill` (the kill-energy `Local_SPAdd`), and
+ *   the engine's `AllTeammateOnlyAddSPOnceForServant` alias exists so a team-wide energy gain is not given twice through a memosprite,
+ *   both hints that a memosprite shares its owner's energy bar; "WithServant" would then be there for the memosprite of a 0-energy owner
+ *   (Castorice's Pollux). For: the engine gives memosprites no energy bar. IN-GAME CHECK RMC-E4M (Baddies! Trouble! +9% kit, +6% if not).
+ * - Enhanced Basic ATK energy +30: her hit (`Avatar_PlayerBoy_30_Skill11_Phase02`) carries `SPHitRatio 1` of the skill's SPBase 30 (table
+ *   800808, text "energy +30"). Mem's half (`Servant_PlayerBoyServant_30_Skill11_Together`) carries `SPHitRatio 1` too, but that ability
+ *   belongs to Mem's SkillP01 (Friends! Together!, 1800703, no SPBase in AvatarServantSkillConfig), and the same design gives her the
+ *   Ultimate's +5 by an explicit `ModifySPNew` in her own `Skill03_Phase02_Charge` with no SPHitRatio on Mem's Ultimate hit: read as 0
+ *   from Mem's hit (framework review-rmc-8008-2026-12-08 finding 2, re-read 2026-12-08). Which SPBase a hit's ratio multiplies is engine
+ *   code, not data: IN-GAME CHECK RMC-EB (+30 x (1 + ERR) kit, +60 x (1 + ERR) if Mem's hit counts).
  * - The Talent's "every 10 Energy" counts each whole 10 and carries the rest, and counts only while Mem is on the field (the halo's
  *   `ByCompareTargetCount CasterServant >= 1`); the text says neither.
  * - The Ultimate's 40% Charge and its +5 energy come before Mem's hit, and Epic after the whole Ultimate (`OnAfterSkillUse`).
@@ -94,6 +106,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - The Technique's hit: its DMG bonuses read as her Basic ATK's (Fribbels has no Technique hit). Check: the 6-cost creator clear's
  *   wave-2 hit of 1,428 on Hoolay (their build); the account's own number at battle start.
  * - E4's +3% before Lemme! Help You! is wiped by its reset (config order: the listener runs before the skill's own tasks).
+ * - RMC-E4M: E4 counts Mem's own actions (Mem as an ally with 0 Max Energy; above). RMC-EB: the Enhanced Basic ATK gives +30, not +60.
  *
  * NOT MODELLED:
  * - The Enhanced Basic ATK's "dispel all Crowd Control debuffs on Mem" and the Skill's dispel (allies carry no debuffs here).
