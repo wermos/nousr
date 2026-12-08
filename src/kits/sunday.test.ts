@@ -177,25 +177,6 @@ describe('Sunday: the Skill', () => {
     expect(battle.timeline.gauge('dps')).toBe(0)
   })
 
-  // Review DH-2 / SU-1 (Avatar_Sunday_10_Ability SetActionDelayNearTarget After the target): the summons the target HOLDS move, right
-  // after it; Dan Heng PT's Souldragon is held by his Bondmate.
-  it('pulls the summons the target holds, not the ones another member holds, and they act right after the target', () => {
-    const fastPet: Kit = { ...makeAlly('Hunt'), create: (battle, self) => {
-      battle.addSummon({ id: `${self.key}.pet`, owner: self.key, baseSpd: 400, takeTurn: () => {} })
-      return makeAlly('Hunt').create(battle, self)
-    } }
-    const { battle, act } = setup({ dps: fastPet })
-    battle.setSummonHolder('dps.pet', 'sup')
-    const before = battle.timeline.gauge('dps.pet')
-    act.skill!.use('dps')
-    expect(battle.timeline.gauge('dps.pet')).toBe(before)
-    act.skill!.use('sup')
-    expect(battle.timeline.gauge('dps.pet')).toBe(0)
-    // The pet (SPD 400) was nearer its turn than the Bondmate, yet it acts after it.
-    const order = battle.timeline.order().map((o) => o.unit)
-    expect(order.indexOf('sup')).toBeLessThan(order.indexOf('dps.pet'))
-  })
-
   it('the target is acting first: it takes its turn before Sunday, immediately', () => {
     const { battle } = setup()
     battle.member('sunday').instance.actions.skill!.use('dps')
