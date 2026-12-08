@@ -611,6 +611,20 @@ IN-GAME CHECKs: docs/in-game-checks.md "Death risk".
   answer object or a sent build. Checked by `memo.test.ts`, `memo.integration.test.ts` (bit-identical runs, cold and warm),
   `run.cjs --check` and the framework's before/after runs (framework/optimizer/perf-2026-12.md).
 
+## Engine rulings from the user's recordings (local fork, 2026-12-08; moved from the framework's CLAUDE.md)
+
+Rules the game text leaves open, settled by the user's own recordings (framework `validation/ledger.md` rows cited):
+
+- Allies made ready by one ability keep their previous action-bar order (EN1; ledger 20, 23).
+- Aha Instant order = Participant ID = `PriorityValue` in `ElationSkill`, fixed per character.
+- Enemy abilities give Coreflame; none while Phainon is transformed (ledger 9, 17).
+- Phainon: the transformation is one countdown at 60% (E1 66%) of base SPD 94, with the 8 extra turns spaced evenly (about 161 AV at
+  E1); Khaslana keeps every team buff, frozen through the transformation (ledger 2, 3, 24; framework `phainon-design.md`). The first
+  extra turn comes at once (ledger 61).
+- The Herta's Enhanced Skill: the Interpretation stack bonus is on the final all-enemy hit (ability config, ledger 60; the 175,300
+  total of the 2026-12-04 check still holds).
+- Optional enemy `data/enemies/generic-moc-blast.json` (generic-moc with a Blast); generic-moc stays the baseline.
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an
