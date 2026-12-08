@@ -18,7 +18,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   them down to 2 and gains 2 Gem Energy per point (the Talent adds its own 1 per point on top, see below). Then 90% (E3: 99%) ATK to
  *   every enemy, toughness 60 each, then n = min(33, floor(Gem / 3)) bounces of 90% (99%), toughness 6 each, consuming 3 Gem each.
  *   Ladylike Poise refreshes after it.
- * - Ultimate (An Gal Ta Ki Gal Å e): costs 160, +5 energy. +1 Skill Point and every enemy takes 20% (E5: 22%) more DMG for 3 of its
+ * - Ultimate (An Gal Ta Ki Gal Šè): costs 160, +5 energy. +1 Skill Point and every enemy takes 20% (E5: 22%) more DMG for 3 of its
  *   turns (a debuff; Fribbels' `ultDmgTakenDebuff`), both "when used", so before the hit. Then 600% (E5: 660%) ATK to the primary
  *   target (toughness 90) and 200% (220%) to every other enemy (toughness 60). Inbound Prosperity: +12 Gem.
  * - Talent (Gem Magecraft): 20 Gem at the start of battle. When an ally consumes or recovers Skill Points (`skillPointsChanged` with a
@@ -172,7 +172,7 @@ export const RinTohsaka: Kit = {
     })
 
     // The Joint ATK's "3 or fewer" reads the pool right after the Skill's cost, before anything the Skill then recovers (Archer's
-    // E1 +2). In game (ledger row 19, video 20.54.45 at 0:42â€“0:46): 5 -> 3 (cost) -> 5 (E1) and the Joint triggered.
+    // E1 +2). In game (ledger row 19, video 20.54.45 at 0:42–0:46): 5 -> 3 (cost) -> 5 (E1) and the Joint triggered.
     let afterArcherSkillCost: number | undefined
     timeline.bus.on('skillPointsChanged', (change) => {
       if (archer !== undefined && change.by === archer.key && change.delta < 0 && change.offset === undefined) afterArcherSkillCost = change.after

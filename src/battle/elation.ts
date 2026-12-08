@@ -24,8 +24,8 @@ import type { Battle, Member } from './battle'
  *   which Elation Skills are used during the Aha Instant. The lower the Participant ID, the earlier" (323820147500718317).
  * The numbers the text leaves out come from the HSR fandom wiki pages "Aha Instant", "Punchline" and "Certified Banger" (as scraped in
  * tools/FiniteHSR/hsr-data/data/combat_mechanics.json; facts only, no code): Aha's SPD = 80 + SPD of the fastest Elation ally / 5 +
- * second / 10 + third / 20 + fourth / 40; the team gains 1 Punchline per Elation character at battle start and after a natural Aha
- * Instant; every Elation character gains 20 Certified Banger when entering battle; extra turns granted to Aha use a fixed amount and do
+ * second / 10 + third / 20 + fourth / 40; the team gains 1 Punchline per Elation character at battle start and after every Aha turn
+ * (natural or extra; only a natural turn consumes the pool first; the text, TextMap 6372320562691139826); every Elation character gains 20 Certified Banger when entering battle; extra turns granted to Aha use a fixed amount and do
  * not clear the pool; Ultimates and extra turns activated during an Aha Instant are queued after all its Elation Skills. Each of these
  * is an IN-GAME CHECK (constants below). Fribbels prices one Elation hit and takes the Punchline count as a conditional; it has no
  * pool, no Aha and no Certified Banger timing ("Not modeled: ... Aha Instant base SPD", AeonAha.ts).
@@ -90,7 +90,7 @@ const UNLISTED_PARTICIPANT_ID = 10_000
 export const AHA_BASE_SPD = 80
 /** Shares of the 1st to 4th fastest Elation character's SPD added to Aha's (wiki: /5, /10, /20, /40). IN-GAME CHECK. */
 export const AHA_SPD_SHARES: readonly number[] = [1 / 5, 1 / 10, 1 / 20, 1 / 40]
-/** Punchline per Elation character at battle start and after a natural Aha Instant (wiki "Punchline"). IN-GAME CHECK. */
+/** Punchline per Elation character at battle start and after every Aha turn (TextMap 6372320562691139826; the amount from the wiki "Punchline"). IN-GAME CHECK. */
 export const PUNCHLINE_PER_ELATION_CHARACTER = 1
 /** Certified Banger every Elation character has on entering battle (wiki "Certified Banger"). IN-GAME CHECK: its 2 turns. */
 export const START_CERTIFIED_BANGER = 20

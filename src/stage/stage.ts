@@ -623,6 +623,12 @@ function parseStageEnemy(
       const parts = pid.split('+').map((p, i) => resolve(p, `${where} (part ${i + 1})`))
       if (parts.some((p) => p === undefined)) return undefined
       const chain = parts as EnemyAttack[]
+      // The engine runs a chain's parts as plain actions (Enemies.act): a branch inside one would do nothing (review EA-6).
+      const branched = chain.find((p) => p.kind === 'branch')
+      if (branched !== undefined) {
+        problems.push(`${where}: "${pid}" puts a branch step ("${branched.id}") inside a OneMore chain; a branch decides a whole step`)
+        return undefined
+      }
       const last = chain[chain.length - 1]!
       const made: EnemyAttack = {
         id: pid, target: 'none', multiplier: 0, adjacentMultiplier: 0, hits: 1, energy: 0, kind: 'chain', chain,

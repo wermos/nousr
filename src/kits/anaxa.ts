@@ -489,6 +489,7 @@ export const Anaxa: Kit = {
     }
 
     // Roaming Signifier: at the start of his turn, +30 energy if no enemy is in Disclosure (the chance none is, enemies independent).
+    // ERR-scaled: MAvatar_Anaxa_00_PassiveSkill uses ModifySPNew AddValue (framework review AN-9, 2026-12-08).
     timeline.bus.on('turnStart', (turn) => {
       if (turn.unit !== me) return
       const none = battle.enemies.ids.reduce((product, enemy) => product * (1 - disclosure(enemy)), 1)

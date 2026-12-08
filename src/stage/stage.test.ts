@@ -4,7 +4,7 @@ import { stageBattleSetup } from '../run/run'
 import { transformRatio } from '../kits/phainon'
 import { loadStage, parseStage, StageError, stageEnemyCount, VORACITY_PARAMS } from './stage'
 // @ts-expect-error: a plain .mjs generator module (no types)
-import { battleEventSpd } from '../../tools/gamedata/stages/interactions.mjs'
+import { battleEventSpd, battleEventStat } from '../../tools/gamedata/stages/interactions.mjs'
 
 /** A small stage in the generator's format (framework/endgame/data-report.md). */
 function file(over: Record<string, unknown> = {}, enemies: Record<string, unknown> = {}) {
@@ -398,6 +398,8 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(c!.branch).toMatchObject({ when: 'first-action', repeat: 'then' })
     expect(() => parseStage(file({}, { boss: { pattern: ['first?saw!:clamp!'] } }))).toThrow(/keeps the step on both branches/)
     expect(() => parseStage(file({}, { boss: { pattern: ['first?saw:nope'] } }))).toThrow(/nope/)
+    // Review EA-6: a branch inside a OneMore chain would parse and do nothing.
+    expect(() => parseStage(file({}, { boss: { pattern: ['saw+first?saw:clamp'] } }))).toThrow(/inside a OneMore chain/)
   })
 
   it('ally_delay on an attack', () => {
@@ -503,6 +505,17 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(battleEventSpd({ Speed: { Value: 100 }, OverrideProperty: [{ PropertyType: 'BaseSpeed', Value: { Value: 75.757576 } }], HardLevel: true }, ratios).spd).toBeCloseTo(100, 4)
     expect(battleEventSpd({ Speed: { Value: 100 }, OverrideProperty: [{ PropertyType: 'BaseSpeed', Value: { Value: 60 } }], HardLevel: true }, ratios).spd).toBeCloseTo(79.2, 9)
     expect(battleEventSpd({ HardLevel: true }, ratios)).toBeUndefined()
+  })
+
+  // Review N1F-R7: one reader for every battle-event OverrideProperty (the Alloy Pommy's BaseSpeed / BaseHP read through it too).
+  it("battle event stats (interactions.mjs battleEventStat): each override x its own HardLevel ratio, only when HardLevel is set", () => {
+    const ratios = { hardLevel: { spd: 1.32, hp: 2.5, atk: 3 } }
+    const ev = { HardLevel: true, OverrideProperty: [{ PropertyType: 'BaseSpeed', Value: { Value: 110 } }, { PropertyType: 'BaseHP', Value: { Value: 90 } }] }
+    expect(battleEventStat(ev, 'BaseSpeed', ratios)).toEqual({ value: 110 * 1.32, from: 'BaseSpeed 110 x HardLevel SPD' })
+    expect(battleEventStat(ev, 'BaseHP', ratios).value).toBe(225)
+    expect(battleEventStat({ ...ev, HardLevel: false }, 'BaseHP', ratios).value).toBe(90)
+    expect(battleEventStat(ev, 'BaseAttack', ratios)).toBeUndefined()
+    expect(() => battleEventStat(ev, 'BaseDefence', ratios)).toThrow(/no HardLevel ratio/)
   })
 
   it("Hoolay (generated): Summon the Pack (20008, Speed 105) and the Moon Rage countdown (20009, Speed 105) act at SPD 105 (ST3)", () => {

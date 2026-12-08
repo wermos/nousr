@@ -196,13 +196,15 @@ Short procedures. Same idea: write down what you see.
 34. **Anaxa's Technique and E2 at the start of battle.** Which weakness does the Technique add when someone else starts the
     fight ("the attacker's Type")? The sim assumes Anaxa's Wind. Note the weakness icons at the start. **Result:**
 35. **The Herta's Skill hit spread** on 5 enemies: hits on the middle / its neighbours / the outer two. The sim: 3 / 2 / 1.
-    **Result:**
+    **Result:** (local fork) 3 / 2 / 1 as built: framework ledger 22 (the neighbour took 2 bounces) and ledger 99 (PF 2028 node 2, hit
+    by hit).
 36. **The Herta: Interpretation right after Hear Me Out.** Note the aimed enemy's stacks just after the Skill (the sim: reset
     to 1, plus her own after-attack stacks: 5 if it is the most-stacked enemy hit, else 2). At E1, does the +50% Ice DMG come
     at 28 stacks (28 x 1.5 = 42, the sim and Fribbels) or only at 42? **Result:** (local fork, 2026-12-06) the config resets
     before the hits and adds the Skill's stack after it, and checks the +50% on E1's count: see TH-C at the end.
 37. **The Herta: "Answer" after her Ultimate.** Is it kept (the sim) or spent? Does a stack put on a 42-stack enemy still give
-    an Answer (the sim: yes)? **Result:**
+    an Answer (the sim: yes)? **Result:** (local fork, from the data, framework review-finitehsr-2026-12.md section 2) both as built:
+    `Avatar_TheHerta_00_Skill03_Phase02` reads ExtraDamage and never removes it; the capped branch of a stack still adds ExtraDamage.
 38. **The Herta's trace stacks when she is the only Erudition character.** Does "after attacking, 1 stack on the
     most-stacked enemy hit" still happen? The sim: yes (only the CRIT DMG and "at least 3 targets" need 2 Erudition).
     **Result:** (local fork, 2026-12-06) the config says no (the listener exists only with 2+ Erudition); the sim now follows
@@ -210,6 +212,8 @@ Short procedures. Same idea: write down what you see.
 39. **The Herta with Jing Yuan: does Lightning-Lord count as an Erudition attacker?** Note the most-stacked enemy's Interpretation
     before and after one Lightning-Lord action. The sim gives +1 from Aloofly Honest and +3 from Message per hit (Jing Yuan is
     Erudition), about 6 extra stacks per Jing Yuan turn; if Lightning-Lord is not "an Erudition character", it is +1 +1. **Result:**
+    open. Data (framework review-finitehsr section 2): the +2 tests `ByAvatarBaseType Mage` on the attacking entity, which a battle
+    event likely fails, so +1 is the likelier reading. No account team has Jing Yuan.
 40. **Messenger Traversing Hackerspace and Watchmaker: which Ultimates count as "on an ally"** (code: ultimateOnAlly.ts,
     messengerTraversingHackerspace.ts, watchmakerMasterOfDreamMachinations.ts headers). The sim counts an Ultimate that has an ally
     effect (buff, heal, energy, advance on another character) and does not attack. Check with the wearer using an Ultimate that
@@ -267,7 +271,10 @@ what to look at is in [docs/elation.md](elation.md), "IN-GAME CHECKs". Biggest e
    is read as: only after an Imagenate for the 60% (E6's 240% after every Enhanced Basic ATK), on every enemy, with the Punchline
    taken into account when it is dealt, credited to the Archetype. Check: with an Elation Archetype, Pearl's Enhanced Basic ATK on
    3 enemies; count the Ice Elation numbers after her own hits (one per enemy, or one on the target) and note the Punchline shown.
-   Her Elation Skill's proc on an ally's next attack uses the Punchline taken into account when the proc is dealt.
+   Her Elation Skill's proc on an ally's next attack is priced with THAT ally's Certified Banger as the Punchline (framework ledger 75:
+   matched with Yao Guang, 46,921 vs 46,859). A non-Elation ally holds none, so its proc is priced at 0 Punchline: unverified (review
+   PE-1; no fielded team has Pearl with a non-Elation dealer). Check: after Pearl's Elation Skill, a non-Elation ally's attack on a known
+   enemy; read the proc's number.
 8. Silver Wolf LV.999's Top Loot Box effect (`LootBoxDraw` in `src/kits/silverWolfLv999.ts`): settled from her ability config
    (`SilverWolf999_00_RollItemIndex`: weights by Skill Points and Hidden MMR, the item drawn x0.01, the others reset to 1; framework
    ledger 73, checked on 36 boxes of a recording) and the Technique box is always a Funky Munch Bean. Left: the battle's first roll.
@@ -551,6 +558,12 @@ up; these are what the config leaves to the game:
 8. **Pure Fiction reinforcements (HE9, high for PF).** Kill one enemy from above 50% HP with a teammate's single-target attack while a
    reinforcement spawns in its place. Does Herta's Follow-Up still happen after that attack? Read: yes (only a new wave clears her
    pending triggers). If not, a reinforcement clears them (the data's `OnWaveMonster`), and most of her PF Follow-Ups are lost.
+   Data (2026-12-08, framework review-triage-2026-12-08.md, N1F-R5): a PF respawn is a `SummonMonster` of the stage's battle event
+   (BattleEventConfig 31001 `BattleEventAbility_SummonMonsterInfinite_Insert`, on `OnListenCharacterDie`), not a wave change; the same
+   ability shows its float message on the summoned enemies itself and on `AllDarkTeam` only `OnWaveMonster`, and the wave's HP / ATK
+   modifier (`FantasticStory_Wave_Ability`) is re-applied `OnListenInsertAbilityFinish` for them. So OnWaveMonster does not fire at a
+   respawn: the build is supported by the data; the recording confirms. The same reading keeps Archer's Circuit Connection across a
+   respawn (archer.ts, E2).
 
 ## The Herta and Phainon from their ability configs (local fork, 2026-12-06; framework ledger 60-61, assumptions TH-A to TH-C, PH-A, PH-B)
 
@@ -559,10 +572,12 @@ Kits `src/kits/theHerta.ts` and `src/kits/phainon.ts`. Their ability configs (`A
 
 1. **The Herta's bonus on far enemies (TH-A).** Hear Me Out on 4-5 enemies, aimed at an edge enemy. Read: the enemies 3-4 places
    away take one hit, about (40% + N x 4% x 2) of the per-% unit with 2 Erudition (N the target's count with E1's extra), not 40%.
+   Supported by framework ledger 99, not measured.
 2. **Message with one Erudition (TH-B).** The Herta with no other Erudition character: Basic ATK one enemy, read its stacks. Read:
-   +1 (Aloofly Honest only). +4 would mean the stacks do not need 2 Erudition.
+   +1 (Aloofly Honest only). +4 would mean the stacks do not need 2 Erudition. Seen in the user's recordings (framework ledger 99).
 3. **The target after Hear Me Out (TH-C).** Its Interpretation right after the Skill, before any other ally acts. Read: 3 (E1: 17)
    with her as the only Erudition; with 2 Erudition, 3 more if it is still the most-stacked enemy hit. The old model gave 2 / 16.
+   Seen in the user's recordings (framework ledger 90 / 99: 2 -> 15 -> 16 -> 17 at E1).
 4. **Khaslana's first extra turn (PH-A).** From the Ultimate to the final hit, count the enemy turns between the Ultimate and the
    first extra turn (read: none), between consecutive extra turns, and between the 7th and the final hit (read: equal gaps, ~23
    AV at E1). If the last gap is one enemy slot shorter, the spacing is 1/8, not 1/7.
@@ -653,8 +668,13 @@ these readings; the IDs are the reviews' (framework `validation/review-inherited
 7. **HY-C2 Take Sky in Hand.** In After Rain, an enemy AoE on 3-4 allies: Ica's HP drop (NouSR now 4% once) and the green numbers on an
    unhurt ally (one team heal).
 8. **DH-IG2 Souldragon belongs to the Bondmate.** DHPT + Sunday: DHPT Skill on X, then Sunday Skill on X: does the Souldragon jump to
-   right after X? Then Sunday Skill on DHPT: does it move? NouSR (not changed, an engine call): no on X, yes on DHPT; the data says
-   the reverse.
+   right after X? Then Sunday Skill on DHPT: does it move? NouSR since 2026-12-08 (framework review DH-2 / SU-1, Sunday's
+   `SetActionDelayNearTarget` After the target on its held battle events): yes on X, right after X; no on DHPT, as the data says.
+   With Phainon as X this moves the Phainon team's results (framework review-triage-2026-12-08.md: PF -9 to -12%, AS n1 -11%): when
+   Phainon casts his Ultimate right after that turn, the pulled Souldragon (at 0, made ready earlier) acts BEFORE Khaslana's first
+   extra turn in the sim (the engine's tie rule: made ready by an earlier ability goes first), using its action before the
+   transformation. Check in the same clip: after Sunday's Skill on Phainon and Phainon's Ultimate, who acts first, the Souldragon or
+   Khaslana?
 9. **DH-IG3 Ultimate stacking.** Two DHPT Ultimates before the Souldragon acts: the number on its action-bar icon. NouSR now 4 (2 + 2).
 10. **DH-IG4 Empyreanity is live.** DHPT Skill on Archer; Archer's ATK before and after a team ATK buff reaches DHPT (Robin's
     Ultimate): NouSR now adds 15% of DHPT's ATK gain on top of Robin's buff on Archer.
@@ -778,7 +798,7 @@ light cone's +100% covers Mem's half of the Enhanced Basic ATK too (Fribbels giv
 3. **Extra action at Decaying Shadow's opener (DR3).** Settled (framework ledger 74): it attacked on its first turn (0:07.3, ~44 AV).
    The generator now reads a bare `OneMore` a skill adds to the caster as 1 extra action (`extra_turns.skill01: 1`).
 
-## Extra actions, summon timers and Moon Rage (local fork, 2026-12-07; framework ledger 74; checks EA1-EA4, ST1-ST3, MR1-MR6)
+## Extra actions, summon timers and Moon Rage (local fork, 2026-12-07; framework ledger 74; checks EA1-EA5, ST1-ST3, MR1-MR6)
 
 `one_more_per_turn` (tools/gamedata/stages/extra-actions.mjs), `summon-timer` with `phases` (tools/gamedata/stages/summon-events.mjs) and
 `rage-state` (tools/gamedata/stages/interactions.mjs, Hoolay) in the stage files; run by `src/battle/enemies.ts` and
@@ -794,6 +814,10 @@ Rage after the 6th enemy attack of the wave and later uses Lupine Chase.
    Break that resets an AI flag, the Winged Serpent's next turn.
 3. **Holders through a phase change or a modifier (EA3).** Yabuli holds it from phase 2 (its phase-change insert adds it); the Conductor and
    King Pom-Pom from their phase-1 passive (read as all phases). Check: King Pom-Pom's turns in phase 2.
+3a. **A holder broken during its own turn (EA5).** A `OneMorePerTurn` holder Weakness Broken between the actions of one turn (by an
+   out-of-turn ally action between them: an Ultimate, a counter, an Aha Instant; ledger 77) still takes its remaining extra action here
+   (`Enemies.takeTurn` loops while it stands; framework review EA-9). Data not decoded (`GlobalModifier_Common_Specific` `OneMore`).
+   Check: break the Winged Serpent or the Judge with an Ultimate between its two actions; does the second action come?
 4. **Summon timer kinds (ST1).** Summon the Pack picks Sableclaw or Eclipse at 50/50 (`RandomConfig`); NouSR alternates them (expected
    value), and puts each summon at the end of the line (the game: first or last by Hoolay's side). Check: the kinds in a recording.
 5. **Summon timer in phase 2 (ST2).** Two wolftroopers per turn in phase 2, the second's first turn after 0.33 of a gauge (SkillP03[2]).
@@ -910,6 +934,8 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    Check: how long Strong Reverberation lasts (a turn skipped, or only the 70% delay) and whether Heaven's Fall comes before that ally's turn.
 9. **Fleeting Veil (FV1).** The Decaying Shadow takes x0.9 from Basic ATK, Skill, Ultimate, Follow-up, Additional DMG and Technique hits
    (AttackTypes Normal, BPSkill, Ultra, Insert, Pursued, Maze; PassiveSkill01[0]); DoT, Break, Super Break and Elation DMG are not reduced.
-   Memosprite and other hits of a kind no AttackType names are reduced (DR-T1, open). J1 per-hit values match x0.9 (Archer, Rin, Robin).
+   Memosprite skill / talent hits are AttackType Servant in their configs (Mem's Skill01, framework review EA-8), so they are not reduced;
+   Mem's part of the Enhanced Basic ATK is Normal and her Ultimate part Ultra (reduced). Hits of a kind no AttackType names (UNIQUE) are
+   reduced (DR-T1, open). J1 per-hit values match x0.9 (Archer, Rin, Robin). Check: Mem's skill on the Decaying Shadow vs another enemy.
 10. **Imprisonment (FV2), not modelled.** Its attacks may Imprison the target (`MCommon_Confine`, chance PassiveSkill01[1] = 20%, action
     delay PassiveSkill01[2] = 50%): ally crowd control.

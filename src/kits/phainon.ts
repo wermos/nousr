@@ -6,7 +6,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
 
 /**
  * Phainon (1408), from the 4.7.0 in-game text (`node tools/gamedata/kit-text.mjs 1408`; dump in
- * `framework/phainon-kit-text.txt`), Fribbels' `vendor/hsr-optimizer/src/lib/conditionals/character/1400/Phainon.ts`, and the
+ * `framework/kit-text-1408.txt`), Fribbels' `vendor/hsr-optimizer/src/lib/conditionals/character/1400/Phainon.ts`, and the
  * design notes `framework/phainon-design.md` (what the account's own in-game recording of 2026-12-04 settled; those override any
  * reading of the text). Destruction, Physical, no energy bar: his Ultimate runs on "Coreflame" (kept by this kit, `maxEnergy` 0).
  * All traces are taken as unlocked, as Fribbels does; ability levels follow the eidolon (Basic ATK and Ultimate one level up at

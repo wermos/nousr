@@ -68,22 +68,36 @@ export function battleEvent(id) {
   return events.get(id)
 }
 
+/** HardLevelGroup ratio key (enemyStats().ratios.hardLevel) of each BattleEventConfig OverrideProperty the stages read. */
+const EVENT_STAT_RATIO = { BaseSpeed: 'spd', BaseHP: 'hp', BaseAttack: 'atk' }
+
+/**
+ * A battle event's OverrideProperty `prop` (BaseSpeed, BaseHP, BaseAttack) on a stage: { value, from }, or undefined when the row has no
+ * such override. A base stat: times the stage's HardLevelGroup ratio when the row sets `HardLevel`, like an enemy's base stats. The one
+ * reader of these overrides (battleEventSpd and the `battleEventProperty` interaction use it; review N1F-R7).
+ */
+export function battleEventStat(ev, prop, ratios) {
+  const key = EVENT_STAT_RATIO[prop]
+  if (key === undefined) throw new Error(`battleEventStat: no HardLevel ratio known for ${prop}`)
+  const base = ev?.OverrideProperty?.find((p) => p.PropertyType === prop)?.Value?.Value
+  if (typeof base !== 'number') return undefined
+  const scaled = ev.HardLevel === true
+  return { value: scaled ? base * (ratios?.hardLevel?.[key] ?? 1) : base, from: `${prop} ${base}${scaled ? ` x HardLevel ${key.toUpperCase()}` : ''}` }
+}
+
 /**
  * A battle event's SPD (BattleEventConfig row `ev`; `ratios`: the stage's, enemyStats().ratios): { spd, from }.
- * - The `BaseSpeed` OverrideProperty is a base stat: times the stage's HardLevelGroup SpeedRatio when `HardLevel` is set, like BaseHP /
- *   BaseAttack. Datamine: 61015 / 61016 set BaseSpeed 75.757576 = 100 / 1.32 (next to Speed 100), the base that gives SPD 100 at the
- *   level-95 ratio 1.32.
- * - The `Speed` field (no BaseSpeed override) is NOT scaled, whatever `HardLevel` says. Three creator clears of MoC 1036 node 1
- *   (framework/validation/showcases/archer-*.md; policy-study-moc1036-n1.md E1): Hoolay's "Summon the Pack" (20008, Speed 105,
- *   HardLevel) took its second turn at 96 / ~97 / ~99 AV of wave 2 (10,000 / 105 = 95.2; scaled it would be 72.2), and its countdown
- *   read 39 at Hoolay's first turn (57 AV). IN-GAME CHECK ST3 (docs/in-game-checks.md).
+ * - A `BaseSpeed` OverrideProperty wins and is scaled when `HardLevel` is set (battleEventStat). Datamine: 61015 / 61016 set BaseSpeed
+ *   75.757576 = 100 / 1.32 next to Speed 100, so the BaseSpeed override is scaled (those events are used at levels 22-88; the ratio is
+ *   1.32 only at 88). No stage uses a row with both fields.
+ * - The `Speed` field (no BaseSpeed override) is NOT scaled, whatever `HardLevel` says. That rests on three creator clears of MoC 1036
+ *   node 1 (framework/validation/showcases/archer-*.md; policy-study-moc1036-n1.md E1), not on the data: Hoolay's "Summon the Pack"
+ *   (20008, Speed 105, HardLevel) took its second turn at 96 / ~97 / ~99 AV of wave 2 (10,000 / 105 = 95.2; scaled it would be 72.2),
+ *   and its countdown read 39 at Hoolay's first turn (57 AV). IN-GAME CHECK ST3 (docs/in-game-checks.md).
  */
 export function battleEventSpd(ev, ratios) {
-  const base = ev?.OverrideProperty?.find((p) => p.PropertyType === 'BaseSpeed')?.Value?.Value
-  if (typeof base === 'number') {
-    const scaled = ev.HardLevel === true
-    return { spd: scaled ? base * (ratios?.hardLevel?.spd ?? 1) : base, from: `BaseSpeed ${base}${scaled ? ' x HardLevel SPD' : ''}` }
-  }
+  const base = battleEventStat(ev, 'BaseSpeed', ratios)
+  if (base !== undefined) return { spd: base.value, from: base.from }
   const spd = ev?.Speed?.Value
   return typeof spd === 'number' ? { spd, from: `Speed ${spd} (not HardLevel scaled)` } : undefined
 }
@@ -349,8 +363,8 @@ export const INTERACTIONS = {
     {
       kind: 'ally-helper',
       name: 'Alloy Pommy',
-      spd: { battleEventProperty: [20058, 'BaseSpeed', 'spd'] },
-      max_hp: { battleEventProperty: [20058, 'BaseHP', 'hp'] },
+      spd: { battleEventProperty: [20058, 'BaseSpeed'] },
+      max_hp: { battleEventProperty: [20058, 'BaseHP'] },
       initial_gauge: P('PassiveSkill03', 4),
       element: 'quantum',
       threshold: { battleEventSkillParam: [2005803, 0] },
@@ -564,11 +578,10 @@ export function resolveInteractions({
     }
     if (x?.battleEventProperty) {
       // A battle event's OverrideProperty (BaseSpeed, BaseHP), scaled by the stage's HardLevelGroup ratio when HardLevel is set.
-      const [id, prop, ratio] = x.battleEventProperty
-      const ev = battleEvent(id)
-      const base = ev?.OverrideProperty?.find((p) => p.PropertyType === prop)?.Value?.Value
-      if (typeof base !== 'number') problems.push(`${what}: BattleEventConfig ${id} ${prop} not found`)
-      return ev?.HardLevel === true ? base * (ratios?.hardLevel?.[ratio] ?? 1) : base
+      const [id, prop] = x.battleEventProperty
+      const stat = battleEventStat(battleEvent(id), prop, ratios)
+      if (stat === undefined) problems.push(`${what}: BattleEventConfig ${id} ${prop} not found`)
+      return stat?.value
     }
     if (x?.battleEventSkillParam) {
       const [id, i] = x.battleEventSkillParam

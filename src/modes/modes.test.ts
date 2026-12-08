@@ -106,13 +106,16 @@ const enemy = (over: Record<string, unknown>) => ({
   pattern: ['wait'], attacks: WAIT, ...over,
 })
 
+/** The 2028 period's Grit buffs (MazeBuff 3031222-3031224), as the generator writes them. */
+const PF_GRIT_PARAMS = { concordant_truce_and_surging: [{ id: 3031222, params: [2] }, { id: 3031223, params: [15, 3.5, 1] }, { id: 3031224, params: [20, 0.5, 0.5, 40] }] }
+
 function pfStage(pfWaves: Record<string, unknown>[], enemies: Record<string, unknown>, firstWave: string[]) {
   return parseStage({
     format: 'nousr-stage', version: 1, id: 'pf-test', mode: 'pf', name: 'PF test node 1', level: 85,
     cycles: { first: 150, later: 100, limit: 4 },
     waves: [{ enemies: firstWave }],
     enemies,
-    pf: { waves: pfWaves, score_targets: [{ value: 40000 }, { value: 50000 }, { value: 60000 }] },
+    pf: { waves: pfWaves, score_targets: [{ value: 40000 }, { value: 50000 }, { value: 60000 }], grit: PF_GRIT_PARAMS },
   })
 }
 
@@ -137,6 +140,13 @@ describe('Pure Fiction in a battle', () => {
     boss: enemy({ rank: 'LittleBoss', hp: 10000, toughness: 300 }),
   }
 
+  // Review-harsh F-23: no silent fallback to this period's Grit numbers.
+  it('a stage without its Grit buffs (pf.grit.concordant_truce_and_surging) is an error naming the stage and the buff', () => {
+    const stage = pfStage([{ wave: 1, spawn_queue: ['ensemble', ...grunts(24)], max_on_field: 5, max_monster_count: 25, wave_ability: { params: [0, 0] } }], ENEMIES, grunts(5))
+    const short = { ...stage, pf: { ...(stage.pf as object), grit: { concordant_truce_and_surging: [{ id: 3031222, params: [2] }, { id: 3031223, params: [15, 3.5] }, { id: 3031224, params: [20, 0.5, 0.5, 40] }] } } }
+    expect(() => battleOn(short, skillAt('enemy3'), 1)).toThrow(/pf-test.*MazeBuff 3031223 \(Concordant Truce\) with 3 params/)
+  })
+
   it('wave 1: each kill takes 1/20 of the Fictional Ensemble (400 points), the field refills, Grit +5 per kill and +2 per Punchline', () => {
     const stage = pfStage([{ wave: 1, spawn_queue: ['ensemble', ...grunts(24)], max_on_field: 5, max_monster_count: 25, wave_ability: { params: [0, 0.9] } }], ENEMIES, grunts(5))
     // One Skill at AV 100 on the middle grunt (enemy3): 3 kills.
@@ -159,7 +169,7 @@ describe('Pure Fiction in a battle', () => {
       const stage = parseStage({
         format: 'nousr-stage', version: 1, id: 'pf-test', mode: 'pf', name: 'PF test node 1', level: 85, cycles: { first: 150, later: 100, limit: 4 },
         waves: [{ enemies: grunts(5) }], enemies: ENEMIES,
-        pf: { waves, score_targets: [{ value: 40000 }, { value: 50000 }, { value: 60000 }], ...(battleEvent !== undefined && { battle_event: battleEvent }) },
+        pf: { waves, score_targets: [{ value: 40000 }, { value: 50000 }, { value: 60000 }], grit: PF_GRIT_PARAMS, ...(battleEvent !== undefined && { battle_event: battleEvent }) },
       })
       const { battle } = battleOn(stage, skillAt('enemy3'), 1)
       battle.run()
@@ -232,15 +242,22 @@ describe('Pure Fiction in a battle', () => {
 })
 
 describe('Apocalyptic Shadow in a battle', () => {
-  const asStage = (bossHp: number) => parseStage({
+  const asStage = (bossHp: number, over: Record<string, unknown> = {}) => parseStage({
     format: 'nousr-stage', version: 1, id: 'as-test', mode: 'as', name: 'AS test node 1', level: 90,
     cycles: { first: 150, later: 100 },
     waves: [{ enemies: ['boss'] }],
     enemies: { boss: enemy({ rank: 'LittleBoss', hp: bossHp, toughness: 60, max_phase: 2, spd: 10 }) },
     period_buff: { id: 3110018, params: [0.25, 0.15] },
     as: { boss: 'boss', steadfast_safeguard: { params: [0.5, 1, 1.5] }, score_targets: [{ value: 4000 }, { value: 5200 }, { value: 6600 }] },
+    ...over,
   })
   const basic: Rule[] = [{ unit: 'a', use: 'basic', when: [] }]
+
+  // Review-harsh F-22 / F-23: no silent fallback to this period's numbers.
+  it('a stage without its period params or Steadfast params is an error naming the stage', () => {
+    expect(() => battleOn(asStage(1e9, { period_buff: { id: 3110018, params: [] } }), basic, 1)).toThrow(/as-test.*period_buff 3110018 has no \[Skill, Elation\]/)
+    expect(() => battleOn(asStage(1e9, { as: { boss: 'boss', steadfast_safeguard: { params: [0.5] }, score_targets: [{ value: 4000 }, { value: 5200 }, { value: 6600 }] } }), basic, 1)).toThrow(/as-test.*steadfast_safeguard has no/)
+  })
 
   it('Steadfast Safeguard [0.5, 1, 1.5] = DMG x0.5 unbroken (outside the kernel, not RES), DMG taken +100% once broken, +150% delay on the break; Energy filled', () => {
     // Ledger row 45: the configs name the params Common_Defence / WeaknessDMGUpRatio / BreakDelay; the in-game text says +100%.

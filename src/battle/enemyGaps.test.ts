@@ -51,7 +51,7 @@ const striker = (attacks = 1, kind = 'BASIC'): Kit => ({
 /** 1,000 per hit of each ability kind the tests use (an Elation hit with `elation`), 100 of Break DMG. */
 const kernelOf = (elation = false): DamageKernel => ({
   actionDamage: () => fakeResult({
-    ...Object.fromEntries(['BASIC', 'FUA', 'EXTRA', 'DOT'].map((k) => [k, [{ damage: 1000, scaling: 1, ...(elation && { elation: true as const }) }]])),
+    ...Object.fromEntries(['BASIC', 'FUA', 'EXTRA', 'DOT', 'MEMO_SKILL', 'MEMO_TALENT'].map((k) => [k, [{ damage: 1000, scaling: 1, ...(elation && { elation: true as const }) }]])),
     BREAK: [{ damage: 100 }],
   }),
 })
@@ -198,5 +198,12 @@ describe('dmg-taken-reduction (the Decaying Shadow\'s Fleeting Veil)', () => {
     expect(dealt('EXTRA', false, narrow)).toBeCloseTo(1000)
     expect(dealt('BASIC', false, narrow)).toBeCloseTo(1000)
     expect(dealt('FUA', true, { ...narrow, attackTypes: ['Insert', 'ElationDamage'] })).toBeCloseTo(900)
+  })
+
+  // Review EA-8: memosprite skill hits are AttackType Servant (Servant_PlayerBoyServant_30_Skill01_Phase02); the veil does not list it.
+  it('memosprite hits (AttackType Servant) only when Servant is listed', () => {
+    expect(dealt('MEMO_SKILL')).toBeCloseTo(1000)
+    expect(dealt('MEMO_TALENT')).toBeCloseTo(1000)
+    expect(dealt('MEMO_SKILL', false, { ...veil, attackTypes: [...veil.attackTypes, 'Servant'] })).toBeCloseTo(900)
   })
 })

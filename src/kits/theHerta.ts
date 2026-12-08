@@ -55,8 +55,9 @@ import type { Kit, KitInstance } from './kit'
  *      those 3+ places away that no wave reached; the others' bonus uses the aimed enemy's N, not their own stacks (ledger 22: 63 > 42).
  *      Fribbels lumps the whole Skill into one multiple; on the aimed enemy the sum is the same.
  *   8. Her own after-attack stacks land (below). E2: advance 35%.
- * Ledger 1 and 22 match this hit by hit (bounces 80% only; finals 40% + N x 16% / 8%). IN-GAME CHECK TH-A (the bonus on far enemies,
- * 3+ places away) and TH-C (the target's count right after the Skill: 2 / 16 + after-attack stacks); (d) whether E1's re-add at 15
+ * Ledger 1 and 22 match this hit by hit (bounces 80% only; finals 40% + N x 16% / 8%). TH-C seen in game (framework ledger 90 / 99:
+ * 2 -> 15 -> 16 -> 17 at E1). IN-GAME CHECK TH-A (the bonus on far enemies, 3+ places away; supported by ledger 99, not measured);
+ * (d) whether E1's re-add at 15
  * applies to an enemy with fewer than 15 (config: `LayerAddWhenStack` 15 on a fresh add, read as "starts at 15", inferred).
  *
  * Aloofly Honest and Message From Beyond the Veil react to any ALLY attack (`actionUsed` of a character or memosprite; a summon's action
@@ -66,7 +67,7 @@ import type { Kit, KitInstance } from './kit'
  *   - 3 fixed energy (no Energy Regeneration Rate) per enemy hit, at most 5 targets, at least 3 with 2+ Erudition. Expected value over
  *     the exact distribution of the number of distinct enemies hit (`reachedSetDistribution`);
  *   - Message, only with 2+ Erudition at battle start (`PointB2_Ally` is added by `PointB2_Listen` only when `_Mage_Count >= 2`;
- *     `STACKS_NEED_TWO_ERUDITION`, IN-GAME CHECK TH-B): after the attack a loop of 1 stack (+2 more if the attacker is an Erudition
+ *     `STACKS_NEED_TWO_ERUDITION`; TH-B seen in game, framework ledger 99): after the attack a loop of 1 stack (+2 more if the attacker is an Erudition
  *     CHARACTER: a memosprite is not; a summon's action is logged as its owner's, so Jing Yuan's Lightning-Lord gives the +2), each
  *     stack on the hit enemy with the most stacks BELOW 42 (ties: nearest the middle, then standing order); a stack with every hit enemy
  *     capped is lost. Exact over the random hit sets.
@@ -76,10 +77,11 @@ import type { Kit, KitInstance } from './kit'
  * stacks and her energy (20 + 3 per target). (d) Do memosprite and summon attacks count (built: yes, memosprites as allies, a summon as
  * its owner)? (e) Does a summon's hit count as an Erudition attacker for Message's +2 (Lightning-Lord with Jing Yuan)? Built: yes,
  * about 6 extra stacks per Jing Yuan turn; the config's +2 tests the attacking entity's path, which leans to +1 for a battle event.
- * Look: the most-stacked enemy's count before and after one Lightning-Lord action (+3 per hit, or +1). docs/in-game-checks.md, check 32.
+ * Look: the most-stacked enemy's count before and after one Lightning-Lord action (+3 per hit, or +1). docs/in-game-checks.md, check 39.
  *
  * Talent: 1 stack on each enemy at battle start, then 25 on the primary (K2: "a random enemy, prioritizing Elite" is the middle enemy). Both
- * count for Answer. Stages (2026-12-04): each later wave's enemies get 1 stack as they enter, then 25 on an Elite-or-above one (the
+ * count for Answer. Stages (2026-12-04): every enemy that enters later gets 1 stack as it is created (a later wave's, a Pure Fiction
+ * respawn, a summon: OnListenCharacterCreate, 2026-12-08), and each later wave 25 on an Elite-or-above one (the
  * highest rank, nearest the start of the line; IN-GAME CHECK "random"); a defeated enemy's stacks are transferred to the
  * highest-rank enemy left in its wave (most stacks first among equals, then standing order), capped at 42, NOT counted for Answer
  * (IN-GAME CHECK: whether a transfer counts as inflicting, and whether stacks of a wave's last enemy carry into the next wave: here
@@ -91,7 +93,8 @@ import type { Kit, KitInstance } from './kit'
  * cast between turns). Then: she acts at once (advance 100%), +1 Inspiration (max 4; E2 +1 more, also +1 when entering combat).
  * Multiple = 200% (+1% per Answer, Answer is kept: the text does not say the Ultimate spends it) (+ E6: 140% for 3+ enemies, 250% for 2, 400% for 1;
  * Fribbels uses 140% for 2).
- * IN-GAME CHECK: does the Ultimate spend Answer? Check the Answer count before and after.
+ * Settled by the data: `Avatar_TheHerta_00_Skill03_Phase02` reads ExtraDamage and never removes it (framework
+ * review-finitehsr-2026-12.md section 2; docs/in-game-checks.md check 37).
  *
  * Teammates: E4 SPD +12% for every Erudition character in the team (a timeline modifier on each, base-SPD percent); Fribbels'
  * switch reaches the kernel. The 80% CRIT DMG needs 2+ Erudition: the kernel counts it from the team.
@@ -303,9 +306,16 @@ export function makeTheHerta(options: TheHertaOptions = {}): Kit {
       const to = ids.map((id, i) => ({ id, i })).sort((a, b) => rankOf(b.id) - rankOf(a.id) || stackOf(b.id) - stackOf(a.id) || a.i - b.i)[0]!.id
       stacks.set(to, Math.min(STACK_CAP, stackOf(to) + carried))
     })
+    // "When enemy targets enter combat": 1 stack on every enemy created after the battle starts, a new wave's, a Pure Fiction respawn
+    // (the battle event's SummonMonster) or a summon. Data: MAvatar_TheHerta_00_Passive_MagicMark_Caster, OnListenCharacterCreate on
+    // TeamDark: adds MagicMark (LayerAddWhenStack 1) to a new enemy that has none (framework review-harsh F-25). The opening enemies
+    // are on the field before the kits are made, so this sees only later ones (battle start gives theirs, onBattleStart).
+    timeline.bus.on('unitAdded', ({ unit }) => {
+      if (downed() || !battle.enemies.known(unit)) return
+      inflict(unit, START_STACKS)
+    })
     timeline.bus.on('waveStarted', ({ enemies }) => {
       if (downed()) return
-      for (const id of enemies) inflict(id, START_STACKS)
       const elite = enemies.map((id, i) => ({ id, i })).sort((a, b) => rankOf(b.id) - rankOf(a.id) || a.i - b.i)[0]
       if (elite) inflict(elite.id, WAVE_STACKS)
     })

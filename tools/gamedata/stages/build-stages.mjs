@@ -2,17 +2,21 @@
 // framework/endgame/stage-sim-spec.md, "Stage file format"), from the datamine at DimbreathBot/TurnBasedGameData
 // @ 957e082 (game 4.7.0): .gamedata/ plus the extra files in .gamedata-stages/ (tools/gamedata/fetch.mjs --stages / --extra; SOURCE.txt).
 //
-// Usage: node tools/gamedata/stages/build-stages.mjs [--check]
-//   --check  also prints the cross-checks against framework/endgame/README.md and the in-game recording
-//            (framework/validation/ledger.md row 13) and exits non-zero on a mismatch.
+// Usage: node tools/gamedata/stages/build-stages.mjs [--check] [--out <dir>]
+//   (none)       writes data/stages/<id>.json for every stage of stage-list.mjs.
+//   --check      read-only: writes nothing; compares what it would write with the files on disk (line endings aside) and prints the
+//                cross-checks against framework/endgame/README.md and the in-game recordings (framework/validation/ledger.md row 13).
+//                Exits 1 when a file is out of date or missing, a stage file is no longer generated, or a cross-check misses
+//                (framework review-harsh F-20: it used to overwrite the tracked files).
+//   --out <dir>  the stage-file folder (default data/stages); for tests.
 //
 // Numbers come from the tables (each enemy carries the ratios it was computed from). Turn patterns come from the
 // monster AI files: hand-read ones in rotations.mjs, the rest walked automatically (ai-rotation.mjs, "auto").
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { v } from '../lib.mjs'
 import { aiPhases, stepSkills, walkFlagAi } from './ai-rotation.mjs'
-import { COMMIT, ELEMENT_KEY, buffText, enemySkills, enemyStats, loadData, readConfig, slug, stageWaves } from './data.mjs'
+import { COMMIT, ELEMENT_KEY, buffText, enemySkills, enemyStats, loadData, readConfig, slug, stageConfigData, stageWaves } from './data.mjs'
 import { resolveInteractions } from './interactions.mjs'
 import { activeMarkers, traitInteractions, traitLines } from './traits.mjs'
 import { decodePhases } from './phases.mjs'
@@ -29,7 +33,9 @@ import { configAbilityNames, isCameraAbility, readListing, stageNeeds } from './
 import { abilityIndex } from './phases.mjs'
 import { existsSync } from 'node:fs'
 
-const OUT_DIR = resolve(import.meta.dirname, '../../../data/stages')
+const CHECK = process.argv.includes('--check')
+const OUT_AT = process.argv.indexOf('--out')
+const OUT_DIR = OUT_AT >= 0 ? resolve(process.argv[OUT_AT + 1]) : resolve(import.meta.dirname, '../../../data/stages')
 const SRC = `DimbreathBot/TurnBasedGameData @ ${COMMIT}`
 const d = loadData()
 
@@ -113,7 +119,6 @@ const challengeConst = (name) => {
   if (typeof x !== 'number') throw new Error(`ConstValueChallengeCommon has no ${name}`)
   return x
 }
-const stageConfigData = (stage) => Object.fromEntries((stage.StageConfigData ?? []).map((c) => [c.BFLIFKBEOPJ, c.MNDFOPKBHKP]))
 const targetText = (map, ids) =>
   ids.map((id) => {
     const t = map.get(id)
@@ -839,7 +844,7 @@ function checks(files) {
 }
 
 // ------------------------------------------------------------------------------------------------ main
-mkdirSync(OUT_DIR, { recursive: true })
+if (!CHECK) mkdirSync(OUT_DIR, { recursive: true })
 /**
  * Stage-level data every mode has, applied to every builder's output in one place so no mode can miss it (ledger 50: PF
  * Node 3's Corruption Level 3 was in StageInvasionConfig but only the MoC and AS builders read it).
@@ -859,14 +864,27 @@ const files = [
   ...PF_STAGES.map((def) => withStageData(def, buildPf(def))),
   ...AS_STAGES.map((def) => withStageData(def, buildAs(def))),
 ]
+const drift = []
 for (const f of files) {
   // Every summon:<id> mechanic must name an enemy in the file.
   for (const e of Object.values(f.enemies))
     for (const m of e.mechanics)
       if (m.startsWith('summon:') && !f.enemies[m.slice(7)]) throw new Error(`${f.id}: ${e.id} mechanic ${m} names no enemy in the file`)
-  writeFileSync(`${OUT_DIR}/${f.id}.json`, JSON.stringify(f, null, 2) + '\n')
+  const text = JSON.stringify(f, null, 2) + '\n'
+  const at = `${OUT_DIR}/${f.id}.json`
+  if (!CHECK) writeFileSync(at, text)
+  else if (!existsSync(at)) drift.push(`${f.id} (missing)`)
+  else if (readFileSync(at, 'utf8').replace(/\r\n/g, '\n') !== text) drift.push(f.id)
   const conf = {}
   for (const e of Object.values(f.enemies)) conf[e.rotation.confidence] = (conf[e.rotation.confidence] ?? 0) + 1
   console.log(`${f.id}: ${f.waves.length} wave(s), ${Object.keys(f.enemies).length} enemy kinds, rotations ${JSON.stringify(conf)}`)
 }
-if (process.argv.includes('--check')) process.exitCode = checks(files) ? 1 : 0
+// Stage files on disk that the stage list no longer produces (a renamed or dropped stage).
+const made = new Set(files.map((f) => `${f.id}.json`))
+const stale = existsSync(OUT_DIR) ? readdirSync(OUT_DIR).filter((n) => n.endsWith('.json') && !made.has(n)) : []
+if (stale.length > 0) console.log(`Not generated by this stage list (delete them or add the stage): ${stale.join(', ')}`)
+if (CHECK) {
+  if (drift.length > 0) console.log(`Out of date: ${drift.join(', ')}: run without --check to regenerate.`)
+  const missed = checks(files)
+  process.exitCode = missed || drift.length > 0 || stale.length > 0 ? 1 : 0
+}

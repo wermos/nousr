@@ -773,6 +773,16 @@ describe('stages: waves, transfers and Rearrangement (2026-12-04)', () => {
     expect(s.q('answer')).toBe(2 + 25 + 2 + 25)
   })
 
+  // Review-harsh F-25: "when enemy targets enter combat" is OnListenCharacterCreate, so a Pure Fiction respawn gets its stack too.
+  it('an enemy that enters mid-wave (a Pure Fiction respawn) gets 1 stack, counted for Answer', () => {
+    const s = staged()
+    s.start()
+    const answer = s.q('answer') as number
+    const id = s.battle.enemies.reinforce(enemy('respawn', 5e9, 'minion'))!
+    expect(stacksOf(s, 3)[s.battle.enemies.ids.indexOf(id)]).toBe(1)
+    expect(s.q('answer')).toBe(answer + 1)
+  })
+
   it('the Ultimate gives the highest counts to the highest ranks', () => {
     const s = setup({
       enemyCount: 2,
