@@ -27,6 +27,8 @@ export interface RunArgs {
   strict: boolean
   /** `--death-risk <trials>` (with `--seed`, `--bounce`): the death-risk replay (src/battle/deathRisk.ts). */
   deathRisk?: { trials: number, seed: number, bounce: 'aggro' | 'uniform' }
+  /** `--random <seeds>` (with `--random-seed`): the Monte Carlo option, random enemy targets drawn (src/run/monteCarlo.ts). */
+  monteCarlo?: { seeds: number, baseSeed: number }
 }
 
 export interface ValidateArgs {
@@ -62,6 +64,8 @@ Options for run:
       --death-risk <n>      replay each run's enemy attacks <n> times with random targets: the chance an ally is downed
       --seed <n>            the death-risk replay's seed (default 1)
       --bounce <rule>       death risk: how a bounce hit picks its target, aggro (default) or uniform
+      --random <n>          also play each run <n> times with random enemy targets drawn (bounces, random hits): the spread
+      --random-seed <s>     the first seed of --random (default 1; the seeds are s, s+1, ...)
 Options for validate: --no-color, --strict.
   -h, --help                this text
 
@@ -82,6 +86,8 @@ const RUN_OPTIONS = {
   'death-risk': { type: 'string' },
   seed: { type: 'string' },
   bounce: { type: 'string' },
+  random: { type: 'string' },
+  'random-seed': { type: 'string' },
   help: { type: 'boolean', short: 'h' },
 } as const
 
@@ -154,10 +160,22 @@ function parseRun(args: readonly string[]): Parsed {
     return error('--seed and --bounce go with --death-risk')
   }
 
+  let monteCarlo: RunArgs['monteCarlo']
+  if (values.random !== undefined) {
+    const seeds = Number(values.random)
+    if (!Number.isInteger(seeds) || seeds < 1) return error(`--random takes a whole number of seeds, 1 or more; got "${values.random}"`)
+    const baseSeed = values['random-seed'] === undefined ? 1 : Number(values['random-seed'])
+    if (!Number.isInteger(baseSeed)) return error(`--random-seed takes a whole number, got "${values['random-seed']}"`)
+    monteCarlo = { seeds, baseSeed }
+  } else if (values['random-seed'] !== undefined) {
+    return error('--random-seed goes with --random')
+  }
+
   return {
     command: 'run',
     scenario: positionals[0]!,
     ...(deathRisk !== undefined && { deathRisk }),
+    ...(monteCarlo !== undefined && { monteCarlo }),
     ...(values.out !== undefined && { out: values.out }),
     json: values.json ?? false,
     ...(values.baseline !== undefined && { baseline: values.baseline }),

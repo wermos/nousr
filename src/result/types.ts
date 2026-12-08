@@ -94,7 +94,52 @@ export interface ResultRun {
   stage?: ResultStage
   /** `nousr run --death-risk`: the chance random enemy targeting downs an ally on this run's timeline (src/battle/deathRisk.ts). */
   death_risk?: ResultDeathRisk
+  /** `nousr run --random <n>`: the run played with random enemy targets, once per seed (DESIGN.md "Random targets on crowds"). */
+  monte_carlo?: ResultMonteCarlo
   actions?: ResultAction[]
+}
+
+/** Mean, spread and percentiles over the seeds that have the quantity (`n` of them). */
+export interface ResultSpread {
+  n: number
+  mean: number
+  sd: number
+  p5: number
+  p50: number
+  p95: number
+  min: number
+  max: number
+  /** `clear_cycle` only: how many seeds cleared in each cycle. */
+  histogram?: { cycle: number, seeds: number }[]
+}
+
+/** One battle as the Monte Carlo summary reads it (seed null: the expected-value battle). */
+export interface ResultSeedRun {
+  seed: number | null
+  total: number
+  cleared?: boolean
+  cleared_at?: number
+  clear_cycle?: number
+  points?: number
+  waves: { wave: number, cleared_at?: number, cycle?: number }[]
+  boss_hp: { cycle: number, at: number, enemy: string, hp: number }[]
+  draws: number
+}
+
+export interface ResultMonteCarlo {
+  seeds: number
+  base_seed: number
+  drawn: string[]
+  not_drawn: string[]
+  total: ResultSpread
+  cleared_share?: number
+  clear_av?: ResultSpread
+  clear_cycle?: ResultSpread & { histogram: { cycle: number, seeds: number }[] }
+  points?: ResultSpread
+  waves?: { wave: number, cleared_at: ResultSpread }[]
+  boss_hp?: { cycle: number, enemy: string, at: ResultSpread, hp: ResultSpread }[]
+  ev?: ResultSeedRun
+  per_seed: ResultSeedRun[]
 }
 
 export interface ResultDeathRisk {

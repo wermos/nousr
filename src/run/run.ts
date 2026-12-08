@@ -5,6 +5,7 @@ import { AHA_BIG_HELP_LV3 } from '../stage/mechanics'
 import { MODES } from '../modes/index'
 import { Battle } from '../battle/battle'
 import { DeathRiskRecorder, type DeathRiskOptions, type DeathRiskReport, simulateDeathRisk } from '../battle/deathRisk'
+import { type MonteCarloReport, runMonteCarlo, seedRun, watchBosses } from './monteCarlo'
 import { EQUIPMENT, type EquipmentRegistry, resolveEquipment } from '../equipment/index'
 import { ENEMY_PROFILE_DIR, type EnemyProfile, loadEnemyProfile } from '../enemy/profile'
 import type { KernelBuild, KernelUnit, ScannedRelic, ScenarioKernel } from '../kernel/types'
@@ -95,6 +96,12 @@ export interface RunOptions {
    * random enemy targets. The battle's own numbers do not change.
    */
   deathRisk?: DeathRiskOptions
+  /**
+   * The Monte Carlo option (local fork, 2026-12-09; DESIGN.md "Random targets on crowds"): after the expected-value battle, play each
+   * run `seeds` more times with random enemy targets drawn (seeds `baseSeed` ...) and report the spread. The battle's own numbers do
+   * not change.
+   */
+  monteCarlo?: { seeds: number, baseSeed: number }
 }
 
 /** What a run says about its own numbers (K19). */
@@ -179,6 +186,8 @@ export interface TeamRun {
   members: MemberRunInfo[]
   /** With `RunOptions.deathRisk`: the chance random enemy targeting downs an ally on this run's timeline. */
   deathRisk?: DeathRiskReport
+  /** With `RunOptions.monteCarlo`: the run played with random enemy targets, once per seed. */
+  monteCarlo?: MonteCarloReport
 }
 
 /** Everything that stops a team from being run, reported together. */
@@ -211,10 +220,15 @@ export function runScenario(scenario: Scenario, options: RunOptions): TeamRun[] 
   return planned.map(({ team, enemyCount, plan }) => {
     const battle = new Battle(plan.setup)
     const recorder = options.deathRisk !== undefined ? new DeathRiskRecorder(battle) : undefined
+    const bosses = options.monteCarlo !== undefined ? watchBosses(battle) : undefined
     const result = battle.run()
     const deathRisk = recorder !== undefined ? simulateDeathRisk(recorder.trace(), options.deathRisk!) : undefined
+    const monteCarlo = options.monteCarlo !== undefined
+      ? { ...runMonteCarlo(plan.setup, options.monteCarlo), ev: seedRun(null, result, bosses!, 0) }
+      : undefined
     return {
       ...(deathRisk !== undefined && { deathRisk }),
+      ...(monteCarlo !== undefined && { monteCarlo }),
       team,
       enemyCount,
       result,

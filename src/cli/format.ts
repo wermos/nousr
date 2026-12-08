@@ -1,5 +1,5 @@
 import { DEFAULT_START } from '../scenario/load'
-import type { NousrResult, ResultAction, ResultDeathRisk, ResultRun } from '../result/types'
+import type { NousrResult, ResultAction, ResultDeathRisk, ResultMonteCarlo, ResultRun, ResultSpread } from '../result/types'
 
 /** What the tables show besides the defaults (the totals and the per-member blocks). */
 export interface FormatOptions {
@@ -28,6 +28,7 @@ export function formatReport(result: NousrResult, options: FormatOptions = {}): 
     for (const run of result.runs.filter((r) => r.enemy_count === count)) blocks.push(memberBlock(run))
   }
   for (const run of result.runs) if (run.death_risk !== undefined) blocks.push(deathRiskBlock(run, run.death_risk))
+  for (const run of result.runs) if (run.monte_carlo !== undefined) blocks.push(monteCarloBlock(run, run.monte_carlo))
   if (options.cycles) for (const count of enemyCounts(result)) blocks.push(cycleTable(result, count))
   for (const want of options.logs ?? []) blocks.push(actionLog(result, want.team, want.enemyCount))
   return blocks.join('\n\n') + '\n'
@@ -36,6 +37,35 @@ export function formatReport(result: NousrResult, options: FormatOptions = {}): 
 /** The enemy counts that ran, ascending. */
 export function enemyCounts(result: NousrResult): number[] {
   return [...new Set(result.runs.map((r) => r.enemy_count))].sort((a, b) => a - b)
+}
+
+// ---------------------------------------------------------------- Monte Carlo
+
+/** `--random`: the spread of each quantity over the seeds, next to the expected-value battle's value. */
+function monteCarloBlock(run: ResultRun, m: ResultMonteCarlo): string {
+  const lines = [`Random targets  ${run.team}, ${enemies(run.enemy_count)}: ${formatInt(m.seeds)} seeds from ${m.base_seed}`]
+  const rows: string[][] = [['quantity', 'expected-value run', 'mean', 'sd', '5%', '50%', '95%', 'seeds']]
+  const row = (label: string, ev: number | undefined, s: ResultSpread, fmt: (n: number) => string) => {
+    rows.push([label, ev === undefined ? '-' : fmt(ev), fmt(s.mean), fmt(s.sd), fmt(s.p5), fmt(s.p50), fmt(s.p95), String(s.n)])
+  }
+  const av = (n: number) => n.toFixed(1)
+  const hp = (n: number) => `${(n * 100).toFixed(1)}%`
+  row('total damage', m.ev?.total, m.total, formatInt)
+  if (m.clear_av !== undefined) row('clear AV', m.ev?.cleared_at, m.clear_av, av)
+  if (m.clear_cycle !== undefined) row('clear cycle', m.ev?.clear_cycle, m.clear_cycle, (n) => n.toFixed(2))
+  if (m.points !== undefined) row('points', m.ev?.points, m.points, formatInt)
+  for (const w of m.waves ?? []) row(`wave ${w.wave} cleared at`, m.ev?.waves.find((x) => x.wave === w.wave)?.cleared_at, w.cleared_at, av)
+  for (const b of m.boss_hp ?? []) {
+    const ev = m.ev?.boss_hp.filter((p) => p.cycle === b.cycle && p.enemy === b.enemy).reduce<number | undefined>((low, p) => (low === undefined || p.hp < low ? p.hp : low), undefined)
+    row(`${b.enemy} HP, end of cycle ${b.cycle} (AV ${b.at.mean.toFixed(0)})`, ev, b.hp, hp)
+  }
+  const widths = columnWidths(rows)
+  lines.push(...rows.map((r) => `  ${renderRow(r, widths, ['l', 'r', 'r', 'r', 'r', 'r', 'r', 'r'])}`))
+  if (m.cleared_share !== undefined) lines.push(`  cleared in ${(m.cleared_share * 100).toFixed(1)}% of seeds`)
+  if (m.clear_cycle !== undefined) lines.push(`  clear cycle: ${m.clear_cycle.histogram?.map((h) => `${h.cycle}: ${h.seeds}`).join(', ') ?? ''}`)
+  lines.push(`  drawn: ${m.drawn.join('; ')}`)
+  lines.push(`  still expected value in each seed: ${m.not_drawn.join('; ')}`)
+  return lines.join('\n')
 }
 
 // ---------------------------------------------------------------- death risk

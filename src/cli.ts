@@ -164,7 +164,12 @@ function runCommand(args: RunArgs, deps: CliDeps): number {
   }
 
   const subset: Scenario = { ...scenario, teams, enemies: { ...scenario.enemies, counts } }
-  const runs = runScenario(subset, { ...deps.runOptions, kernel: deps.kernel(), ...(args.deathRisk !== undefined && { deathRisk: args.deathRisk }) })
+  const runs = runScenario(subset, {
+    ...deps.runOptions,
+    kernel: deps.kernel(),
+    ...(args.deathRisk !== undefined && { deathRisk: args.deathRisk }),
+    ...(args.monteCarlo !== undefined && { monteCarlo: args.monteCarlo }),
+  })
 
   const id = identity(deps)
   const full = buildResult({

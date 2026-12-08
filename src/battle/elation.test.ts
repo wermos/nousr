@@ -500,6 +500,30 @@ describe('the Punchline pool', () => {
     expect(ofType(events, 'certifiedBangerGained')).toHaveLength(1)
   })
 
+  it('drawn (the Monte Carlo option): each of the 10 loops lands whole on one ally or one enemy; the mean over seeds is the expected split', () => {
+    const hit = laughterHit({ attackerLevel: 95, enemyLevel: 95, punchline: 1, res: 0, vulnerability: 0, defReduction: 0, resReduction: 0, broken: false })
+    const n = 300
+    let enemyHits = 0
+    let energy = 0
+    for (let seed = 1; seed <= n; seed++) {
+      const { battle, events } = setup([member('e1', testKit('Elation', { noSkill: true }), 100), member('h', testKit('Hunt'), 90)], { cycles: 1, enemyCount: 2, random: { seed } })
+      battle.run()
+      const first = ofType(events, 'letThereBeLaughter')[0]!
+      const hits = Object.values(first.enemyDamage).map((d) => d / hit)
+      // Whole hits only (the enemies are identical and unbroken), at most 10 loops in all with the ally hits (2 Energy each).
+      for (const k of hits) expect(k).toBeCloseTo(Math.round(k), 9)
+      const allyHits = Object.values(first.allyEnergy).reduce((a, b) => a + b, 0) / 2
+      expect(allyHits).toBeCloseTo(Math.round(allyHits), 9)
+      expect(hits.reduce((a, b) => a + b, 0) + allyHits).toBeCloseTo(10, 9)
+      enemyHits += hits.reduce((a, b) => a + b, 0)
+      energy += first.allyEnergy.e1 ?? 0
+    }
+    // Expected: 5 enemy hits; e1 gets 5 / 2 ally hits x 2 Energy = 5. Per seed sd sqrt(10 x 0.25) = 1.58 hits; mean of 300: sd 0.091, 5 sd 0.46.
+    expect(Math.abs(enemyHits / n - 5)).toBeLessThan(0.46)
+    // e1's Energy: 2 x Binomial(10, 1/4), sd 2 x 1.37 = 2.74; mean of 300: sd 0.158, 5 sd 0.79.
+    expect(Math.abs(energy / n - 5)).toBeLessThan(0.79)
+  })
+
   it('an extra turn with no participant is "Let There Be Laughter" at the fixed amount and consumes nothing', () => {
     const { battle, events } = setup([member('h', testKit('Hunt'), 90)], { cycles: 1 })
     battle.elation.gainPunchline(5)
