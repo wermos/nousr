@@ -179,6 +179,12 @@ export function enemySkills(d, monster) {
   })
 }
 
+/**
+ * StageConfig `StageConfigData` as { key: value } (`_CreateBattleEvent`, `_StageInfiniteGroup`, ...). The pair's field names are obfuscated
+ * in this datamine commit (BFLIFKBEOPJ = key, MNDFOPKBHKP = value): read them here only (framework review-harsh F-38).
+ */
+export const stageConfigData = (stage) => Object.fromEntries((stage.StageConfigData ?? []).map((c) => [c.BFLIFKBEOPJ, c.MNDFOPKBHKP]))
+
 /** Monster ids in a StageConfig MonsterList, wave by wave. */
 export const stageWaves = (stage) =>
   stage.MonsterList.map((w) => Object.values(w).filter((x) => typeof x === 'number' && x > 0))

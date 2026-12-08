@@ -11,7 +11,7 @@
 //                           a name no fetched file defines is reported by build-stages.mjs (`source.unresolved_abilities`).
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { EXTRA_DIR, stageWaves } from './data.mjs'
+import { EXTRA_DIR, stageConfigData, stageWaves } from './data.mjs'
 import { STAGE_LIST } from './stage-list.mjs'
 
 export const ABILITY_DIR = 'Config/ConfigAbility/Monster'
@@ -25,8 +25,6 @@ export const FIXED_FILES = [
 ]
 /** Directories whose listing the derivation needs. */
 export const LISTED_DIRS = [ABILITY_DIR]
-
-const stageConfigData = (stage) => Object.fromEntries((stage.StageConfigData ?? []).map((c) => [c.BFLIFKBEOPJ, c.MNDFOPKBHKP]))
 
 /** Every monster id a stage fields: waves, Pure Fiction spawn groups (StageConfig _StageInfiniteGroup), summons (recursively). */
 export function stageMonsterIds(d, stageId) {
