@@ -777,7 +777,7 @@ describe('stages: waves, transfers and Rearrangement (2026-12-04)', () => {
   it('an enemy that enters mid-wave (a Pure Fiction respawn) gets 1 stack, counted for Answer', () => {
     const s = staged()
     s.start()
-    const answer = s.q('answer')
+    const answer = s.q('answer') as number
     const id = s.battle.enemies.reinforce(enemy('respawn', 5e9, 'minion'))!
     expect(stacksOf(s, 3)[s.battle.enemies.ids.indexOf(id)]).toBe(1)
     expect(s.q('answer')).toBe(answer + 1)
