@@ -350,7 +350,8 @@ Real stage runs (`enemies.stage`, DESIGN.md "Stages"). Each is implemented one w
   Name the Culprit / Hemotort Decapitation, is only added by Glower, reached only after Decapitation). Check: does it ever use Name
   the Culprit in phase 2? Also: are its Pheasants killed when phase 2 starts (`ForceKill`), and does Voracity revive it only after
   phase 2's HP is gone (x1.44 of its Max HP)?
-- **Hoolay in phase 2.** Read as the same 4-turn loop restarting (its phase change sets AIFlag 1); the skill04 loop is Moon Rage.
+- **Hoolay in phase 2.** Read as the same 4-turn loop restarting (its phase change sets AIFlag 1); the skill04 loop is Moon Rage. First turn seen
+  (framework recording 2026.12.08 20.04.39, ledger 127): at once, Fang + Severed Iron (skill01 + skill02), Moon Rage counter 0/6, the rage (killed in it) ended with its countdown entry.
 
 ## Pure Fiction and Apocalyptic Shadow (local fork, 2026-12-05; src/modes)
 
@@ -809,7 +810,8 @@ light cone's +100% covers Mem's half of the Enhanced Basic ATK too (Fribbels giv
     100% ATK Ice on all enemies, AttackType Maze, no Toughness) comes at every wave the delay does (2026-12-07, framework
     policy-study-moc1036-n1.md E4): dealt outside any action (`Battle.techniqueAttack`) and priced on her plain Basic ATK request (Fribbels
     has no Technique hit, so Basic ATK DMG bonuses would apply: none in this kit). Archer's Talent follows up on it (the recordings: SP
-    6 -> 7 at battle start, a follow-up at wave 2). Check: the hit's number (6-cost creator clear, wave 2: 1,428 on Hoolay, their build).
+    6 -> 7 at battle start, a follow-up at wave 2). Check: the hit's number (6-cost creator clear, wave 2: 1,428 on Hoolay, their build). **Settled (framework recording 2026.12.08 20.04.39, ledger 127):** 1,878 non-crit on Hoolay
+    with the P46 gear = NouSR 1,878.4 (framework prediction P47's 1,622 was the account gear).
 13. **Mem's place in the line (RMC-13).** Mem is targetable (aggro 100, 4 points) and stands just right of her (`MemospriteSpec.position`
     default: owner + 0.5) for blasts and sweeps. In the recordings it stood at the right end of the line (a fifth slot after Rin, with her in
     slot 3); NouSR would put it between her and Rin. With her in the last slot (the node-1 scenario) both readings agree. Check: a
@@ -859,7 +861,7 @@ Rage after the 6th enemy attack of the wave and later uses Lupine Chase.
    (`Enemies.takeTurn` loops while it stands; framework review EA-9). Data not decoded (`GlobalModifier_Common_Specific` `OneMore`).
    Check: break the Winged Serpent or the Judge with an Ultimate between its two actions; does the second action come?
 4. **Summon timer kinds (ST1).** Summon the Pack picks Sableclaw or Eclipse at 50/50 (`RandomConfig`); NouSR alternates them (expected
-   value), and puts each summon at the end of the line (the game: first or last by Hoolay's side). Check: the kinds in a recording.
+   value), and puts each summon at the end of the line (the game: first or last by Hoolay's side). Check: the kinds in a recording. Seen (framework recording 2026.12.08 20.04.39, ledger 127): the first wave-2 wolftrooper was an Eclipse (one draw).
 5. **Summon timer in phase 2 (ST2).** Two wolftroopers per turn in phase 2, the second's first turn after 0.33 of a gauge (SkillP03[2]).
    Yabuli's hand entry keeps its count of 2 with the Seed Germs' own InitialDelayRatio; the decoding gives 0.5 in phase 2 (not used).
 6. **Battle event SPD (ST3; 2026-12-07, framework policy-study-moc1036-n1.md E1).** A battle event's `Speed` field is NOT scaled by
@@ -867,16 +869,23 @@ Rage after the 6th enemy attack of the wave and later uses Lupine Chase.
    61015 / 61016 carry BaseSpeed 75.757576 = 100 / 1.32). Summon the Pack (20008, Speed 105) acts every 95.2 AV, not 72.2 (105 x 1.32):
    three creator clears put its second turn at 96 / ~97 / ~99 AV of wave 2. Also applied to the Moon Rage countdown (20009, Speed 105:
    not seen in a recording). Lysisgenesis (20041, BaseSpeed 100) stays 132. **Check (prediction):** in wave 2, at Hoolay's first turn
-   (~57 AV) the Pack's entry on the Action Order reads **~39** (95.2 - 56.8, rounded up); with scaling it would read ~16.
+   (~57 AV) the Pack's entry on the Action Order reads **~39** (95.2 - 56.8, rounded up); with scaling it would read ~16. **Countdown half seen (framework recording 2026.12.08 20.04.39, ledger 127):** at the rage start the countdown's entry first read **96** (95.2 unscaled; ~72 scaled).
+   The Pack's own number was not shown; its Action Order position after Hoolay's first turn (after every ally's first turn and Mem) fits 95.2. Still open: the number.
+   Also seen: at the rage start the Pack's entry moved from next after Hoolay to past the wave's cycle marker and no second wolftrooper came by phase 2;
+   NouSR delays it only 0.1 gauge (`summon_timer_delay`) and summons one ~10 AV later. Not decoded (open).
 7. **What counts toward Moon Rage (MR1).** Every enemy attack (a skill that deals DMG) while Hoolay stands and no rage is on; the count
-   restarts after each rage and at Hoolay's phase change. Actions without DMG (Performance Rehearsal, a summon) do not count.
+   restarts after each rage and at Hoolay's phase change. Actions without DMG (Performance Rehearsal, a summon) do not count. Seen (framework recording 2026.12.08 20.04.39, ledger 127): Gnaw,
+   Fang, Severed Iron, Gnaw, Fang, Decimation = 1/6 to 6/6, the summon and the period's Aha turn not counted, 0/6 after the phase change.
 8. **Irate (MR2).** +1 per enemy attack, +1 more for Hoolay's own (the game's OnAfterAttack and OnListenAfterAttack both fire for it),
    -1 per ally action that attacks (one per action), only below the threshold 8. Lupine Chase sets it to 0 and does not count itself.
-   Check: the Irate number above Hoolay's bar through one rage.
+   Check: the Irate number above Hoolay's bar through one rage. Seen in part (framework recording 2026.12.08 20.04.39, ledger 127): Irate 3 at the rage start, -1 per attacking ally action
+   (RMC's Ultimate, each Archer Skill), at 0 "His Toughness has been reduced!" and 4; the +1 per enemy attack half not seen (no enemy attack in the rage).
 9. **Rage timing (MR3).** The rage starts right after the 6th attack, inside the attacker's turn (review EA-5: the controller's insert at
    MonsterChangeState priority comes before the attacker's next OneMore action); Hoolay then acts at once, and if the 6th attack was his
    first action of a turn, his extra action is already the rage loop (Barrenness) at the rage SPD. Check: J1-type clip, which attack
-   follows Hoolay's 6th. The countdown (BattleEvent 20009, `Speed` 105, not scaled: ST3) ends it after one full gauge.
+   follows Hoolay's 6th. Seen in part (framework recording 2026.12.08 20.04.39, ledger 127): the 6th was his Decimation (his extra action); after the rage animation the HUD still read
+   "Enemy's Turn" (he acts at once), but the player inserted RMC's Ultimate (then Mem's 100% insert and Lemme!'s Archer action) and phase 1 died
+   before his action, so which skill comes was not seen. The countdown (BattleEvent 20009, `Speed` 105, not scaled: ST3) ends it after one full gauge.
 10. **Wolftroopers in Moon Rage (MR4).** With Hoolay standing they take an extra action every turn (RageStatusEnhance adds OneMorePerTurn);
    their Bleed (Sableclaw Massacre) and heal (Eclipse Gnaw) are not modelled (run warning).
 11. **Break in Moon Rage (MR5).** Hoolay's Weakness Break ends his own rage (SPD, the rage loop, Irate); the wolftroopers keep theirs until
