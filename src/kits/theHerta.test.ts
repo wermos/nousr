@@ -773,6 +773,100 @@ describe('stages: waves, transfers and Rearrangement (2026-12-04)', () => {
     expect(s.q('answer')).toBe(2 + 25 + 2 + 25)
   })
 
+  // Re-review 2026-12-08 item 1 (TH-T): MAvatar_TheHerta_00_Passive_MagicMark OnBeforeDying loops once per stack, each time adding 1 to
+  // the first of the other marked enemies sorted by CurrentHP desc then MonsterRank desc (= rank first, then current HP) among those
+  // below MagicMark_MaxCount 42. A capped enemy is skipped and the stacks spill to the next; transfers give no Answer.
+  it('a defeated enemy\'s stacks go one at a time to the highest rank, then highest HP, below 42: a capped elite is skipped, the rest spill', () => {
+    const s = setup({
+      enemyCount: 4,
+      helpers: [helperMember('h', 'Nihility', { m: 'aoe' })],
+      stage: {
+        id: 'test',
+        targeting: 'highest-hp',
+        waves: [[enemy('elite', 9e9, 'elite'), enemy('elite2', 1e9, 'elite'), enemy('minionA', 1e6, 'minion'), enemy('minionB', 5e9, 'minion')]],
+      },
+    })
+    s.start()
+    // Battle start: 1 each, 25 on the highest rank, then highest HP (elite).
+    expect(stacksOf(s, 4)).toEqual([26, 1, 1, 1])
+    // 26 AoE hits: Aloofly +1 on every enemy hit, capped at 42: [42, 27, 27, 27].
+    for (let i = 0; i < 26; i++) s.act('basic', 'h')
+    expect(stacksOf(s, 4)).toEqual([42, 27, 27, 27])
+    const answer = s.q('answer') as number
+    s.battle.enemies.takeDamage('enemy3', 1e6)
+    s.battle.enemies.settle()
+    expect(s.battle.enemies.ids).toEqual(['enemy1', 'enemy2', 'enemy4'])
+    // minionA's 27: the elite at 42 is skipped; elite2 (an elite, below 42) takes 15 to 42, the 12 left go to minionB: 27 + 12 = 39.
+    // (Old kit: all 27 to the elite at the cap, lost: [42, 27, 27].)
+    expect(stacksOf(s, 3)).toEqual([42, 42, 39])
+    expect(s.q('answer')).toBe(answer)
+  })
+
+  it('among equal ranks the transfer goes to the higher current HP, not the higher stack count', () => {
+    const s = setup({
+      enemyCount: 3,
+      helpers: [helperMember('h', 'Nihility', { m: 'edge1' })],
+      stage: {
+        id: 'test',
+        targeting: 'highest-hp',
+        waves: [[enemy('minionLow', 2e9, 'minion'), enemy('dies', 1000, 'minion'), enemy('minionHigh', 4e9, 'minion')]],
+      },
+    })
+    s.start()
+    // 25 on the highest HP (minionHigh); 10 hits on enemy1 give it 11.
+    for (let i = 0; i < 10; i++) s.act('basic', 'h')
+    expect(stacksOf(s, 3)).toEqual([11, 1, 26])
+    // Damage minionHigh below minionLow's HP: current HP decides, not max HP.
+    s.battle.enemies.takeDamage('enemy3', 3e9)
+    s.battle.enemies.takeDamage('enemy2', 1000)
+    s.battle.enemies.settle()
+    // The dead minion's 1 stack: minionLow (2e9 HP now) over minionHigh (1e9 left), whatever the counts.
+    expect(stacksOf(s, 2)).toEqual([12, 26])
+  })
+
+  // Re-review 2026-12-08 item 3: MAvatar_TheHerta_00_ExtraMark OnEnterBattle sorts CurrentHP desc then MonsterRank desc and takes the
+  // first, independent of the player's targeting.
+  it('battle start in a stage: the 25 go to the highest rank, then highest HP, whatever the targeting setting', () => {
+    const t = setup({
+      enemyCount: 2,
+      stage: { id: 'test', targeting: 'lowest-hp-first', waves: [[enemy('m1', 1e6, 'minion'), enemy('m2', 2e6, 'minion')]] },
+    })
+    t.start()
+    // Two minions: the higher HP one (m2) gets the 25, though lowest-hp-first aims at m1.
+    expect(t.battle.primary).toBe('enemy1')
+    expect(stacksOf(t, 2)).toEqual([1, 26])
+  })
+
+  // Re-review 2026-12-08 item 4: the same rule at a later wave (rank, then current HP; standing order was used among equal ranks).
+  it('a later wave of equal ranks: the 25 go to the higher HP enemy', () => {
+    const s = setup({
+      enemyCount: 3,
+      stage: { id: 'test', targeting: 'highest-hp', waves: [[enemy('first', 1000, 'minion')], [enemy('low', 1e6, 'minion'), enemy('high', 9e9, 'minion')]] },
+    })
+    s.start()
+    s.battle.enemies.takeDamage('enemy1', 1000)
+    s.battle.enemies.settle()
+    expect(s.battle.enemies.ids).toEqual(['enemy2', 'enemy3'])
+    expect(stacksOf(s, 2)).toEqual([1, 26])
+  })
+
+  // Re-review 2026-12-08 item 2: Skill03_Phase02 deals the counts (desc) to the marked enemies sorted rank first, then CURRENT HP.
+  it('the Rearrangement among equal ranks: the larger count goes to the higher current HP', () => {
+    const s = setup({
+      enemyCount: 2,
+      helpers: [helperMember('h', 'Nihility', { m: 'edge1' })],
+      stage: { id: 'test', targeting: 'highest-hp', waves: [[enemy('lowHp', 1e9, 'minion'), enemy('highHp', 5e9, 'minion')]] },
+    })
+    s.start()
+    // 25 on highHp (26); 30 hits on enemy1: 31.
+    for (let i = 0; i < 30; i++) s.act('basic', 'h')
+    expect(stacksOf(s, 2)).toEqual([31, 26])
+    s.battle.party.setEnergy('herta', 1000)
+    s.act('ultimate')
+    // Rearranged before the hit: 31 to highHp, 26 to lowHp; then the Ultimate's own Aloofly +1 on both (AoE): [27, 32].
+    expect(stacksOf(s, 2)).toEqual([27, 32])
+  })
+
   // Review-harsh F-25: "when enemy targets enter combat" is OnListenCharacterCreate, so a Pure Fiction respawn gets its stack too.
   it('an enemy that enters mid-wave (a Pure Fiction respawn) gets 1 stack, counted for Answer', () => {
     const s = staged()

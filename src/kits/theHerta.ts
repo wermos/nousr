@@ -79,16 +79,19 @@ import type { Kit, KitInstance } from './kit'
  * about 6 extra stacks per Jing Yuan turn; the config's +2 tests the attacking entity's path, which leans to +1 for a battle event.
  * Look: the most-stacked enemy's count before and after one Lightning-Lord action (+3 per hit, or +1). docs/in-game-checks.md, check 39.
  *
- * Talent: 1 stack on each enemy at battle start, then 25 on the primary (K2: "a random enemy, prioritizing Elite" is the middle enemy). Both
- * count for Answer. Stages (2026-12-04): every enemy that enters later gets 1 stack as it is created (a later wave's, a Pure Fiction
- * respawn, a summon: OnListenCharacterCreate, 2026-12-08), and each later wave 25 on an Elite-or-above one (the
- * highest rank, nearest the start of the line; IN-GAME CHECK "random"); a defeated enemy's stacks are transferred to the
- * highest-rank enemy left in its wave (most stacks first among equals, then standing order), capped at 42, NOT counted for Answer
- * (IN-GAME CHECK: whether a transfer counts as inflicting, and whether stacks of a wave's last enemy carry into the next wave: here
- * they are lost).
+ * Talent: 1 stack on each enemy at battle start, then 25 on one enemy (with an enemy profile the middle one, K2: "a random enemy,
+ * prioritizing Elite"). Both count for Answer. Stages (2026-12-04): every enemy that enters later gets 1 stack as it is created (a later
+ * wave's, a Pure Fiction respawn, a summon: OnListenCharacterCreate, 2026-12-08). The 25 at every wave start, the first included, go to
+ * the highest rank, then the highest current HP (`MAvatar_TheHerta_00_ExtraMark` OnEnterBattle: TargetSortByProperty CurrentHP, then
+ * MonsterRank; independent of the targeting setting; standing order on a full tie, where the game shuffles; re-review 2026-12-08 items
+ * 3-4, IN-GAME CHECK TH-W). A defeated enemy's stacks are transferred one at a time (`Passive_MagicMark` OnBeforeDying / OnBeforeEscape),
+ * each to the first other marked enemy below 42 in that same order (rank, then current HP): a capped enemy is skipped and the rest
+ * spill to the next; what nobody below 42 can take is lost; NOT counted for Answer (re-review 2026-12-08 item 1, IN-GAME CHECK TH-T;
+ * also whether a transfer counts as inflicting, and whether stacks of a wave's last enemy carry into the next wave: here they are lost).
  *
  * Ultimate: Rearrangement: with an enemy profile no change (every generic enemy is Elite-level, K30). In a stage the stacks are
- * re-dealt, the highest counts to the highest ranks (Elite and above before minions), standing order among equals. ATK +80% for 3 of HER turns, applied before the hit
+ * re-dealt, the highest counts to the highest ranks, then the highest current HP (`Skill03_Phase02`; re-review 2026-12-08 item 2,
+ * IN-GAME CHECK TH-R). ATK +80% for 3 of HER turns, applied before the hit
  * (the text lists it first) and counted at the end of her turns, the immediate turn after the Ultimate being the first (the Ultimate is
  * cast between turns). Then: she acts at once (advance 100%), +1 Inspiration (max 4; E2 +1 more, also +1 when entering combat).
  * Multiple = 200% (+1% per Answer, Answer is kept: the text does not say the Ultimate spends it) (+ E6: 140% for 3+ enemies, 250% for 2, 400% for 1;
@@ -292,19 +295,35 @@ export function makeTheHerta(options: TheHertaOptions = {}): Kit {
 
     // ---- stages: ranks, waves, transfers (enemies die and waves follow only in a stage run)
     const rankOf = (id: UnitId) => ({ boss: 2, elite: 1, minion: 0 })[battle.enemies.specOf(id).rank ?? 'elite']
-    /** The Ultimate's Rearrangement: the highest counts to the highest ranks. With every enemy of one rank, nothing moves. */
+    /**
+     * Enemies in the order the config picks them for stacks (`TargetSortByProperty CurrentHP` desc, then `MonsterRank` desc: rank first,
+     * then current HP), standing order on a full tie (the game's own order there is a shuffle). Used by the Rearrangement, the transfer
+     * on death and the 25 stacks at a wave start (re-review 2026-12-08 items 1-4).
+     */
+    const byRankThenHp = (list: readonly UnitId[]): UnitId[] =>
+      list.map((id, i) => ({ id, i, rank: rankOf(id), hp: battle.enemies.hp(id) }))
+        .sort((a, b) => b.rank - a.rank || b.hp - a.hp || a.i - b.i)
+        .map((x) => x.id)
+    /** The Ultimate's Rearrangement: the highest counts to the highest ranks, then the highest current HP. */
     const rearrange = () => {
       if (!battle.enemies.mortal) return
       const counts = ids.map(stackOf).sort((a, b) => b - a)
-      const byRank = ids.map((id, i) => ({ id, i })).sort((a, b) => rankOf(b.id) - rankOf(a.id) || stackOf(b.id) - stackOf(a.id) || a.i - b.i)
-      byRank.forEach(({ id }, k) => stacks.set(id, counts[k]!))
+      byRankThenHp(ids).forEach((id, k) => stacks.set(id, counts[k]!))
     }
+    // A defeated enemy's stacks (`MAvatar_TheHerta_00_Passive_MagicMark` OnBeforeDying; the same loop on OnBeforeEscape): one at a time,
+    // each to the first marked enemy below the cap 42 in `byRankThenHp` order. Adding one never changes that order, so in expected value
+    // this fills the first one to 42, then the next; what no enemy below 42 can take is lost. No Answer (re-review 2026-12-08 item 1, TH-T).
     timeline.bus.on('enemyDefeated', ({ enemy }) => {
-      const carried = stackOf(enemy)
+      let left = stackOf(enemy)
       stacks.delete(enemy)
-      if (!(carried > 0) || ids.length === 0) return
-      const to = ids.map((id, i) => ({ id, i })).sort((a, b) => rankOf(b.id) - rankOf(a.id) || stackOf(b.id) - stackOf(a.id) || a.i - b.i)[0]!.id
-      stacks.set(to, Math.min(STACK_CAP, stackOf(to) + carried))
+      for (const to of byRankThenHp(ids.filter((id) => stacks.has(id)))) {
+        if (!(left > EPS)) break
+        const room = STACK_CAP - stackOf(to)
+        if (!(room > EPS)) continue
+        const moved = Math.min(room, left)
+        stacks.set(to, stackOf(to) + moved)
+        left -= moved
+      }
     })
     // "When enemy targets enter combat": 1 stack on every enemy created after the battle starts, a new wave's, a Pure Fiction respawn
     // (the battle event's SummonMonster) or a summon. Data: MAvatar_TheHerta_00_Passive_MagicMark_Caster, OnListenCharacterCreate on
@@ -316,8 +335,9 @@ export function makeTheHerta(options: TheHertaOptions = {}): Kit {
     })
     timeline.bus.on('waveStarted', ({ enemies }) => {
       if (downed()) return
-      const elite = enemies.map((id, i) => ({ id, i })).sort((a, b) => rankOf(b.id) - rankOf(a.id) || a.i - b.i)[0]
-      if (elite) inflict(elite.id, WAVE_STACKS)
+      // `MAvatar_TheHerta_00_ExtraMark` OnEnterBattle: the highest rank, then the highest current HP (re-review 2026-12-08 item 4).
+      const elite = byRankThenHp(enemies)[0]
+      if (elite !== undefined) inflict(elite, WAVE_STACKS)
     })
 
     /** N: the stacks the Enhanced Skill's bonus counts (E1: plus half of the most among the target and its neighbours). */
@@ -499,7 +519,9 @@ export function makeTheHerta(options: TheHertaOptions = {}): Kit {
 
       onBattleStart: ({ techniques }) => {
         for (const id of ids) inflict(id, START_STACKS)
-        inflict(battle.primary, WAVE_STACKS)
+        // The 25: in a stage the config's own pick (rank, then current HP), whatever the targeting setting (re-review 2026-12-08 item 3);
+        // with an enemy profile the middle enemy (K2).
+        inflict(battle.enemies.mortal ? byRankThenHp(ids)[0]! : battle.primary, WAVE_STACKS)
         if (e >= 2) inspiration = Math.min(INSPIRATION_CAP, inspiration + 1)
         if (techniques) {
           modifiers.apply({ id: TECHNIQUE_MODIFIER, target: me, source: me, duration: { turns: TECHNIQUE_TURNS, tick: 'turnEnd' } })
