@@ -9,8 +9,13 @@ import { datamineFile, fill, open, readTable, v } from '../lib.mjs'
 
 export const BASE_DIR = resolve(import.meta.dirname, '../../../.gamedata')
 export const EXTRA_DIR = resolve(import.meta.dirname, '../../../.gamedata-stages')
-/** The datamine commit, short form, as fetch.mjs recorded it (957e082 = game 4.7.0). */
-export const COMMIT = readFileSync(`${BASE_DIR}/SOURCE.txt`, 'utf8').slice(0, 7)
+/**
+ * The datamine commit, short form, as fetch.mjs recorded it (957e082 = game 4.7.0); undefined without the datamine. Read only if
+ * the file is there, so that importing this module (tests import decoders that import it) never crashes a checkout without the
+ * datamine: those tests run or skip instead (it crashed two test files before 2026-12-08). The generator refuses to run without it
+ * (build-stages.mjs).
+ */
+export const COMMIT = existsSync(`${BASE_DIR}/SOURCE.txt`) ? readFileSync(`${BASE_DIR}/SOURCE.txt`, 'utf8').slice(0, 7) : undefined
 
 export const ELEMENTS = ['Physical', 'Fire', 'Ice', 'Thunder', 'Wind', 'Quantum', 'Imaginary']
 /** NouSR / Fribbels element names. */

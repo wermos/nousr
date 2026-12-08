@@ -36,6 +36,7 @@ import { existsSync } from 'node:fs'
 const CHECK = process.argv.includes('--check')
 const OUT_AT = process.argv.indexOf('--out')
 const OUT_DIR = OUT_AT >= 0 ? resolve(process.argv[OUT_AT + 1]) : resolve(import.meta.dirname, '../../../data/stages')
+if (COMMIT === undefined) throw new Error('build-stages: no datamine (.gamedata/SOURCE.txt is missing): run node tools/gamedata/fetch.mjs first')
 const SRC = `DimbreathBot/TurnBasedGameData @ ${COMMIT}`
 const d = loadData()
 
