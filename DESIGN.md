@@ -294,11 +294,29 @@ the known ones, and the module's `check` runs while each team is planned. `Battl
 *To add a period:* write `src/periods/<name>.ts` exporting a `PeriodModule`, add it to the list in
 `src/periods/index.ts`, and set `battle.period` in the scenario to its ID. Nothing else changes.
 
-*`moc-2026-11-survival-of-the-fittest`:* its rule is about Punchlines and Aha, the Elation path's mechanic. A team with no
-Elation-path character (kit `path` is `'Elation'`, the same word Fribbels uses) runs exactly as with `period: null`. **Since
+*`moc-2026-11-survival-of-the-fittest`:* its rule is about Punchlines and Aha, the Elation path's mechanic. Until 2026-12-09 a team
+with no Elation-path character ran exactly as with `period: null`; since then the period applies to every team (local fork, below).
+**Since
 2026-12-04 (local fork) Elation is modelled** (`src/battle/elation.ts`, docs/elation.md): for a team with an Elation character the
 period adds 5 Punchline when an ally uses an Ultimate (before its body: game data, framework ledger 55) and gives Aha an extra turn with a fixed 20 Punchline at the start of every cycle but the first (seen in game, 2026-12-05: none at the battle start).
 The in-game text is in the module's header.
+
+**The period for every team, and "Let There Be Laughter" (local fork, 2026-12-09; framework ledger rows 127/128 follow-up, assumption
+EG3 settled).** The period's battle event (`BattleEventAbility_Challenge_Month_49`) has no team condition on either rule, and the
+user's recording of MoC 1036 Node 1 with Archer / Rin / Sparkle / Trailblazer (Remembrance) shows Aha and its hits. So the module
+now runs for every team. Aha's turn with no participant and no stage Elation Skill is "Let There Be Laughter"
+(`Elation.letThereBeLaughter`, decoded from `BattleEventAbility_Elation_00_Skill41_Phase2`). It makes 10 hits, each 50 / 50 on a
+random ally or a random enemy. An ally hit deals a fixed 1 DMG and gives 2 Energy. An enemy hit deals 300% Quantum Elation DMG at Aha's
+level. It is not an Aha Instant. It is priced as expected values: 5 / n of the enemy hits on each enemy, and 5 / m of the ally hits
+on each ally unit alive.
+- Hit formula: ElationBasicLevelDamage at the stage's level (`src/battle/elationLevels.ts`) x 3 x Punchline factor x DEF x RES x
+  (1 + DMG taken) x 0.9 unbroken. It reproduces four in-game numbers to the unit: 18,551, 21,924 and 15,740 exactly, and 62,520
+  within 6.
+- Debuffs: the enemy's DMG-taken, DEF and RES debuffs come from a new registry, `Battle.registerEnemyDebuffs` /
+  `Battle.enemyDebuffs`, for hits no character makes. Registered so far: Sparkle's Figment, Rin Tohsaka's Ultimate, and The Finale
+  of a Lie's Umbra Devourer. Other sources under-price it.
+- Damage tally: Laughter's damage lowers enemy HP but is not in `totalDamage` (as Pure Fiction's Concordant Truce).
+- Aha's gauge: `Timeline.resetGauges(keep)`. The MoC wave change keeps Aha's gauge (6-cost showcase: Aha at 125 AV across the change).
 
 **The Elation path (local fork, 2026-12-04).** docs/elation.md has the model, the kit API and the IN-GAME CHECKs. In short: one team
 Punchline pool; Aha as a battle-event unit (`Battle.addBattleEvent`, id `elation.aha`) with SPD 80 + 1/5, 1/10, 1/20, 1/40 of the
@@ -475,7 +493,9 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   most, so 50/50 alternates), `field_below`, `acts_at_once`; decoded for any monster by `tools/gamedata/stages/summon-events.mjs`
   (CreateBattleEvent -> its OnPhase1 insert -> SummonMonster / RandomConfig per phase). *Moon Rage:* interaction `rage-state` (see
   src/stage/interactions.ts; hand-read structure, every number a skill parameter): the Nth enemy attack starts it after the action
-  (acts at once, SPD up by phase, its rage loop, its summons' extra action, its summon timer pushed back, a countdown battle event ends it),
+  (acts at once, SPD up by phase, its rage loop, its summons' extra action, a countdown battle event ends it, and its summon timer's next turn is SET to 0.1 AV after the countdown's first turn: decoded
+  2026-12-09 from the countdown's OnAdd, `SetActionDelay` Value = its own `ActionDelay` + 0.1, framework ledger 128; before it was read as a
+  0.1-gauge delay, so a second wolftrooper came ~10 AV into the rage, which the user's recording 2026.12.08 20.04 does not show),
   an Irate counter (enemy attacks up, ally actions down) that launches its attack at the max and costs it Toughness at 0. Enemy attacks may
   carry `ally_delay` (each ally hit is delayed that share of a gauge). Tests: `src/battle/enemyPressure.test.ts`, `rageState.test.ts`,
   `enemyMechanics.test.ts`; IN-GAME CHECKs: docs/in-game-checks.md "Extra actions, summon timers and Moon Rage".

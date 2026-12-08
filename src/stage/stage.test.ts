@@ -352,12 +352,12 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
 
   it('rage-state (Moon Rage): every number read, an info line; a bad counter is an error', () => {
     const raw = {
-      kind: 'rage-state', trigger_attacks: 6, spd_pct: [0.4, 0.8], pattern: ['clamp', 'saw'], countdown_spd: 138.6, summon_timer_delay: 0.1, summons_extra_actions: 1,
+      kind: 'rage-state', trigger_attacks: 6, spd_pct: [0.4, 0.8], pattern: ['clamp', 'saw'], countdown_spd: 138.6, summon_timer_after_countdown: 0.1, summons_extra_actions: 1,
       counter: { start: 3, max: 8, per_enemy_attack: 1, per_own_attack: 1, per_ally_attack: 1, attack: 'saw', at_zero: { toughness: 180, delay: 0.25, reset: 4 } },
     }
     const s = withInteractions([raw])
     expect(s.enemies.boss!.interactions[0]).toEqual({
-      kind: 'rage-state', triggerAttacks: 6, spdPct: [0.4, 0.8], pattern: ['clamp', 'saw'], countdownSpd: 138.6, summonTimerDelay: 0.1, summonsExtraActions: 1,
+      kind: 'rage-state', triggerAttacks: 6, spdPct: [0.4, 0.8], pattern: ['clamp', 'saw'], countdownSpd: 138.6, summonTimerAfterCountdown: 0.1, summonsExtraActions: 1,
       counter: { start: 3, max: 8, perEnemyAttack: 1, perOwnAttack: 1, perAllyAttack: 1, attack: 'saw', atZero: { toughness: 180, delay: 0.25, reset: 4 } },
     })
     expect(s.assumptions.some((l) => /after the 6th enemy attack it enters its rage/.test(l) && /Irate 3 -> 8/.test(l))).toBe(true)

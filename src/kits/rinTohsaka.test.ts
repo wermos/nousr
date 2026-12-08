@@ -313,6 +313,19 @@ describe('Ultimate', () => {
     expect(t.q('gem_energy')).toBe(13)
   })
 
+  it('registers its DMG taken for hits no character makes: 20% (22% at E5) on each enemy that has the debuff', () => {
+    const t = setup({ enemies: 2, energy: 1 })
+    const [a, b] = t.battle.enemies.ids
+    expect(t.battle.enemyDebuffs(a!).vulnerability).toBe(0)
+    t.use('rin', 'ultimate')
+    expect(t.battle.enemyDebuffs(a!)).toEqual({ vulnerability: 0.2, defReduction: 0, resReduction: 0 })
+    t.battle.timeline.modifiers.remove(b!, VULNERABILITY_MODIFIER)
+    expect(t.battle.enemyDebuffs(b!).vulnerability).toBe(0)
+    const e5 = setup({ eidolon: 5, energy: 1 })
+    e5.use('rin', 'ultimate')
+    expect(e5.battle.enemyDebuffs(e5.battle.primary).vulnerability).toBe(0.22)
+  })
+
   it('E6: 24 Gem more and an extra turn', () => {
     const t = setup({ eidolon: 6, energy: 1 })
     t.use('rin', 'ultimate')

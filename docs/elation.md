@@ -12,7 +12,7 @@ From the 4.7.0 game text (`.gamedata/TextMapEN.json`; keys in the header of `src
   ATK and Skill, Silver Wolf LV.999's Skill, ...).
 - **Aha** appears on the action bar once the team has Punchline. Its SPD "increases based on the number of Elation characters".
   On its turn it triggers an **Aha Instant**: every unit able to use an **Elation Skill** uses it once, in "Participant ID" order;
-  with none, Aha uses "Let There Be Laughter". After Aha acts, all Punchline is consumed.
+  with none, Aha uses "Let There Be Laughter" (modelled since 2026-12-09, below). After Aha acts, all Punchline is consumed.
 - **Certified Banger**: when the Instant ends, each participant gains a Certified Banger state worth the Punchline taken into
   account, for 2 turns. States add up; each has its own duration. Elation characters also enter it when combat starts. Kits deal
   extra Elation DMG "while holding Certified Banger", priced with their Certified Banger total as the Punchline count.
@@ -128,10 +128,43 @@ Engagement Farming 1 + p Punchline and 2p Skill Points, p the chance this draw i
 pity). Tested against a brute-force enumeration. The literal alternative (even odds: 1.5 Punchline, 1 Skill Point each) would make
 long chains free; an in-game count of gifts over a few livestreams settles it.
 
+## "Let There Be Laughter" (local fork, 2026-12-09)
+
+Aha's turn with no participant and no stage Elation Skill. This happens to a team with no Elation character once a period gives it
+Punchline (Survival of the Fittest, which since 2026-12-09 applies to every team), or to an Elation team with every Elation character
+downed. Decoded from `BattleEventAbility_Elation_00_Skill41_Phase2` (StageAbility_Elation.json) and BattleEventSkillConfig 7000103
+`[0.02, 3, 0.5, 0.5, 2]`:
+- **The hits.** 10 hits, each a 50 / 50 pick between a random ally hit and a random enemy hit. An ally hit deals a fixed 1 Quantum
+  DMG and gives `ModifySPNew` 2 Energy. An enemy hit deals 300% Quantum Elation DMG (`ByElationDamage`).
+- **Not an Aha Instant.** There are no `ahaInstantStarted` / `ahaInstantEnded` events and no Certified Banger; the event
+  `letThereBeLaughter` replaces them. A natural turn consumes the pool after it; an extra turn uses its fixed amount and consumes
+  nothing.
+- **Expected values.** Each enemy on the field takes 5 / n of the enemy hits. Each ally unit alive takes 5 / m of the ally hits;
+  a memosprite's Energy goes to its owner (READING, as KE2).
+- **One hit** (`laughterHit`): ElationBasicLevelDamage at Aha's level x 3 x (1 + 5P / (P + 240)) x DEF x RES x (1 + DMG taken) x
+  0.9 unbroken. Aha's level is read as the stage's (the target's level); at level 95 the base is 9398.516 (Fribbels' 7535.107 is the
+  level-80 row). Checked against MoC 1036 Node 1 on Hoolay (Quantum RES 20%, DEF factor 0.5):
+
+  | Run | P | DMG taken | Model | Game |
+  |---|---|---|---|---|
+  | User recording | 20 | 32% | 18,551 | 18,551 |
+  | 3-cost showcase | 35 | 32% | 21,924 | 21,924 |
+  | 6-cost showcase | 20 | 12% | 15,740 | 15,740 |
+  | 5-cost showcase | 30 | 32% | 3 x 20,842 = 62,526 | 62,520 |
+
+  P 30 is itself a reading of that run. The level-80 reading would give 13,905 for the first row.
+- **Debuffs.** DMG taken, DEF and RES debuffs come from `Battle.enemyDebuffs`, the sources kits register: Sparkle's Figment,
+  Rin Tohsaka's Ultimate DMG taken, and The Finale of a Lie's Umbra Devourer. Any other debuff is left out, so the hit is
+  under-priced for teams that rely on one.
+- **Damage tally.** The damage lowers enemy HP but is not in `totalDamage` or any member's damage.
+- **Aha's gauge** is kept at a MoC wave change (`Timeline.resetGauges(keep)`).
+- **IN-GAME CHECKs** (docs/in-game-checks.md, Elation, item 9): the ERR scaling of the 2 Energy; the memosprite reading; Aha's level
+  on a stage whose enemies differ in level.
+
 ## NOT MODELLED
 
-- "Let There Be Laughter" (an Aha turn with no participant: only when every Elation character is downed): the turn deals nothing
-  and the run warns `elation-not-modelled`. Hence non-Elation teams in Survival of the Fittest stay unchanged.
+- The Rocking Rebel / any "Aha Instant starts" listener does not fire on "Let There Be Laughter" (it is not an Instant: the data
+  inserts it with no StartElationTime). Random spreads of the 10 hits are priced as their expectation.
 - Crowd Control dispel at the Instant's start (allies are never crowd-controlled in NouSR); waves, kills, enemies entering.
 - Aeon Aha (1511) as a teammate, and every kit's "Faces of Elation" ascension that depends on it (no kit).
 - Ability levels below maximum for Sparxie (no level table for 1501 yet).

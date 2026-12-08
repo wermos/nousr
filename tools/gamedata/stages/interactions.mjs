@@ -143,7 +143,7 @@ export const INTERACTIONS = {
       spd_pct: [P('SkillP01', 0), P('SkillP01', 3)],
       pattern: { aiWalkFrom: 5 },
       countdown_spd: { battleEventSpeed: 20009 },
-      summon_timer_delay: 0.1,
+      summon_timer_after_countdown: { afterCountdown: [LYCAN, 'BattleEventAbility_Monster_Lycan_Rage'] },
       summons_extra_actions: 1,
       counter: {
         start: P('SkillP02', 1), max: P('SkillP02', 0), per_enemy_attack: 1, per_own_attack: 1, per_ally_attack: 1, attack: 'skill05',
@@ -159,7 +159,11 @@ export const INTERACTIONS = {
         `5-10 loop), BloodRage (Irate: OnStack SkillP02[1]; OnAfterAttack +1 and OnListenAfterAttack TeamDark +1, TeamLight -1 below the max; at ` +
         `WolfBoss_BloodRageMaxCount = SkillP02[0] TurnInsertAbility Skill05 at its aggro target if not STAT_CTRL / Break / DisableAction (AbortBehaviorFlags the same; else the count stays at the max and the next enemy attack asks again), which sets the count 0; from above 0 to 0: insert StanceDamage = ` +
         `ModifyActionDelay SkillP02[4], DamageStance SkillP02[2] forced, count SkillP02[3]); BattleEvent 20009 (Speed, not HardLevel scaled: battleEventSpd) BattleEventAbility_Monster_Lycan_Rage: OnAdd ` +
-        `SetActionDelay 1 (first turn after a full gauge), the summon event's ActionDelay + 0.1, OnPhase1 inserts RageFinish (RageMarkV2 and RageStatus removed); ` +
+        `SetActionDelay 1 (first turn after a full gauge), then per rank-4 unit (Hoolay, LittleBoss) without custom bool 1131341059 (= the game's string hash of the tag ` +
+        `MonsterType_W2_LycanKing_RLBoss; MoC Hoolay 2034010 has only MonsterType_W2_Lycan): Retarget LycanSummon (battle event 20008, ` +
+        `BattleEventAbility_W2_LycanKing_00_Summon SetTargetUniqueName): SetDynamicValueByProperty P1_ActionDelay (#76339301) = the Caster's (the countdown's) ` +
+        `ActionDelay, then SetActionDelay Value (not Normalized) = P1_ActionDelay + 0.1 (OpCodes AQAAAAIR): the Pack's next turn is SET to 0.1 AV after the ` +
+        `countdown's first turn (framework ledger 128; before 2026-12-09 read as a 0.1 delay); OnPhase1 inserts RageFinish (RageMarkV2 and RageStatus removed); ` +
         `RageMarkV2 OnBeingBreak removes itself (its own part ends); Hoolay's RageListener OnListenCharacterCreate gives its wolftroopers RageStatusEnhance, whose rage ` +
         `modifier (MMonster_W2_Lycan_0x_RageStatusEnhance) adds OneMorePerTurn on OnStack, removes it on OnDestroy; PassiveSkill_Insert (phase change) ends it, Wolf_AttackCount 0`,
       why: 'Game text "Warhead Moon Rage": after a friendly unit attacks, Bloodlust; at a number of stacks it enters Moon Rage; a countdown in the Action Order ' +
@@ -637,6 +641,17 @@ export function resolveInteractions({
       const n = fixedNum(t?.NormalizedValue)
       if (typeof n !== 'number') problems.push(`${what}: no fixed SetActionDelay in ${ability}`)
       return n
+    }
+    if (x?.afterCountdown) {
+      // A rage countdown's OnAdd moves the summon event: SetDynamicValueByProperty P1_ActionDelay = the Caster's ActionDelay, then
+      // SetActionDelay Value = P1_ActionDelay + c (OpCodes AQAAAAIR: dynamic 0, fixed 0, add). Returns c, the AV after the countdown's turn.
+      const [file, ability] = x.afterCountdown
+      const key = gameHash('P1_ActionDelay')
+      const read = firstTask(file, ability, 'SetDynamicValueByProperty', (s) => s.DynamicKey === 'P1_ActionDelay' && s.Value === 'ActionDelay' && s.ReadTargetType?.Alias === 'Caster')
+      const set = firstTask(file, ability, 'SetActionDelay', (s) => s.Value?.PostfixExpr?.OpCodes === 'AQAAAAIR' && s.Value.PostfixExpr.DynamicHashes?.[0] === key)
+      const c = set?.Value?.PostfixExpr?.FixedValues?.[0]?.Value
+      if (read === undefined || typeof c !== 'number') problems.push(`${what}: ${ability} does not set a unit's ActionDelay to its own ActionDelay + a fixed value`)
+      return c
     }
     if (x?.setsDynamic) {
       const [file, ability, key] = x.setsDynamic

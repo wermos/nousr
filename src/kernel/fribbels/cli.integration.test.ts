@@ -46,12 +46,14 @@ describe('the example scenario runs through the real kernel', FULL_RUN, () => {
     }
   })
 
-  it('Survival of the Fittest changes nothing for these teams (no Elation-path member): same results as period null (step 7)', () => {
+  it('Survival of the Fittest applies to these teams too (no Elation-path member; framework assumption EG3, settled 2026-12-09)', () => {
+    // Their Ultimates gain Punchline and Aha's turns are "Let There Be Laughter": its ally hits' Energy changes the runs.
     const scenario = loadScenarioFile(repoPath(EXAMPLE))
     const kernel = new FribbelsKernel()
     const withPeriod = runScenario(scenario, { kernel })
     const without = runScenario({ ...scenario, battle: { ...scenario.battle, period: null } }, { kernel })
-    expect(withPeriod.map((r) => r.result)).toEqual(without.map((r) => r.result))
+    expect(withPeriod.map((r) => r.result)).not.toEqual(without.map((r) => r.result))
+    for (const r of withPeriod) expect(r.result.warnings.some((w) => w.code === 'elation-not-modelled')).toBe(false)
   })
 
   it("has no workaround on Dan Heng's Skill rule: a downed Acheron just skips it (K36)", () => {

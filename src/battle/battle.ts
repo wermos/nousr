@@ -16,7 +16,7 @@ import type { Condition, Element, Rule } from '../scenario/types'
 import { BREAK_BASE_DELAY, ENTANGLEMENT_DELAY, Enemies, IMPRISONMENT_DELAY, IMPRISONMENT_SLOW } from './enemies'
 import type { EnemyReport, EnemySpec, TargetStrategy } from './enemies'
 import { type BigHelp, bigHelpInjectedBuffs } from '../stage/mechanics'
-import { Elation } from './elation'
+import { AHA_ID, Elation } from './elation'
 import { EnemyMechanics } from './enemyMechanics'
 import { BASE_AGGRO, Party, removeDownedFromTimeline } from './party'
 
@@ -241,6 +241,13 @@ export interface MemospriteSpec {
  * turn as around any turn. It may be registered without a place on the timeline (`onTimeline: false`) and shown later
  * (`Battle.showBattleEvent`); extra turns granted to it (`Battle.grantExtraTurn`) are taken either way.
  */
+/** What debuffs on an enemy do to any attacker's hit (`Battle.registerEnemyDebuffs`), as fractions: 0.2 is "takes 20% more DMG". */
+export interface EnemyDebuffEffects {
+  vulnerability: number
+  defReduction: number
+  resReduction: number
+}
+
 export interface BattleEventSpec {
   /** Its unit id. Must not collide with a member, summon, memosprite or enemy: use a dotted id ('elation.aha'). */
   id: UnitId
@@ -537,6 +544,8 @@ export class Battle {
   private readonly actionLog: EngineEvents['actionUsed'][] = []
   /** Per action serial: the DMG factors `scaleActionDamage` set on it, kept until its `actionUsed` listeners have run. */
   private readonly actionDamageScales = new Map<number, Array<{ attacker: string, factor: () => number }>>()
+  /** `registerEnemyDebuffs`: kit and module debuffs on enemies, for hits no character makes. */
+  private readonly enemyDebuffSources: Array<{ source: string, read: (enemy: UnitId) => Partial<EnemyDebuffEffects> }> = []
   private readonly downed: string[] = []
   private readonly downedAt: { member: string, at: number, cycle: number }[] = []
   private readonly damageByAbility: Record<string, Record<string, number>> = {}
@@ -597,9 +606,11 @@ export class Battle {
     // gives a fresh 150 AV (recording 2026.12.04 20.54.45.18, 2:48, Archer team in cycle 2: Rin, SPD 143 and not advanced, took two
     // turns before the marker; ledger row 48). Suspended units (Phainon's transformation) get full gauges too and keep them when
     // they come back. Pure Fiction and Apocalyptic Shadow (mode modules) are left as they were.
+    // Aha keeps its gauge (local fork, 2026-12-09; framework ledger, hoolay-gaps rows): in the MoC 1036 Node 1 6-cost showcase Aha (SPD 80, a
+    // team with no Elation character) joins the bar at 125 AV and acts on that schedule across the wave change. IN-GAME CHECK EL-W1.
     if (setup.stage !== undefined && setup.stage.mode === undefined) {
       this.timeline.bus.on('waveStarted', ({ enemies: added }) => {
-        this.timeline.resetGauges()
+        this.timeline.resetGauges([AHA_ID])
         this.timeline.restartCycle()
         // The new wave's enemies keep their own first-turn delay (InitialDelayRatio; datamine audit B7).
         this.enemies.applyInitialDelay(added)
@@ -1254,6 +1265,36 @@ export class Battle {
     let count = 0
     for (const modifier of this.timeline.modifiers.on(enemy)) if (modifier.debuff) count += this.chanceOf(modifier)
     return count
+  }
+
+  /**
+   * Registers what a kit's or module's debuffs on enemies do to ANY attacker's hit (local fork, 2026-12-09, framework ledger 128): the
+   * kernel prices them as the attacker's Vulnerability / DEF / RES conditionals (Fribbels' switches), so a hit no character makes (Aha's
+   * "Let There Be Laughter", src/battle/elation.ts) reads them here instead. `read(enemy)` gives the live, expected values: the
+   * Vulnerability ("takes X% more DMG"), the DEF reduction and the RES reduction (all types) it puts on that enemy now. Only effects the
+   * game shows on the enemy belong here; an ally-side "ignores DEF" does not. Call from `create`.
+   */
+  registerEnemyDebuffs(source: string, read: (enemy: UnitId) => Partial<EnemyDebuffEffects>): void {
+    this.enemyDebuffSources.push({ source, read })
+  }
+
+  /** The sum of every registered source's effects on `enemy` (`registerEnemyDebuffs`); 0s when none. */
+  enemyDebuffs(enemy: UnitId): EnemyDebuffEffects {
+    const out: EnemyDebuffEffects = { vulnerability: 0, defReduction: 0, resReduction: 0 }
+    for (const { source, read } of this.enemyDebuffSources) {
+      const e = read(enemy)
+      for (const k of ['vulnerability', 'defReduction', 'resReduction'] as const) {
+        const v = e[k] ?? 0
+        if (!Number.isFinite(v)) throw new Error(`enemyDebuffs: ${source} gave ${k} ${v} on ${enemy}`)
+        out[k] += v
+      }
+    }
+    return out
+  }
+
+  /** The sources registered with `registerEnemyDebuffs`, for run notes. */
+  get enemyDebuffSourceNames(): string[] {
+    return this.enemyDebuffSources.map((s) => s.source)
   }
 
   /**

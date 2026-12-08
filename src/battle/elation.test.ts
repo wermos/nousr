@@ -13,6 +13,8 @@ import {
   AHA_ID,
   CB_MODIFIER_PREFIX,
   CERTIFIED_BANGER_TURNS,
+  LAUGHTER,
+  laughterHit,
   PUNCHLINE_PER_ELATION_CHARACTER,
   START_CERTIFIED_BANGER,
   type AhaInstant,
@@ -124,7 +126,7 @@ function setup(members: MemberSetup[], extra: Partial<BattleSetup> = {}) {
   })
   const events: Array<{ type: string, payload: unknown }> = []
   const record = <K extends keyof EngineEvents>(type: K) => battle.timeline.bus.on(type, (payload) => events.push({ type, payload }))
-  for (const type of ['punchlineChanged', 'ahaInstantStarted', 'elationSkillStarted', 'ahaInstantEnded', 'certifiedBangerGained', 'actionUsed', 'turnStart'] as const) record(type)
+  for (const type of ['punchlineChanged', 'ahaInstantStarted', 'elationSkillStarted', 'ahaInstantEnded', 'certifiedBangerGained', 'actionUsed', 'turnStart', 'letThereBeLaughter'] as const) record(type)
   return { battle, requests, events }
 }
 
@@ -456,12 +458,96 @@ describe('the Punchline pool', () => {
     expect(used(1, 21)).toBe(false)
   })
 
-  it('with no character able to use an Elation Skill, Aha warns ("Let There Be Laughter" is not modelled) and still consumes the pool', () => {
-    const { battle, events } = setup([member('e1', testKit('Elation', { noSkill: true }), 100)], { cycles: 1 })
+  it('with no character able to use an Elation Skill, Aha uses "Let There Be Laughter" (not an Aha Instant) and consumes the pool', () => {
+    const { battle, events } = setup([member('e1', testKit('Elation', { noSkill: true }), 100), member('h', testKit('Hunt'), 90)], { cycles: 1, enemyCount: 2 })
+    // A memosprite of h's (not on the timeline): an ally unit the hits can land on; its Energy goes to h (READING, KE2).
+    battle.addMemosprite({ id: 'h.m', owner: 'h', name: 'x', maxHp: 1_000_000, baseAggro: 4, takeTurn: () => undefined })
+    battle.registerEnemyDebuffs('test', () => ({ vulnerability: 0.32, defReduction: 0.1, resReduction: 0.05 }))
+    const [a, b] = battle.enemies.ids as [string, string]
+    let hpAtAhaTurn = 0
+    const hpDrop: number[] = []
+    battle.timeline.bus.on('turnStart', (t) => {
+      if (t.unit !== AHA_ID) return
+      hpAtAhaTurn = battle.enemies.hp(a)
+      // b is broken when the hits land.
+      battle.enemies.reduceToughness(b, 1e9)
+    })
+    battle.timeline.bus.on('letThereBeLaughter', () => hpDrop.push(hpAtAhaTurn - battle.enemies.hp(a)))
     const result = battle.run()
-    expect(result.warnings.map((w) => w.code)).toContain('elation-not-modelled')
+    expect(result.warnings.map((w) => w.code)).not.toContain('elation-not-modelled')
+    expect(ofType(events, 'ahaInstantStarted')).toEqual([])
+    expect(ofType(events, 'ahaInstantEnded')).toEqual([])
+    const laughs = ofType(events, 'letThereBeLaughter')
+    expect(laughs.length).toBeGreaterThan(0)
+    const first = laughs[0]!
+    // The one Elation character's 1 Punchline from the battle start.
+    expect(first).toMatchObject({ kind: 'natural', source: undefined, punchline: 1 })
+    // Two enemies (weak to everything: Quantum RES 0), level 95: 2.5 expected enemy hits each, with the registered debuffs.
+    const hit = (broken: boolean) =>
+      laughterHit({ attackerLevel: 95, enemyLevel: 95, punchline: 1, res: 0, vulnerability: 0.32, defReduction: 0.1, resReduction: 0.05, broken })
+    expect(first.enemyDamage[a]).toBeCloseTo(2.5 * hit(false), 6)
+    expect(first.enemyDamage[b]).toBeCloseTo(2.5 * hit(true), 6)
+    expect(hpDrop[0]).toBeCloseTo(2.5 * hit(false), 6)
+    // Three ally units alive (e1, h, h.m): 5 / 3 expected hits each, x 2 Energy (Energy Regeneration Rate 0); h.m's go to h.
+    expect(first.allyEnergy.e1).toBeCloseTo(10 / 3, 9)
+    expect(first.allyEnergy.h).toBeCloseTo(20 / 3, 9)
+    expect(Object.keys(first.allyEnergy).sort()).toEqual(['e1', 'h'])
     const consumed = ofType(events, 'punchlineChanged').filter((c) => c.reason === 'consume')
-    expect(consumed.length).toBeGreaterThan(0)
+    expect(consumed.length).toBe(laughs.length)
+    // Refilled with 1 per Elation character after it.
+    expect(battle.elation.punchline).toBe(1)
+    // No Certified Banger for it: only the battle start's state.
+    expect(ofType(events, 'certifiedBangerGained')).toHaveLength(1)
+  })
+
+  it('an extra turn with no participant is "Let There Be Laughter" at the fixed amount and consumes nothing', () => {
+    const { battle, events } = setup([member('h', testKit('Hunt'), 90)], { cycles: 1 })
+    battle.elation.gainPunchline(5)
+    battle.elation.grantAhaExtraTurn({ fixedPunchline: 20, source: 'test' })
+    battle.run()
+    const laughs = ofType(events, 'letThereBeLaughter')
+    expect(laughs[0]).toMatchObject({ kind: 'extra', source: 'test', punchline: 20 })
+    const consumed = ofType(events, 'punchlineChanged').filter((c) => c.reason === 'consume')
+    expect(consumed.map((c) => [c.at, c.before])).toEqual(laughs.filter((l) => l.kind === 'natural').map((l) => [l.at, 5]))
+  })
+})
+
+describe('"Let There Be Laughter": one hit', () => {
+  // Aha at the stage's level 95 (base 9398.516, DEF 0.5) on Hoolay (Quantum RES 20%, unbroken): the game's own numbers.
+  const hoolay = { attackerLevel: 95, enemyLevel: 95, res: 0.2, defReduction: 0, resReduction: 0, broken: false }
+  it('reproduces the MoC 1036 Node 1 numbers seen in game to the unit', () => {
+    // The user's recording: Punchline 20, Figment (3 stacks) 12% + Umbra Devourer 20%.
+    expect(Math.floor(laughterHit({ ...hoolay, punchline: 20, vulnerability: 0.32 }))).toBe(18_551)
+    // Showcases: P 35 with Figment + Rin's Ultimate; P 20 with Figment alone.
+    expect(Math.floor(laughterHit({ ...hoolay, punchline: 35, vulnerability: 0.32 }))).toBe(21_924)
+    expect(Math.floor(laughterHit({ ...hoolay, punchline: 20, vulnerability: 0.12 }))).toBe(15_740)
+    // 3 hits at P 30 (32%): 62,520 in game, the model 3 x 20,842 = 62,526 (0.01% over, not explained; P 30 is itself a reading
+    // of that run: the showcase did not list the Archer Ultimate's +5).
+    expect(Math.abs(3 * Math.floor(laughterHit({ ...hoolay, punchline: 30, vulnerability: 0.32 })) - 62_520)).toBeLessThanOrEqual(6)
+  })
+
+  it('scales with level, DEF and RES reduction, weakness and Break as an Elation hit does', () => {
+    const base = laughterHit({ ...hoolay, punchline: 0, vulnerability: 0 })
+    expect(base).toBeCloseTo(9398.516 * 3 * 0.5 * 0.8 * 0.9, 6)
+    expect(laughterHit({ ...hoolay, punchline: 0, vulnerability: 0, broken: true })).toBeCloseTo(base / 0.9, 6)
+    expect(laughterHit({ ...hoolay, punchline: 0, vulnerability: 0, res: 0 })).toBeCloseTo(base / 0.8, 6)
+    expect(laughterHit({ ...hoolay, punchline: 0, vulnerability: 0, resReduction: 0.1 })).toBeCloseTo((base / 0.8) * 0.9, 6)
+    expect(laughterHit({ ...hoolay, punchline: 0, vulnerability: 0, defReduction: 0.5 })).toBeCloseTo((base / 0.5) * (115 / (115 * 0.5 + 115)), 6)
+    expect(laughterHit({ ...hoolay, punchline: 0, vulnerability: 0, attackerLevel: 80, enemyLevel: 80 })).toBeCloseTo(7535.107 * 3 * 0.5 * 0.8 * 0.9, 6)
+    expect(LAUGHTER).toMatchObject({ hits: 10, allyOdds: 0.5, enemyOdds: 0.5, multiple: 3, allyDamage: 1, allyEnergy: 2, element: 'Quantum' })
+  })
+})
+
+describe('Battle.enemyDebuffs (for hits no character makes)', () => {
+  it('sums the registered sources per enemy and stops on an invalid number', () => {
+    const { battle } = setup([member('a', testKit('Hunt'), 100)])
+    const enemy = battle.enemies.ids[0]!
+    battle.registerEnemyDebuffs('one', () => ({ vulnerability: 0.2 }))
+    battle.registerEnemyDebuffs('two', (id) => ({ vulnerability: id === enemy ? 0.12 : 0, defReduction: 0.1 }))
+    expect(battle.enemyDebuffs(enemy)).toEqual({ vulnerability: 0.2 + 0.12, defReduction: 0.1, resReduction: 0 })
+    expect(battle.enemyDebuffSourceNames).toEqual(['one', 'two'])
+    battle.registerEnemyDebuffs('bad', () => ({ resReduction: Number.NaN }))
+    expect(() => battle.enemyDebuffs(enemy)).toThrow(/bad gave resReduction NaN/)
   })
 })
 
@@ -474,6 +560,41 @@ describe('Skill Points consumed from an offset resource', () => {
     expect(seen).toEqual([{ by: 'e1', requested: -1, delta: -1, before: 3, after: 3, at: 0, offset: 'thrill' }])
     expect(battle.skillPoints).toBe(3)
     expect(() => battle.consumeSkillPointOffset(0, 'e1', 'thrill')).toThrow(/positive/)
+  })
+})
+
+describe('Survival of the Fittest with no Elation character (assumption EG3, settled; framework ledger 127)', () => {
+  it('Ultimates gain 5 Punchline; Aha (SPD 80) joins with a full gauge and its turns, natural and the cycle-start extra at 20, are "Let There Be Laughter"', () => {
+    const kit = testKit('Hunt', { ultCost: 50 })
+    const policy: Rule[] = [{ unit: 'h', use: 'ultimate', when: [] }, { unit: 'h', use: 'basic', when: [] }]
+    const { battle, events } = setup([member('h', kit, 100)], {
+      policy,
+      cycles: 3,
+      start: { energy: 1, skillPoints: 3, techniques: false },
+      period: SurvivalOfTheFittest,
+    })
+    battle.run()
+    expect(ofType(events, 'ahaInstantStarted')).toEqual([])
+    const gains = ofType(events, 'punchlineChanged').filter((c) => c.reason === 'gain')
+    const ults = ofType(events, 'actionUsed').filter((a) => a.kind === 'ultimate')
+    expect(ults.length).toBeGreaterThan(0)
+    expect(gains.map((g) => [g.source, g.delta])).toEqual(ults.map(() => ['h', 5]))
+    const laughs = ofType(events, 'letThereBeLaughter')
+    const natural = laughs.filter((l) => l.kind === 'natural')
+    const extra = laughs.filter((l) => l.kind === 'extra')
+    // The first natural turn: 10,000 / 80 = 125 AV after the first gain (the battle's first Ultimate).
+    expect(natural[0]!.at).toBeCloseTo(gains[0]!.at + 125, 9)
+    // Cycles 2 and 3 open with the period's extra turn at a fixed 20, which consumes nothing.
+    expect(extra.map((l) => [l.punchline, l.source])).toEqual([[20, 'period'], [20, 'period']])
+    const consumes = ofType(events, 'punchlineChanged').filter((c) => c.reason === 'consume')
+    expect(consumes.map((c) => c.at)).toEqual(natural.filter((l) => l.punchline > 0).map((l) => l.at))
+    for (const l of laughs) {
+      // 5 expected ally hits x 2 Energy, up to the cap.
+      expect(l.allyEnergy.h).toBeGreaterThan(0)
+      expect(l.allyEnergy.h).toBeLessThanOrEqual(10)
+    }
+    // No Elation character: nothing refills the pool.
+    expect(gains.every((g) => g.source === 'h')).toBe(true)
   })
 })
 

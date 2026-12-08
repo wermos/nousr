@@ -78,7 +78,7 @@ function run(enemy: EnemySpec, cycles: number, member = ally(100, false)) {
 const rageOf = (b: Battle, e: string) => (b as unknown as { enemyMechanics: { rageOf(e: string): { raging: boolean, ownerRaging: boolean, irate: number, count: number } | undefined } }).enemyMechanics.rageOf(e)
 
 const rage = (over: Partial<RageState> = {}): RageState => ({
-  kind: 'rage-state', triggerAttacks: 3, spdPct: [0.5], pattern: ['r1', 'r2'], countdownSpd: 40, summonTimerDelay: 0, summonsExtraActions: 0, ...over,
+  kind: 'rage-state', triggerAttacks: 3, spdPct: [0.5], pattern: ['r1', 'r2'], countdownSpd: 40, summonTimerAfterCountdown: 0.1, summonsExtraActions: 0, ...over,
 })
 
 describe('rage-state', () => {
@@ -222,19 +222,28 @@ describe('rage-state', () => {
     expect(rageOf(b, 'enemy1')!.irate).toBeLessThan(8)
   })
 
-  it('the summon timer is pushed back by summonTimerDelay when the rage starts', () => {
+  it('the summon timer next turn is SET to summonTimerAfterCountdown AV after the countdown first turn (framework ledger 128)', () => {
     const [a, r1] = [atk('a'), atk('r1')]
     const wolf: EnemySpec = { profile: { id: 'wolf', level: 95, atk: 100, spd: 1, hp: 1e9, toughness: 90, res: 0.2, controlRes: 0, attacks: [atk('bite')], pattern: [atk('bite')] }, name: 'wolf', weaknesses: ['Fire'], rank: 'minion' }
-    const at = (delay: number) => {
-      const timer: EnemyInteraction = { kind: 'summon-timer', spd: 100, count: 1, actsOnPhaseChange: false, actsAtOnce: false, phases: [{ phase: 1, summons: [{ keys: ['wolf'], odds: [1], delay: 1 }] }] }
-      const { b } = run(boss([a, r1], [a], [rage({ triggerAttacks: 1, pattern: ['r1'], summonTimerDelay: delay, countdownSpd: 1 }), timer], { summons: [{ spec: wolf, count: 1 }] }, { spd: 200 }), 2)
+    const at = (after: number, timerSpd: number) => {
+      const timer: EnemyInteraction = { kind: 'summon-timer', spd: timerSpd, count: 1, actsOnPhaseChange: false, actsAtOnce: false, phases: [{ phase: 1, summons: [{ keys: ['wolf'], odds: [1], delay: 1 }] }] }
+      const { b } = run(boss([a, r1], [a], [rage({ triggerAttacks: 1, pattern: ['r1'], summonTimerAfterCountdown: after, countdownSpd: 50 }), timer], { summons: [{ spec: wolf, count: 1 }] }, { spd: 200 }), 4)
       const summoned: number[] = []
-      b.timeline.bus.on('turnStart', ({ unit }) => { if (unit === 'enemy1:summon-timer') summoned.push(Math.round(b.timeline.now * 10) / 10) })
+      const countdown: number[] = []
+      b.timeline.bus.on('turnStart', ({ unit }) => {
+        const now = Math.round(b.timeline.now * 10) / 10
+        if (unit === 'enemy1:summon-timer') summoned.push(now)
+        if (unit === 'enemy1:rage-countdown') countdown.push(now)
+      })
       b.run()
-      return summoned[0]
+      return [countdown[0], summoned[0]]
     }
-    // The boss's first attack at AV 50 starts the rage; the timer (SPD 100, due at 100) is pushed back 10% of a gauge: 110.
-    expect([at(0), at(0.1)]).toEqual([100, 110])
+    // The boss's first attack at AV 50 starts the rage; the countdown (SPD 50) acts a full gauge later, at 250. The timer (SPD 100, due
+    // at 100) is moved to 0.1 AV after it: 250.1 (the old reading, a 0.1-gauge delay, gave 110).
+    expect(at(0.1, 100)).toEqual([250, 250.1])
+    expect(at(5, 100)).toEqual([250, 255])
+    // A set, not a delay: a timer due later (SPD 4: at 2,500) comes right after the countdown too.
+    expect(at(0.1, 4)).toEqual([250, 250.1])
   })
 })
 

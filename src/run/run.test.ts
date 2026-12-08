@@ -527,12 +527,14 @@ describe('what cannot be run yet is refused clearly', () => {
     })
 
     it('a team with an Elation-path member runs with the period (Elation is modelled, docs/elation.md)', () => {
-      // An Elation-path stub with no Elation Skill: Aha's turns have no participant, so each warns ("Let There Be Laughter").
+      // An Elation-path stub with no Elation Skill: Aha's turns have no participant, so they are "Let There Be Laughter" (modelled
+      // since 2026-12-09: no warning).
       const elation: Kit = { ...Striker, path: 'Elation' }
       const { scenario, options } = setup(period('moc-2026-11-survival-of-the-fittest'))
       const withElation = { ...options, kits: new Map([['9001', { name: 'Striker', kit: elation }]]) }
       const runs = runScenario(scenario, withElation)
-      expect(runs.every((r) => r.result.warnings.some((w) => w.code === 'elation-not-modelled'))).toBe(true)
+      expect(runs.length).toBeGreaterThan(0)
+      expect(runs.some((r) => r.result.warnings.some((w) => w.code === 'elation-not-modelled'))).toBe(false)
       // The same team with no period runs too (Aha still acts: the team gains Punchline at battle start).
       const none = setup(period(null))
       expect(() => runScenario(none.scenario, { ...none.options, kits: withElation.kits })).not.toThrow()

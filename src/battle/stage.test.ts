@@ -11,6 +11,7 @@ import { VORACITY_PARAMS } from '../stage/stage'
 import type { Corrosion } from '../stage/stage'
 import { Battle, shareBounces } from './battle'
 import type { BattleSetup, MemberSetup } from './battle'
+import { AHA_ID } from './elation'
 import { Enemies, MAX_FIELD } from './enemies'
 import type { EnemySpec, TargetStrategy } from './enemies'
 import { Party } from './party'
@@ -175,6 +176,22 @@ describe('a stage: enemies die and waves follow', () => {
     expect(result.stage!.overkill).toBeCloseTo(500, 9)
     expect(result.totalDamage).toBe(4000)
     expect(result.stage!.enemies.map((e) => [e.id, e.wave, e.hp, e.defeatedAt])).toEqual([['enemy1', 1, 0, 300], ['enemy2', 2, 0, 400]])
+  })
+
+  it('MoC: Aha keeps its gauge at the wave change (the 1036 Node 1 6-cost showcase), and "Let There Be Laughter" hits the new wave', () => {
+    // a (SPD 100) clears wave 1 at AV 100. Aha (SPD 80, no Elation character) joined at 0 with 1 Punchline: 100 of its 125 waited.
+    const { b, events } = stageBattle([[spec('first', 1000)], [spec('second', 2000)]])
+    b.elation.gainPunchline(1)
+    const gauges: number[] = []
+    b.timeline.bus.on('waveStarted', () => gauges.push(b.timeline.gauge('a'), b.timeline.gauge(AHA_ID)), { priority: -1 })
+    const laughs: number[] = []
+    b.timeline.bus.on('letThereBeLaughter', (l) => laughs.push(l.at))
+    const result = b.run()
+    expect(gauges).toEqual([10_000, 2_000])
+    // Aha acts at 125 (not 100 + 125) and its 5 expected hits (about 10,300 each at Quantum RES 20%) defeat the new wave.
+    expect(laughs).toEqual([125])
+    expect(events).toEqual(['defeated enemy1', 'wave 2: enemy2', 'defeated enemy2', 'cleared'])
+    expect(result.stage).toMatchObject({ cleared: true, clearedAt: 125 })
   })
 
   it('MoC: a new wave starts every gauge and the cycle in progress over (recording 21.56.14.24, ledger row 41)', () => {

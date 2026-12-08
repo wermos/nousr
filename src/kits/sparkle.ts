@@ -170,6 +170,9 @@ export const Sparkle: Kit = {
     const alive = () => !party.get(me).downed
     // A downed Sparkle leaves the timeline and her modifiers with her (`Timeline.removeUnit`), Figment included.
     const figment = () => modifiers.get(me, FIGMENT_MODIFIER)?.stacks ?? 0
+    // Figment for hits no character makes (the MoC period's Let There Be Laughter): all enemies take the DMG-taken boost. Cipher (per
+    // attacker) and E2 (DEF ignore, Fribbels files it on the attacker) are left out of it.
+    battle.registerEnemyDebuffs(`${me} Figment`, () => ({ vulnerability: figment() * (s.figmentPerStack + figmentDelta) }))
     /** True while the Skill reads her CRIT DMG for its snapshot: her own Skill boost is left out of that reading. */
     let snapshotting = false
     const holdsSkill = (ally: string) => !(snapshotting && ally === me) && modifiers.has(ally, SKILL_MODIFIER)
