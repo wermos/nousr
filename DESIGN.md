@@ -158,6 +158,15 @@ Consequence of S6 to keep in mind: with an enemy profile, effects that trigger o
   from the hit, the run result carries a warning naming the attacker, the hit, the tied enemies, each one's
   price and the battle time, so it cannot change numbers silently. The rule itself still needs a decision.
 
+- **Pure Fiction's Concordant Truce and Surging Grit** (`src/modes/pureFiction.ts` header, APPROXIMATIONS; framework review-harsh F-40).
+  The Truce's 15 hits are spread evenly over the enemies on the field (expected value), deal no toughness, and are priced as a level-80
+  unit's Elation DMG with no CRIT and no DMG boost (IN-GAME CHECK; framework ledger 67 matched within 0.5%). Surging Grit starts at once
+  when the gauge fills; the game inserts it after the action, so the sim's comes up to one action early (slightly optimistic).
+- **Hits no kit prices** (enemy helpers' and death blasts' DMG, an enemy's own Toughness-layer Break DMG: `plainHit` in
+  `src/battle/enemyMechanics.ts`) use DEF at equal levels (x0.5 less any DEF reduction), the target's RES and the DMG-taken rules
+  that hold for any attacker; ally debuffs are attacker-side buffs in the kernel and are not in them. About right for level-matched
+  endgame enemies, off for level gaps. (Apocalyptic Shadow's Steadfast Safeguard and timer: `src/modes/apocalypticShadow.ts` header.)
+
 ## Open questions
 
 **In-game checks for Smitty.** Each is implemented one way and marked `IN-GAME CHECK:` in the code. The working to-do
