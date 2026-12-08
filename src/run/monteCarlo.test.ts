@@ -39,6 +39,7 @@ describe('aggregate', () => {
     waves: [{ wave: 1, clearedAt: 50 }, { wave: 2, ...(clearedAt !== undefined && { clearedAt }) }],
     bossHp: [{ cycle: 1, at: 150, enemy: 'boss', hp: bossHp }],
     draws: 10,
+    keptExpected: 0,
   })
 
   it('clear AV over the cleared seeds only, the clear-cycle histogram, cleared share, boss HP per cycle end', () => {

@@ -294,6 +294,15 @@ describe('kits\' random-target groups (K17), drawn', () => {
     }
   })
 
+  it('leaves a group whose chances sum above 1 (a chance-weighted attack) in expected value and counts it', () => {
+    // Anaxa's extra Skill at weight 0.5: each enemy carries 0.5 x the chance the Skill reaches it (1 for all three here): sum 1.5.
+    const parts: HitPart[] = ['e1', 'e2', 'e3'].map((target) => ({ shape: 'single', target, scaling: 0.35, hit: 0, random: { hits: 1, chance: 0.5, group: 'skill' } }))
+    const draws = new RandomDraws(1)
+    expect(realizeRandomGroups(parts, 'e1', draws, 'test')).toEqual(parts)
+    expect(draws.keptExpected).toBe(1)
+    expect(draws.count).toBe(0)
+  })
+
   it('refuses parts of one group with different hit counts', () => {
     const parts: HitPart[] = [
       { shape: 'single', target: 'e1', scaling: 1, hit: 0, random: { hits: 2, chance: 0.5 } },

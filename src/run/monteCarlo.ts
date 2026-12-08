@@ -16,6 +16,7 @@ export const MONTE_CARLO_DRAWS = [
 export const MONTE_CARLO_NOT_DRAWN = [
   'whether a proc happens (an attack with a chance; Top Loot Box trigger odds)',
   "kit-side random choices (Top Loot Box effect, Sparxie's gifts)",
+  "random-target groups whose chances sum above 1 (a chance-weighted attack: Anaxa's extra Skill; counted per seed as kept_expected)",
   'debuff chances (K22 states)',
   'crits (decision 3)',
   'enemy targeting of allies (by aggro; see --death-risk)',
@@ -42,6 +43,8 @@ export interface SeedRun {
   bossHp: BossHpPoint[]
   /** Random numbers the battle drew. */
   draws: number
+  /** Random-target groups the battle left in expected value (`RandomDraws.keptExpected`). */
+  keptExpected: number
 }
 
 /** Mean, spread and percentiles of a quantity over the seeds that have it. */
@@ -89,7 +92,7 @@ export function runSeed(setup: BattleSetup, seed: number): SeedRun {
   const battle = new Battle({ ...setup, random: { seed } })
   const bossHp = watchBosses(battle)
   const result = battle.run()
-  return seedRun(seed, result, bossHp, battle.random?.count ?? 0)
+  return seedRun(seed, result, bossHp, battle.random?.count ?? 0, battle.random?.keptExpected ?? 0)
 }
 
 /** Records every boss's HP fraction at each cycle end of a stage battle (call before `run`; reads only, changes nothing). */
@@ -106,7 +109,7 @@ export function watchBosses(battle: Battle): BossHpPoint[] {
 }
 
 /** What the aggregation reads from one battle. */
-export function seedRun(seed: number | null, result: BattleResult, bossHp: BossHpPoint[], draws: number): SeedRun {
+export function seedRun(seed: number | null, result: BattleResult, bossHp: BossHpPoint[], draws: number, keptExpected = 0): SeedRun {
   const stage = result.stage
   return {
     seed,
@@ -118,6 +121,7 @@ export function seedRun(seed: number | null, result: BattleResult, bossHp: BossH
     waves: (stage?.waves ?? []).map((w) => ({ wave: w.wave, ...(w.clearedAt !== undefined && { clearedAt: w.clearedAt }), ...(w.cycle !== undefined && { cycle: w.cycle }) })),
     bossHp,
     draws,
+    keptExpected,
   }
 }
 

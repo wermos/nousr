@@ -124,6 +124,7 @@ export interface ResultSeedRun {
   waves: { wave: number, cleared_at?: number, cycle?: number }[]
   boss_hp: { cycle: number, at: number, enemy: string, hp: number }[]
   draws: number
+  kept_expected: number
 }
 
 export interface ResultMonteCarlo {

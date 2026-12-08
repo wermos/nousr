@@ -206,6 +206,7 @@ function resultSeedRun(r: SeedRun): ResultSeedRun {
     waves: r.waves.map((w) => ({ wave: w.wave, ...(w.clearedAt !== undefined && { cleared_at: w.clearedAt }), ...(w.cycle !== undefined && { cycle: w.cycle }) })),
     boss_hp: r.bossHp.map((p) => ({ cycle: p.cycle, at: p.at, enemy: p.enemy, hp: p.hp })),
     draws: r.draws,
+    kept_expected: r.keptExpected,
   }
 }
 

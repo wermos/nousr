@@ -264,7 +264,7 @@
       "type": "object",
       "additionalProperties": false,
       "description": "One battle as the Monte Carlo summary reads it; seed null is the expected-value battle.",
-      "required": ["seed", "total", "waves", "boss_hp", "draws"],
+      "required": ["seed", "total", "waves", "boss_hp", "draws", "kept_expected"],
       "properties": {
         "seed": { "type": ["integer", "null"] },
         "total": { "type": "number" },
@@ -295,7 +295,8 @@
             }
           }
         },
-        "draws": { "type": "integer", "minimum": 0 }
+        "draws": { "type": "integer", "minimum": 0 },
+        "kept_expected": { "type": "integer", "minimum": 0, "description": "Random-target groups left in expected value (chances summing above 1: a chance-weighted attack)." }
       }
     },
 

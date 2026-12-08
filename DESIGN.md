@@ -756,7 +756,10 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   only), clear cycle (with its histogram), mode points (PF / AS), each wave's clear AV, and each boss's HP fraction at every cycle end
   (`cycleEnd`; 0 once defeated). The expected-value run stays the run's main result, so one file shows both. Per-seed rows are kept
   (`per_seed`) for scripts.
-- **Fail fast.** A drawn multiple goes through the same checks as any part (finite, 0 or more); a group whose chances sum above 1, a
+- **Groups that are not one hit's choices.** A group whose choice chances sum above 1 is a chance-weighted attack, not disjoint
+  choices (Anaxa's extra Skill marks each enemy with "weight x the chance the Skill reaches it"); it stays expected value, like any
+  proc, and each seed counts such groups (`kept_expected`).
+- **Fail fast.** A drawn multiple goes through the same checks as any part (finite, 0 or more); a non-finite chance, a
   group whose parts give different hit counts, a negative or infinite hit count, or a seed that is not a whole number is an error. A
   group of 0 hits deals nothing (its choice parts and riders are dropped).
 - **Tests.** `src/battle/randomDraws.test.ts` (seed determinism, mean of many seeds of a bounce on a profile = expected value within

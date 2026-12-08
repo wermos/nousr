@@ -14,6 +14,11 @@ export class RandomDraws {
   private readonly next: () => number
   /** How many numbers were drawn (for the result and for tests). */
   count = 0
+  /**
+   * Random-target groups left in expected value because their chances are not one hit's disjoint choices (they sum above 1: a
+   * chance-weighted attack such as Anaxa's extra Skill, whose parts carry "weight x the chance the Skill reaches it").
+   */
+  keptExpected = 0
 
   constructor(readonly seed: number) {
     if (!Number.isInteger(seed)) throw new Error(`A random seed must be a whole number, got ${seed}`)
@@ -129,7 +134,9 @@ export function drawOnStanding(
  * part then deals its per-hit multiple, `scaling / (hits x chance)`, times the hits it got (adjacent and toughness alike), and is no
  * longer random; a part that got no hit is dropped. A part with chance 0 in the group (a rider on the hit's landing) is scaled by the
  * hits that landed on its target over the expected hits there; a rider whose target no choice part aims at is left as it was.
- * Parts outside any group and bounce parts are returned unchanged. `primary` resolves a part without a target.
+ * Parts outside any group and bounce parts are returned unchanged. `primary` resolves a part without a target. A group whose
+ * choice chances sum above 1 is not one hit's disjoint choices (a chance-weighted attack: Anaxa's extra Skill marks each enemy with
+ * "weight x the chance the Skill reaches it"); it is left in expected value and counted in `draws.keptExpected`.
  */
 export function realizeRandomGroups(
   parts: readonly HitPart[],
@@ -163,6 +170,13 @@ export function realizeRandomGroups(
       continue
     }
     const chances = choices.map((i) => parts[i]!.random!.chance)
+    for (const c of chances) {
+      if (!Number.isFinite(c)) throw new Error(`${describe}: random group "${key}" has a part with chance ${c}`)
+    }
+    if (chances.reduce((a, b) => a + b, 0) > 1 + 1e-9) {
+      draws.keptExpected++
+      continue
+    }
     const got = new Array<number>(choices.length).fill(0)
     for (const w of hitWeights(hits)) {
       const pick = draws.choose(chances)
