@@ -356,3 +356,86 @@ describe('retaliation, negative HP, a charge state\'s entry attack', () => {
     expect(r.b.enemies.useAttack('enemy1', 'boom', { unblockable: true })).toBe(true)
   })
 })
+
+// Shared states (local fork 2026-12-08): the Pheasants' Hemotort Resonance. Monster_W4_Turkey_00_AI: Resonance (Skill02) when the caster
+// lacks MMonster_W4_Turkey_00_Skill02_Power, else Graze (Skill01, 280%). Skill02_Phase02 gives Power to every Pheasant lacking it; it
+// ends only on a break (OnBeingBreak RemoveSelfModifier). Skill01_Phase02: each OTHER Pheasant with Power that can act (no STAT_CTRL /
+// DisableAction / Break) assists, at most 4: one more hit of Skill01[1] = 120% on the same target, SPHitRatio 0.4.
+describe('a shared state (Hemotort Resonance)', () => {
+  const res = atk('res', { target: 'none' })
+  const graze = atk('graze', { multiplier: 2.8, energy: 10 })
+  const pheasant = (max = 4): EnemySpec => boss([graze, res], {
+    name: 'pheasant',
+    sharedStates: { resonance: { name: 'Hemotort Resonance', enteredBy: 'res', endsOnBreak: true, assist: { attack: 'graze', multiplier: 1.2, max, energyRatio: 0.4 } } },
+  }, { pattern: [{ ...atk('step', { target: 'none' }), branch: { when: 'holds-state', state: 'resonance', then: graze, else: res } }], toughness: 1e6 })
+  /** Each enemy action as "AV enemy attack", and each Graze's DMG to the ally and the Energy it gave. */
+  const run = (specs: EnemySpec[], cycles: number, hook?: (b: Battle, e: { enemy: string, attack: string }) => void) => {
+    const { b } = battle(specs[0]!, cycles, { stage: { id: 'pressure', waves: [specs], targeting: 'highest-hp' } })
+    const acts: string[] = []
+    const hits: { dmg: number, energy: number }[] = []
+    let before = 0
+    b.timeline.bus.on('enemyAction', (e) => {
+      acts.push(`${Math.round(b.timeline.now)} ${e.enemy} ${e.attack}`)
+      hook?.(b, e)
+    })
+    b.timeline.bus.on('enemyAttack', () => { before = b.party.get('a').energy })
+    b.timeline.bus.on('allyHit', (e) => hits.push({ dmg: e.damage, energy: b.party.get('a').energy - before }))
+    b.run()
+    return { b, acts, hits }
+  }
+
+  it('the first to act enters it for every one of its kind; then all Graze, each joined by the other holders (120% each)', () => {
+    const { acts, hits } = run([pheasant(), pheasant()], 2)
+    // AV 100: enemy1 lacks it -> Resonance (both get it); enemy2 holds it -> Graze. AV 200: both Graze.
+    expect(acts.filter((a) => a.startsWith('100') || a.startsWith('200'))).toEqual(['100 enemy1 res', '100 enemy2 graze', '200 enemy1 graze', '200 enemy2 graze'])
+    // ATK 100 on an ally without DEF: (280% + 1 assist x 120%) x 100 = 400; Energy 10 + 1 x 0.4 x 10 = 14.
+    expect(hits[0]!.dmg).toBeCloseTo(400, 6)
+    expect(hits[0]!.energy).toBeCloseTo(14, 6)
+  })
+
+  it('assists count at most `max` other holders, and none of another kind', () => {
+    const other: EnemySpec = { ...pheasant(), name: 'other' }
+    const { hits } = run([pheasant(1), pheasant(1), pheasant(1), other], 1)
+    // 2 other Pheasants hold it but max 1: 280% + 120% = 400 (the "other" kind enters its own state with its own Resonance).
+    expect(hits[0]!.dmg).toBeCloseTo(400, 6)
+    // Another kind's Resonance does not reach a Pheasant: it uses its own.
+    const mixed = run([other, pheasant()], 1)
+    expect(mixed.acts.slice(0, 2)).toEqual(['100 enemy1 res', '100 enemy2 res'])
+  })
+
+  it('a Frozen holder does not assist (STAT_CTRL)', () => {
+    const { hits } = run([pheasant(), pheasant()], 1, (b, e) => {
+      if (e.enemy === 'enemy2' && e.attack === 'graze') b.enemies.freeze('enemy1')
+    })
+    expect(hits[0]!.dmg).toBeCloseTo(280, 6)
+  })
+
+  it('a Weakness Break ends it for that one only; a broken holder does not assist, and it uses Resonance again', () => {
+    const { acts, hits } = run([pheasant(), pheasant()], 3, (b, e) => {
+      if (e.enemy !== 'enemy2' || e.attack !== 'graze' || b.timeline.now > 150) return
+      // A break as the battle applies one: the bar emptied, then `weaknessBroken`.
+      b.enemies.reduceToughness('enemy1', 2e6)
+      b.timeline.bus.emit('weaknessBroken', { enemy: 'enemy1', attacker: 'a', element: 'Fire', at: b.timeline.now, cycle: b.timeline.cycle })
+    })
+    // enemy1 broken as enemy2's Graze starts (after enemy1's Resonance): enemy2 still holds it and Grazes alone (280).
+    expect(acts[1]).toBe('100 enemy2 graze')
+    expect(hits[0]!.dmg).toBeCloseTo(280, 6)
+    // enemy1 lost it at the break: its next action is Resonance again.
+    expect(acts.filter((a) => a.includes('enemy1'))[1]).toMatch(/enemy1 res$/)
+  })
+
+  it('a holder broken or frozen at the Resonance does not get it (the ability aborts on Break / STAT_CTRL)', () => {
+    // enemy2 broken as enemy1 starts its Resonance: enemy2 lacks it after, so its own next action is Resonance.
+    const { acts } = run([pheasant(), pheasant()], 1, (b, e) => {
+      if (e.enemy !== 'enemy1' || e.attack !== 'res' || b.timeline.now > 150) return
+      b.enemies.reduceToughness('enemy2', 2e6)
+      b.timeline.bus.emit('weaknessBroken', { enemy: 'enemy2', attacker: 'a', element: 'Fire', at: b.timeline.now, cycle: b.timeline.cycle })
+    })
+    expect(acts.filter((a) => a.includes('enemy2'))[0]).toMatch(/enemy2 res$/)
+    // Frozen at the Resonance: it skips its frozen turn, and its first action after is Resonance.
+    const frozen = run([pheasant(), pheasant()], 2, (b, e) => {
+      if (e.enemy === 'enemy1' && e.attack === 'res' && b.timeline.now < 150) b.enemies.freeze('enemy2')
+    })
+    expect(frozen.acts.filter((a) => a.includes('enemy2'))[0]).toMatch(/enemy2 res$/)
+  })
+})

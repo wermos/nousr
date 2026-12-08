@@ -191,6 +191,8 @@ export interface EnemySpec {
    * Weakness Break). Measured: framework ledger 89, docs/in-game-checks.md TL3.
    */
   shieldToughness?: Readonly<Record<string, number>>
+  /** States its kind shares, by key (`SharedState`). */
+  sharedStates?: Readonly<Record<string, SharedState>>
   /** An extra action every turn, after its own (the game's OneMorePerTurn with an "if OneMore" decision: the Guide's Skill01). */
   perTurn?: EnemyAttack
   /**
@@ -233,6 +235,24 @@ export interface EnemySpec {
 export interface LockOn {
   attacks: readonly EnemyAttack[]
   spdPct: number
+}
+
+/**
+ * A state an enemy kind shares (`EnemySpec.sharedStates`; local fork 2026-12-08, stage `shared_state`): using `enteredBy` puts every
+ * enemy on the field of the same kind (the same stage key) that lacks it and is neither Weakness Broken nor Frozen into the state,
+ * until it is Weakness Broken (`endsOnBreak`);
+ * nothing else ends it. Its AI reads it with a "holds=<state>?a:b" branch step. `assist`: the holder's `attack` deals `multiplier` x
+ * ATK more to its target for every OTHER holder on the field that can act (not Weakness Broken, not Frozen), at most `max` of them,
+ * each such hit giving the ally `energyRatio` x the attack's Energy. Hemotort Resonance (Monster_W4_Turkey_00_Ability.json:
+ * Skill02_Phase02 adds MMonster_W4_Turkey_00_Skill02_Power to every Pheasant lacking it, OnBeingBreak RemoveSelfModifier;
+ * Skill01_Phase02: every other Pheasant with Power and without STAT_CTRL / DisableAction / Break assists, up to 4, each assist one
+ * more hit of Skill01[1], SPHitRatio 0.4).
+ */
+export interface SharedState {
+  name: string
+  enteredBy: string
+  endsOnBreak: boolean
+  assist?: { attack: string, multiplier: number, max: number, energyRatio: number }
 }
 
 /** A OneMorePerTurn holder's extra actions every turn (`EnemySpec.oneMorePerTurn`). */
@@ -421,6 +441,8 @@ export class Enemies {
   private readonly settleHooks: (() => void)[] = []
   /** Per enemy with a lock-on in progress (`EnemySpec.lockOn`): the attacks it still has to use. */
   private readonly lockQueue = new Map<UnitId, EnemyAttack[]>()
+  /** Per enemy: the keys of the shared states it holds (`SharedState`). */
+  private readonly sharedHeld = new Map<UnitId, Set<string>>()
   /** Enemies that used a lock-on attack in the turn in progress (one per turn: see `LockOn`). */
   private readonly lockUsed = new Set<UnitId>()
   /** OneMorePerTurn holders whose `stops` attack ended their extra actions (until a `restarts` attack). */
@@ -473,6 +495,9 @@ export class Enemies {
     // A Weakness Break ends a lock-on (the Judge's MMonster_W4_Serpent_01_Charge01: OnBeingBreak RemoveSelfModifier).
     timeline.bus.on('weaknessBroken', ({ enemy }) => {
       if (this.lockQueue.has(enemy)) this.endLock(enemy)
+      // A shared state that ends on a break (Hemotort Resonance: OnBeingBreak RemoveSelfModifier).
+      const held = this.sharedHeld.get(enemy)
+      if (held !== undefined) for (const k of [...held]) if (this.specOf(enemy).sharedStates?.[k]?.endsOnBreak === true) held.delete(k)
     })
   }
 
@@ -1549,7 +1574,9 @@ export class Enemies {
   private decide(enemy: UnitId, step: EnemyAttack, holdsOneMore: boolean): { attack: EnemyAttack, advance: boolean } {
     const b = step.branch
     if (b === undefined) return { attack: this.swapped(enemy, step), advance: true }
-    const yes = b.when === 'first-action' ? holdsOneMore : this.field.length < (b.fieldBelow ?? MAX_FIELD)
+    const yes = b.when === 'first-action' ? holdsOneMore
+      : b.when === 'holds-state' ? this.holdsState(enemy, b.state ?? '')
+        : this.field.length < (b.fieldBelow ?? MAX_FIELD)
     return { attack: yes ? b.then : b.else, advance: b.repeat !== (yes ? 'then' : 'else') }
   }
 
@@ -1564,6 +1591,40 @@ export class Enemies {
     if (!ids.includes(attackId)) return false
     this.turnsTaken.set(enemy, this.requireEnemy(enemy) + 1)
     return true
+  }
+
+  /** Whether the enemy holds its shared state `key` (`SharedState`). */
+  holdsState(enemy: UnitId, key: string): boolean {
+    return this.sharedHeld.get(enemy)?.has(key) === true
+  }
+
+  /** `SharedState.enteredBy`: every enemy of this one's kind on the field that lacks a state this attack enters gets it. */
+  private enterSharedStates(enemy: UnitId, attackId: string): void {
+    const spec = this.specOf(enemy)
+    for (const [key, st] of Object.entries(spec.sharedStates ?? {})) {
+      if (st.enteredBy !== attackId) continue
+      for (const other of this.field) {
+        // The state is given by an ability on each one that aborts on STAT_CTRL / DisableAction / Break (Skill02_Phase02
+        // AbortBehaviorFlags): a broken or frozen one does not get it (recording 06.42.19.30 8:04-8:10: the Pheasant still broken at the
+        // other's Resonance used its own after its recovery).
+        if (this.specOf(other).name !== spec.name || this.isBroken(other) || this.isFrozen(other)) continue
+        let held = this.sharedHeld.get(other)
+        if (held === undefined) this.sharedHeld.set(other, held = new Set())
+        held.add(key)
+      }
+    }
+  }
+
+  /** `SharedState.assist`: how many other holders join this attack (they hold the state and can act), at most `max`; 0 for none. */
+  private assistsFor(enemy: UnitId, attack: EnemyAttack): { count: number, multiplier: number, energyRatio: number } {
+    const spec = this.specOf(enemy)
+    for (const [key, st] of Object.entries(spec.sharedStates ?? {})) {
+      if (st.assist === undefined || st.assist.attack !== attack.id) continue
+      const count = this.field.filter((o) => o !== enemy && this.specOf(o).name === spec.name && this.holdsState(o, key) &&
+        !this.isBroken(o) && !this.isFrozen(o)).length
+      return { count: Math.min(st.assist.max, count), multiplier: st.assist.multiplier, energyRatio: st.assist.energyRatio }
+    }
+    return { count: 0, multiplier: 0, energyRatio: 0 }
   }
 
   /** A failed `conditional` swaps the attack (fewer than `fieldBelow` enemies on the field: the attack itself). */
@@ -1711,6 +1772,7 @@ export class Enemies {
     }
     // Every action, with or without damage (a mechanic entered by one of its skills listens: `TallyState.enteredBy`).
     this.timeline.bus.emit('enemyAction', { enemy, attack: attack.id })
+    this.enterSharedStates(enemy, attack.id)
     if (attack.punchline !== undefined && attack.punchline > 0) this.punchlineSink?.(attack.punchline, enemy)
     if (attack.target === 'none') {
       // A summon turn brings its summons, unless the stage's `skill-summons` says what this skill summons (src/battle/enemyMechanics.ts).
@@ -1728,6 +1790,9 @@ export class Enemies {
 
     const shares = this.shares(enemy)
     const atk = this.profileOf(enemy).atk
+    // Holders of a shared state that join the attack (`SharedState.assist`): each one more hit on the same target.
+    const assist = this.assistsFor(enemy, attack)
+    const extraMain = assist.count * assist.multiplier
     // Work out every ally's share before applying any of it, so an ally downed by this attack
     // does not change what the others take from the same attack.
     const plan = allies.map((ally, i) => {
@@ -1760,13 +1825,13 @@ export class Enemies {
       const main = attack.target === 'aoe' && attack.mainMultiplier !== undefined ? share * (attack.mainMultiplier - attack.multiplier) : 0
       const maxHp = this.party.get(ally).maxHp
       const byMaxHp = (attack.maxHpRatio ?? 0) + (attack.maxHpRatioInState !== undefined && this.inState(enemy) ? attack.maxHpRatioInState : 0)
-      const damage = atk * mitigation * (mainHits * attack.multiplier + adjacentHits * attack.adjacentMultiplier + main) +
+      const damage = atk * mitigation * (mainHits * (attack.multiplier + extraMain) + adjacentHits * attack.adjacentMultiplier + main) +
         maxHp * mitigation * (mainHits * byMaxHp + adjacentHits * (attack.adjacentMaxHpRatio ?? 0))
       const shielded = this.party.shield(ally) > 0
       return { ally, hits: mainHits + adjacentHits, mainHits, damage, shielded, chance: Math.min(1, mainHits + adjacentHits) }
     })
 
-    if (this.timeline.bus.listened('enemyAttackPlanned')) this.emitPlanned(enemy, attack, allies, atk)
+    if (this.timeline.bus.listened('enemyAttackPlanned')) this.emitPlanned(enemy, attack, allies, atk, extraMain)
 
     // "If the target has Shield, reduce this unit's Toughness instead" (`shieldToughness`), in expected value over the main hits: its
     // own reduction (layers cross, its own Break DMG per layer), "not below 1" on the last layer.
@@ -1777,13 +1842,13 @@ export class Enemies {
       if (totalMain > 0 && onShields > 0) this.reduceToughness(enemy, selfToughness * (onShields / totalMain), { floor: 1, by: enemy })
     }
 
-    for (const { ally, hits, damage, chance } of plan) {
+    for (const { ally, hits, mainHits, damage, chance } of plan) {
       if (hits <= 0) continue
       // A memosprite that left earlier in this same attack (its owner downed by an earlier hit) is skipped.
       if (!this.party.has(ally)) continue
       this.party.takeDamage(ally, damage, enemy)
       // A memosprite defeated by this very attack has left the party: it gains no energy.
-      if (this.party.has(ally)) this.party.gainEnergy(ally, hits * attack.energy)
+      if (this.party.has(ally)) this.party.gainEnergy(ally, hits * attack.energy + mainHits * assist.count * assist.energyRatio * attack.energy)
       this.timeline.bus.emit('allyHit', { unit: ally, enemy, attack: attack.id, hits, damage })
       if (attack.dot !== undefined && this.party.has(ally) && !this.party.get(ally).downed) this.addDot(ally, enemy, attack.dot, chance)
       if (attack.allyDelay !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.timeline.delay(ally, attack.allyDelay * chance)
@@ -1795,7 +1860,7 @@ export class Enemies {
    * `enemyAttackPlanned`: what one hit of each kind would deal to each ally, by the same formula `act` uses for its expected-value
    * shares (kept separate so the expected-value numbers do not move by a rounding).
    */
-  private emitPlanned(enemy: UnitId, attack: EnemyAttack, allies: readonly UnitId[], atk: number): void {
+  private emitPlanned(enemy: UnitId, attack: EnemyAttack, allies: readonly UnitId[], atk: number, extraMain = 0): void {
     const forced = this.forcedTargets.get(enemy)
     const byMaxHp = (attack.maxHpRatio ?? 0) + (attack.maxHpRatioInState !== undefined && this.inState(enemy) ? attack.maxHpRatioInState : 0)
     const targets = allies.map((ally): PlannedTarget => {
@@ -1807,7 +1872,7 @@ export class Enemies {
         unit: ally,
         position: m.position,
         aggro: this.party.aggro(ally),
-        main: mitigation * (atk * attack.multiplier + m.maxHp * byMaxHp),
+        main: mitigation * (atk * (attack.multiplier + extraMain) + m.maxHp * byMaxHp),
         adjacent: mitigation * (atk * attack.adjacentMultiplier + m.maxHp * (attack.adjacentMaxHpRatio ?? 0)),
         mainExtra: attack.target === 'aoe' && attack.mainMultiplier !== undefined ? mitigation * atk * (attack.mainMultiplier - attack.multiplier) : 0,
       }

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { ExtraTurns, LockOn, OneMorePerTurn, OwnBreak } from '../battle/enemies'
+import type { ExtraTurns, LockOn, OneMorePerTurn, OwnBreak, SharedState } from '../battle/enemies'
 import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
 import { repoPath } from '../paths'
 import type { Element } from '../scenario/types'
@@ -132,6 +132,8 @@ export interface StageEnemy {
   lockOn: Record<string, LockOn>
   /** The attack with this id on a shielded ally costs it this much Toughness instead (`shield_toughness`). */
   shieldToughness: Record<string, number>
+  /** States its kind shares, by key (`shared_state`; `EnemySpec.sharedStates`). */
+  sharedStates: Record<string, SharedState>
   /** An extra action every turn after its own (`per_turn`). */
   perTurn?: EnemyAttack
   /** A OneMorePerTurn holder's extra actions every turn (`one_more_per_turn`; `EnemySpec.oneMorePerTurn`). */
@@ -251,7 +253,7 @@ const INFORMATIONAL_ATTACK_FIELDS = ['id', 'name', 'target', 'multiplier', 'adja
 const KNOWN_ENEMY_FIELDS = ['id', 'monster_id', 'name', 'rank', 'level', 'hp', 'atk', 'def', 'spd', 'toughness', 'weaknesses', 'res',
   'res_by_element', 'control_res', 'debuff_res', 'effect_res', 'attacks', 'max_phase', 'pattern', 'rotation', 'mechanics', 'passives',
   'notes', 'source', 'summons', 'opening', 'voracity_pattern', 'conditional', 'extra_actions', 'phases', 'interactions', 'extra_turns', 'lock_on',
-  'shield_toughness', 'per_turn', 'one_more_per_turn', 'traits', 'initial_delay_ratio', 'toughness_layers']
+  'shield_toughness', 'per_turn', 'one_more_per_turn', 'traits', 'initial_delay_ratio', 'toughness_layers', 'shared_state']
 
 /** Element names as the datamine writes some of them. */
 const ELEMENT_ALIASES: Record<string, Element> = { thunder: 'Lightning', phys: 'Physical', physical: 'Physical' }
@@ -594,27 +596,31 @@ function parseStageEnemy(
   let attacks: EnemyAttack[] = FALLBACK_ATTACKS
   let pattern: EnemyAttack[] = FALLBACK_PATTERN.map((id) => attacks.find((a) => a.id === id)!)
   const byId = new Map<string, EnemyAttack>()
+  /** The shared states its "holds=S?a:b" branch steps read (each must be in `shared_state`). */
+  const statesRead: { state: string, where: string }[] = []
   const resolve = (pid: unknown, where: string): EnemyAttack | undefined => {
-    // "first?a:b" / "field<N?a:b": a decision of its AI with two branches (`EnemyAttack.branch`); a `!` after a branch: that branch
-    // leaves the step in place (the AI sets the same flag again).
-    const br = typeof pid === 'string' && !byId.has(pid) ? /^(first|field<(\d+))\?(\w+)(!?):(\w+)(!?)$/.exec(pid) : null
+    // "first?a:b" / "field<N?a:b" / "holds=S?a:b": a decision of its AI with two branches (`EnemyAttack.branch`); a `!` after a branch:
+    // that branch leaves the step in place (the AI sets the same flag again).
+    const br = typeof pid === 'string' && !byId.has(pid) ? /^(first|field<(\d+)|holds=(\w+))\?(\w+)(!?):(\w+)(!?)$/.exec(pid) : null
     if (br) {
-      const then = resolve(br[3], `${where} (then)`)
-      const otherwise = resolve(br[5], `${where} (else)`)
+      const then = resolve(br[4], `${where} (then)`)
+      const otherwise = resolve(br[6], `${where} (else)`)
       if (then === undefined || otherwise === undefined) return undefined
-      if (br[4] === '!' && br[6] === '!') {
+      if (br[5] === '!' && br[7] === '!') {
         problems.push(`${where}: "${pid}" keeps the step on both branches`)
         return undefined
       }
       const made: EnemyAttack = {
         id: br[0], target: 'none', multiplier: 0, adjacentMultiplier: 0, hits: 1, energy: 0, kind: 'branch',
         branch: {
-          when: br[1] === 'first' ? 'first-action' : 'field-below',
+          when: br[1] === 'first' ? 'first-action' : br[3] !== undefined ? 'holds-state' : 'field-below',
           ...(br[2] !== undefined && { fieldBelow: Number(br[2]) }),
+          ...(br[3] !== undefined && { state: br[3] }),
           then, else: otherwise,
-          ...(br[4] === '!' ? { repeat: 'then' as const } : br[6] === '!' ? { repeat: 'else' as const } : {}),
+          ...(br[5] === '!' ? { repeat: 'then' as const } : br[7] === '!' ? { repeat: 'else' as const } : {}),
         },
       }
+      if (br[3] !== undefined) statesRead.push({ state: br[3], where })
       byId.set(br[0], made)
       return made
     }
@@ -647,6 +653,7 @@ function parseStageEnemy(
   const extraTurns: Record<string, ExtraTurns> = {}
   const lockOn: Record<string, LockOn> = {}
   const shieldToughness: Record<string, number> = {}
+  const sharedStates: Record<string, SharedState> = {}
   let perTurn: EnemyAttack | undefined
   let oneMorePerTurn: OneMorePerTurn | undefined
   if (Array.isArray(raw.attacks) && raw.attacks.length > 0) {
@@ -706,6 +713,32 @@ function parseStageEnemy(
         else shieldToughness[id] = n as number
       }
     }
+    if (isRecord(raw.shared_state)) {
+      for (const [key, st] of Object.entries(raw.shared_state)) {
+        const w = `${at}.shared_state.${key}`
+        const by = isRecord(st) && typeof st.entered_by === 'string' ? st.entered_by : undefined
+        if (by === undefined || resolve(by, `${w}.entered_by`) === undefined) {
+          problems.push(`${w} must be { name, entered_by: an attack id, ends_on_break, assist? }`)
+          continue
+        }
+        const a = isRecord(st) && isRecord(st.assist) ? st.assist : undefined
+        let assist: SharedState['assist']
+        if (a !== undefined) {
+          const attack = typeof a.attack === 'string' ? a.attack : undefined
+          const multiplier = num(a.multiplier), max = num(a.max), energyRatio = num(a.energy_ratio)
+          if (attack === undefined || resolve(attack, `${w}.assist.attack`) === undefined || multiplier === undefined || max === undefined || energyRatio === undefined) {
+            problems.push(`${w}.assist must be { attack, multiplier, max, energy_ratio }`)
+            continue
+          }
+          assist = { attack, multiplier, max, energyRatio }
+        }
+        sharedStates[key] = {
+          name: isRecord(st) && typeof st.name === 'string' ? st.name : key, enteredBy: by, endsOnBreak: isRecord(st) && st.ends_on_break === true,
+          ...(assist !== undefined && { assist }),
+        }
+      }
+    }
+    for (const r of statesRead) if (sharedStates[r.state] === undefined) problems.push(`${r.where}: "holds=${r.state}" names no state in its shared_state`)
     if (raw.per_turn !== undefined) perTurn = resolve(raw.per_turn, `${at}.per_turn`)
     if (raw.one_more_per_turn !== undefined) oneMorePerTurn = parseOneMorePerTurn(`${at}.one_more_per_turn`, raw.one_more_per_turn, resolve, problems)
     if (isRecord(raw.conditional)) {
@@ -813,6 +846,7 @@ function parseStageEnemy(
     extraTurns,
     lockOn,
     shieldToughness,
+    sharedStates,
     ...(perTurn !== undefined && { perTurn }),
     ...(oneMorePerTurn !== undefined && { oneMorePerTurn }),
     summons,

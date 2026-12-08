@@ -492,6 +492,14 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   `Enemies.addActionBlock` / `canActOutOfTurn` (Anaxa's Sublimation with Control RES 0 blocks counters and inserted skills). Not modelled:
   Strong Reverberation and Imprisonment (ally crowd control). Tests: `src/battle/enemyGaps.test.ts`, `tallyState.test.ts`; IN-GAME CHECKs:
   docs/in-game-checks.md "Enemy gaps from the J3 / K3 / J1 recordings".
+- **Shared states (local fork 2026-12-08, framework ledger #?).** A stage enemy's `shared_state` {key: {name, entered_by, ends_on_break,
+  assist?}} (`EnemySpec.sharedStates`, src/battle/enemies.ts `SharedState`) is a state its kind shares: using `entered_by` puts every enemy
+  of the same stage key on the field that lacks it and is neither Weakness Broken nor Frozen into it; only a break ends it (`ends_on_break`).
+  A branch step "holds=<key>?a:b" (`branch.when` 'holds-state') reads it. `assist` {attack, multiplier, max, energy_ratio}: that attack
+  deals `multiplier` x ATK more to its target per OTHER holder that can act (not broken, not Frozen), at most `max`, each such hit giving
+  the ally `energy_ratio` x the attack's Energy. First user: the Pheasants' Hemotort Resonance / Graze (Monster_W4_Turkey_00_AI and
+  _Ability: Resonance once, Graze every turn after, joined by the other Pheasants at 120% each). Tests `src/battle/enemyPressure.test.ts`
+  "a shared state", `src/stage/stage.test.ts`; IN-GAME CHECK SS1 (docs/in-game-checks.md).
 - **Recovery hold (2026-12-06, Ruan Mei's Thanatoplum Rebloom).** `Enemies.addRecoveryHold(rule)`: asked when a Weakness Broken enemy's
   turn comes and it would recover (not at a frozen turn, not at `resetToughness`); a rule that returns a delay keeps it broken, its turn
   passes without an action (`enemyTurnSkipped`, reason `break-extended`; durations on it tick, as at a frozen turn: IN-GAME CHECK) and its
