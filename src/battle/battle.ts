@@ -1953,6 +1953,7 @@ export class Battle {
       // or revives first (`Enemies.settle`); a defeated one takes no turn.
       if (!this.enemies.has(turn.unit)) this.enemies.settle()
       if (this.enemies.has(turn.unit)) this.enemies.takeTurn(turn)
+      this.timeline.bus.emit('turnActionsDone', turn)
       this.ultimateWindow()
       return
     }
@@ -1961,6 +1962,7 @@ export class Battle {
       // Run by its module (Aha). Ultimates and extra turns asked for during it wait until it is over.
       this.ultimateWindow()
       event.takeTurn(turn)
+      this.timeline.bus.emit('turnActionsDone', turn)
       this.ultimateWindow()
       return
     }
@@ -1969,6 +1971,7 @@ export class Battle {
       // The owner's kit runs it; no policy rule is read for a summon.
       this.ultimateWindow()
       if (this.summonMap.has(summon.id)) summon.takeTurn(turn)
+      this.timeline.bus.emit('turnActionsDone', turn)
       this.ultimateWindow()
       return
     }
@@ -1977,6 +1980,7 @@ export class Battle {
       // Run by the owner's kit, like a summon; a regular turn (it has SPD) or an extra one.
       this.ultimateWindow()
       if (this.memospriteMap.has(memosprite.id)) memosprite.takeTurn(turn)
+      this.timeline.bus.emit('turnActionsDone', turn)
       this.ultimateWindow()
       return
     }

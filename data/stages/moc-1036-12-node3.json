@@ -854,12 +854,24 @@
       ],
       "max_phase": 1,
       "pattern": [
-        "skill02",
-        "skill01"
+        "holds=resonance?skill01:skill02"
       ],
+      "shared_state": {
+        "resonance": {
+          "name": "Hemotort Resonance",
+          "entered_by": "skill02",
+          "ends_on_break": true,
+          "assist": {
+            "attack": "skill01",
+            "multiplier": 1.2,
+            "max": 4,
+            "energy_ratio": 0.4
+          }
+        }
+      },
       "rotation": {
-        "confidence": "inferred",
-        "notes": "Monster_W4_Turkey_00_AI: if it lacks the \"Hemotort Resonance\" power modifier it uses Skill02 (puts itself and every other Pheasant in Hemotort Resonance), otherwise Skill01 (Graze, 280%). How long Resonance lasts is in its ability file (not decoded): with one Resonance per Pheasant group the real pattern is Resonance once, then Graze every turn; [skill02, skill01] is the upper bound on Resonance turns.",
+        "confidence": "decoded",
+        "notes": "Monster_W4_Turkey_00_AI: Hemotort Resonance (Skill02) when it lacks the Resonance modifier, else Hemotort Graze (Skill01, 280%). Resonance puts every Pheasant on the field that lacks it into the state; it lasts until that Pheasant is Weakness Broken (Monster_W4_Turkey_00_Ability.json Skill02_Phase02, MMonster_W4_Turkey_00_Skill02_Power OnBeingBreak). A Graze is joined by every other Pheasant in Resonance that can act (at most 4): each adds a hit of Skill01[1] (120%) on the same target, SPHitRatio 0.4 (Skill01_Phase02 / Assist_00 / Assist_01). Recording 06.42.19.30: 5:48 and 7:10 both new Pheasants show \"Hemotort Resonance\" at once; then Grazes (6:10, 7:16, 7:23).",
         "source": "Config/ConfigAI/Monster_W4_Turkey_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "mechanics": [

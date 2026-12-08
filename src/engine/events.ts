@@ -50,6 +50,13 @@ export interface EngineEvents {
   /** The unit's gauge is still 0 here; it refills right after this event, before the unit acts. */
   turnStart: TurnInfo
   turnEnd: TurnInfo
+  /**
+   * A turn of an enemy, summon, memosprite or battle event has run its body (its actions, if any); the Ultimate window after it comes
+   * next, then `turnEnd` (`Battle.takeTurn`; local fork 2026-12-08). A turn may hold no action at all (Dan Heng PT's shield-only
+   * Souldragon turn), so a listener that waits for "the turn's unit has acted" (Phainon's Ultimate window) also listens here. A
+   * character's own turn has no such event: the windows after each of its actions follow its `actionUsed`.
+   */
+  turnActionsDone: TurnInfo
   unitAdded: { unit: UnitId, at: number }
   unitRemoved: { unit: UnitId, at: number }
   /** `Timeline.suspend`: the unit left the order but keeps its gauge. */

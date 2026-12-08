@@ -8,6 +8,8 @@ import type { DamageKernel, DamageRequest } from '../kernel/types'
 import type { Rule } from '../scenario/types'
 import { DanHengPT, danHengPTScalings, makeDanHengPT, shieldAmount, SOULDRAGON_SPD, TOUGHNESS_FOLLOW_UP } from './danHengPT'
 import { KITS, kitFor } from './index'
+import { TheAshblazingGrandDuke } from '../equipment/ashblazingGrandDuke'
+import { lightConeWithoutBehaviour } from '../equipment/equipment'
 import type { Kit } from './kit'
 
 const profile = loadEnemyProfile('generic-moc')
@@ -264,7 +266,7 @@ describe('Dan Heng PT: Souldragon as a summon', () => {
   })
 
   it('the Ultimate enhances it for 2 actions: the Follow-Up is 80% ATK to all enemies, 60 toughness, as a follow-up of his', () => {
-    const { battle, act, dealt, read } = setup()
+    const { battle, act, dealt, read, turns } = setup()
     act.skill!.use('dps')
     battle.party.setEnergy('dhpt', 135)
     act.ultimate!.use()
@@ -272,12 +274,12 @@ describe('Dan Heng PT: Souldragon as a summon', () => {
     const result = battle.run()
     const fua = dealt.filter((d) => d.ability === 'FUA')
     expect(fua).toHaveLength(2)
-    expect(fua.every((d) => d.attacker === 'dhpt' && d.scaling === 0.8 && d.damage === 800)).toBe(true)
+    expect(fua.every((d) => d.attacker === 'dhpt' && Math.abs(d.scaling - 0.8) < 1e-12 && Math.abs(d.damage - 800) < 1e-9)).toBe(true)
+    // Its later turns are shield-only (no action of his: re-review 2026-12-08 item 1); the two enhanced ones are his Follow-Ups.
+    expect(turns.filter((t) => t.unit === DRAGON).length).toBeGreaterThan(2)
     const dragonActions = result.actions.filter((a) => a.action === 'souldragon')
-    expect(dragonActions.length).toBeGreaterThan(2)
-    expect(dragonActions.every((a) => a.actor === 'dhpt' && a.kind === 'followUp')).toBe(true)
-    expect(dragonActions.slice(0, 2).every((a) => a.enemiesHit.length === 1)).toBe(true)
-    expect(dragonActions.slice(2).every((a) => a.enemiesHit.length === 0)).toBe(true)
+    expect(dragonActions).toHaveLength(2)
+    expect(dragonActions.every((a) => a.actor === 'dhpt' && a.kind === 'followUp' && a.enemiesHit.length === 1)).toBe(true)
     expect(read('enhanced_actions')).toBe(0)
   })
 
@@ -681,6 +683,140 @@ describe('Dan Heng PT: the Souldragon\'s Follow-Up toughness', () => {
     // The first enhanced action takes 60 from every enemy.
     expect(after).toHaveLength(1)
     expect(before.map((v, i) => v - after[0]![i]!)).toEqual([60, 60, 60])
+  })
+})
+
+// Re-review 2026-12-08 (review-dhpt-1414-2026-12-08.md) items 1 and 2.
+// Item 1 (DH-R1): an unenhanced Souldragon turn is `Avatar_DanHengPT_00_BE_InsertShield` (dispel + shields, no DamageByAttackProperty,
+// priority AvatarBuffSelf): not an attack, so not a Follow-Up ATK of his. Only the enhanced turn (`BE_InsertAttack`, AttackType Insert) is.
+// Item 2 (DH-R2): `BE_InsertAttack_Phase02` deals four DamageByAttackProperty hits on AllEnemy, HitSplitRatio 0.25 each (P2 80% in all).
+describe('Dan Heng PT: which Souldragon turns are Follow-Up ATKs, and how many hits (re-review 2026-12-08)', () => {
+  const ASH = 'The Ashblazing Grand Duke'
+  const withAshblazing = (eidolon = 0): MemberSetup => ({
+    ...dhpt(eidolon),
+    equipment: {
+      lightCone: lightConeWithoutBehaviour({ id: 'x', name: 'x', reason: 'test' }),
+      sets: [{ module: TheAshblazingGrandDuke, pieces: 4 as const }],
+    },
+  })
+
+  it('a shield-only turn is no Follow-Up: no followUp action, shields still given; the enhanced turns are', () => {
+    const { battle, act, turns } = setup()
+    act.skill!.use('dps')
+    battle.party.setEnergy('dhpt', 135)
+    act.ultimate!.use()
+    const shieldBefore: number[] = []
+    const shieldAfter: number[] = []
+    battle.timeline.bus.on('turnStart', (t) => { if (t.unit === DRAGON) shieldBefore.push(battle.party.shield('sup')) })
+    battle.timeline.bus.on('turnEnd', (t) => { if (t.unit === DRAGON) shieldAfter.push(battle.party.shield('sup')) })
+    const result = battle.run()
+    const dragonTurns = turns.filter((t) => t.unit === DRAGON).length
+    expect(dragonTurns).toBeGreaterThan(2)
+    const followUps = result.actions.filter((a) => a.actor === 'dhpt' && a.kind === 'followUp')
+    // Exactly the 2 enhanced actions of the Ultimate, each hitting the enemy.
+    expect(followUps).toHaveLength(2)
+    expect(followUps.every((a) => a.action === 'souldragon' && a.enemiesHit.length === 1)).toBe(true)
+    // A later shield-only turn still adds the talent shield + Sublimity (500 + 250 on the first tied ally) on top, up to the cap of 3000.
+    const k = 2
+    expect(shieldAfter[k]!).toBeGreaterThan(shieldBefore[k]! - 1e-9)
+    expect(shieldAfter[k]! - shieldBefore[k]!).toBe(Math.min(500, 3000 - shieldBefore[k]!))
+  })
+
+  it('4-pc Ashblazing: a shield-only turn keeps the stacks of the last Follow-Up', () => {
+    const { battle, act } = setup({ members: [withAshblazing(), ally('dps'), ally('sup')] })
+    act.skill!.use('dps')
+    battle.party.setEnergy('dhpt', 135)
+    act.ultimate!.use()
+    const atTurnEnd: Array<number | undefined> = []
+    battle.timeline.bus.on('turnEnd', (t) => {
+      if (t.unit === DRAGON) atTurnEnd.push(battle.timeline.modifiers.get('dhpt', 'set.115.stacks')?.stacks)
+    })
+    battle.run()
+    // 1 enemy: each enhanced Follow-Up deals 4 hits, so 4 stacks; the third (shield-only) turn changes nothing.
+    expect(atTurnEnd[0]).toBe(4)
+    expect(atTurnEnd[1]).toBe(4)
+    expect(atTurnEnd[2]).toBe(4)
+  })
+
+  it('the enhanced Follow-Up is 4 hits of 20% on every enemy (60 toughness in all): Ashblazing prices it at its 4n hits', () => {
+    for (const [enemyCount, mean, left] of [[1, 2.5, 4], [3, 68 / 12, 8], [5, (36 + 12 * 8) / 20, 8]] as const) {
+      const requests: DamageRequest[] = []
+      const { battle, act, dealt } = setup({ enemyCount, members: [withAshblazing(), ally('dps'), ally('sup')], kernel: makeKernel(requests) })
+      act.skill!.use('dps')
+      battle.party.setEnergy('dhpt', 135)
+      act.ultimate!.use()
+      let toughBefore: number[] = []
+      let toughAfter: number[] = []
+      battle.timeline.bus.on('turnStart', (t) => {
+        if (t.unit === DRAGON && toughBefore.length === 0) toughBefore = battle.enemies.ids.map((id) => battle.enemies.toughness(id))
+      })
+      let stacks: number | undefined
+      battle.timeline.bus.on('turnEnd', (t) => {
+        if (t.unit === DRAGON && toughAfter.length === 0) {
+          toughAfter = battle.enemies.ids.map((id) => battle.enemies.toughness(id))
+          stacks = battle.timeline.modifiers.get('dhpt', 'set.115.stacks')?.stacks
+        }
+      })
+      requests.length = 0
+      battle.run()
+      // Fribbels' model (getHitMultiByTargetsAndHits): every hit on every enemy adds a stack, a hit priced at its own count, so the
+      // attack's mean over i = 1..4n of min(8, i): 1 enemy (1+2+3+4)/4 = 2.5; 3 enemies (1+...+8 + 4 x 8)/12 = 5.67; 5: (36 + 12 x 8)/20 = 6.6.
+      // (Requests are cached per state, so look for the value among his requests; his other actions see 0 or the stacks left.)
+      const seen = requests.filter((r) => r.attacker.characterId === '1414').map((r) => r.setConditionals?.[ASH] as number)
+      expect(seen.some((v) => Math.abs(v - mean) < 1e-9), `seen ${JSON.stringify(seen)}`).toBe(true)
+      expect(stacks).toBe(left)
+      // Damage unchanged: 4 x 20% = 80% of his ATK per enemy (fake kernel: 1,000 per 100%).
+      const first = dealt.filter((d) => d.ability === 'FUA').slice(0, enemyCount)
+      for (const d of first) expect(d.damage).toBeCloseTo(800, 9)
+      expect(toughBefore.map((v, i) => v - toughAfter[i]!)).toEqual(Array(enemyCount).fill(60))
+    }
+  })
+})
+
+// Re-review 2026-12-08 test gaps (mutations M3, M4, M5 survived there).
+describe('Dan Heng PT: re-review test gaps (2026-12-08)', () => {
+  it('M4: a new Bondmate moves the Souldragon with its partly-run gauge (not recreated with a full one)', () => {
+    const { battle, act } = setup()
+    act.skill!.use('dps')
+    // The Bondmate attacks: Sylvanity advances the Souldragon 15% (gauge 8,500).
+    battle.member('dps').instance.actions.basic!.use()
+    expect(battle.timeline.gauge(DRAGON)).toBe(8_500)
+    act.skill!.use('sup')
+    expect(battle.summonsHeldBy('sup')).toEqual([DRAGON])
+    expect(battle.timeline.gauge(DRAGON)).toBe(8_500)
+  })
+
+  it('M5: a Bondmate action that hits no enemy gives no Sylvanity energy or advance', () => {
+    const Buffer: Kit = {
+      characterId: 'ally',
+      path: 'Harmony',
+      element: 'Ice',
+      maxEnergy: 0,
+      create: (b, self) => ({
+        actions: { basic: { kind: 'basic', canUse: () => true, use: () => b.performAction(self.key, 'basic', 'basic', () => b.gainSkillPoints(1)) } },
+        attackerState: () => ({}),
+        teammateState: () => ({}),
+      }),
+    }
+    const { battle, act } = setup({ members: [dhpt(), { ...ally('dps'), kit: Buffer }, ally('sup')] })
+    act.skill!.use('dps')
+    expect(battle.party.get('dhpt').energy).toBe(30)
+    battle.member('dps').instance.actions.basic!.use()
+    expect(battle.party.get('dhpt').energy).toBe(30)
+    expect(battle.timeline.gauge(DRAGON)).toBe(10_000)
+  })
+
+  it('M3: at E2 a shield-only (unenhanced) turn gives the plain shields, not doubled', () => {
+    const { battle, act } = setup({ eidolon: 2 })
+    act.skill!.use('dps')
+    // Skill shield 1,000 each (E2 has the Lv10 Skill). The first Souldragon turn is unenhanced: talent 10% x 3000 + 200 = 500 on
+    // everyone, Sublimity 5% x 3000 + 100 = 250 on the first-tied lowest (dhpt). Doubled would be 1,000 / 500.
+    const after: number[][] = []
+    battle.timeline.bus.on('turnEnd', (t) => {
+      if (t.unit === DRAGON && after.length === 0) after.push(['dhpt', 'dps', 'sup'].map((k) => battle.party.shield(k)))
+    })
+    battle.run()
+    expect(after[0]).toEqual([1750, 1500, 1500])
   })
 })
 

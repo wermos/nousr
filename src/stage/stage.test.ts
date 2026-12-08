@@ -402,6 +402,23 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(() => parseStage(file({}, { boss: { pattern: ['saw+first?saw:clamp'] } }))).toThrow(/inside a OneMore chain/)
   })
 
+  it('shared_state and "holds=S?a:b" branch steps (Hemotort Resonance of the Pheasants); bad entries are errors', () => {
+    const rest = {
+      attacks: [{ id: 'graze', target: 'single', multiplier: 2.8, energy: 10 }, { id: 'res', target: 'none', multiplier: 0, energy: 0, kind: 'enhance' }],
+      pattern: ['holds=resonance?graze:res'],
+    }
+    const state = { name: 'Hemotort Resonance', entered_by: 'res', ends_on_break: true, assist: { attack: 'graze', multiplier: 1.2, max: 4, energy_ratio: 0.4 } }
+    const s = parseStage(file({}, { grunt: { ...rest, shared_state: { resonance: state } } }))
+    const g = s.enemies.grunt!
+    expect(g.profile.pattern[0]!.branch).toMatchObject({ when: 'holds-state', state: 'resonance' })
+    expect([g.profile.pattern[0]!.branch!.then.id, g.profile.pattern[0]!.branch!.else.id]).toEqual(['graze', 'res'])
+    expect(g.sharedStates).toEqual({ resonance: { name: 'Hemotort Resonance', enteredBy: 'res', endsOnBreak: true, assist: { attack: 'graze', multiplier: 1.2, max: 4, energyRatio: 0.4 } } })
+    expect(stageBattleSetup({ stage: s, targeting: 'highest-hp', bigHelp: false }).waves[0]![0]!.sharedStates).toEqual(g.sharedStates)
+    expect(() => parseStage(file({}, { grunt: rest }))).toThrow(/"holds=resonance" names no state in its shared_state/)
+    expect(() => parseStage(file({}, { grunt: { ...rest, shared_state: { resonance: { ...state, entered_by: 'nope' } } } }))).toThrow(/entered_by/)
+    expect(() => parseStage(file({}, { grunt: { ...rest, shared_state: { resonance: { ...state, assist: { attack: 'graze', max: 4 } } } } }))).toThrow(/assist must be/)
+  })
+
   it('ally_delay on an attack', () => {
     const s = parseStage(file({}, { boss: { attacks: [{ id: 'saw', target: 'aoe', multiplier: 0.5, energy: 0, ally_delay: 0.2 }], pattern: ['saw'], opening: [], extra_actions: {}, conditional: {} } }))
     expect(s.enemies.boss!.profile.attacks[0]).toMatchObject({ id: 'saw', target: 'aoe', allyDelay: 0.2 })

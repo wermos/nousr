@@ -105,7 +105,7 @@ export function aiPhases(ai) {
  * else the id itself.
  */
 export function stepSkills(id) {
-  const br = /^(?:first|field<\d+)\?(\w+)!?:(\w+)!?$/.exec(id)
+  const br = /^(?:first|field<\d+|holds=\w+)\?(\w+)!?:(\w+)!?$/.exec(id)
   return br ? [br[1], br[2]] : id.split('+')
 }
 

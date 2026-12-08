@@ -40,7 +40,8 @@ function makeKernel(requests: DamageRequest[] = []): DamageKernel {
   return {
     actionDamage(request) {
       requests.push(request)
-      if (request.attacker.characterId !== '1408') return fakeResult({ BASIC: [{ damage: 1000, scaling: 1 }] })
+      // Others: a Basic ATK; Dan Heng PT's Ultimate and Souldragon Follow-Up too (the real-Souldragon Coreflame test).
+      if (request.attacker.characterId !== '1408') return fakeResult({ BASIC: [{ damage: 1000, scaling: 1 }], ULT: [{ damage: 1000, scaling: 1 }], FUA: [{ damage: 1000, scaling: 1 }], ...(request.extraHits && { EXTRA: request.extraHits.map((h) => ({ damage: 100 * h.multiple, scaling: h.multiple })) }) })
       const transformed = request.attacker.characterConditionals?.transformedState === true
       return fakeResult(
         {
@@ -838,6 +839,9 @@ describe("the transformation and Dan Heng PT's Souldragon (data: the teammates' 
     const tl = t.battle.timeline
     let atUlt: { suspended: boolean, gauge: number } | undefined
     let atFinal: { suspended: boolean, gauge: number } | undefined
+    // The Souldragon's turns (an unenhanced one is shield-only, no action in the log: DHPT re-review 2026-12-08 item 1).
+    const dragonTurns: number[] = []
+    tl.bus.on('turnStart', (turn) => { if (turn.unit === DRAGON) dragonTurns.push(turn.at) })
     tl.bus.on('actionUsed', (a) => {
       if (a.actor === 'ph' && a.action === 'ultimate') atUlt = { suspended: tl.isSuspended(DRAGON), gauge: tl.gauge(DRAGON) }
     })
@@ -850,27 +854,118 @@ describe("the transformation and Dan Heng PT's Souldragon (data: the teammates' 
     const ult = t.actions.find((a) => a.actor === 'ph' && a.action === 'ultimate')!
     const final = t.actions.find((a) => a.action === 'final_hit')!
     const inside = t.actions.filter((a) => a.at > ult.at && a.at < final.at - 1e-9 && a.actor !== 'ph')
-    return { t, ult, final, inside, atUlt: atUlt!, atFinal: atFinal! }
+    const dragonInside = dragonTurns.filter((at) => at > ult.at && at < final.at - 1e-9)
+    return { t, ult, final, inside, dragonInside, dragonTurns, atUlt: atUlt!, atFinal: atFinal! }
   }
 
+  // DHPT re-review 2026-12-08 item 1: a shield-only Souldragon turn is no action of his. The window after it must still open (a turn
+  // with no action is over once its body has run: Battle emits turnActionsDone), as it did when every Souldragon turn was an action.
+  it("the Ultimate window: closed at a shield-only Souldragon turn's start, open after its body (no action in it)", () => {
+    const t = setup(1, { policy: [{ unit: 'ph', use: 'basic', when: [] }, { unit: 'dhpt', use: 'basic', when: [] }, { unit: 'a', use: 'basic', when: [] }], members: [phSetup(1), dhptSetup, helperSetup('a', 90)] })
+    use(t, 'dhpt', 'skill', 'a')
+    charge(t, 12)
+    const seen: boolean[] = []
+    const tl = t.battle.timeline
+    // Probe the two Ultimate windows of the first Souldragon turn (before and after its body) from inside Battle.ultimateWindow.
+    const battle = t.battle as unknown as { ultimateWindow: () => void }
+    const window = battle.ultimateWindow.bind(t.battle)
+    battle.ultimateWindow = () => {
+      if (tl.activeTurn?.unit === DRAGON && seen.length < 2) seen.push(t.ph.actions.ultimate!.canUse())
+      window()
+    }
+    let actions = 0
+    tl.bus.on('actionUsed', (a) => { if (a.action === 'souldragon') actions += 1 })
+    t.battle.run()
+    expect(seen).toEqual([false, true])
+    expect(actions).toBe(0)
+  })
+
+  // Ledger 14 (in game 2026-12-04: the Souldragon's all-ally Shield gave +0 Coreflame) with the real kit: its turns are logged as Dan
+  // Heng PT's actions (actor 'dhpt'), so `allyAbilities` must see them as the summon's, enhanced or not (DHPT re-review 2026-12-08).
+  it('the real Souldragon gives no Coreflame, on an enhanced turn (his Follow-Up, logged as his) or a shield-only one', () => {
+    for (const enhanced of [true, false]) {
+      const t = setup(1, { policy: [{ unit: 'ph', use: 'basic', when: [] }, { unit: 'dhpt', use: 'basic', when: [] }, { unit: 'a', use: 'basic', when: [] }], members: [phSetup(1), dhptSetup, helperSetup('a', 90)] })
+      // The Bondmate is 'a': the Souldragon's Shields still reach every ally, Phainon included.
+      use(t, 'dhpt', 'skill', 'a')
+      if (enhanced) {
+        t.battle.party.setEnergy('dhpt', 135)
+        use(t, 'dhpt', 'ultimate')
+      }
+      const tl = t.battle.timeline
+      const at: number[] = []
+      tl.bus.on('turnStart', (turn) => { if (turn.unit === DRAGON && at.length === 0) at.push(t.q('coreflame') as number) })
+      tl.bus.on('turnEnd', (turn) => { if (turn.unit === DRAGON && at.length === 1) at.push(t.q('coreflame') as number) }, { priority: 2000 })
+      let followUps = 0
+      tl.bus.on('actionUsed', (a) => { if (a.action === 'souldragon' && a.at < 70) followUps += 1 })
+      t.battle.run()
+      expect(followUps).toBe(enhanced ? 1 : 0)
+      expect(at).toHaveLength(2)
+      expect(at[1]).toBe(at[0])
+    }
+  })
+
+  // The other side of the summon-turn rule: Dan Heng PT's own Ultimate, used in the Ultimate window of the Souldragon's turn, is his
+  // ability (its Shield reaches Phainon: +1), and the enhanced Souldragon action that follows in that turn still gives none.
+  it("Dan Heng PT's Ultimate in the Souldragon's turn window is his own ability: +1 Coreflame, the Souldragon's Follow-Up after it +0", () => {
+    const t = setup(1, { policy: [{ unit: 'dhpt', use: 'ultimate', when: [] }, { unit: 'ph', use: 'basic', when: [] }, { unit: 'dhpt', use: 'basic', when: [] }, { unit: 'a', use: 'basic', when: [] }], members: [phSetup(1), dhptSetup, helperSetup('a', 90)] })
+    use(t, 'dhpt', 'skill', 'a')
+    const tl = t.battle.timeline
+    const at: number[] = []
+    const kinds: string[] = []
+    // At the Souldragon's first turn start: full energy, so the window before its body plays Dan Heng PT's Ultimate.
+    tl.bus.on('turnStart', (turn) => {
+      if (turn.unit !== DRAGON || at.length > 0) return
+      at.push(t.q('coreflame') as number)
+      t.battle.party.setEnergy('dhpt', 135)
+    })
+    tl.bus.on('actionUsed', (a) => { if (at.length === 1) kinds.push(`${a.actor}:${a.action}`) })
+    tl.bus.on('turnEnd', (turn) => { if (turn.unit === DRAGON && at.length === 1) at.push(t.q('coreflame') as number) }, { priority: 2000 })
+    t.battle.run()
+    expect(kinds).toEqual(['dhpt:ultimate', 'dhpt:souldragon'])
+    expect(at).toHaveLength(2)
+    expect(at[1]).toBe(at[0]! + 1)
+  })
+
+  // And only the summon's owner: another teammate's Follow-Up taken during the Souldragon's turn (here one that buffs Phainon) is
+  // that teammate's ability, +1.
+  it("another teammate's Follow-Up in the Souldragon's turn is that teammate's ability: +1 Coreflame", () => {
+    const t = setup(1, { policy: [{ unit: 'ph', use: 'basic', when: [] }, { unit: 'dhpt', use: 'basic', when: [] }, { unit: 'a', use: 'basic', when: [] }], members: [phSetup(1), dhptSetup, helperSetup('a', 90)] })
+    use(t, 'dhpt', 'skill', 'a')
+    const tl = t.battle.timeline
+    const at: number[] = []
+    tl.bus.on('turnStart', (turn) => {
+      if (turn.unit !== DRAGON || at.length > 0) return
+      at.push(t.q('coreflame') as number)
+      t.battle.performAction('a', 'assist', 'followUp', () => {
+        tl.modifiers.apply({ id: 'test-assist-buff', target: 'ph', source: 'a', duration: { turns: 1, tick: 'turnEnd' } })
+      })
+    })
+    tl.bus.on('turnEnd', (turn) => { if (turn.unit === DRAGON && at.length === 1) at.push(t.q('coreflame') as number) }, { priority: 2000 })
+    t.battle.run()
+    expect(at).toHaveLength(2)
+    expect(at[1]).toBe(at[0]! + 1)
+  })
+
   it('Phainon as the Bondmate: the Souldragon (his battle event) stays and keeps acting through the transformation, its gauge running', () => {
-    const { inside, atUlt, atFinal, final } = run('ph')
+    const { inside, dragonInside, atUlt, atFinal, final } = run('ph')
     expect(atUlt.suspended).toBe(false)
     expect(atFinal.suspended).toBe(false)
-    expect(inside.length).toBeGreaterThanOrEqual(2)
+    expect(dragonInside.length).toBeGreaterThanOrEqual(2)
+    // Nobody else acts inside; its shield-only turns are no action of his (an enhanced one would be his 'souldragon' Follow-Up).
     expect(inside.every((a) => a.actor === 'dhpt' && a.action === 'souldragon')).toBe(true)
     // Its turns 60.6 AV apart at most (165 SPD), sooner with Sylvanity's 15% per Khaslana attack.
-    expect(inside[0]!.at).toBeLessThan(10_000 / 165 + 1e-9)
+    expect(dragonInside[0]!).toBeLessThan(10_000 / 165 + 1e-9)
     expect(final.at).toBeCloseTo(10_000 / (0.66 * BASE_SPEED), 6)
   })
 
   it('another Bondmate: the Souldragon departs with that teammate (suspended, gauge kept) and comes back after the final hit', () => {
-    const { inside, atUlt, atFinal, t } = run('a')
+    const { inside, dragonInside, dragonTurns, final, atUlt, atFinal, t } = run('a')
     expect(atUlt.suspended).toBe(true)
     expect(atFinal.suspended).toBe(true)
     expect(atFinal.gauge).toBe(atUlt.gauge)
     expect(inside).toEqual([])
+    expect(dragonInside).toEqual([])
     expect(t.battle.timeline.isSuspended(DRAGON)).toBe(false)
-    expect(t.actions.some((a) => a.action === 'souldragon')).toBe(true)
+    expect(dragonTurns.some((at) => at > final.at)).toBe(true)
   })
 })
