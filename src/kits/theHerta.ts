@@ -109,7 +109,8 @@ import type { Kit, KitInstance } from './kit'
  * NOT MODELLED
  * - (Rearrangement and the transfer on death are modelled for stage runs since 2026-12-04, see above.)
  * - The Technique's Simulated Universe part; its own Attack hit (no toughness-only hit in the engine).
- * - Loss of her traces' effects when she is downed: only the stack and energy reactions stop; CRIT DMG / SPD buffs stay.
+ * - Loss of her traces' effects when she is downed: the stack and energy reactions stop and every enemy's Interpretation is removed
+ *   (`MagicMark` RemoveWhenCasterDead, re-review 2026-12-08 item 19); CRIT DMG / SPD buffs stay.
  * - Stacks are not capped per random outcome (expected value), see above.
  */
 
@@ -332,6 +333,11 @@ export function makeTheHerta(options: TheHertaOptions = {}): Kit {
     timeline.bus.on('unitAdded', ({ unit }) => {
       if (downed() || !battle.enemies.known(unit)) return
       inflict(unit, START_STACKS)
+    })
+    // `MAvatar_TheHerta_00_MagicMark` has RemoveWhenCasterDead: every enemy's Interpretation goes when she is downed (re-review
+    // 2026-12-08 item 19); her reactions stop too (`downed()`).
+    timeline.bus.on('unitDowned', ({ unit }) => {
+      if (unit === me) stacks.clear()
     })
     timeline.bus.on('waveStarted', ({ enemies }) => {
       if (downed()) return

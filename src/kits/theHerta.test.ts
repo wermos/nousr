@@ -702,13 +702,15 @@ describe('mutation-testing additions', () => {
     expect(s.gains).toEqual([])
   })
 
-  it('downed: her reactions stop', () => {
+  it("downed: her reactions stop and every enemy's Interpretation is removed (MagicMark RemoveWhenCasterDead)", () => {
     const s = setup({ helpers: [helperMember('h', 'Harmony', mode('single'))] })
     s.start()
+    expect(stacksOf(s, 3)).toEqual([1, 26, 1])
     s.battle.party.takeDamage('herta', 1e12, 'enemy1')
     expect(s.battle.party.get('herta').downed).toBe(true)
+    expect(stacksOf(s, 3)).toEqual([0, 0, 0])
     s.act('basic', 'h')
-    expect(stacksOf(s, 3)).toEqual([1, 26, 1])
+    expect(stacksOf(s, 3)).toEqual([0, 0, 0])
   })
 
   it('a memosprite of an Erudition character is an ally attacker but not an Erudition character (+1 +1, not +2)', () => {
@@ -1034,11 +1036,12 @@ describe('kit option aim (user 2026-12-06: the optimizer searches it per node)',
     profile: { ...profile, id: name, hp }, name, weaknesses: ['Ice' as const], rank,
   })
   /** A minion and a boss; an Erudition helper's Basic ATKs pile Interpretation on the minion until it out-stacks the boss. */
-  const run = (aim?: 'most-stacks' | 'boss') => {
+  const run = (aim?: 'most-stacks' | 'boss', eidolon = 0) => {
     const helper = helperMember('h', 'Erudition', { m: 'edge1' })
     const s = setup({
       enemyCount: 2,
-      members: [{ ...hertaMember(0), kit: aim ? makeTheHerta({ aim }) : TheHerta }, helper],
+      eidolon,
+      members: [{ ...hertaMember(eidolon), kit: aim ? makeTheHerta({ aim }) : TheHerta }, helper],
       stage: { id: 'test', targeting: 'highest-hp', waves: [[enemy('minion', 5e9, 'minion'), enemy('boss', 5e9, 'boss')]] },
     })
     s.start()
@@ -1058,6 +1061,21 @@ describe('kit option aim (user 2026-12-06: the optimizer searches it per node)',
   it('boss aims at the highest-rank enemy even with fewer stacks', () => {
     const { s, boss } = run('boss')
     expect(s.q('interpretation_target')).toBe(boss)
+  })
+
+  // Re-review 2026-12-08 item 17 (test gap, mutation M4): the aim moves the hits themselves, not only the quantity.
+  it("the Enhanced Skill's 3 bounces and the larger final bonus land on the aimed enemy (boss: enemy2, most-stacks: enemy1)", () => {
+    for (const [aim, aimed] of [['boss', 'enemy2'], ['most-stacks', 'enemy1']] as const) {
+      // E2: 1 Inspiration from battle start, so the Skill is Enhanced; the minion (enemy1) out-stacks the boss (enemy2).
+      const { s } = run(aim, 2)
+      expect(s.q('enhanced')).toBe(true)
+      s.parts.length = 0
+      s.act('skill')
+      // 2 enemies: the aimed one takes 3 bounces (15 toughness each) + the final hit (15) = 60, the other 2 + 1 = 45.
+      const other = aimed === 'enemy1' ? 'enemy2' : 'enemy1'
+      expect(s.toughnessOf(aimed)).toBe(60)
+      expect(s.toughnessOf(other)).toBe(45)
+    }
   })
 })
 
