@@ -28,7 +28,8 @@ export interface AllyAbility {
   /** Allies that gained energy during the action. */
   energized: ReadonlySet<UnitId>
   /**
-   * The acting unit is a summon (neither a member character nor a memosprite), e.g. Dan Heng PT's Souldragon. Verified in game
+   * The acting unit is a summon (neither a member character nor a memosprite), e.g. Dan Heng PT's Souldragon, or the action is
+   * taken in a summon's own turn and logged under its owner (not an Ultimate). Verified in game
    * (2026-12-04, ledger row 14): a Souldragon action that Shields every ally does NOT count as an ability targeting Phainon,
    * while a character's team-wide ability (Sparkle's Ultimate) does. Consumers that read "targeted by an ability" skip these.
    */
@@ -75,7 +76,11 @@ export function watchAllyAbilities(battle: Battle, listener: (ability: AllyAbili
     seen.delete(action.serial)
     const owner = battle.ownerOf(action.owner ?? action.actor) ?? action.actor
     const actor = action.actor
-    const summon = !battle.members.some((m) => m.key === actor) && !battle.isMemosprite(actor)
+    // A summon's own turn whose action the kit logs under its owner (Dan Heng PT's enhanced Souldragon turn: `performAction('dhpt',
+    // 'souldragon', 'followUp')`) is still the summon's; an Ultimate used in that turn's window is the owner's own.
+    const turnUnit = battle.timeline.activeTurn?.unit
+    const inSummonTurn = turnUnit !== undefined && battle.isSummon(turnUnit) && battle.ownerOf(turnUnit) === owner && action.kind !== 'ultimate'
+    const summon = (!battle.members.some((m) => m.key === actor) && !battle.isMemosprite(actor)) || inSummonTurn
     listener({
       action,
       owner,
