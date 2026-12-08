@@ -356,9 +356,20 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
 - **PF Surging Grit start.** Starts at once when Grit reaches 100 (the game inserts it after the action). "Each time Punchline is
   gained" counts one gain event (+2 Grit). Check: Grit bar after one kill outside Surging Grit (+5 kill, +2 Punchline = +7?).
 - **AS timer size.** 2,000 action value (community calculator; not in the fetched data). Check: the timer at battle start.
-- **AS Steadfast Safeguard.** Params [0.5, 1, 1.5] read in the text's order: RES +50% (all types) until broken, +100% extra action
-  delay on break, DMG taken +150% while broken; on break all Energy and Skill Points filled. Check: one hit's damage on the Boss
-  before and after its break (same buffs).
+- **AS Steadfast Safeguard.** Params [0.5, 1, 1.5] = [Common_Defence, WeaknessDMGUpRatio, BreakDelay] (ledger 46): DMG taken -50%
+  until broken, DMG taken +100% while broken, +150% extra action delay on break; on break all Energy and Skill Points filled.
+  **Settled 2026-12-08: the -50% is a DMG reduction (AllDamageReduce), not RES** (config: MCommon_SuperArmor_IF StackProperty
+  AllDamageReduce; recording 2026.12.07 23.48.25: Conductor / Daybreak member = 0.2400 and 1.1200 with Yao Guang's RES PEN 20% up,
+  = (0.5 x Lasting Antibac) / 0.25 exactly; framework validation/conductor-dmg-gap.md). Still open: the +100% while broken (one
+  hit's damage before and after a break, same buffs) and the 150% delay (data only).
+  - **Lost for the rest of the phase at the break (config, review-sw4-conductor CD-R2; built).** The controller's OnBeingBreak removes
+    the 50% (`MCommon_SuperArmor_IF`), OnEndBreak removes only the +100%, and the 50% comes back only at full HP (the next phase). Check:
+    any recording where an AS Boss recovers from its break before its phase ends: the same hit after the recovery should deal x2 what
+    it dealt before the break (same buffs).
+  - **The RES cap no longer applies to it (CD-R5; built, follows from the DMG-reduction reading).** Under the old RES reading an
+    off-element hit (e.g. Ice on the Conductor: RES 60% + 50% = 110%, capped at 90%) gave x0.10; now it is x0.40 x 0.5 = x0.20, which
+    doubles off-element teams on the Bosses (biggest mover: `archer-team-as-node3` 2,105 -> 2,301). Check: one off-element hit on an
+    AS Boss (not broken, not Weakness), priced with the attacker's state.
 - **AS Boss phases.** Each phase has the full Max HP (the bar refills); the score's Boss HP is both phases. Check: the HP bar at the
   phase change; the score after defeating phase 1 only.
 - **Stage buffs (Cacophony / Finality's Axiom, docs/stage-buffs.md).** Decoded from the ability configs into data/stage-buffs/effects.json.
@@ -454,7 +465,7 @@ clear (wave 2 start, Yabuli 100 -> 55%; phase change, 100 -> 87%, after phase 2'
 ## Fatal damage and bounces (local fork, 2026-12-05; framework ledger 45, assumptions EN5)
 
 - A bounce that kills an add part-way: do the remaining bounces all land on the other enemies (engine: yes, shared hit by hit in expected value)? Cheap test: Silver Wolf LV.999 Enhanced Basic ATK (or Rin Tohsaka's Skill) on a boss plus one low-HP add; compare the boss's HP drop with and without the add.
-- Steadfast Safeguard: "50% less DMG" is read as RES +50% (the same on a Weakness hit). An off-Weakness hit on an AS boss before and after its break tells RES from a DMG reduction. The 150% break delay (SkillEX01[2]) is data only.
+- Steadfast Safeguard: "50% less DMG" is a DMG reduction (AllDamageReduce), not RES +50% as first read (settled 2026-12-08 by config and recording, framework validation/conductor-dmg-gap.md). The 150% break delay (SkillEX01[2]) is data only.
 
 ## Datamine audit fixes (local fork, 2026-12-05; framework ledger 51-55, assumptions SG1 / KE1 / ID1 / ID2 / PR1 / SS1)
 

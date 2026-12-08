@@ -29,14 +29,27 @@ import { applyEnemyEffects, StageEffects } from './stageEffects'
  * STEADFAST SAFEGUARD (boss trait SkillEX01 = [0.5, 1, 1.5] on all three bosses; game text: "Damage received ... is greatly reduced.
  * However, after being Weakness Broken, its action is additionally delayed and it receives more DMG, as well as recovering all targets'
  * Skill Points and activating all targets' Ultimates"; the config passes MDF_IF_BOSS_Common_Defence, _BreakDelay and
- * _WeaknessDMGUpRatio to a SuperArmorController, whose common version (GlobalModifier_Monster MCommon_SuperArmorController) sets
- * "AllDamageTypeResistance" while unbroken, "ModifyActionDelay" on break and "AllDamageTypeTakenRatio" while broken). PARAMETERS
- * (2026-12-05, ledger row 46; was read in the text's order, which swapped the last two): the Guide's config names them
- * MDF_IF_BOSS_Common_Defence = SkillEX01[0], MDF_IF_BOSS_WeaknessDMGUpRatio = [1], MDF_IF_BOSS_BreakDelay = [2], and the in-game trait
- * text reads "take 50% less DMG ... the DMG it receives increases by 100%": RES +50% to every type while unbroken (here: RES PEN -50%
- * on hits against it; IN-GAME CHECK: RES or a DMG reduction, the same on a Weakness hit), DMG taken +100% while broken, an extra 150%
- * action delay on break (not in the text). On break every character's Energy is filled ("activates their Ultimates") and Skill Points
- * are filled.
+ * _WeaknessDMGUpRatio to a SuperArmorController, which adds a super-armor modifier while unbroken, "ModifyActionDelay" on break and
+ * "AllDamageTypeTakenRatio" while broken). PARAMETERS (2026-12-05, ledger row 46; was read in the text's order, which swapped the last
+ * two): the Guide's config names them MDF_IF_BOSS_Common_Defence = SkillEX01[0], MDF_IF_BOSS_WeaknessDMGUpRatio = [1],
+ * MDF_IF_BOSS_BreakDelay = [2], and the in-game trait text reads "take 50% less DMG ... the DMG it receives increases by 100%".
+ * THE 50% IS A DMG REDUCTION, NOT RES (2026-12-08, framework validation/conductor-dmg-gap.md): the 3023 bosses' controller
+ * (MMonster_W2_Cocolia_00_IF_SuperArmorController, Config/ConfigAbility/BattleEvent/StrongChallengeEX_Environment_Ability.json; the
+ * common MCommon_SuperArmorController is the same) passes MDF_IF_BOSS_Common_Defence into MCommon_SuperArmor_IF's
+ * "MDF_AllDamageTypeResistance", and that modifier's OnStack is StackProperty **AllDamageReduce** (the dynamic value's name says
+ * resistance; the property it feeds is the DMG reduction). So it is x(1 - 0.5) on every hit, outside RES (an attacker's RES PEN does
+ * not touch it) and multiplied with the boss's other AllDamageReduce (Lasting Antibac): FINAL_DMG_MULTIPLY. Measured (recording
+ * 2026.12.07 23.48.25, Silver Wolf LV.999's Final Hit on the Conductor and two Daybreak members, Yao Guang's RES PEN 20% up):
+ * Conductor / member 0.2400 with 2 Lasting Antibac layers and 1.1200 with 1 = (0.5 x 0.12) / 0.25 and (0.5 x 0.56) / 0.25 exactly;
+ * read as RES the sim gave 0.280 (0.7 x 0.12 / (0.25 x 1.2)), i.e. the 0.857 gap. DMG taken +100% while broken, an extra 150% action
+ * delay on break (not in the text). On break every character's Energy is filled ("activates their Ultimates") and Skill Points are
+ * filled.
+ * THE 50% IS GONE FOR THE REST OF THE PHASE ONCE BROKEN (2026-12-08, review-sw4-conductor CD-R2): the controller's OnBeingBreak removes
+ * MCommon_SuperArmor_IF and adds MCommon_SuperArmorBreak_IF; OnEndBreak removes only the Break one; MCommon_SuperArmor_IF comes back only
+ * at OnCreate and at OnHPChange with ByCompareHPRatio Equal 1 (full HP: the next phase's refill). So after the break ends in the same
+ * phase the Boss has neither the 50% reduction nor the +100% until its next phase (`steadfastLost`, reset when its HP is refilled:
+ * enemyPhaseChanged / enemyRevived).
+ * IN-GAME CHECK: a Boss that recovers from its break before its phase ends takes x2 the pre-break damage from the same hit.
  * PHASES: the Bosses have 2 phases. Their stage files carry the phases decoded from game data (`phases`: each phase's Max HP ratio,
  * turn pattern and entry, tools/gamedata/stages/phases.mjs; the engine runs them, src/battle/enemies.ts): the HP bar refills on the
  * phase change, and the score's "Boss total HP" is every phase's Max HP added up (`phaseMaxHps`). A stage file without `phases` falls
@@ -59,7 +72,7 @@ export const AS_TIMER_ID = 'as.timer'
  * Monster_W4_Pollux_00_Ability_IF SkillP01; ledger row 46). In-game boss trait text (recording 06.23.45.29, 0:01): "Boss Mirage and its summons
  * take 50% less DMG. After its Weakness is broken, its action is additionally delayed and the DMG it receives increases by 100%."
  */
-export const STEADFAST = { resistance: 0.5, brokenDmgTaken: 1, breakDelay: 1.5 } as const
+export const STEADFAST = { dmgReduction: 0.5, brokenDmgTaken: 1, breakDelay: 1.5 } as const
 
 /** The node's points (StrongChallenge_Scoring_Ability_0001 / _0002): HP part, plus the time part when the Boss was defeated. */
 export function asScore(o: { removed: number, total: number, defeatedAt?: number, timer: number }): { hp: number, time: number } {
@@ -75,11 +88,11 @@ function periodParams(stage: Stage): { skill: number, elation: number } {
   return { skill: p[0] ?? 0.25, elation: p[1] ?? 0.15 }
 }
 
-function steadfastParams(stage: Stage): { resistance: number, breakDelay: number, brokenDmgTaken: number } {
+function steadfastParams(stage: Stage): { dmgReduction: number, breakDelay: number, brokenDmgTaken: number } {
   const as = isRecord(stage.as) ? stage.as : {}
   const ss = isRecord(as.steadfast_safeguard) ? as.steadfast_safeguard : {}
   const p = Array.isArray(ss.params) ? ss.params.filter((x): x is number => typeof x === 'number') : []
-  return p.length >= 3 ? { resistance: p[0]!, brokenDmgTaken: p[1]!, breakDelay: p[2]! } : { ...STEADFAST }
+  return p.length >= 3 ? { dmgReduction: p[0]!, brokenDmgTaken: p[1]!, breakDelay: p[2]! } : { ...STEADFAST }
 }
 
 /** The option's changes to the enemies (`enemy-res`: Literary Brilliance), on copies; summons too. */
@@ -115,8 +128,10 @@ export class ApocalypticShadowRun implements StageModeInstance {
   private bossId: UnitId | undefined
   private defeatedAt: number | undefined
   private breaks = 0
+  /** The Boss lost MCommon_SuperArmor_IF to a break in this phase (back at the next phase's full-HP refill; see the header). */
+  private steadfastLost = false
   private readonly period: { skill: number, elation: number }
-  private readonly steadfast: { resistance: number, breakDelay: number, brokenDmgTaken: number }
+  private readonly steadfast: { dmgReduction: number, breakDelay: number, brokenDmgTaken: number }
   private readonly axiom: StageEffects | undefined
 
   constructor(
@@ -140,9 +155,14 @@ export class ApocalypticShadowRun implements StageModeInstance {
     timeline.bus.on('enemyDefeated', ({ enemy, at }) => {
       if (enemy === this.bossId && this.defeatedAt === undefined) this.defeatedAt = at
     })
+    // Back at full HP (the controller's OnHPChange, HP ratio 1): the next phase, or a refill to full HP (`phaseRefill`, a Voracity revive).
+    const restored = ({ enemy }: { enemy: UnitId }) => { if (enemy === this.bossId) this.steadfastLost = false }
+    timeline.bus.on('enemyPhaseChanged', restored)
+    timeline.bus.on('enemyRevived', restored)
     timeline.bus.on('weaknessBroken', ({ enemy }) => {
       if (enemy !== this.bossId) return
       this.breaks += 1
+      this.steadfastLost = true
       timeline.delay(enemy, this.steadfast.breakDelay)
       // "activating all targets' Ultimates" and "recovering all targets' Skill Points".
       for (const m of battle.members) {
@@ -160,9 +180,10 @@ export class ApocalypticShadowRun implements StageModeInstance {
       { stat: 'VULNERABILITY', value: this.period.elation, target: 'team', damageType: 'ELATION', label: 'Ruinous Embers (Elation DMG taken)' },
     ]
     if (enemy === this.bossId) {
-      out.push(this.battle.enemies.isBroken(enemy)
-        ? { stat: 'VULNERABILITY', value: this.steadfast.brokenDmgTaken, target: 'team', label: 'Steadfast Safeguard (broken)' }
-        : { stat: 'RES_PEN', value: -this.steadfast.resistance, target: 'team', label: 'Steadfast Safeguard' })
+      // Unbroken: AllDamageReduce (a separate multiplier, not RES), until the first break of the phase. Broken: AllDamageTypeTakenRatio.
+      // Recovered from a break in the same phase: neither (see the header).
+      if (this.battle.enemies.isBroken(enemy)) out.push({ stat: 'VULNERABILITY', value: this.steadfast.brokenDmgTaken, target: 'team', label: 'Steadfast Safeguard (broken)' })
+      else if (!this.steadfastLost && this.steadfast.dmgReduction > 0) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -this.steadfast.dmgReduction, target: 'team', label: 'Steadfast Safeguard' })
     }
     if (this.axiom) out.push(...this.axiom.injectedBuffs(_attacker))
     return out
@@ -215,7 +236,7 @@ export const ApocalypticShadow: ModeModule = {
       modelled: [
         `Apocalyptic Shadow rules (src/modes/apocalypticShadow.ts): score = 2,000 x Boss HP share removed, + 2,000 x action value left / ${AS_TIMER_AV} ` +
           `when the Boss is defeated (game data); the battle ends when the timer runs out; enemies take +${p.skill * 100}% Skill DMG and ` +
-          `+${p.elation * 100}% Elation DMG; Steadfast Safeguard on the Boss: RES +${s.resistance * 100}% until broken, then +${s.breakDelay * 100}% ` +
+          `+${p.elation * 100}% Elation DMG; Steadfast Safeguard on the Boss: DMG taken -${s.dmgReduction * 100}% (a DMG reduction, not RES) until its first break of the phase, then +${s.breakDelay * 100}% ` +
           `action delay, DMG taken +${s.brokenDmgTaken * 100}% while broken, and all Energy and Skill Points filled`,
         `IN-GAME CHECK: the ${AS_TIMER_AV} AV timer (community value); Steadfast Safeguard's numbers in the text's order; each Boss phase refills ` +
           "the HP bar to that phase's Max HP (the decoded phases)",
