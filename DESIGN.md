@@ -492,7 +492,7 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   `Enemies.addActionBlock` / `canActOutOfTurn` (Anaxa's Sublimation with Control RES 0 blocks counters and inserted skills). Not modelled:
   Strong Reverberation and Imprisonment (ally crowd control). Tests: `src/battle/enemyGaps.test.ts`, `tallyState.test.ts`; IN-GAME CHECKs:
   docs/in-game-checks.md "Enemy gaps from the J3 / K3 / J1 recordings".
-- **Shared states (local fork 2026-12-08, framework ledger #?).** A stage enemy's `shared_state` {key: {name, entered_by, ends_on_break,
+- **Shared states (local fork 2026-12-08, framework ledger 122).** A stage enemy's `shared_state` {key: {name, entered_by, ends_on_break,
   assist?}} (`EnemySpec.sharedStates`, src/battle/enemies.ts `SharedState`) is a state its kind shares: using `entered_by` puts every enemy
   of the same stage key on the field that lacks it and is neither Weakness Broken nor Frozen into it; only a break ends it (`ends_on_break`).
   A branch step "holds=<key>?a:b" (`branch.when` 'holds-state') reads it. `assist` {attack, multiplier, max, energy_ratio}: that attack
@@ -645,7 +645,7 @@ Rules the game text leaves open, settled by the user's own recordings (framework
   Not built yet: today the phase change acts at once after the action that emptied the bar.
 - Optional enemy `data/enemies/generic-moc-blast.json` (generic-moc with a Blast); generic-moc stays the baseline.
 
-## Turns without an action (local fork, 2026-12-08; framework ledger #?)
+## Turns without an action (local fork, 2026-12-08; framework ledger 124)
 
 A unit's turn may hold no action: Dan Heng PT's unenhanced Souldragon turn (`BE_InsertShield`) only dispels and shields, so it is not a
 Follow-Up ATK and the kit runs it without `performAction` (DHPT re-review item 1; no 'followUp' reader sees it). `Battle.takeTurn` emits

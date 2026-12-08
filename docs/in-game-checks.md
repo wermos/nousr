@@ -973,7 +973,7 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
 10. **Imprisonment (FV2), not modelled.** Its attacks may Imprison the target (`MCommon_Confine`, chance PassiveSkill01[1] = 20%, action
     delay PassiveSkill01[2] = 50%): ally crowd control.
 
-## Shared states: Hemotort Resonance (local fork, 2026-12-08; framework ledger #?; check PS1)
+## Shared states: Hemotort Resonance (local fork, 2026-12-08; framework ledger 122; check PS1)
 
 1. **Pheasant Graze with assists (PS1).** Decoded (Monster_W4_Turkey_00_Ability.json Skill01_Phase02 / Assist_00 / Assist_01): a Graze
    is joined by every other Pheasant in Hemotort Resonance that can act, at most 4, each adding one hit of Skill01[1] = 120% ATK on the
