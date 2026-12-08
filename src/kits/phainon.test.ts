@@ -7,6 +7,8 @@ import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest } from '../kernel/types'
 import type { Rule } from '../scenario/types'
 import { isDeparted } from './allyAbilities'
+import { EagleOfTwilightLine } from '../equipment/eagleOfTwilightLine'
+import { lightConeWithoutBehaviour } from '../equipment/equipment'
 import { DanHengPT } from './danHengPT'
 import type { Kit } from './kit'
 import {
@@ -16,7 +18,6 @@ import {
   FOUNDATION,
   khaslanaClockId,
   Phainon,
-  PHAINON_BASE_SPD,
   phainonScalings,
   SPD_MODIFIER,
   TALENT_CD_MODIFIER,
@@ -28,6 +29,11 @@ const noBuild = { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet:
 const HP = 10_000
 const HP_TRANSFORMED = 37_000
 const CLOCK = khaslanaClockId('ph')
+/**
+ * Phainon's `BaseSpeed` property with Thus Burns the Dawn (the account's light cone): 94 (`AvatarPromotionConfig` SpeedBase) + 12
+ * (`EquipmentSkillConfig` 23044 `AbilityProperty BaseSpeed`), the member's `stats.baseSpd` in `phSetup` (user decision 2026-12-08, PH-H).
+ */
+const BASE_SPEED = 106
 
 /** Per 100% of the multiple: BASIC 1,000, SKILL 2,000, ULT 3,000, FUA 4,000 (the same in both forms). */
 function makeKernel(requests: DamageRequest[] = []): DamageKernel {
@@ -151,7 +157,8 @@ const start = (t: Setup, techniques = false) => {
 const charge = (t: Setup, n: number) => {
   while ((t.q('coreflame') as number) < n) use(t, 'a', 'buff')
 }
-const ph = (t: Setup) => t.requests.filter((r) => r.attacker.characterId === '1408').at(-1)!.attacker.characterConditionals!
+const lastPh = (t: Setup) => t.requests.filter((r) => r.attacker.characterId === '1408').at(-1)!
+const ph = (t: Setup) => lastPh(t).attacker.characterConditionals!
 
 describe('normal form', () => {
   it('Basic ATK: +1 Skill Point, 100% (110% at E3) to one enemy, no Coreflame', () => {
@@ -197,6 +204,11 @@ describe('Coreflame', () => {
     expect(t.q('scourge')).toBe(2)
     expect(t.battle.skillPoints).toBe(sp + 1)
     expect(t.battle.party.get('a').energy).toBeCloseTo(25, 9)
+    // `SkillMaze_Phainon_Modifier_Charge`: ModifySPNew FixedAddValue = 25, not scaled by Energy Regeneration Rate (review PH-R10):
+    // a teammate with 19.4% ERR still gets 25, not 29.85.
+    const err = setup(1, { members: [phSetup(1), { ...helperSetup('a', 90), stats: { maxHp: 5000, def: 1000, baseSpd: 90, energyRegen: 0.194 } }, helperSetup('b', 80)] })
+    start(err, true)
+    expect(err.battle.party.get('a').energy).toBeCloseTo(25, 9)
     const t6 = setup(6)
     start(t6)
     expect(t6.q('coreflame')).toBe(7)
@@ -269,14 +281,21 @@ describe('Coreflame', () => {
 })
 
 describe('Bide in Flames', () => {
-  it('a teammate\'s Shield or heal: DMG +45% for 4 turns (sustainDmgBuff), not his own heal, once per turn', () => {
+  it('a teammate\'s Shield or heal: DMG +45% for 4 turns (injected, Fribbels\' sustainDmgBuff off), not his own heal, once per turn', () => {
     const t = setup()
     t.battle.party.heal('ph', 100, 'ph')
     expect(t.battle.timeline.modifiers.has('ph', BIDE_MODIFIER)).toBe(false)
     use(t, 'a', 'shield')
     expect(t.battle.timeline.modifiers.get('ph', BIDE_MODIFIER)!.turnsLeft).toBe(4)
     use(t, 'ph', 'basic')
-    expect(ph(t).sustainDmgBuff).toBe(true)
+    // Fribbels gives its 0.45 only with Hyacine or an Abundance / Preservation teammate (`teamHasSustain`), so the kit sends its switch
+    // off and injects the trace's DMG +45% itself (review PH-R11): the same with any healer.
+    expect(ph(t).sustainDmgBuff).toBe(false)
+    expect(lastPh(t).injectedBuffs).toContainEqual(expect.objectContaining({ stat: 'DMG_PERCENT', value: 0.45, target: 'self' }))
+    t.battle.timeline.modifiers.remove('ph', BIDE_MODIFIER)
+    use(t, 'ph', 'basic')
+    expect(ph(t).sustainDmgBuff).toBe(false)
+    expect(lastPh(t).injectedBuffs ?? []).not.toContainEqual(expect.objectContaining({ value: 0.45 }))
   })
 
   it('at most once per turn: two Shields in one teammate turn apply it once', () => {
@@ -315,7 +334,7 @@ describe('the Ultimate and the transformation (E1)', () => {
     expect(t.ph.actions.ultimate!.canUse()).toBe(false)
   })
 
-  it('teammates depart (suspended, untargetable, departed) and Phainon is off the order; the countdown runs at 7 x 66% x 94', () => {
+  it('teammates depart (suspended, untargetable, departed) and Phainon is off the order; the countdown runs at 7 x 66% x his BaseSpeed (106 with Thus Burns the Dawn)', () => {
     const t = setup(1)
     charge(t, 12)
     use(t, 'ph', 'ultimate')
@@ -326,9 +345,9 @@ describe('the Ultimate and the transformation (E1)', () => {
       expect(isDeparted(t.battle, id)).toBe(true)
     }
     expect(t.battle.party.get('ph').targetable).toBe(true)
-    // Eight battle events at once, event k (0..7) delayed by k / max(1, 8 - 1) of one gauge at 66% x 94: a unit 7 times as fast that
+    // Eight battle events at once, event k (0..7) delayed by k / max(1, 8 - 1) of one gauge at 66% x BaseSpeed: a unit 7 times as fast that
     // acts at once (gauge 0) gives the same times (Avatar_Phainon_00_Skill03_BattleEvent, decoded 2026-12-06).
-    expect(tl.spd(CLOCK)).toBeCloseTo(7 * 0.66 * PHAINON_BASE_SPD, 9)
+    expect(tl.spd(CLOCK)).toBeCloseTo(7 * 69.96, 9) // 0.66 x 106 = 69.96
     expect(tl.av(CLOCK)).toBe(0)
     expect(transformRatio(0)).toBe(0.6)
     // Max HP raised by what the kernel reports for the transformed state.
@@ -336,11 +355,11 @@ describe('the Ultimate and the transformation (E1)', () => {
     expect(tl.modifiers.get('ph', E1_MODIFIER)!.turnsLeft).toBe(3)
   })
 
-  it('7 acting extra turns at 0/7, 1/7, ... 6/7 of the countdown (the first at once), then the final hit at 7/7 (161.2 AV at E1)', () => {
+  it('7 acting extra turns at 0/7, 1/7, ... 6/7 of the countdown (the first at once), then the final hit at 7/7 (142.9 AV at E1 with BaseSpeed 106)', () => {
     const t = transformed()
     // SetActionDelay NormalizedValue = BE_Index / max(1, BE_Count - 1) (the hash 696029444 in that expression is "max", the
-    // function the 0x10 opcode calls), BE_Count 8 (Skill03[3]), base SPD 0.66 x 94 (Skill03_Phase02).
-    const step = 10_000 / (7 * 0.66 * 94)
+    // function the 0x10 opcode calls), BE_Count 8 (Skill03[3]), base SPD 0.66 x Phainon_BaseSpeed (Skill03_Phase02) = 0.66 x 106 = 69.96.
+    const step = 10_000 / (7 * 69.96)
     const mine = t.actions.filter((a) => a.actor === 'ph')
     const names = mine.map((a) => a.action)
     expect(names.slice(0, 9)).toEqual([
@@ -350,17 +369,28 @@ describe('the Ultimate and the transformation (E1)', () => {
     expect(mine[0]!.at).toBe(0)
     for (let k = 1; k <= 7; k++) expect(mine[k]!.at).toBeCloseTo((k - 1) * step, 6)
     expect(mine[8]!.at).toBeCloseTo(7 * step, 6)
-    expect(7 * step).toBeCloseTo(161.19, 2)
+    expect(7 * step).toBeCloseTo(142.94, 2)
     // No teammate acted inside the transformation.
     expect(t.actions.filter((a) => a.actor !== 'ph' && a.at > 0 && a.at < 7 * step - 1e-6)).toEqual([])
     expect(t.q('transformed')).toBe(false)
     expect(t.battle.timeline.has(CLOCK)).toBe(false)
   })
 
-  it('E0: the countdown is one gauge at 60% x 94 (177.3 AV)', () => {
+  it("the countdown follows the member's BaseSpeed property: 94 without Thus Burns the Dawn (161.2 AV at E1), 106 with it", () => {
+    // Phainon_BaseSpeed = SetDynamicValueByProperty BaseSpeed (PassiveSkill01 OnStart): base SPD 94 plus any light cone's
+    // AbilityProperty BaseSpeed, which the member's `stats.baseSpd` carries (Fribbels' baseSPD = character + light cone base).
+    const bare = { ...phSetup(1), stats: { maxHp: HP, def: 1000, baseSpd: 94 } }
+    const t = transformed(1, { members: [bare, helperSetup('a', 90), helperSetup('b', 80)] })
+    const final = t.actions.find((a) => a.action === 'final_hit')!
+    expect(final.at).toBeCloseTo(10_000 / (0.66 * 94), 6)
+    expect(final.at).toBeCloseTo(161.19, 2)
+  })
+
+  it('E0: the countdown is one gauge at 60% x 106 (157.2 AV)', () => {
     const t = transformed(0)
     const final = t.actions.find((a) => a.action === 'final_hit')!
-    expect(final.at).toBeCloseTo(10_000 / (0.6 * 94), 6)
+    expect(final.at).toBeCloseTo(10_000 / 63.6, 6) // 0.6 x 106 = 63.6
+    expect(final.at).toBeCloseTo(157.23, 2)
   })
 
   it('the final hit is 960% split over all enemies, priced on ULT hit 0 (1056% at E3)', () => {
@@ -626,6 +656,40 @@ describe('Khaslana\'s abilities', () => {
     expect(counter.at).toBeCloseTo(edict.at, 9)
   })
 
+  it("toughness per enemy (review PH-F): final hit and Stardeath's split part 60 / n (HitSplitRatio 1 / ADF_TargetCount), Counter bounces 30 each", () => {
+    // Data (Avatar_Phainon_00_Ability.json, datamine 957e082): StanceValue Stance_All = ShowStanceList[1], Stance_One = [0].
+    // Final hit (Skill31_Phase2): Stance_All of the Ultimate [0, 60, 0] = 60, HitSplitRatio 1 / ADF_TargetCount: 60 / n per enemy.
+    // Stardeath (Skill22_v2_Phase02, [10, 60, 0]): 4 x Scourge bounces of Stance_One 10, and the split part Stance_All 60 x 1 / n.
+    // Counter (Skill21_Insert_Phase02, [30, 15, 0]): Stance_All 15 to every enemy, then 4 bounces of Stance_One 30 with no split.
+    // Bloodthorn Ferry's two hits of Stance_One 90 at HitSplitRatio 0.3 / 0.7 (= the shown 90) are why the ratio splits toughness.
+    const lost = (t: Setup, act: () => void) => {
+      const before = t.battle.enemies.ids.map((id) => t.battle.enemies.toughness(id))
+      act()
+      return t.battle.enemies.ids.map((id, i) => before[i]! - t.battle.enemies.toughness(id))
+    }
+    const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+    for (const n of [1, 3, 5]) {
+      const verdict = khaslana(1, n)
+      // 16 bounces of 10, spread evenly, + 60 / n each: n = 1: 220, n = 3: 73.3, n = 5: 44.
+      for (const x of lost(verdict, () => use(verdict, 'ph', 'stardeath_verdict'))) expect(x).toBeCloseTo(160 / n + 60 / n, 9)
+
+      const counter = khaslana(1, n)
+      use(counter, 'ph', 'soulscorch_edict')
+      // Soulscorch still up at the start of an extra turn: the Counter with the Edict's 1 stack. 15 each + 4 x 30 spread: n = 1: 135.
+      const c = lost(counter, () => counter.battle.timeline.bus.emit('turnStart', { unit: 'ph', serial: 9_999, index: 1, at: 0, cycle: 1, extra: true }))
+      for (const x of c) expect(x).toBeCloseTo(15 + 120 / n, 9)
+      expect(sum(c)).toBeCloseTo(15 * n + 120, 9)
+
+      const final = khaslana(1, n)
+      // The countdown's 8th turn launches the final hit (driven by hand; the battle's summon list is private).
+      const clock = (final.battle as unknown as { summonMap: Map<string, { takeTurn: (turn: unknown) => void }> }).summonMap.get(CLOCK)!
+      for (let k = 1; k <= 7; k++) clock.takeTurn({ unit: CLOCK, serial: 10_000 + k, index: k, at: 0, cycle: 1 })
+      const f = lost(final, () => clock.takeTurn({ unit: CLOCK, serial: 10_008, index: 8, at: 0, cycle: 1 }))
+      for (const x of f) expect(x).toBeCloseTo(60 / n, 9)
+      expect(sum(f)).toBeCloseTo(60, 9)
+    }
+  })
+
   it('E4: the Edict starts with 5 stacks', () => {
     const t = khaslana(4)
     use(t, 'ph', 'soulscorch_edict')
@@ -647,8 +711,72 @@ describe('Khaslana\'s abilities', () => {
   })
 })
 
+describe('advance and delay on Phainon while transformed (review PH-R8: RedirectActionDelayChange to the next countdown event)', () => {
+  const step = 10_000 / (7 * 0.66 * BASE_SPEED)
+  /** One transformation; `at3` runs at Khaslana's 3rd action (2/7 of the countdown), `atUlt` right after the Ultimate. */
+  function run(hooks: { atUlt?: (t: Setup) => void, at3?: (t: Setup) => void }) {
+    const t = setup(1, { policy: KHASLANA_POLICY })
+    charge(t, 11)
+    const gauge: { ult?: number, final?: number } = {}
+    let n = 0
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.actor !== 'ph') return
+      if (a.action === 'ultimate') {
+        gauge.ult = t.battle.timeline.gauge('ph')
+        hooks.atUlt?.(t)
+      } else if (a.action === 'final_hit') gauge.final = t.battle.timeline.gauge('ph')
+      else if (++n === 3) hooks.at3?.(t)
+    })
+    t.battle.run()
+    const at = t.actions.filter((a) => a.actor === 'ph' && a.action !== 'ultimate').slice(0, 8).map((a) => a.at)
+    return { t, at, gauge }
+  }
+
+  it("an advance right after the Ultimate (Eagle of Twilight Line's 25%) is lost: event 0 is already at 0, his own gauge is kept", () => {
+    // Skill03_Phase02: RedirectActionDelayChange From=Caster To=Phainon_UltraBE.SortByActionOrder.Select1, the event that acts next.
+    const { at, gauge } = run({ atUlt: (t) => t.battle.timeline.advance('ph', 0.25) })
+    expect(gauge.final).toBe(gauge.ult)
+    expect(gauge.ult).toBe(10_000)
+    for (let k = 0; k <= 7; k++) expect(at[k]).toBeCloseTo(k * step, 6)
+  })
+
+  it('with Eagle of Twilight Line (4 pieces): only the 25% after the final hit reaches his gauge (none is left to redirect to)', () => {
+    const eagle = { ...phSetup(1), equipment: { lightCone: lightConeWithoutBehaviour({ id: 'x', name: 'x', reason: 'test' }), sets: [{ module: EagleOfTwilightLine, pieces: 4 as const }] } }
+    const t = setup(1, { policy: KHASLANA_POLICY, members: [eagle, helperSetup('a', 90), helperSetup('b', 80)] })
+    charge(t, 11)
+    const resumed: number[] = []
+    t.battle.timeline.bus.on('unitResumed', (e) => { if (e.unit === 'ph') resumed.push(e.gauge) })
+    t.battle.run()
+    // The Ultimate's 25% is lost (event 0 at 0); the final hit's 25% (an Ultimate action here: IN-GAME CHECK) applies: 7,500.
+    expect(resumed[0]).toBe(7500)
+  })
+
+  it("an advance in the middle moves only the next countdown event, by its own gauge (1/7 of the clock's speed); later ones stay", () => {
+    // 10% of an event's gauge at 0.66 x 106 = 69.96 SPD: 1,000 / 69.96 = 14.29 AV sooner, for event 3 only.
+    const { at, gauge } = run({ at3: (t) => t.battle.timeline.advance('ph', 0.1) })
+    for (let k = 0; k <= 2; k++) expect(at[k]).toBeCloseTo(k * step, 6)
+    expect(at[3]).toBeCloseTo(3 * step - 1000 / 69.96, 6)
+    for (let k = 4; k <= 7; k++) expect(at[k]).toBeCloseTo(k * step, 6)
+    expect(gauge.final).toBe(gauge.ult)
+    // 50% would be 71.5 AV: event 3 acts at once (it cannot go below 0), the rest unmoved.
+    const big = run({ at3: (t) => t.battle.timeline.advance('ph', 0.5) })
+    expect(big.at[3]).toBeCloseTo(2 * step, 6)
+    for (let k = 4; k <= 7; k++) expect(big.at[k]).toBeCloseTo(k * step, 6)
+  })
+
+  it('a delay on him while transformed is lost (the events lock all but redirected decreases); after the transformation both apply again', () => {
+    const { at, gauge, t } = run({ at3: (tt) => tt.battle.timeline.delay('ph', 0.3) })
+    for (let k = 0; k <= 7; k++) expect(at[k]).toBeCloseTo(k * step, 6)
+    expect(gauge.final).toBe(gauge.ult)
+    expect(t.q('transformed')).toBe(false)
+    const before = t.battle.timeline.gauge('ph')
+    t.battle.timeline.delay('ph', 0.1)
+    expect(t.battle.timeline.gauge('ph')).toBeCloseTo(before + 1000, 9)
+  })
+})
+
 describe('E1: kills during the transformation (decoded 2026-12-07, framework ledger 90)', () => {
-  const step = 10_000 / (7 * 0.66 * 94)
+  const step = 10_000 / (7 * 0.66 * BASE_SPEED)
   /** Runs one transformation; at Khaslana's 4th extra turn (3/7 of the countdown) `kill` emits the defeats. */
   function run(eidolon: number, kill: (t: Setup, at: number) => void) {
     const t = setup(eidolon, { policy: KHASLANA_POLICY })
@@ -667,19 +795,19 @@ describe('E1: kills during the transformation (decoded 2026-12-07, framework led
     // M_Phainon_00_Rank01 (OnListenCharacterDie): CDF_SpeedConvertRatio = 0.66 + kills x 0.015, written into every live countdown event's
     // BaseSpeed modifier; the gauges keep their distance.
     const at = run(1, (t, now) => defeat(t, now, true))
-    const later = 10_000 / (7 * 0.675 * 94)
+    const later = 10_000 / (7 * 0.675 * BASE_SPEED)
     for (let k = 0; k <= 3; k++) expect(at[k]).toBeCloseTo(k * step, 6)
     for (let k = 4; k <= 7; k++) expect(at[k]).toBeCloseTo(3 * step + (k - 3) * later, 6)
-    // The final hit 2.3 AV sooner than with no kill (7 x step = 161.19).
+    // The final hit 1.8 AV sooner than with no kill (7 x step = 142.94): 4 x (20.42 - 19.97).
     expect(7 * step - at[7]!).toBeCloseTo(4 * (step - later), 6)
-    expect(7 * step - at[7]!).toBeGreaterThan(2)
+    expect(7 * step - at[7]!).toBeCloseTo(1.815, 3)
   })
 
   it('a defeat with no killer (an enemy leaving with its summoner) does not count; at E0 kills change nothing', () => {
     const forced = run(1, (t, now) => defeat(t, now, false))
     for (let k = 0; k <= 7; k++) expect(forced[k]).toBeCloseTo(k * step, 6)
     const e0 = run(0, (t, now) => defeat(t, now, true))
-    expect(e0[7]).toBeCloseTo(10_000 / (0.6 * 94), 6)
+    expect(e0[7]).toBeCloseTo(10_000 / (0.6 * BASE_SPEED), 6)
   })
 
   it('the ratio is 66% + 1.5% per kill, capped at 84% (the text; IN-GAME CHECK PH-C: the config has no cap)', () => {
@@ -733,7 +861,7 @@ describe("the transformation and Dan Heng PT's Souldragon (data: the teammates' 
     expect(inside.every((a) => a.actor === 'dhpt' && a.action === 'souldragon')).toBe(true)
     // Its turns 60.6 AV apart at most (165 SPD), sooner with Sylvanity's 15% per Khaslana attack.
     expect(inside[0]!.at).toBeLessThan(10_000 / 165 + 1e-9)
-    expect(final.at).toBeCloseTo(10_000 / (0.66 * 94), 6)
+    expect(final.at).toBeCloseTo(10_000 / (0.66 * BASE_SPEED), 6)
   })
 
   it('another Bondmate: the Souldragon departs with that teammate (suspended, gauge kept) and comes back after the final hit', () => {

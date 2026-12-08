@@ -202,6 +202,37 @@ describe('advance and delay', () => {
     expect(turns.map((s) => s.at)).toEqual([100, 176])
   })
 
+  it('a gauge-change handler takes over advance and delay on its unit until cleared (RedirectActionDelayChange)', () => {
+    const t = new Timeline()
+    t.addUnit({ id: 'a', baseSpd: 100 })
+    t.addUnit({ id: 'b', baseSpd: 100 })
+    const seen: unknown[] = []
+    t.bus.on('gaugeChanged', (e) => seen.push(e))
+    const got: unknown[] = []
+    // Here: an advance on 'a' moves 'b' instead, a delay on 'a' is dropped.
+    t.setGaugeChangeHandler('a', (change) => {
+      got.push(change)
+      if (change.cause === 'advance') t.advance('b', change.fraction)
+    })
+    t.advance('a', 0.25)
+    t.delay('a', 0.1)
+    expect(t.gauge('a')).toBe(10_000)
+    expect(t.gauge('b')).toBe(7500)
+    expect(got).toEqual([{ cause: 'advance', fraction: 0.25 }, { cause: 'delay', fraction: 0.1 }])
+    expect(seen).toEqual([{ unit: 'b', before: 10_000, after: 7500, cause: 'advance' }])
+    // Bad fractions are still errors, before any handler.
+    expect(() => t.advance('a', -1)).toThrow(/negative/)
+    t.setGaugeChangeHandler('a', undefined)
+    t.advance('a', 0.25)
+    expect(t.gauge('a')).toBe(7500)
+    // Removing the unit drops its handler.
+    t.setGaugeChangeHandler('b', () => {})
+    t.removeUnit('b')
+    t.addUnit({ id: 'b', baseSpd: 100 })
+    t.advance('b', 0.5)
+    expect(t.gauge('b')).toBe(5000)
+  })
+
   it('reports gauge changes', () => {
     const t = new Timeline()
     t.addUnit({ id: 'a', baseSpd: 100 })

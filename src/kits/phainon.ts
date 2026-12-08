@@ -1,5 +1,7 @@
 import type { Battle, HitPart, Member } from '../battle/battle'
 import type { TurnInfo, UnitId } from '../engine/events'
+import { ACTION_GAUGE } from '../engine/timeline'
+import type { GaugeChange } from '../engine/timeline'
 import type { TickPhase } from '../engine/modifiers'
 import { setDeparted, watchAllyAbilities } from './allyAbilities'
 import type { Kit, KitInstance, TeammateState } from './kit'
@@ -25,15 +27,23 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   teammate's, CRIT DMG +30% (33% at E5) for 3 turns (Fribbels `cdBuff`). Enemies: each enemy attack that reaches him gives
  *   min(1, its expected hits on him) (the expected-value engine splits a single-target attack by aggro).
  * - Traces: March to Oblivion (A2, +1 Coreflame at battle start, +3 when the transformation ends), Bide in Flames (A4, DMG +45%
- *   for 4 turns on receiving a heal or a Shield from a teammate, at most once per turn, Fribbels `sustainDmgBuff`; +1 Coreflame on
- *   receiving energy from a teammate's ability), Shine with Valor (A6, ATK +50% when entering combat and when a transformation
+ *   for 4 turns on receiving a heal or a Shield from a teammate, at most once per turn; +1 Coreflame on receiving energy from a
+ *   teammate's ability). The DMG +45% is injected (K15a, `DMG_PERCENT`, Fribbels' `StatKey.BOOST`, the stat its own switch uses) with
+ *   `sustainDmgBuff` sent off: Fribbels adds its 0.45 only with Hyacine or an Abundance / Preservation teammate (`teamHasSustain`), so
+ *   with Castorice's or Pearl's heals it priced x1.000 (framework review-phainon-1408-2026-12-08 PH-R11; fixed 2026-12-08), Shine with Valor (A6, ATK +50% when entering combat and when a transformation
  *   ends, 2 stacks, Fribbels `atkBuffStacks`).
- * - Technique (Beginning of the End), with techniques on: 25 energy to every teammate, 2 Scourge, 1 Skill Point.
+ * - Technique (Beginning of the End), with techniques on: 25 energy to every teammate (fixed: `FixedAddValue`, not scaled by ERR;
+ *   review PH-R10), 2 Scourge, 1 Skill Point.
  *
  * The transformation (Khaslana), as the recording settled it (design notes):
- * - One countdown at `ratio x 94` SPD, ratio 60% (66% from E1), Phainon's own base SPD from the game data (`PHAINON_BASE_SPD`; not
- *   the light cone's +12 and no SPD buff: the recording's ~161 AV at E1 is 10,000 / (0.66 x 94)). Its timing is decoded from the
- *   ability config (2026-12-06, `Avatar_Phainon_00_Skill03_Phase02` / `Avatar_Phainon_00_Skill03_BattleEvent`, datamine 957e082):
+ * - One countdown at `ratio x BaseSpeed` SPD, ratio 60% (66% from E1). BaseSpeed is Phainon's `BaseSpeed` property
+ *   (`Phainon_BaseSpeed` = `SetDynamicValueByProperty Value=BaseSpeed`, `PassiveSkill01` `OnStart`): his base SPD 94
+ *   (`AvatarPromotionConfig` SpeedBase) plus any light cone `AbilityProperty BaseSpeed` (Thus Burns the Dawn: +12 at S1,
+ *   `EquipmentSkillConfig` 23044), read from the member's `stats.baseSpd` (Fribbels' baseSPD: character + light cone base, no relic
+ *   or trace SPD, no SPD buff). So 0.66 x 106 = 69.96 SPD, 142.9 AV at E1 with the light cone (157.2 AV at E0); 0.66 x 94, 161.2 AV
+ *   without it. [D, user 2026-12-08] (framework review-phainon-1408-2026-12-08 PH-H; before: a fixed 94, read from a recording that
+ *   only showed one cycle boundary crossed, which fits both; IN-GAME CHECK PH-H stays open to confirm). Its timing is decoded from
+ *   the ability config (2026-12-06, `Avatar_Phainon_00_Skill03_Phase02` / `Avatar_Phainon_00_Skill03_BattleEvent`, datamine 957e082):
  *   the Ultimate creates `BE_Count` = `Skill03[3]` = 8 battle events at once, each with base SPD `BE_Speed` = ratio x Phainon's
  *   `BaseSpeed` and its own `SetActionDelay NormalizedValue = BE_Index / max(1, BE_Count - 1)` (the hash 696029444 in that
  *   expression is the string hash of "max", the function the 0x10 opcode calls, not a variable). So event k (0..7) acts at k / 7 of
@@ -41,10 +51,13 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   (`TurnInsertAction`), event 7 the final hit. Here: one summon of this kit (`Battle.addSummon`, `khaslanaClockId`) with 7 times
  *   that SPD, advanced 100% when it appears, so its turns fall at 0/7, 1/7, ..., 7/7. Its turns 1 to 7 each give Phainon an extra
  *   turn (`Battle.grantExtraTurn`), where the policy picks one of Khaslana's abilities; at its 8th the final hit is launched (960%
- *   ATK, 1056% at E3, Ultimate DMG split evenly over all enemies, Fribbels ULT hit 0, toughness 60 each) and the transformation ends.
+ *   ATK, 1056% at E3, Ultimate DMG split evenly over all enemies, Fribbels ULT hit 0, toughness 60 / n each:
+ *   see Toughness below) and the transformation ends.
  *   Before 2026-12-06 the turns were at 1/8, ..., 8/8 (first turn ~20 AV after the Ultimate at E1; ledger 61). IN-GAME CHECK PH-A
  *   (framework assumptions): the first extra turn comes before any enemy acts, and the gaps are 1/7 of the countdown (~23 AV at E1).
- *   Phainon is suspended (`Timeline.suspend`) for its length: "Khaslana does not enter his own turn".
+ *   Phainon is suspended (`Timeline.suspend`) for its length: "Khaslana does not enter his own turn". Advances on him go to the
+ *   countdown event that acts next and delays are lost (`Timeline.setGaugeChangeHandler`, see `redirect`; review PH-R8, 2026-12-08):
+ *   Eagle of Twilight Line's 25% on the Ultimate no longer reaches his frozen gauge.
  * - "Other teammates depart and cannot take action": every other member, their memosprites and the summons the game counts as their
  *   battle events (`Battle.summonsHeldBy`) are suspended (gauges kept), made untargetable for enemies and marked departed
  *   (`setDeparted`, for Arcadia of Woven Dreams). The data (`MAvatar_Phainon_00_Ultra_ActionBarManager`, decoded 2026-12-07, framework
@@ -76,13 +89,21 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   adds a stack. After the last of the forced enemies' turns, the Counter (an extra turn of the countdown unit, so it comes right
  *   after them): 40% ATK to all enemies plus 4 random hits of 30% (44% / 33% at E5), every multiple x (1 + 20% x stacks), Skill and
  *   Follow-Up DMG (Fribbels FUA hit 0, whose own multiple is 40% + 4 x 30% with no stacks), toughness 15 to every enemy and 30
- *   spread over the 4 hits; then Soulscorch ends. If Soulscorch is still up when one of Khaslana's extra turns starts, the Counter
+ *   per random hit (see Toughness below); then Soulscorch ends. If Soulscorch is still up when one of Khaslana's extra turns starts, the Counter
  *   is launched then.
  * - Foundation: Stardeath Verdict (`stardeath_verdict`, Enhanced Skill): consumes up to 4 Scourge; per Scourge 4 random hits of
  *   45% ATK (49.5% at E5), and with 4 consumed 450% (495%) more split evenly over all enemies. Fribbels SKILL hit 0 with
- *   `enhancedSkillType` FOUNDATION (whose multiple is the full 26 x 45% split over the enemies); toughness 10 per random hit and 60
- *   to every enemy with the split part. E2: Physical RES PEN +20% while transformed (Fribbels `e2ResPen`), and a use that
+ *   `enhancedSkillType` FOUNDATION (whose multiple is the full 26 x 45% split over the enemies); toughness 10 per random hit and 60 / n
+ *   to every enemy with the split part (see Toughness below). E2: Physical RES PEN +20% while transformed (Fribbels `e2ResPen`), and a use that
  *   consumes 4 Scourge gives an extra turn (not one of the 8; durations frozen like the others).
+ * - Toughness of Khaslana's attacks, decoded from the ability config (2026-12-08, framework review-phainon-1408-2026-12-08 PH-F):
+ *   each hit's `StanceValue` is `Stance_One` / `Stance_All` = the skill's `ShowStanceList` [0] / [1] (string hashes 1659254037 /
+ *   1182064154), times its `HitSplitRatio`. The final hit (`Skill31_Phase2`, Ultimate [0, 60, 0]) and Stardeath's split part
+ *   (`Skill22_v2_Phase02`, [10, 60, 0]) are `Stance_All` 60 with `HitSplitRatio` = 1 / `ADF_TargetCount`: 60 / n per enemy, 60 in all.
+ *   The Counter (`Skill21_Insert_Phase02`, [30, 15, 0]): `Stance_All` 15 to every enemy, and each of its 4 bounces `Stance_One` 30 with
+ *   no split. Stardeath's bounces `Stance_One` 10 each. That the ratio scales the toughness as well as the damage is the reading the kit
+ *   already used for Bloodthorn Ferry (two hits of `Stance_One` 90 at 0.3 / 0.7, shown as 90); IN-GAME CHECK PH-F. (Before: the split
+ *   parts 60 to every enemy, the Counter's bounces 30 in all.)
  * - E4: +4 Soulscorch stacks on the Edict. E6: no cap on overflow, +6 Coreflame at battle start, and Fribbels' `e6TrueDmg` on
  *   Stardeath Verdict (Fribbels adds the True DMG to the hit itself, so it is spread over the enemies the hits reach instead of
  *   going to the one with the highest HP: the same total).
@@ -120,10 +141,17 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Scourge left over after a transformation is kept (the text never clears it); the Technique's 2 Scourge carry into the first.
  * - Soulscorch: "takes action" read as a 100% advance; one stack per enemy turn taken; the multiple is base x (1 + 0.2 x stacks)
  *   with no cap, the Edict's own stack included.
- * - The Counter's toughness (30 / 15 of the Edict's line) and the final hit's 60 on every enemy; Stardeath's 60 only with 4 Scourge.
+ * - PH-F: the split hits' toughness 60 / n (`HitSplitRatio` read as splitting toughness too); the Counter's bounces 30 each; Stardeath's
+ *   split part only with 4 Scourge.
  * - Bide in Flames' "once per turn" is per any unit's turn; outside turns (battle start) it always triggers.
  * - The Ultimate during an ally character's turn extends every buff on that character (any source, any clock) by 1 turn.
  * - After the transformation Phainon resumes with the gauge he had.
+ * - PH-R8: an advance on him in the middle of the transformation moves the next countdown event (the redirect), not nothing: his own
+ *   `LockActionDelayChange` (whitelist: himself, reason 46) could block a change from another source before the redirect; no
+ *   modelled source advances him mid-transformation (teammates have departed). A change on him from the final hit on (Eagle's 25%
+ *   after the final hit, if the game counts it as an Ultimate use: `MRelic_110_Main` `OnAfterSkillUse` `ByCurrentSkillType Ultra`)
+ *   reaches his own gauge, as no countdown event is left ("cancelled when none is left"); his own lock lasts until the
+ *   transformation's `OnDestroy`, so the game may drop it.
  *
  * NOT MODELLED:
  * - (E1's +1.5% per enemy defeated is modelled since 2026-12-04 for stage runs, `transformRatio`, and since 2026-12-07 also speeds up a
@@ -136,7 +164,6 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - The Ultimate cast before an ally has acted in its turn ("the current turn ends" without the action): held until after.
  */
 
-export const PHAINON_BASE_SPD = 94
 export const KHASLANA_TURNS = 8
 const COREFLAME_MAX = 12
 const OVERFLOW_MAX = 3
@@ -158,6 +185,8 @@ const SPD_BUFF = 0.15
 const TALENT_CD_TURNS = 3
 const E1_TURNS = 3
 const BIDE_TURNS = 4
+/** Bide in Flames' DMG +45% (`AvatarSkillTreeConfig` 1408102 B2 [0.45, 4 turns, 1 Coreflame]). */
+const BIDE_DMG = 0.45
 const TECHNIQUE_ENERGY = 25
 const TECHNIQUE_SCOURGE = 2
 /** "Khaslana's exclusive charge with an upper limit of 7" (TextMap 13202337680078364683; review 2026-12-04). */
@@ -170,8 +199,10 @@ const TOUGHNESS_SKILL_ADJACENT = 30
 const TOUGHNESS_FERRY = 90
 const TOUGHNESS_FERRY_ADJACENT = 60
 const TOUGHNESS_COUNTER_AOE = 15
-const TOUGHNESS_COUNTER_BOUNCES = 30
+/** Per bounce (`Stance_One` of Skill21, no `HitSplitRatio`). */
+const TOUGHNESS_COUNTER_BOUNCE = 30
 const TOUGHNESS_VERDICT_HIT = 10
+/** In all, split over the enemies (`Stance_All` 60 x `HitSplitRatio` 1 / `ADF_TargetCount`). */
 const TOUGHNESS_SPLIT = 60
 
 /** Fribbels' `PhainonEnhancedSkillType`. */
@@ -236,6 +267,8 @@ export const Phainon: Kit = {
     const e = self.eidolon
     const s = phainonScalings(e)
     const clock = khaslanaClockId(me)
+    /** Phainon's `BaseSpeed` property: base SPD + any light cone `AbilityProperty BaseSpeed` (the countdown's speed; header). */
+    const baseSpeed = self.stats.baseSpd
     /**
      * Enemies defeated so far in this battle (E1's ratio; only a stage run defeats enemies). E1's `M_Phainon_00_Rank01`
      * (`OnListenCharacterDie`) counts an enemy whose killer (`ParamEntity2`) is valid and not on the enemy side: a kill by a hit, not a
@@ -268,6 +301,8 @@ export const Phainon: Kit = {
     /** Max HP added by the transformation (removed at its end). */
     let hpAdded = 0
     let earlyEnd = false
+    /** Gauge (the countdown unit's units) taken from the next countdown event by an advance on Phainon, given back after its turn. */
+    let owed = 0
     let bideTurn: number | undefined
     let away: { suspended: UnitId[], untargetable: UnitId[], departed: UnitId[] } = { suspended: [], untargetable: [], departed: [] }
 
@@ -424,7 +459,7 @@ export const Phainon: Kit = {
               scaling: s.counterBounce * m,
               hits: s.counterBounces,
               hit: 0,
-              toughness: TOUGHNESS_COUNTER_BOUNCES / s.counterBounces,
+              toughness: TOUGHNESS_COUNTER_BOUNCE,
               ignoresWeakness: true,
             },
           ],
@@ -441,7 +476,7 @@ export const Phainon: Kit = {
         battle.attack({
           attacker: me,
           ability: 'ULT',
-          parts: [{ shape: 'aoe', scaling: (s.finalHit * factor) / n(), hit: 0, toughness: TOUGHNESS_SPLIT, ignoresWeakness: true }],
+          parts: [{ shape: 'aoe', scaling: (s.finalHit * factor) / n(), hit: 0, toughness: TOUGHNESS_SPLIT / n(), ignoresWeakness: true }],
         })
         heal()
       })
@@ -491,11 +526,13 @@ export const Phainon: Kit = {
       hpAdded = Math.max(0, battle.combatStats(me).HP - before)
       party.setStats(me, { maxHp: party.get(me).maxHp + hpAdded })
 
-      // The 8 battle events, event k (0..7) at k / 7 of one gauge at ratio x 94 (see the header): one unit 7 times as fast, acting at once.
-      // Its base SPD is live: E1's kills during the transformation speed up the running countdown (see `transformRatio`).
-      const clockSpd = () => (KHASLANA_TURNS - 1) * transformRatio(e, defeated) * PHAINON_BASE_SPD
+      // The 8 battle events, event k (0..7) at k / 7 of one gauge at ratio x BaseSpeed (see the header): one unit 7 times as fast, acting
+      // at once. Its base SPD is live: E1's kills during the transformation speed up the running countdown (see `transformRatio`).
+      const clockSpd = () => (KHASLANA_TURNS - 1) * transformRatio(e, defeated) * baseSpeed
       battle.addSummon({ id: clock, owner: me, baseSpd: clockSpd(), baseSpdFn: clockSpd, takeTurn: clockTurn })
       timeline.advance(clock, 1)
+      owed = 0
+      if (timeline.has(me)) timeline.setGaugeChangeHandler(me, redirect)
       if (e >= 1) modifiers.apply({ id: E1_MODIFIER, target: me, source: me, duration: { turns: E1_TURNS, tick: 'turnEnd' } })
     }
 
@@ -508,6 +545,7 @@ export const Phainon: Kit = {
       earlyEnd = false
       party.setDamageReduction(me, SOULSCORCH_REDUCTION, undefined)
       battle.removeSummon(clock)
+      stopRedirect()
 
       for (const unit of away.untargetable) if (party.has(unit)) party.setTargetable(unit, true)
       for (const unit of away.departed) setDeparted(battle, unit, false)
@@ -533,6 +571,28 @@ export const Phainon: Kit = {
       gainCoreflame(A2_END)
     }
 
+    /**
+     * Advances and delays on Phainon while transformed (review PH-R8). `Skill03_Phase02`: `RedirectActionDelayChange From=Caster
+     * To=Phainon_UltraBE.SortByActionOrder.Select1` (after an event dies, `Select2`, the next one; cancelled when none is left): an
+     * advance on Phainon moves the countdown event that acts next, by that event's own gauge. Here the events are one unit 7 times as
+     * fast, so x% of an event's gauge is 7x% of the unit's, at most what it has left, and only that event moves: the gauge taken is
+     * given back as a delay after its turn, so the later events keep their times. Right after the Ultimate the next event is event
+     * 0, already at 0, so the advance is lost (Eagle of Twilight Line's 25% on the Ultimate gives nothing). A delay is lost: each
+     * event's `LockActionDelayChange` lets through only redirected decreases (`WhitelistRedirectChangeType Bit_Decrease`).
+     */
+    function redirect({ cause, fraction }: GaugeChange): void {
+      if (cause === 'delay' || !timeline.has(clock)) return
+      const taken = Math.min(timeline.gauge(clock), (KHASLANA_TURNS - 1) * fraction * ACTION_GAUGE)
+      if (!(taken > 0)) return
+      timeline.advance(clock, taken / ACTION_GAUGE)
+      owed += taken
+    }
+    /** No countdown event left (the final hit, or the end): changes on Phainon reach his own frozen gauge again. */
+    function stopRedirect(): void {
+      owed = 0
+      if (timeline.has(me)) timeline.setGaugeChangeHandler(me, undefined)
+    }
+
     function clockTurn(turn: TurnInfo): void {
       if (!transformed) return
       if (turn.extra) {
@@ -541,11 +601,16 @@ export const Phainon: Kit = {
         return
       }
       ticks += 1
+      if (owed > 0) {
+        timeline.delay(clock, owed / ACTION_GAUGE)
+        owed = 0
+      }
       if (ticks < KHASLANA_TURNS) {
         battle.grantExtraTurn(me)
         return
       }
       if (soulscorch > 0) counter()
+      stopRedirect()
       if (!downed()) finalHit(1)
       endTransformation()
     }
@@ -559,6 +624,7 @@ export const Phainon: Kit = {
     function killingBlowEnd(): void {
       if (!earlyEnd || !transformed) return
       earlyEnd = false
+      stopRedirect()
       // Extra turns still to come: the 8 less the countdown turns already taken.
       finalHit(Math.max(0, 1 - FINAL_HIT_STEP * (KHASLANA_TURNS - ticks)))
       endTransformation()
@@ -632,7 +698,7 @@ export const Phainon: Kit = {
                 { shape: 'bounce', scaling: s.verdictHit, hits: 4 * used, hit: 0, toughness: TOUGHNESS_VERDICT_HIT, ignoresWeakness: true },
               ]
               if (used === STARDEATH_MAX) {
-                parts.push({ shape: 'aoe', scaling: s.verdictSplit / n(), hit: 0, toughness: TOUGHNESS_SPLIT, ignoresWeakness: true })
+                parts.push({ shape: 'aoe', scaling: s.verdictSplit / n(), hit: 0, toughness: TOUGHNESS_SPLIT / n(), ignoresWeakness: true })
               }
               battle.attack({ attacker: me, ability: 'SKILL', parts })
               heal()
@@ -662,13 +728,15 @@ export const Phainon: Kit = {
           enhancedSkillType: soulscorch > 0 ? CALAMITY : FOUNDATION,
           atkBuffStacks: atkStacks,
           cdBuff: modifiers.has(me, TALENT_CD_MODIFIER),
-          sustainDmgBuff: modifiers.has(me, BIDE_MODIFIER),
+          // Bide in Flames is injected below: Fribbels' switch adds its 0.45 only with Hyacine or an Abundance / Preservation teammate.
+          sustainDmgBuff: false,
           spdBuff: modifiers.has(me, SPD_MODIFIER),
           cyreneSpecialEffect: false,
           e1Buffs: e >= 1 && modifiers.has(me, E1_MODIFIER),
           e2ResPen: e >= 2,
           e6TrueDmg: e >= 6,
         },
+        ...(modifiers.has(me, BIDE_MODIFIER) && { injectedBuffs: [{ stat: 'DMG_PERCENT' as const, value: BIDE_DMG, target: 'self' as const, label: 'Phainon Bide in Flames' }] }),
       }),
 
       // The end-of-transformation SPD buff is Fribbels' team switch; nothing else of his reaches a teammate.
@@ -682,7 +750,7 @@ export const Phainon: Kit = {
         if (!techniques) return
         battle.gainSkillPoints(1, me)
         scourge = Math.min(SCOURGE_MAX, scourge + TECHNIQUE_SCOURGE)
-        for (const member of battle.members) if (member.key !== me && !party.get(member.key).downed) party.gainEnergy(member.key, TECHNIQUE_ENERGY)
+        for (const member of battle.members) if (member.key !== me && !party.get(member.key).downed) party.gainEnergy(member.key, TECHNIQUE_ENERGY, { fixed: true })
       },
     }
   },
