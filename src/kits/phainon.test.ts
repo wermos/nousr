@@ -7,6 +7,8 @@ import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest } from '../kernel/types'
 import type { Rule } from '../scenario/types'
 import { isDeparted } from './allyAbilities'
+import { EagleOfTwilightLine } from '../equipment/eagleOfTwilightLine'
+import { lightConeWithoutBehaviour } from '../equipment/equipment'
 import { DanHengPT } from './danHengPT'
 import type { Kit } from './kit'
 import {
@@ -706,6 +708,70 @@ describe('Khaslana\'s abilities', () => {
     t.battle.run()
     expect(seen.slice(0, 7)).toEqual([[1, 6], [2, 5], [3, 4], [4, 3], [5, 2], [6, 1], [7, 0]])
     expect(t.q('enemy_count')).toBe(3)
+  })
+})
+
+describe('advance and delay on Phainon while transformed (review PH-R8: RedirectActionDelayChange to the next countdown event)', () => {
+  const step = 10_000 / (7 * 0.66 * BASE_SPEED)
+  /** One transformation; `at3` runs at Khaslana's 3rd action (2/7 of the countdown), `atUlt` right after the Ultimate. */
+  function run(hooks: { atUlt?: (t: Setup) => void, at3?: (t: Setup) => void }) {
+    const t = setup(1, { policy: KHASLANA_POLICY })
+    charge(t, 11)
+    const gauge: { ult?: number, final?: number } = {}
+    let n = 0
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.actor !== 'ph') return
+      if (a.action === 'ultimate') {
+        gauge.ult = t.battle.timeline.gauge('ph')
+        hooks.atUlt?.(t)
+      } else if (a.action === 'final_hit') gauge.final = t.battle.timeline.gauge('ph')
+      else if (++n === 3) hooks.at3?.(t)
+    })
+    t.battle.run()
+    const at = t.actions.filter((a) => a.actor === 'ph' && a.action !== 'ultimate').slice(0, 8).map((a) => a.at)
+    return { t, at, gauge }
+  }
+
+  it("an advance right after the Ultimate (Eagle of Twilight Line's 25%) is lost: event 0 is already at 0, his own gauge is kept", () => {
+    // Skill03_Phase02: RedirectActionDelayChange From=Caster To=Phainon_UltraBE.SortByActionOrder.Select1, the event that acts next.
+    const { at, gauge } = run({ atUlt: (t) => t.battle.timeline.advance('ph', 0.25) })
+    expect(gauge.final).toBe(gauge.ult)
+    expect(gauge.ult).toBe(10_000)
+    for (let k = 0; k <= 7; k++) expect(at[k]).toBeCloseTo(k * step, 6)
+  })
+
+  it('with Eagle of Twilight Line (4 pieces): only the 25% after the final hit reaches his gauge (none is left to redirect to)', () => {
+    const eagle = { ...phSetup(1), equipment: { lightCone: lightConeWithoutBehaviour({ id: 'x', name: 'x', reason: 'test' }), sets: [{ module: EagleOfTwilightLine, pieces: 4 as const }] } }
+    const t = setup(1, { policy: KHASLANA_POLICY, members: [eagle, helperSetup('a', 90), helperSetup('b', 80)] })
+    charge(t, 11)
+    const resumed: number[] = []
+    t.battle.timeline.bus.on('unitResumed', (e) => { if (e.unit === 'ph') resumed.push(e.gauge) })
+    t.battle.run()
+    // The Ultimate's 25% is lost (event 0 at 0); the final hit's 25% (an Ultimate action here: IN-GAME CHECK) applies: 7,500.
+    expect(resumed[0]).toBe(7500)
+  })
+
+  it("an advance in the middle moves only the next countdown event, by its own gauge (1/7 of the clock's speed); later ones stay", () => {
+    // 10% of an event's gauge at 0.66 x 106 = 69.96 SPD: 1,000 / 69.96 = 14.29 AV sooner, for event 3 only.
+    const { at, gauge } = run({ at3: (t) => t.battle.timeline.advance('ph', 0.1) })
+    for (let k = 0; k <= 2; k++) expect(at[k]).toBeCloseTo(k * step, 6)
+    expect(at[3]).toBeCloseTo(3 * step - 1000 / 69.96, 6)
+    for (let k = 4; k <= 7; k++) expect(at[k]).toBeCloseTo(k * step, 6)
+    expect(gauge.final).toBe(gauge.ult)
+    // 50% would be 71.5 AV: event 3 acts at once (it cannot go below 0), the rest unmoved.
+    const big = run({ at3: (t) => t.battle.timeline.advance('ph', 0.5) })
+    expect(big.at[3]).toBeCloseTo(2 * step, 6)
+    for (let k = 4; k <= 7; k++) expect(big.at[k]).toBeCloseTo(k * step, 6)
+  })
+
+  it('a delay on him while transformed is lost (the events lock all but redirected decreases); after the transformation both apply again', () => {
+    const { at, gauge, t } = run({ at3: (tt) => tt.battle.timeline.delay('ph', 0.3) })
+    for (let k = 0; k <= 7; k++) expect(at[k]).toBeCloseTo(k * step, 6)
+    expect(gauge.final).toBe(gauge.ult)
+    expect(t.q('transformed')).toBe(false)
+    const before = t.battle.timeline.gauge('ph')
+    t.battle.timeline.delay('ph', 0.1)
+    expect(t.battle.timeline.gauge('ph')).toBeCloseTo(before + 1000, 9)
   })
 })
 

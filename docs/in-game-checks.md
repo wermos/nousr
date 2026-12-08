@@ -585,13 +585,27 @@ Kits `src/kits/theHerta.ts` and `src/kits/phainon.ts`. Their ability configs (`A
    Read: the same (the gauges are frozen while they depart). PH-A and PH-B seen in the user's recordings (framework ledger 90).
 6. **E1's cap (PH-C).** The text caps the countdown's ratio at 84% (12 kills); the config's formula (`M_Phainon_00_Rank01`:
    `CDF_SpeedConvertRatio` = 66% + kills x 1.5%) has no cap. Read: capped. Check: only after 13+ kills in one battle (the final hit
-   at 10,000 / (0.84 x 94) = 126.6 AV after the Ultimate, not sooner).
+   at 10,000 / (0.84 x 94) = 126.6 AV after the Ultimate, not sooner; 0.84 x 106 = 89.04 SPD, 112.3 AV with Thus Burns the Dawn,
+   see PH-H).
 7. **The Souldragon with another Bondmate (PH-D).** Decoded 2026-12-07 (framework ledger 90): the transformation sends away
    `(AllTeammateWithUnselectable - Phainon_ActionableTeammember).WithBattleEvent`; Dan Heng PT's Souldragon is the Bondmate's battle
    event, so it keeps acting when Phainon is the Bondmate (seen in the recordings). Read: with Sunday or Sparkle as the Bondmate it
    is off the action bar during the transformation and back after the final hit with the gauge it had.
 8. **Only kills count for E1 (PH-E).** The config counts an enemy death whose killer is a valid non-enemy unit. Read: an enemy that
    leaves with its summoner (the Judge's Pheasants) does not speed up the countdown (no advance preview on Khaslana's entries).
+
+Re-review 2026-12-08 (local fork; framework `validation/review-phainon-1408-2026-12-08.md`, assumptions "Kit re-reviews 2026-12-08"):
+
+9. **The countdown's base SPD (PH-H).** Built as the user decided (2026-12-08): ratio x Phainon's `BaseSpeed` property, which Thus
+   Burns the Dawn raises by 12 (`EquipmentSkillConfig` 23044 `AbilityProperty BaseSpeed`). Check: Phainon E1 with the light cone,
+   Ultimate, then the final-hit entry's action value on the action bar. Read: 142.9 AV (0.66 x 106); 161.2 AV would mean 94.
+10. **Toughness of Khaslana's split hits (PH-F).** Three Physical-weak enemies, toughness bars before and after the final hit (or a
+   4-Scourge Stardeath Verdict). Read (`Stance_All` 60 x `HitSplitRatio` 1 / targets): each loses 20 (a ninth of a 180 bar), not 60.
+   One enemy and a 1-Stack Counter: 15 + 4 x 30 = 135 (each bounce `Stance_One` 30).
+11. **Advances on Khaslana (PH-R8).** Built: an advance on Phainon while transformed moves the next countdown event (the data's
+   `RedirectActionDelayChange`), so Eagle of Twilight Line's 25% on the Ultimate is lost; a delay on him is lost. Open: whether Eagle
+   also triggers on the final hit (read: yes, his gauge 25% advanced when he comes back), and whether his own `LockActionDelayChange`
+   blocks an outside advance before the redirect (no modelled source does this).
 
 ## Dan Heng • Permansor Terrae's Technique (local fork, 2026-12-06; framework ledger 64, assumptions DH-T1 to DH-T3)
 

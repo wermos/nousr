@@ -29,12 +29,22 @@ import { ModifierStore } from './modifiers'
  *   already ready, advanced again by Dance! Dance! Dance!, acted first). IN-GAME CHECK: two such units, newest or oldest first.
  * - A suspended unit (`suspend`) is outside the order: its gauge neither drains nor produces a turn. Advance and delay on it
  *   move its frozen gauge (settled by Smitty for Robin Summeretto's Fever, DESIGN.md in-game check table). `resume` puts it back.
+ * - A unit with a gauge-change handler (`setGaugeChangeHandler`, local fork 2026-12-08) does not take advance or delay itself: the
+ *   handler decides (Phainon's transformation redirects them to his countdown).
  * - The gauge refills after the turnStart event and before the unit acts. An advance during
  *   turnStart is therefore wasted (gauge already 0), and an advance during or after the unit's own
  *   action shortens its next turn.
  */
 
 export const ACTION_GAUGE = 10_000
+
+/** An advance or delay asked for on a unit that has a gauge-change handler (`Timeline.setGaugeChangeHandler`). */
+export interface GaugeChange {
+  cause: 'advance' | 'delay'
+  /** The share of a full gauge asked for (0.25 is 25%), already checked to be 0 or more. */
+  fraction: number
+}
+export type GaugeChangeHandler = (change: GaugeChange) => void
 
 /** Two action values closer than this count as equal. Absorbs floating-point rounding. */
 const EPSILON = 1e-9
@@ -131,6 +141,7 @@ export class Timeline {
   private extraQueue: UnitId[] = []
   private activeCancelled = false
   private readonly offTimelineTurns = new Map<UnitId, number>()
+  private readonly gaugeHandlers = new Map<UnitId, GaugeChangeHandler>()
 
   constructor(options: { cycleRules?: CycleRules, bus?: EventBus<EngineEvents> } = {}) {
     this.cycleRules = options.cycleRules ?? MOC_CYCLES
@@ -190,6 +201,7 @@ export class Timeline {
     this.unit(id)
     this.cancelExtraTurns(id)
     this.unitMap.delete(id)
+    this.gaugeHandlers.delete(id)
     this.modifiers.removeAllOn(id)
     this.bus.emit('unitRemoved', { unit: id, at: this.elapsed })
   }
@@ -245,10 +257,25 @@ export class Timeline {
     return this.unit(id).suspended
   }
 
+  /**
+   * Hands every later `advance` / `delay` on `id` to `handler` instead of changing its gauge, until cleared with `undefined` or the
+   * unit leaves (local fork, 2026-12-08): the data's `RedirectActionDelayChange` / `LockActionDelayChange` on one unit, whose owner
+   * decides where the change goes (another unit, a part of it, or nowhere). First user: Phainon's transformation (advances on him go
+   * to the next countdown event; src/kits/phainon.ts). The handler may call `advance` / `delay` on other units; on `id` itself it
+   * would call itself again.
+   */
+  setGaugeChangeHandler(id: UnitId, handler: GaugeChangeHandler | undefined): void {
+    this.unit(id)
+    if (handler === undefined) this.gaugeHandlers.delete(id)
+    else this.gaugeHandlers.set(id, handler)
+  }
+
   /** Action advance. `fraction` 0.25 is "advance action by 25%". */
   advance(id: UnitId, fraction: number): void {
     if (!(fraction >= 0)) throw new Error(`advance fraction must not be negative, got ${fraction}`)
     const u = this.unit(id)
+    const handler = this.gaugeHandlers.get(id)
+    if (handler !== undefined) return handler({ cause: 'advance', fraction })
     const before = u.gauge
     const avBefore = before > 0 ? this.av(id) : 0
     u.gauge = Math.max(0, before - fraction * ACTION_GAUGE)
@@ -281,6 +308,8 @@ export class Timeline {
   delay(id: UnitId, fraction: number): void {
     if (!(fraction >= 0)) throw new Error(`delay fraction must not be negative, got ${fraction}`)
     const u = this.unit(id)
+    const handler = this.gaugeHandlers.get(id)
+    if (handler !== undefined) return handler({ cause: 'delay', fraction })
     const before = u.gauge
     u.gauge = before + fraction * ACTION_GAUGE
     if (u.gauge > 0) u.advancedStamp = 0

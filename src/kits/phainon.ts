@@ -1,5 +1,7 @@
 import type { Battle, HitPart, Member } from '../battle/battle'
 import type { TurnInfo, UnitId } from '../engine/events'
+import { ACTION_GAUGE } from '../engine/timeline'
+import type { GaugeChange } from '../engine/timeline'
 import type { TickPhase } from '../engine/modifiers'
 import { setDeparted, watchAllyAbilities } from './allyAbilities'
 import type { Kit, KitInstance, TeammateState } from './kit'
@@ -53,7 +55,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   see Toughness below) and the transformation ends.
  *   Before 2026-12-06 the turns were at 1/8, ..., 8/8 (first turn ~20 AV after the Ultimate at E1; ledger 61). IN-GAME CHECK PH-A
  *   (framework assumptions): the first extra turn comes before any enemy acts, and the gaps are 1/7 of the countdown (~23 AV at E1).
- *   Phainon is suspended (`Timeline.suspend`) for its length: "Khaslana does not enter his own turn".
+ *   Phainon is suspended (`Timeline.suspend`) for its length: "Khaslana does not enter his own turn". Advances on him go to the
+ *   countdown event that acts next and delays are lost (`Timeline.setGaugeChangeHandler`, see `redirect`; review PH-R8, 2026-12-08):
+ *   Eagle of Twilight Line's 25% on the Ultimate no longer reaches his frozen gauge.
  * - "Other teammates depart and cannot take action": every other member, their memosprites and the summons the game counts as their
  *   battle events (`Battle.summonsHeldBy`) are suspended (gauges kept), made untargetable for enemies and marked departed
  *   (`setDeparted`, for Arcadia of Woven Dreams). The data (`MAvatar_Phainon_00_Ultra_ActionBarManager`, decoded 2026-12-07, framework
@@ -142,6 +146,12 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Bide in Flames' "once per turn" is per any unit's turn; outside turns (battle start) it always triggers.
  * - The Ultimate during an ally character's turn extends every buff on that character (any source, any clock) by 1 turn.
  * - After the transformation Phainon resumes with the gauge he had.
+ * - PH-R8: an advance on him in the middle of the transformation moves the next countdown event (the redirect), not nothing: his own
+ *   `LockActionDelayChange` (whitelist: himself, reason 46) could block a change from another source before the redirect; no
+ *   modelled source advances him mid-transformation (teammates have departed). A change on him from the final hit on (Eagle's 25%
+ *   after the final hit, if the game counts it as an Ultimate use: `MRelic_110_Main` `OnAfterSkillUse` `ByCurrentSkillType Ultra`)
+ *   reaches his own gauge, as no countdown event is left ("cancelled when none is left"); his own lock lasts until the
+ *   transformation's `OnDestroy`, so the game may drop it.
  *
  * NOT MODELLED:
  * - (E1's +1.5% per enemy defeated is modelled since 2026-12-04 for stage runs, `transformRatio`, and since 2026-12-07 also speeds up a
@@ -291,6 +301,8 @@ export const Phainon: Kit = {
     /** Max HP added by the transformation (removed at its end). */
     let hpAdded = 0
     let earlyEnd = false
+    /** Gauge (the countdown unit's units) taken from the next countdown event by an advance on Phainon, given back after its turn. */
+    let owed = 0
     let bideTurn: number | undefined
     let away: { suspended: UnitId[], untargetable: UnitId[], departed: UnitId[] } = { suspended: [], untargetable: [], departed: [] }
 
@@ -519,6 +531,8 @@ export const Phainon: Kit = {
       const clockSpd = () => (KHASLANA_TURNS - 1) * transformRatio(e, defeated) * baseSpeed
       battle.addSummon({ id: clock, owner: me, baseSpd: clockSpd(), baseSpdFn: clockSpd, takeTurn: clockTurn })
       timeline.advance(clock, 1)
+      owed = 0
+      if (timeline.has(me)) timeline.setGaugeChangeHandler(me, redirect)
       if (e >= 1) modifiers.apply({ id: E1_MODIFIER, target: me, source: me, duration: { turns: E1_TURNS, tick: 'turnEnd' } })
     }
 
@@ -531,6 +545,7 @@ export const Phainon: Kit = {
       earlyEnd = false
       party.setDamageReduction(me, SOULSCORCH_REDUCTION, undefined)
       battle.removeSummon(clock)
+      stopRedirect()
 
       for (const unit of away.untargetable) if (party.has(unit)) party.setTargetable(unit, true)
       for (const unit of away.departed) setDeparted(battle, unit, false)
@@ -556,6 +571,28 @@ export const Phainon: Kit = {
       gainCoreflame(A2_END)
     }
 
+    /**
+     * Advances and delays on Phainon while transformed (review PH-R8). `Skill03_Phase02`: `RedirectActionDelayChange From=Caster
+     * To=Phainon_UltraBE.SortByActionOrder.Select1` (after an event dies, `Select2`, the next one; cancelled when none is left): an
+     * advance on Phainon moves the countdown event that acts next, by that event's own gauge. Here the events are one unit 7 times as
+     * fast, so x% of an event's gauge is 7x% of the unit's, at most what it has left, and only that event moves: the gauge taken is
+     * given back as a delay after its turn, so the later events keep their times. Right after the Ultimate the next event is event
+     * 0, already at 0, so the advance is lost (Eagle of Twilight Line's 25% on the Ultimate gives nothing). A delay is lost: each
+     * event's `LockActionDelayChange` lets through only redirected decreases (`WhitelistRedirectChangeType Bit_Decrease`).
+     */
+    function redirect({ cause, fraction }: GaugeChange): void {
+      if (cause === 'delay' || !timeline.has(clock)) return
+      const taken = Math.min(timeline.gauge(clock), (KHASLANA_TURNS - 1) * fraction * ACTION_GAUGE)
+      if (!(taken > 0)) return
+      timeline.advance(clock, taken / ACTION_GAUGE)
+      owed += taken
+    }
+    /** No countdown event left (the final hit, or the end): changes on Phainon reach his own frozen gauge again. */
+    function stopRedirect(): void {
+      owed = 0
+      if (timeline.has(me)) timeline.setGaugeChangeHandler(me, undefined)
+    }
+
     function clockTurn(turn: TurnInfo): void {
       if (!transformed) return
       if (turn.extra) {
@@ -564,11 +601,16 @@ export const Phainon: Kit = {
         return
       }
       ticks += 1
+      if (owed > 0) {
+        timeline.delay(clock, owed / ACTION_GAUGE)
+        owed = 0
+      }
       if (ticks < KHASLANA_TURNS) {
         battle.grantExtraTurn(me)
         return
       }
       if (soulscorch > 0) counter()
+      stopRedirect()
       if (!downed()) finalHit(1)
       endTransformation()
     }
@@ -582,6 +624,7 @@ export const Phainon: Kit = {
     function killingBlowEnd(): void {
       if (!earlyEnd || !transformed) return
       earlyEnd = false
+      stopRedirect()
       // Extra turns still to come: the 8 less the countdown turns already taken.
       finalHit(Math.max(0, 1 - FINAL_HIT_STEP * (KHASLANA_TURNS - ticks)))
       endTransformation()
