@@ -688,6 +688,10 @@ these readings; the IDs are the reviews' (framework `validation/review-inherited
 15. **FX-IG2 / FX-IG4 HP Restore timing.** Under 50% with a new count from her Ultimate: does she heal right after the Ultimate (NouSR
     now yes)? Across 50% from a multi-hit enemy attack: between the hits or after the attack (NouSR now after)?
 16. **FX-IG3 HP Restore and Outgoing Healing.** HP before and after a restore: 90% of missing HP (NouSR) or 90% x (1 + OHB)?
+17. **FX-R1 HP Restore between an enemy's actions (local fork, 2026-12-08; framework review-fuxuan-1208-2026-12-08 item 5).** NouSR now
+    runs a queued restore when each enemy attack finishes (`enemyAttackDone`), so an enemy that acts twice in one turn (a `OneMore`
+    chain, a stage's extra action) meets a healed Fu Xuan on its second action. Check: on a stage where one enemy acts twice in a turn,
+    let its first action take her to 50% HP or less: does the restore animation play before its second action (NouSR) or after its turn?
 
 ## Ruan Mei (1303), Bronya (1101) and their equipment (local fork, 2026-12-06; framework assumptions RM1-RM5, BR1-BR4, EQ1-EQ3)
 
@@ -711,11 +715,13 @@ her; the Technique is first-wave only (framework review 2026-12, RM-1 / RM-2 / B
 5. **Talent SPD (RM5).** Settled by the config (framework review RM-1): memosprites get it too, at battle start and when summoned.
    Note: Robin Summeretto's Songbirds take 180% of her buffed SPD as their base (that kit's own IN-GAME CHECK), so with Ruan Mei the
    +10% counts in both; if the Songbirds' share reads Robin's unbuffed SPD, that kit changes, not this one.
-6. **Bronya's Ultimate CRIT DMG (BR1).** The config reads her `CriticalDamageBase` (framework review BR-1); NouSR reads it as her sheet
-   CRIT DMG without in-battle buffs (Fribbels' basic stats: base, traces, light cone, relics, always-on set parts such as a 2-piece's
-   CRIT DMG). Open: exactly what Base holds. Check: Bronya's character-screen CRIT DMG, then an ally's CRIT DMG before and after her
-   Ultimate, once alone and once with a teammate's CRIT DMG buff on Bronya at the cast (Broken Keel worn by an ally at 30% Effect RES):
-   the ally's gain should be 16.8% x the screen value + 21.6% both times.
+6. **Bronya's Ultimate CRIT DMG (BR1, BR-CD).** The config reads her `CriticalDamageBase` (framework review BR-1). Since 2026-12-08
+   (framework review-bronya-1101-2026-12-08 row 1: in-battle CRIT DMG buffs such as Broken Keel's `MRelic_310_Sub` stack into that same
+   property; conversions stack `CriticalDamageConvert`) NouSR reads her sheet CRIT DMG (Fribbels' basic stats) plus the in-battle
+   `CriticalDamageBase` buffs on her that a module records (Broken Keel, Sacerdos' Relived Ordeal), not her own earlier Ultimate.
+   Check: Bronya's character-screen CRIT DMG, then an ally's CRIT DMG before and after her Ultimate, once alone and once with Broken
+   Keel worn by an ally at 30% Effect RES: NouSR expects 16.8% x the screen value + 21.6% alone and 16.8% x (screen + 10%) + 21.6%
+   with Broken Keel (1.68 points more); equal gains would mean only the sheet counts (the 2026-12-06 reading).
 7. **LifeStepImmediately (BR2).** Cast during an ally's turn (after its action), that ally's turn counts as one of the 2. Check: her
    Ultimate right after Archer's action; how many of his turns keep the buff.
 8. **E2 timing (BR3).** The SPD +30% comes after the target's next action of any kind (its Ultimate included); on herself, right after
