@@ -344,9 +344,12 @@ export class Timeline {
   /**
    * Every unit's gauge back to full (10,000), as when it joined: no unit keeps an advance or a delay. Suspended units stay
    * suspended (with a full gauge). Extra turns already granted are kept. No event. For a Memory of Chaos wave change (Battle).
+   * The units in `keep` are left as they are (Aha, `Battle`).
    */
-  resetGauges(): void {
+  resetGauges(keep: Iterable<UnitId> = []): void {
+    const kept = new Set(keep)
     for (const u of this.unitMap.values()) {
+      if (kept.has(u.id)) continue
       u.gauge = ACTION_GAUGE
       u.advancedStamp = 0
     }

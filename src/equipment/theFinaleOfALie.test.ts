@@ -137,6 +137,18 @@ describe('The Finale of a Lie', () => {
     expect(long.timeline.modifiers.has('w', umbraDevourerId('w'))).toBe(false)
   })
 
+  it('registers Umbra Devourer for hits no character makes: 20% DMG taken (30% at S5) while the wearer holds it', () => {
+    const t = setup()
+    const enemy = t.battle.primary
+    expect(t.battle.enemyDebuffs(enemy)).toEqual({ vulnerability: 0.2, defReduction: 0, resReduction: 0 })
+    t.battle.timeline.modifiers.remove('w', umbraDevourerId('w'))
+    expect(t.battle.enemyDebuffs(enemy).vulnerability).toBe(0)
+    const s5 = setup(5)
+    expect(s5.battle.enemyDebuffs(s5.battle.primary).vulnerability).toBe(0.3)
+    s5.battle.party.takeDamage('w', 1e12, 'enemy1')
+    expect(s5.battle.enemyDebuffs(s5.battle.primary).vulnerability).toBe(0)
+  })
+
   it('a downed wearer gives nothing; superimposition outside 1-5 is an error', () => {
     const t = setup()
     t.battle.party.takeDamage('w', 1e12, 'enemy1')

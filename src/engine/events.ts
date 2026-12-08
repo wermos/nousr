@@ -372,6 +372,19 @@ export interface EngineEvents {
     punchline: number
     at: number
   }
+  /**
+   * Aha used "Let There Be Laughter" (its turn with no Elation Skill user and no stage Elation Skill; not an Aha Instant: no
+   * `ahaInstantStarted` / `ahaInstantEnded`). `punchline` is the amount its hits took into account; `enemyDamage` the expected DMG dealt
+   * to each enemy and `allyEnergy` the expected Energy each ally character gained (after its Energy Regeneration Rate and cap).
+   */
+  letThereBeLaughter: {
+    kind: 'natural' | 'extra'
+    source: string | undefined
+    punchline: number
+    enemyDamage: Record<string, number>
+    allyEnergy: Record<string, number>
+    at: number
+  }
   /** A member gained a Certified Banger state (`Elation.grantCertifiedBanger`): `points` on the state `id`, for `turns` (undefined: indefinite). */
   certifiedBangerGained: { member: string, id: string, points: number, turns: number | undefined, source: UnitId, at: number }
 }

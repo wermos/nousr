@@ -227,6 +227,19 @@ describe('Sparkle: Talent (Red Herring)', () => {
     expect(told('sup').characterConditionals).toMatchObject({ talentStacks: 3 })
   })
 
+  it('registers Figment for hits no character makes: 4% DMG taken per stack on every enemy (4.4% at E5), nothing more', () => {
+    const { allyAct, battle } = setup({ start: { energy: 0, skillPoints: 5, techniques: false } })
+    const enemy = battle.primary
+    expect(battle.enemyDebuffs(enemy)).toEqual({ vulnerability: 0, defReduction: 0, resReduction: 0 })
+    allyAct('sup').spend2!.use()
+    expect(battle.enemyDebuffs(enemy).vulnerability).toBeCloseTo(0.08, 12)
+    expect(battle.enemyDebuffSourceNames).toEqual(['sparkle Figment'])
+    const e5 = setup({ eidolon: 5, start: { energy: 0, skillPoints: 5, techniques: false } })
+    e5.allyAct('sup').spend2!.use()
+    e5.allyAct('dps').spend1!.use()
+    expect(e5.battle.enemyDebuffs(e5.battle.primary)).toEqual({ vulnerability: 3 * 0.044, defReduction: 0, resReduction: 0 })
+  })
+
   it('Figment lasts 2 of her own turns, renewed by every new stack', () => {
     const { battle, allyAct, read } = setup({ sparkleSpd: 100 })
     allyAct('dps').spend1!.use()

@@ -28,6 +28,7 @@ import type { LightConeModule } from './equipment'
  */
 
 const ATK_BY_SUPERIMPOSITION = [0.4, 0.5, 0.6, 0.7, 0.8] as const
+const VULNERABILITY_BY_SUPERIMPOSITION = [0.2, 0.225, 0.25, 0.275, 0.3] as const
 const FOLLOW_UPS_PER_GRANT = 4
 const UMBRA_TURNS = 3
 
@@ -46,6 +47,9 @@ export const TheFinaleOfALie: LightConeModule = {
     const id = umbraDevourerId(me)
     const grant = () => timeline.modifiers.apply({ id, target: me, source: me, duration: { turns: UMBRA_TURNS, tick: 'turnEnd' } })
     const holds = () => timeline.modifiers.has(me, id) && !party.get(me).downed
+    // For hits no character makes (the MoC period's Let There Be Laughter): all enemies take more DMG while the wearer holds it.
+    const vulnerability = VULNERABILITY_BY_SUPERIMPOSITION[level - 1]
+    battle.registerEnemyDebuffs(`${me} Umbra Devourer`, () => ({ vulnerability: holds() ? vulnerability : 0 }))
 
     let count = 0
     /** Serials of the actions the wearer attacked in. */

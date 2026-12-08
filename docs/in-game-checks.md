@@ -282,6 +282,16 @@ what to look at is in [docs/elation.md](elation.md), "IN-GAME CHECKs". Biggest e
    declares them with ReadInfo None = 0), so it draws with all three at 0; read as uniform, 1/3 each (seen: one Sword, one probable
    Bean). Check: her first box in a few battles (Technique off, so the first box is a rolled one): all three effects should appear.
 
+9. "Let There Be Laughter" (local fork, 2026-12-09; docs/elation.md). The hit formula matches four in-game numbers (Aha at the
+   stage's level 95). Open readings:
+   - **EL-L1:** the 2 Energy per ally hit is scaled by Energy Regeneration Rate. Check: a character with a known ERR, the Energy
+     bar before and after a Laughter turn that hit them (count the hits on them).
+   - **EL-L2:** a hit on a memosprite gives its owner 2 Energy. Check: Trailblazer (Remembrance) with Mem out; her Energy across a
+     Laughter turn that hits Mem but not her.
+   - **EL-L3:** Aha's level is the stage's. Check: a Laughter hit on a stage whose enemies have different levels.
+   - **EL-W1:** Aha keeps its gauge at a MoC wave change (seen in the 1036 Node 1 6-cost showcase). Check: note Aha's place on the bar
+     just before and after a wave change.
+
 ## Trailblazer (Elation), "EMC" (8010), and Elation Brimming With Blessings (local fork, 2026-12-07)
 
 Decoded from the ability config (`Avatar_PlayerGirl_40_Ability.json`, `Equip41.json` `Ability24006`, datamine 957e082); each reading

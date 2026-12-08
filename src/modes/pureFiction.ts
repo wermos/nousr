@@ -1,6 +1,7 @@
 import type { Battle } from '../battle/battle'
 import type { EnemySpec, WaveController } from '../battle/enemies'
 import { AHA_ID } from '../battle/elation'
+import { punchlineFactor } from '../battle/elationLevels'
 import { ACTION_GAUGE } from '../engine/timeline'
 import type { UnitId } from '../engine/events'
 import type { InjectedBuff } from '../kernel/types'
@@ -126,10 +127,7 @@ export function hpPoints(hpScore: number, hp: number, maxHp: number): number {
   return Math.floor(hpScore - remaining + 1e-9)
 }
 
-/** The Elation DMG Punchline factor (1 + 5P / (P + 240)), docs/elation.md. */
-export function punchlineFactor(p: number): number {
-  return 1 + (5 * p) / (p + 240)
-}
+export { punchlineFactor }
 
 /** One Concordant Truce hit on one enemy (see the header): the expected damage before the share of hits it gets. */
 export function concordantTruceHit(o: {

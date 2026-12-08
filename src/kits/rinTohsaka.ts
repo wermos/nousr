@@ -157,6 +157,10 @@ export const RinTohsaka: Kit = {
     let pricing: Pricing = { enhanced: false, bounces: 0, spConsumed: 0 }
 
     const down = () => party.get(me).downed
+    // The Ultimate's DMG-taken debuff for hits no character makes (the MoC period's Let There Be Laughter).
+    battle.registerEnemyDebuffs(`${me} Ultimate DMG taken`, (enemy) => ({
+      vulnerability: battle.presence(enemy, VULNERABILITY_MODIFIER) * s.ultVulnerability,
+    }))
     const cdStacks = (unit: UnitId) => modifiers.get(unit, TALENT_CD_MODIFIER)?.stacks ?? 0
     const enhancedNow = () => (e >= 1 && shadow > 0) || gem >= ENHANCE_GEM || battle.skillPoints >= ENHANCE_SKILL_POINTS
     const poise = () => modifiers.apply({ id: POISE_MODIFIER, target: me, source: me, spdPct: POISE_SPD, duration: { turns: POISE_TURNS, tick: 'turnEnd' } })

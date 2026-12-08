@@ -1,5 +1,6 @@
 import type { TurnInfo, UnitId } from '../engine/events'
 import type { Battle, Member } from './battle'
+import { elationBasicLevelDamage, punchlineFactor } from './elationLevels'
 
 /**
  * The Elation path's shared mechanic (docs/elation.md): the team's Punchline pool, Aha as a battle-event unit with its Aha
@@ -52,10 +53,23 @@ import type { Battle, Member } from './battle'
  * - Battle start (`Battle.run`, before the kits' `onBattleStart`): for a team with an Elation character, each Elation character gets a
  *   20-point state and the team gains 1 Punchline per Elation character. A team with none: nothing at all, so its results are unchanged.
  *
+ * - "Let There Be Laughter" (local fork, 2026-12-09; framework ledger, hoolay-gaps rows): Aha's turn with no participant and no stage
+ *   Elation Skill (a team with no Elation character in a period that gives it Punchline: MoC "Survival of the Fittest"; or every
+ *   Elation character downed). From the game data (`LAUGHTER`): BattleEventAbility_Elation_00_Skill41_Phase2 (StageAbility_Elation.json)
+ *   loops 10 times; each loop picks, with odds 0.5 / 0.5 (BattleEventSkillConfig 7000103 params 2 and 3), a uniformly random ally
+ *   (AllLightTeam, `Bounce_SelectTarget`: HP > 0) hit for a fixed 1 Quantum DMG plus `ModifySPNew` 2 (param 4) Energy, or a random
+ *   enemy hit for Quantum Elation DMG at 300% (param 1, `ByElationDamage`). It is not an Aha Instant (Skill03_Entry with no participant
+ *   inserts skill index 2 with no StartElationTime): no `ahaInstantStarted` / `ahaInstantEnded`, no Certified Banger; the event
+ *   `letThereBeLaughter` instead. After it, a natural turn consumes the pool, and the team gains 1 Punchline per Elation character.
+ *   Expected values: each enemy takes 5 / n of the 300% hits (n enemies on the field), each ally unit alive 5 / m of the ally hits.
+ *   One hit: ElationBasicLevelDamage at Aha's level x 3 x Punchline factor x DEF x RES x (1 + DMG taken) x 0.9 while unbroken
+ *   (`laughterHit`). READING (framework assumptions): Aha's level is the stage's (the target enemy's level here): base 9398.516 at
+ *   level 95, DEF 0.5; it reproduces the game's 18,551 (P 20, 32% DMG taken), 21,924 (P 35, 32%), 15,740 (P 20, 12%) and 62,520 (3
+ *   hits, P 30, 32%) to the unit. The DMG-taken, DEF and RES debuffs on the enemy are the ones kits register (`Battle.enemyDebuffs`:
+ *   Sparkle's Figment, Rin Tohsaka's Ultimate, The Finale of a Lie's Umbra Devourer); any other source is left out (under-priced).
+ *   READINGS (IN-GAME CHECK): the 2 Energy is scaled by Energy Regeneration Rate; a memosprite hit gives its owner the Energy (KE2).
+ *
  * NOT MODELLED:
- * - "Let There Be Laughter" (Aha's turn with no participant: 10 random Quantum Elation hits on both sides). The turn still consumes the
- *   pool; it deals nothing and the run gets an `elation-not-modelled` warning. It can only happen once every Elation character is
- *   downed (or has no kit Elation Skill), since an Elation team always has participants.
  * - Dispelling Crowd Control from Elation characters at the start of an Instant: allies are never crowd-controlled in NouSR.
  * - Wave changes, kills, and enemies entering mid-Instant are only partly modelled: with an enemy profile nothing dies (DESIGN.md S6); in a
  *   stage run each Elation Skill is its own action, so enemies it defeats are settled before the next one, and an Instant that
@@ -96,6 +110,42 @@ export const PUNCHLINE_PER_ELATION_CHARACTER = 1
 export const START_CERTIFIED_BANGER = 20
 /** "lasting for 2 turns", counted on the holder's own turn ends. IN-GAME CHECK: turn ends, not turn starts. */
 export const CERTIFIED_BANGER_TURNS = 2
+/**
+ * "Let There Be Laughter" from the game data (see the header): BattleEventSkillConfig 7000103 ParamList [0.02, 3, 0.5, 0.5, 2] and the
+ * loop count of BattleEventAbility_Elation_00_Skill41_Phase2.
+ */
+export const LAUGHTER = {
+  hits: 10,
+  /** Odds of an ally hit and of an enemy hit (params 2 and 3). */
+  allyOdds: 0.5,
+  enemyOdds: 0.5,
+  /** ElationDamagePercentage of an enemy hit (param 1). */
+  multiple: 3,
+  /** An ally hit's fixed DMG (DamageValue 1) and Energy (ModifySPNew, param 4). */
+  allyDamage: 1,
+  allyEnergy: 2,
+  element: 'Quantum',
+} as const
+
+/** One "Let There Be Laughter" hit on one enemy: the DMG before the share of hits it gets. */
+export function laughterHit(o: {
+  /** Aha's level (READING: the stage's). */
+  attackerLevel: number
+  enemyLevel: number
+  punchline: number
+  /** The enemy's Quantum RES before reductions (0 when weak to Quantum). */
+  res: number
+  vulnerability: number
+  defReduction: number
+  resReduction: number
+  broken: boolean
+}): number {
+  const def = (o.attackerLevel + 20) / ((o.enemyLevel + 20) * Math.max(0, 1 - o.defReduction) + o.attackerLevel + 20)
+  const res = 1 - Math.min(0.9, Math.max(-1, o.res - o.resReduction))
+  return elationBasicLevelDamage(o.attackerLevel) * LAUGHTER.multiple * punchlineFactor(o.punchline) * def * res * (1 + o.vulnerability) *
+    (o.broken ? 1 : 0.9)
+}
+
 /** Modifier id prefix of Certified Banger states. */
 export const CB_MODIFIER_PREFIX = 'elation.cb.'
 
@@ -384,13 +434,16 @@ export class Elation {
       .sort((a, b) => participantId(a) - participantId(b)) // stable: ties keep lineup order
       .map((m) => m.key)
     const { timeline } = this.battle
+    if (instant.participants.length === 0 && this.stageElationSkill === undefined) {
+      this.letThereBeLaughter(kind, extra)
+      return
+    }
     this.instantInProgress = instant
     try {
       timeline.bus.emit('ahaInstantStarted', {
         serial: instant.serial, kind, fixedPunchline: instant.fixedPunchline, source: instant.source,
         participants: [...instant.participants], punchline: this.punchlineTakenIntoAccount(), at: timeline.now,
       })
-      if (instant.participants.length === 0 && this.stageElationSkill === undefined) this.warnLaughter()
       const stage = this.stageElationSkill
       let stageDone = stage === undefined
       const runStage = () => {
@@ -438,14 +491,55 @@ export class Elation {
     this.hideAhaIfEmpty()
   }
 
-  private warnLaughter(): void {
-    this.battle.warn({
-      severity: 'warning',
-      code: 'elation-not-modelled',
-      message:
-        'Aha took a turn with no character able to use an Elation Skill, so in game it would use "Let There Be Laughter" (10 random ' +
-        'Quantum Elation DMG hits on both sides). That is not modelled: the turn dealt nothing.',
-    })
+  /** Aha's turn with no participant and no stage Elation Skill (see the header and `LAUGHTER`): not an Aha Instant. */
+  private letThereBeLaughter(kind: 'natural' | 'extra', extra: { fixedPunchline: number, source: string } | undefined): void {
+    const { timeline, enemies, party } = this.battle
+    const punchline = extra?.fixedPunchline ?? this.pool
+    const enemyDamage: Record<string, number> = {}
+    const allyEnergy: Record<string, number> = {}
+    const targets = [...enemies.ids]
+    if (targets.length > 0) {
+      const share = (LAUGHTER.hits * LAUGHTER.enemyOdds) / targets.length
+      for (const id of targets) {
+        const spec = enemies.specOf(id)
+        const weak = this.battle.isWeakTo(id, LAUGHTER.element)
+        const debuffs = this.battle.enemyDebuffs(id)
+        const amount = share * laughterHit({
+          attackerLevel: spec.profile.level,
+          enemyLevel: spec.profile.level,
+          punchline,
+          res: weak ? 0 : (spec.res?.[LAUGHTER.element] ?? spec.profile.res),
+          vulnerability: debuffs.vulnerability,
+          defReduction: debuffs.defReduction,
+          resReduction: debuffs.resReduction,
+          broken: enemies.isBroken(id),
+        })
+        enemyDamage[id] = amount
+        enemies.takeDamage(id, amount, 1)
+      }
+    }
+    const allies = party.alive()
+    if (allies.length > 0) {
+      const share = (LAUGHTER.hits * LAUGHTER.allyOdds) / allies.length
+      for (const id of allies) {
+        party.takeDamage(id, share * LAUGHTER.allyDamage, AHA_ID)
+        // A memosprite has no Energy of its own: its owner gains it (READING, as for kill Energy: KE2).
+        const owner = this.battle.isCharacter(id) ? id : this.battle.ownerOf(id)
+        if (owner === undefined) continue
+        const gained = party.gainEnergy(owner, share * LAUGHTER.allyEnergy)
+        allyEnergy[owner] = (allyEnergy[owner] ?? 0) + gained
+      }
+    }
+    timeline.bus.emit('letThereBeLaughter', { kind, source: extra?.source, punchline, enemyDamage, allyEnergy, at: timeline.now })
+    // Its kills leave before anything else acts, as after a character's action.
+    enemies.settle()
+    if (kind === 'natural') {
+      const before = this.pool
+      this.pool = 0
+      if (before !== 0) this.emit(before, 'consume', AHA_ID)
+    }
+    this.gainPunchline(PUNCHLINE_PER_ELATION_CHARACTER * this.elationCount(), AHA_ID)
+    this.hideAhaIfEmpty()
   }
 
   // ---------------------------------------------------------------- Certified Banger
