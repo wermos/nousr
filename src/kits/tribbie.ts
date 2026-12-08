@@ -360,7 +360,8 @@ export const Tribbie: Kit = {
             duration: { turns: NUMINOSITY_TURNS, tick: 'turnStart' },
           })
         }
-        // Pebble at Crossroads?: 30 energy at the start of battle, scaled by Energy Regeneration Rate.
+        // Pebble at Crossroads?: 30 energy at the start of battle, scaled by Energy Regeneration Rate. Data (framework review TB-3, 2026-12-08):
+        // MAvatar_Tribbie_00_PointB3_AddSpModifier / _AddSpAura use ModifySPNew AddValue, the ERR-scaled form (FixedAddValue is not).
         battle.party.gainEnergy(me, PEBBLE_START_ENERGY)
       },
     }
