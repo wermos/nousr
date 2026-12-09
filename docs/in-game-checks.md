@@ -281,6 +281,10 @@ what to look at is in [docs/elation.md](elation.md), "IN-GAME CHECKs". Biggest e
    Nothing initialises the three weights (the full datamine at 957e082: only the roll template reads or writes them; the config
    declares them with ReadInfo None = 0), so it draws with all three at 0; read as uniform, 1/3 each (seen: one Sword, one probable
    Bean). Check: her first box in a few battles (Technique off, so the first box is a rolled one): all three effects should appear.
+   Her Technique box at every wave entry (local fork, 2026-12-09; framework SW999-T1): the text says "at the start of each wave" and the
+   config's `OnEnterBattle` callback has no wave predicate; seen in Pure Fiction (I1: waves 2 and 3, the wave-2 box after Aha Instant
+   A2). Open: a Memory of Chaos wave 2 (NouSR: yes; the Yabuli showcase's Punchline 4 -> 7 at its wave change fits, not proof). Check:
+   a 2-wave MoC node with her Technique; Punchline just before and after wave 2 appears (+3 and a box animation before any turn).
 
 9. "Let There Be Laughter" (local fork, 2026-12-09; docs/elation.md). The hit formula matches four in-game numbers (Aha at the
    stage's level 95). Open readings:
