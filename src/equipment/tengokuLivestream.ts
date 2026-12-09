@@ -14,16 +14,21 @@ import type { EquipmentInstance, SetModule, SetPieces } from './equipment'
  * tally of the turn in progress (`Timeline.activeTurn`, whoever's turn it is; an Ultimate used between two actions belongs to the turn
  * it is used in). When the turn's tally reaches 3 the buff is applied (once per turn; a later turn that reaches 3 again refreshes it).
  * A consumption outside any turn (before the first turn) is not counted. Archer's several Skills in one Circuit Connection turn are one
- * turn (the battle keeps it open), so two of them (4 Skill Points) trigger it.
+ * turn (the battle keeps it open), so two of them (4 Skill Points) trigger it, unless a follow-up came between them (below).
  *
  * IN-GAME CHECK: the Skill Points are counted whoever consumes them (the text names no one). The narrower reading, "the wearer consumes
  * 3 or more", changes nothing for a wearer who consumes 3 or more itself in its own turn (Archer's 2 Skills, Rin Tohsaka's Enhanced
  * Skill at 5 or more Skill Points) but gives less to one who does not.
- * IN-GAME CHECK: a turn reaching 3 applies the buff at that moment, so the rest of that turn's hits already have it.
- *   Against (framework as-n2-gap.md, TG1): in the AS node 2 recording Archer's Skill 2 (the one that took the turn to 4) did not have
- *   it and Skill 3 did (240,521 -> 338,922 = x1.409; the kernel's stack step is x1.332, x1.406 with the +32% added at Skill 3). The
- *   config (Equip37 `MRelic_324_Main` OnListenBpChange) adds it at the Skill Point change; it also counts only the wearer's own
- *   change (`ParamEntity` = `ModifierOwnerEntity`). Not changed yet: one recording, and the timing may be the client's.
+ * Timing (TG1, settled from two recordings, framework `recordings/recording-checks-2026-12-09.md`): a count reaching 3 applies the
+ * buff at that Skill Point change, before the action's hit, so the Skill that took the count to 3 already has it (MoC 1036 Node 1
+ * recording 2026-12-08 20.04, Archer from 9 Skill Points with no insert between his Skills: Skill 2 / Skill 1 = x1.622 in game, x1.620
+ * here, x1.534 if it came one Skill later; Skill 3 / Skill 2 = x1.348 in game and here, x1.423 the other way).
+ * The count restarts at an inserted follow-up: the config (Equip37 `MRelic_324_Main`) zeroes `_BPCount_Sum` and re-arms the trigger
+ * `OnListenTurnPhase1Begin`, and in the AS node 2 recording (as-n2-gap.md) Rin Tohsaka's Joint ATK between Archer's Skill 1 and Skill 2
+ * pushed the buff to Skill 3 (2, Joint ATK, 2 + 2). Every `followUp` action started inside a turn restarts the count here.
+ * IN-GAME CHECK: whether an Ultimate used inside the turn, or a memosprite's inserted action, also restarts the count (the same config
+ * event; no recording shows one between two of the wearer's consumptions with the buff off). Not restarted here.
+ * IN-GAME CHECK (data read, not changed here): the config counts only the wearer's own change (`ParamEntity` = `ModifierOwnerEntity`).
  */
 
 const NAME = 'Tengoku@Livestream'
@@ -45,6 +50,18 @@ export const TengokuLivestream: SetModule = {
     let turn: number | undefined
     let consumed = 0
     let triggered = false
+
+    // An inserted follow-up (Rin Tohsaka's Joint ATK, Archer's talent follow-up, ...) starts a new count inside the turn: the config
+    // resets the tally and the once-per-count flag `OnListenTurnPhase1Begin`, and the AS node 2 recording shows the reset at Rin's
+    // Joint ATK (TG1, framework recording-checks-2026-12-09.md).
+    timeline.bus.on('actionStarted', (action) => {
+      if (action.kind !== 'followUp') return
+      const active = timeline.activeTurn?.serial
+      if (active === undefined) return
+      turn = active
+      consumed = 0
+      triggered = false
+    })
 
     timeline.bus.on('skillPointsChanged', (change) => {
       if (!(change.delta < 0)) return

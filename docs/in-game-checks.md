@@ -1033,3 +1033,13 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    8:04-8:10: the Pheasant still broken at the other's Resonance uses its own after recovering). Not yet checked: the size of an assisted
    Graze. Check: with two Pheasants in Resonance, read one Graze's hits on an ally whose DEF is known (expected: a 280% hit, then a 120% hit
    from the caster about 0.4 s later).
+
+## Tengoku@Livestream's count (local fork, 2026-12-09; framework recordings/recording-checks-2026-12-09.md; check TG1)
+
+1. **Timing and the restart (TG1): settled from two recordings.** The +32% comes at the Skill Point change that takes the count to 3,
+   before that action's hit (MoC 1036 Node 1, recording 2026-12-08 20.04: Archer's Skills 1-3 with nothing inserted, x1.622 / x1.348 in
+   game vs x1.620 / x1.348 in the sim). An inserted follow-up restarts the count (config `MRelic_324_Main` `OnListenTurnPhase1Begin`;
+   AS node 2 recording: Rin Tohsaka's Joint ATK between Skills 1 and 2 put the buff on Skill 3).
+2. **Open: does an Ultimate or a memosprite's inserted action restart it too?** The same config event; not restarted in the sim. Check:
+   an Archer turn starting without the buff in which an Ultimate (Sparkle's, say) comes between his Skill 1 and Skill 2 with no Joint
+   ATK: the buff on Skill 2 (no restart) or on Skill 3 (restart).
