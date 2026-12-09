@@ -282,14 +282,21 @@ export class Elation {
     return this.pool
   }
 
-  /** The team gains `n` Punchline (n may be fractional: an expected value). Puts Aha on the action bar if it was not. */
-  gainPunchline(n: number, source?: UnitId): void {
+  /**
+   * The team gains `n` Punchline (n may be fractional: an expected value). Puts Aha on the action bar if it was not.
+   * `chance` (default 1): the chance that the gain happened at all, for an effect that only may have occurred (Silver Wolf LV.999's
+   * Funky Munch Bean box: `n` is then 3 x that chance). It travels on `punchlineChanged`, so that a rule counting gain EVENTS (Pure
+   * Fiction's Grit, "+2 each time Punchline is gained") counts this one as `chance` of an event, not a whole one (local fork
+   * 2026-12-09, framework job elation-pf-n1). A gain that surely happened with an expected amount (Sparxie's gifts) keeps 1.
+   */
+  gainPunchline(n: number, source?: UnitId, chance = 1): void {
     if (!(n >= 0)) throw new Error(`gainPunchline needs a non-negative amount, got ${n}`)
+    if (!(chance > 0 && chance <= 1 + 1e-12)) throw new Error(`gainPunchline needs a chance in (0, 1], got ${chance}`)
     if (n === 0) return
     const before = this.pool
     this.pool += n
     this.gained += n
-    this.emit(before, 'gain', source)
+    this.emit(before, 'gain', source, Math.min(1, chance))
     this.showAha()
   }
 
@@ -302,9 +309,9 @@ export class Elation {
     this.hideAhaIfEmpty()
   }
 
-  private emit(before: number, reason: 'gain' | 'consume' | 'lose', source: UnitId | undefined): void {
+  private emit(before: number, reason: 'gain' | 'consume' | 'lose', source: UnitId | undefined, chance = 1): void {
     const { timeline } = this.battle
-    timeline.bus.emit('punchlineChanged', { delta: this.pool - before, before, after: this.pool, reason, source, at: timeline.now })
+    timeline.bus.emit('punchlineChanged', { delta: this.pool - before, before, after: this.pool, reason, source, chance, at: timeline.now })
   }
 
   // ---------------------------------------------------------------- Aha

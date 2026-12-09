@@ -485,7 +485,8 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
           ? roll.draw(p, battle.skillPoints, battle.skillPointCap, mmr)
           : roll.drawWith(p, battle.skillPoints, battle.skillPointCap, mmr, battle.random.uniform())
         if (share.kaboom > 0) battle.gainSkillPoints(KABOOM_SKILL_POINTS * share.kaboom, me)
-        if (share.bean > 0) elation.gainPunchline(FUNKY_PUNCHLINE * share.bean, me)
+        // `share.bean` is the chance a Bean box happened (the trigger's chance x the item's), so the gain is that share of one event.
+        if (share.bean > 0) elation.gainPunchline(FUNKY_PUNCHLINE * share.bean, me, share.bean)
         const ids = battle.enemies.ids
         const dealt = battle.attack({
           attacker: me,

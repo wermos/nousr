@@ -333,9 +333,11 @@ export interface EngineEvents {
   /**
    * The team's shared Punchline pool changed. `delta` is the change (an expected value, may be fractional); `reason` is 'gain'
    * (`Elation.gainPunchline`), 'consume' (a natural Aha turn spending the whole pool) or 'lose' (`Elation.losePunchline`, an effect
-   * that takes Punchline away). `source` is who gained or removed them, when known.
+   * that takes Punchline away). `source` is who gained or removed them, when known. `chance` is the chance that the change happened
+   * at all (1 unless a kit gains Punchline from an effect that only may have occurred: `Elation.gainPunchline`'s `chance`); a rule
+   * that counts gain events (not amounts) counts this one as `chance` of an event.
    */
-  punchlineChanged: { delta: number, before: number, after: number, reason: 'gain' | 'consume' | 'lose', source: UnitId | undefined, at: number }
+  punchlineChanged: { delta: number, before: number, after: number, reason: 'gain' | 'consume' | 'lose', source: UnitId | undefined, chance: number, at: number }
   /**
    * Aha's turn began an Aha Instant. `kind` 'natural' is Aha's own turn on the action bar (the pool is taken into account and consumed
    * after); 'extra' an extra turn granted with a fixed Punchline amount (`fixedPunchline`), which consumes nothing. `participants` are

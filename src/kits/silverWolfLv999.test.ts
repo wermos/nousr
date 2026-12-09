@@ -727,6 +727,41 @@ describe('the Zone (Top Loot Box per Skill Point an ally consumes)', () => {
     close(total(dealt.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')), box * 0.2 * (s1[0] + s2[0] + s3[0]))
   })
 
+  // Local fork 2026-12-09 (framework job elation-pf-n1): a Bean box gains 3 x its share, and its share is the chance a Bean box
+  // happened, so the gain carries that chance (Pure Fiction's Grit counts gain events: it must see a share of one, not a whole one).
+  it('a Funky Munch Bean gain carries its chance (trigger x item) on punchlineChanged; expected value and drawn alike', () => {
+    const beanGains = (random?: number) => {
+      const { battle, act, allyAct, give } = setup({ enemies: 2, skillPoints: 5, ...(random !== undefined && { random }) })
+      battle.elation.onBattleStart()
+      give(60)
+      act.ultimate!.use()
+      const gains: { delta: number, chance: number }[] = []
+      battle.timeline.bus.on('punchlineChanged', (c) => { if (c.reason === 'gain' && c.source === 'sw') gains.push({ delta: c.delta, chance: c.chance }) })
+      for (let i = 0; i < 3; i++) allyAct().skill!.use()
+      return gains
+    }
+    // Expected value: boxes at chance 1, 0.2, 0.168 (the Zone test above); each Bean gain is 3 x its chance, never a whole event.
+    const ref = referenceRoll()
+    const s1 = ref(1, 4, 5, 20)
+    const s2 = ref(0.2, 3 + 2 * s1[1], 5, 20 + 3 * s1[2])
+    const ev = beanGains()
+    expect(ev.length).toBe(3)
+    close(ev[0]!.chance, s1[2])
+    close(ev[1]!.chance, s2[2])
+    for (const g of ev) close(g.delta, 3 * g.chance)
+    expect(ev.every((g) => g.chance < 1)).toBe(true)
+    // Drawn: a drawn Bean carries the box's trigger chance (1 for the first box, 0.2 for the second ...).
+    let drawnBeans = 0
+    for (let seed = 1; seed <= 12; seed++) {
+      for (const g of beanGains(seed)) {
+        drawnBeans++
+        close(g.delta, 3 * g.chance)
+        expect([1, 0.2, 0.168].some((p) => Math.abs(g.chance - p) < 1e-9)).toBe(true)
+      }
+    }
+    expect(drawnBeans).toBeGreaterThan(0)
+  })
+
   it("Sparxie's Thrill (an offset, considered as consuming Skill Points) counts", () => {
     const { battle, act, allyAct, dealt, give } = setup()
     battle.elation.onBattleStart()
