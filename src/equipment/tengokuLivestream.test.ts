@@ -104,6 +104,37 @@ describe('Tengoku@Livestream', () => {
     expect(t.has()).toBe(true)
   })
 
+  it('a follow-up inserted inside the turn starts a new count: 2, follow-up, 2 is not enough (TG1)', () => {
+    const t = setup([{ unit: 'm', use: 'basic', when: [] }, { unit: 'w', use: 'spend2', when: [] }])
+    let done = false
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.action !== 'spend2' || done) return
+      done = true
+      t.battle.performAction('m', 'joint', 'followUp', () => {})
+      t.battle.spendSkillPoints(2, 'w')
+    })
+    t.battle.run()
+    expect(done).toBe(true)
+    expect(t.has()).toBe(false)
+  })
+
+  it('after an inserted follow-up the new count reaches 3 on its own (2, follow-up, 2 + 2)', () => {
+    const t = setup([{ unit: 'm', use: 'basic', when: [] }, { unit: 'w', use: 'spend2', when: [] }])
+    let done = false
+    const seen: boolean[] = []
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.action !== 'spend2' || done) return
+      done = true
+      t.battle.performAction('m', 'joint', 'followUp', () => t.battle.gainSkillPoints(4, 'm'))
+      t.battle.spendSkillPoints(2, 'w')
+      seen.push(t.has())
+      t.battle.spendSkillPoints(2, 'w')
+      seen.push(t.has())
+    })
+    t.battle.run()
+    expect(seen).toEqual([false, true])
+  })
+
   it('a consumption outside any turn is not counted', () => {
     const t = setup([{ unit: 'm', use: 'basic', when: [] }, { unit: 'w', use: 'basic', when: [] }])
     t.battle.spendSkillPoints(5)
