@@ -82,8 +82,8 @@ function setup(rules: Rule[], cycles = 1) {
 }
 
 describe('Tengoku@Livestream', () => {
-  it('3 Skill Points consumed in one turn (by anyone): CRIT DMG +32% for 3 of the wearer\'s turns, the switch on', () => {
-    const t = setup([{ unit: 'm', use: 'spend3', when: [] }, { unit: 'w', use: 'basic', when: [] }])
+  it('3 Skill Points consumed by the wearer in one turn: CRIT DMG +32% for 3 of the wearer\'s turns, the switch on', () => {
+    const t = setup([{ unit: 'w', use: 'spend3', when: [] }])
     expect(t.switchNow()).toBe(false)
     t.battle.run()
     expect(t.has()).toBe(true)
@@ -97,11 +97,36 @@ describe('Tengoku@Livestream', () => {
     expect(t.has()).toBe(false)
   })
 
-  it('consumptions by different units within the same turn add up (2 by the actor, 1 by a reaction)', () => {
+  it('another unit\'s consumption does not count: 3 by a teammate in its own turn give the wearer nothing (wearer only)', () => {
+    const t = setup([{ unit: 'm', use: 'spend3', when: [] }, { unit: 'w', use: 'basic', when: [] }])
+    t.battle.run()
+    expect(t.has()).toBe(false)
+  })
+
+  it('only the wearer\'s part of a turn counts: a teammate\'s 2 and the wearer\'s 1 are not enough, the wearer\'s 2 + 1 are', () => {
     const t = setup([{ unit: 'm', use: 'spend2', when: [] }, { unit: 'w', use: 'basic', when: [] }])
     t.battle.timeline.bus.on('actionUsed', (a) => a.action === 'spend2' && t.battle.spendSkillPoints(1, 'w'))
     t.battle.run()
-    expect(t.has()).toBe(true)
+    expect(t.has()).toBe(false)
+
+    const u = setup([{ unit: 'w', use: 'spend2', when: [] }])
+    u.battle.timeline.bus.on('actionUsed', (a) => a.action === 'spend2' && u.battle.spendSkillPoints(1, 'w'))
+    u.battle.run()
+    expect(u.has()).toBe(true)
+  })
+
+  it('the wearer\'s consumption counts in a teammate\'s turn too (3 by the wearer as a reaction inside it)', () => {
+    const t = setup([{ unit: 'm', use: 'basic', when: [] }, { unit: 'w', use: 'basic', when: [] }])
+    let done = false
+    const seen: boolean[] = []
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.actor !== 'm' || done) return
+      done = true
+      t.battle.spendSkillPoints(3, 'w')
+      seen.push(t.has())
+    })
+    t.battle.run()
+    expect(seen).toEqual([true])
   })
 
   it('a follow-up inserted inside the turn starts a new count: 2, follow-up, 2 is not enough (TG1)', () => {
@@ -142,7 +167,14 @@ describe('Tengoku@Livestream', () => {
   })
 
   it('expires after 3 of the wearer\'s turns', () => {
-    const t = setup([{ unit: 'm', use: 'spend3', when: [{ what: 'battle.cycle', max: 1 }] }, { unit: 'm', use: 'basic', when: [] }, { unit: 'w', use: 'basic', when: [] }], 4)
+    const t = setup([{ unit: 'm', use: 'basic', when: [] }, { unit: 'w', use: 'basic', when: [] }], 4)
+    let done = false
+    // The wearer consumes 3 as a reaction inside the teammate's first turn (AV 100).
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.actor !== 'm' || done) return
+      done = true
+      t.battle.spendSkillPoints(3, 'w')
+    })
     const seen: boolean[] = []
     t.battle.timeline.bus.on('turnEnd', (turn) => turn.unit === 'w' && seen.push(t.has()))
     t.battle.run()

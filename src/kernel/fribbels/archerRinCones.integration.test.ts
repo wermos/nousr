@@ -197,10 +197,10 @@ describe('a Circuit Connection turn at E1, Archer with Hell and Rin with Flicker
     // His half of the Joint ATK and his follow-up after Skill 2: Hell has 2 stacks (HW2), no Skill stacks of his own.
     near(of('archer', 'UNIQUE')[0]!, perUnit(archerRequest({ ...state, hellStacks: 2, crown: true, tengoku: true }), 'UNIQUE') * 3)
     near(of('archer', 'FUA')[0]!, perUnit(archerRequest({ ...state, hellStacks: 2, crown: true, tengoku: true }), 'FUA') * 2)
-    // Rin's half of the Joint ATK: Radiant Crown as the attacker (DEF ignore; it is not Skill DMG). Her Tengoku is on too: the module
-    // counts anyone's Skill Points in the turn (AR7), and Archer's two Skills consumed 4.
-    near(of('rin', 'UNIQUE')[0]!, perUnit(rinRequest({ crown: true, poise: true, tengoku: true }), 'UNIQUE') * 3)
-    expect(perUnit(rinRequest({ crown: true, poise: true, tengoku: true }), 'UNIQUE')).toBeGreaterThan(perUnit(rinRequest({ crown: false, poise: true, tengoku: true }), 'UNIQUE'))
+    // Rin's half of the Joint ATK: Radiant Crown as the attacker (DEF ignore; it is not Skill DMG). Her Tengoku is off: it counts only
+    // her own Skill Points (the wearer's, recording-checks-2026-12-09 section 5), and Archer's 4 are his.
+    near(of('rin', 'UNIQUE')[0]!, perUnit(rinRequest({ crown: true, poise: true, tengoku: false }), 'UNIQUE') * 3)
+    expect(perUnit(rinRequest({ crown: true, poise: true, tengoku: false }), 'UNIQUE')).toBeGreaterThan(perUnit(rinRequest({ crown: false, poise: true, tengoku: false }), 'UNIQUE'))
   })
 })
 

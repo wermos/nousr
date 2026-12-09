@@ -1043,3 +1043,7 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
 2. **Open: does an Ultimate or a memosprite's inserted action restart it too?** The same config event; not restarted in the sim. Check:
    an Archer turn starting without the buff in which an Ultimate (Sparkle's, say) comes between his Skill 1 and Skill 2 with no Joint
    ATK: the buff on Skill 2 (no restart) or on Skill 3 (restart).
+3. **Who counts (local fork, 2026-12-10): settled, the wearer only.** The config counts a change only when `ParamEntity` =
+   `ModifierOwnerEntity`, and in the AS node 2 recording (2026-12-05 06.23.45.29, 0:56) Rin Tohsaka's Enhanced Skill consumed 4 Skill Points
+   in her own turn with no buff added to Archer (his buff row unchanged); at his next turn's Skill 2 two CRIT DMG buffs land together, as
+   in the MoC recording where this buff is known to land at Skill 2. Changed in the sim: only the wearer's own consumption counts.
