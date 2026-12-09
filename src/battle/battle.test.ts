@@ -148,6 +148,47 @@ describe('policy', () => {
     expect(b.party.get('a').energy).toBeLessThan(100)
   })
 
+  describe('<member>.acted_this_turn (local fork, 2026-12-09)', () => {
+    const held = (who: string, by: string): Rule => ({ unit: who, use: 'ultimate', when: [{ what: `${by}.acted_this_turn`, is: true }] })
+
+    it('holds an Ultimate to the window right after its own action', () => {
+      // Full energy at the start: unconditionally the Ultimate goes in the battle-entry window, before the first turn.
+      const free = battle({ start: { energy: 1, skillPoints: 3, techniques: true }, policy: [{ unit: 'a', use: 'ultimate', when: [] }, ...basicOnly] })
+      expect(free.b.run().actions.slice(0, 2).map((x) => x.action)).toEqual(['ultimate', 'basic'])
+      // Held: not at battle entry, not at the start of a's turn (before its action), but right after its Basic ATK, at the same AV.
+      const { b } = battle({ start: { energy: 1, skillPoints: 3, techniques: true }, policy: [held('a', 'a'), ...basicOnly] })
+      const actions = b.run().actions
+      expect(actions.slice(0, 2).map((x) => [x.actor, x.action])).toEqual([['a', 'basic'], ['a', 'ultimate']])
+      expect(actions[1]!.at).toBe(actions[0]!.at)
+      expect(actions[0]!.at).toBeCloseTo(100, 9) // 10,000 / SPD 100
+    })
+
+    it('waits for its own next action when the energy fills on an enemy turn', () => {
+      // 60 energy; the profile's enemy acts every 63.1 AV and hits at AV 63.1 (+10), a's Basic ATK at AV 100 (+20) makes 90, the enemy's next hit at AV
+      // 126.3 makes 100 on the enemy's turn: an unconditional rule casts there; the held rule waits for a's next Basic ATK at AV 200.
+      const free = battle({ cycles: 3, start: { energy: 0.6, skillPoints: 0, techniques: true }, policy: [{ unit: 'a', use: 'ultimate', when: [] }, ...basicOnly] })
+      const unheld = free.b.run().actions
+      expect(unheld.slice(0, 2).map((x) => x.action)).toEqual(['basic', 'ultimate'])
+      expect(unheld[1]!.at).toBeCloseTo(126.3, 1)
+      const { b } = battle({ cycles: 3, start: { energy: 0.6, skillPoints: 0, techniques: true }, policy: [held('a', 'a'), ...basicOnly] })
+      const actions = b.run().actions
+      expect(actions.slice(0, 3).map((x) => x.action)).toEqual(['basic', 'basic', 'ultimate'])
+      expect(actions[2]!.at).toBeCloseTo(200, 9)
+    })
+
+    it("reads another member's turn: b's Ultimate goes right after a's action, not on b's own turn", () => {
+      // b (SPD 120) acts at AV 83.3 and 166.7, a (SPD 50) at AV 200. b's Ultimate is held to "a has acted this turn".
+      const { b } = battle({
+        members: [striker('a', 50), striker('b', 120)],
+        cycles: 2,
+        start: { energy: 1, skillPoints: 3, techniques: true },
+        policy: [held('b', 'a'), { unit: 'a', use: 'basic', when: [] }, { unit: 'b', use: 'basic', when: [] }],
+      })
+      const actions = b.run().actions.map((x) => [x.actor, x.action, Math.round(x.at)])
+      expect(actions.slice(0, 4)).toEqual([['b', 'basic', 83], ['b', 'basic', 167], ['a', 'basic', 200], ['b', 'ultimate', 200]])
+    })
+  })
+
   it('stops with an explanation when no rule applies on a turn', () => {
     const { b } = battle({ start: { energy: 0, skillPoints: 0, techniques: true }, policy: [{ unit: 'a', use: 'skill', when: [] }] })
     expect(() => b.run()).toThrow(/No policy rule applies on a's turn 1 .*0 skill points/)

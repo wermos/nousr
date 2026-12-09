@@ -349,6 +349,12 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   id `enemyN` — numbered across the stage in wave order, summons after — or a stage enemy key) to choose the primary for that action.
   The policy quantity `battle.wave` is the wave in progress (from 1; 1 for an enemy profile), so a rule can hold an Ultimate for a
   later wave's opening (local fork 2026-12-07, framework `validation/policy-study-moc1036-n1.md`).
+  The member quantity `<key>.acted_this_turn` (yes/no) holds only in the Ultimate window right after that member's own action in
+  its own turn (regular or extra): false at battle entry, before its action, on other units' turns, in Aha Instants and on enemy
+  turns. A rule `{ "unit": "sw", "use": "ultimate", "when": [{ "what": "sw.acted_this_turn", "is": true }] }` casts "on her turn,
+  after her action" as a player does; naming a teammate (`pearl.acted_this_turn`) casts right after that teammate's action. It only
+  restricts when a rule may fire: the default play (an Ultimate as soon as it is ready) is unchanged. Local fork 2026-12-09, for
+  recorded play orders (framework recording I1: Silver Wolf LV.999's Ultimate after her Skill at 51.0 AV, Pearl's after her Basic ATK).
 - **Enemies** have their own profile, weaknesses (toughness and the kernel's weakness flag per enemy), RES per element, effect RES,
   level and ATK. The kernel's enemy count is the number standing in the wave. `Battle.weaknesses` is the stage's common list (every
   enemy weak to it); `Battle.weaknessesOf(enemy)` / `isWeakTo` are per enemy.
@@ -746,8 +752,13 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
      uniformly among those with HP left, each hit landing before the next draw (an ally hit gives that ally its 2 Energy).
   The realized hits are certain: `actionUsed.hitChance` is 1 for an enemy that was hit and the enemy is absent otherwise, so every
   reader of "was it hit" sees one consistent outcome.
+  5. Silver Wolf LV.999's Top Loot Box effect (local fork 2026-12-09, framework job pf-cycle1): each box's item (Big Flipping Sword,
+     Kaboom Eggsplosion, Funky Munch Bean) drawn from its chance given a trigger (`LootBoxDraw.drawWith`, the kit's weight states
+     weighted by their probabilities), the whole effect at the box's chance p. Whether the box triggered stays expected value (the
+     Zone's odds), so the kit keeps "unchanged with 1 - p, rolled with p" for the weights; averaged over the draws it is the
+     expected-value roll (test).
 - **Not drawn (expected value inside each seeded battle, listed in the result):** whether a proc happens (`AttackSpec.chance`, Silver
-  Wolf LV.999's box trigger odds: kits do arithmetic on the expected damage), kit-side random choices (Top Loot Box effect, Sparxie's
+  Wolf LV.999's box trigger odds: kits do arithmetic on the expected damage), other kit-side random choices (Sparxie's
   gifts), debuff chances (K22 states), crits (decision 3), enemy targeting of allies (by aggro; see "Death risk"),
   and kit-side consequences that a kit computes itself from the chance (Welt's Slow on each enemy at the chance his hit landed there).
   Each can be moved to the generator later through `Battle.random` (undefined without the option), one kit at a time.

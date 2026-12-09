@@ -888,6 +888,12 @@ export class Battle {
   private battleStartInserts: Array<() => void> | undefined = []
 
   /**
+   * The turn in progress (any unit's, regular or extra) and whether its unit, a character, has taken an action in it yet; undefined
+   * outside a turn (battle entry). Read by the policy quantity `<member>.acted_this_turn` (local fork, 2026-12-09).
+   */
+  private turnInProgress: { unit: UnitId, acted: boolean } | undefined
+
+  /**
    * Queues an action the game inserts when the battle is entered (K37: `TurnInsertAction` from an `OnEnterBattle` callback, e.g. Dan
    * Heng • Permansor Terrae's Technique Skill). Call it from `onBattleStart`. The queued bodies run in queue order after every
    * member's `onBattleStart` (so after every battle-start effect a kit models there) and before the first Ultimate window and the
@@ -2023,6 +2029,15 @@ export class Battle {
   }
 
   private takeTurn(turn: TurnInfo): void {
+    this.turnInProgress = { unit: turn.unit, acted: false }
+    try {
+      this.runTurn(turn)
+    } finally {
+      this.turnInProgress = undefined
+    }
+  }
+
+  private runTurn(turn: TurnInfo): void {
     if (this.enemies.known(turn.unit)) {
       // An enemy taken to 0 HP at its own turn start, outside any action (Thanatoplum Rebloom's Break DMG in a recovery hold), leaves
       // or revives first (`Enemies.settle`); a defeated one takes no turn.
@@ -2076,6 +2091,7 @@ export class Battle {
         )
       }
       this.withRuleTarget(rule, () => member.instance.actions[rule.use]!.use(rule.target))
+      this.turnInProgress!.acted = true
       this.ultimateWindow()
       if (this.party.get(member.key).downed || !this.timeline.has(member.key)) return
       if (!(member.instance.continuesTurn?.() ?? false)) return
@@ -2151,6 +2167,10 @@ export class Battle {
       if (name === 'hp_share') return () => combatant().hp / combatant().maxHp
       if (name === 'ultimate_ready') return () => member.instance.actions.ultimate?.canUse() ?? false
       if (name === 'certified_banger') return () => this.elation.certifiedBanger(member.key)
+      // This member's own turn (regular or extra) is in progress and it has taken an action in it: true only in the Ultimate
+      // window right after its action (local fork, 2026-12-09), so a rule can hold an Ultimate to "on my turn, after my action"
+      // as a player does. False in every other window (another unit's turn, an Aha Instant, an enemy turn, battle entry).
+      if (name === 'acted_this_turn') return () => this.turnInProgress?.unit === member.key && this.turnInProgress.acted
     }
     throw new Error(`Unknown quantity "${path}" in a policy condition`)
   }

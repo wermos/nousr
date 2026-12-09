@@ -93,7 +93,7 @@ const ally = (key: string, path: Path = 'Harmony'): MemberSetup => ({
   kernel: { unit: { characterId: key, lightConeId: 'x', eidolon: 0, superimposition: 1 }, build: noBuild },
 })
 
-function setup(options: { eidolon?: number, enemies?: number, skillPoints?: number, techniques?: boolean, levels?: LevelView, allies?: MemberSetup[], kit?: Kit, boxBase?: number } = {}) {
+function setup(options: { eidolon?: number, enemies?: number, skillPoints?: number, techniques?: boolean, levels?: LevelView, allies?: MemberSetup[], kit?: Kit, boxBase?: number, random?: number } = {}) {
   const requests: DamageRequest[] = []
   const members = [sw(options.eidolon ?? 0, options.levels, options.kit), ...(options.allies ?? [ally('a')])]
   const battle = new Battle({
@@ -105,6 +105,7 @@ function setup(options: { eidolon?: number, enemies?: number, skillPoints?: numb
     cycles: 1,
     start: { energy: 0, skillPoints: options.skillPoints ?? 5, techniques: options.techniques ?? false },
     kernel: makeKernel(requests, options.boxBase),
+    ...(options.random !== undefined && { random: { seed: options.random } }),
   })
   const dealt: EngineEvents['damageDealt'][] = []
   battle.timeline.bus.on('damageDealt', (d) => dealt.push(d))
@@ -281,6 +282,87 @@ describe('the Top Loot Box roll (SilverWolf999_00_RollItemIndex)', () => {
     // Starting from a Sword the run alternates Bean, Sword, ...; from a Kaboom or a Bean, Sword, Bean, ...: box 2 is a Sword 2/3 of the time.
     expect(shares[1]!.sword).toBeGreaterThan(0.6)
     expect(shares[1]!.sword).toBeLessThan(2 / 3)
+  })
+})
+
+describe('the Top Loot Box effect drawn (Monte Carlo option, LootBoxDraw.drawWith; local fork 2026-12-09)', () => {
+  it('the first roll: u in thirds picks Sword / Kaboom / Bean; the whole chance p goes to the drawn item', () => {
+    expect(new LootBoxDraw().drawWith(1, 3, 5, 80, 0.1)).toEqual({ sword: 1, kaboom: 0, bean: 0 })
+    expect(new LootBoxDraw().drawWith(1, 3, 5, 80, 0.5)).toEqual({ sword: 0, kaboom: 1, bean: 0 })
+    expect(new LootBoxDraw().drawWith(0.25, 3, 5, 80, 0.9)).toEqual({ sword: 0, kaboom: 0, bean: 0.25 })
+    expect(() => new LootBoxDraw().drawWith(1, 3, 5, 80, 1)).toThrow(/uniform/)
+    expect(() => new LootBoxDraw().drawWith(1.5, 3, 5, 80, 0.5)).toThrow(/chance/)
+  })
+
+  it('a box that surely triggered sets the weights: the item drawn cannot come next (its weight 0 x 0.01)', () => {
+    // Every u for box 2 after a Sword: Sword never, whatever u (in game, ledger 73: no item twice in a row).
+    for (const u of [0, 0.2, 0.5, 0.8, 0.999]) {
+      const roll = new LootBoxDraw()
+      roll.drawWith(1, 3, 5, 80, 0.1) // Sword: weights (0, 1, 1)
+      const second = roll.drawWith(1, 3, 5, 80, u) // Kaboom x1, Bean x1: 1/2 each
+      expect(second.sword).toBe(0)
+      expect(second).toEqual(u < 0.5 ? { sword: 0, kaboom: 1, bean: 0 } : { sword: 0, kaboom: 0, bean: 1 })
+    }
+  })
+
+  it('averaged over u it is the expected-value roll, box by box (chances below 1 included)', () => {
+    // Every path of drawn items, each u at the middle of its item's slice and weighted by the slice: the mean shares of each box must be
+    // the brute-force reference's (every path of triggered / not triggered and item kept apart).
+    const boxes = [[1, 3, 80], [0.2, 1, 30], [0.168, 4, 150], [0.6, 5, 30]] as const
+    const reference = referenceRoll()
+    const want = boxes.map(([p, sp, mmr]) => reference(p, sp, 5, mmr))
+    const mean = boxes.map(() => [0, 0, 0])
+    const replay = (us: number[]) => {
+      const roll = new LootBoxDraw()
+      us.forEach((u, k) => roll.drawWith(boxes[k]![0], boxes[k]![1], 5, boxes[k]![2], u))
+      return roll
+    }
+    const walk = (us: number[], weight: number) => {
+      const k = us.length
+      if (k === boxes.length) return
+      const [p, sp, mmr] = boxes[k]!
+      // The item's chance given a trigger on this path: the expected-value shares of a copy, / p.
+      const m = Object.values(replay(us).draw(p, sp, 5, mmr)).map((x) => x / p)
+      let start = 0
+      m.forEach((c, i) => {
+        if (!(c > 1e-12)) return
+        const u = start + c / 2
+        start += c
+        const got = replay(us).drawWith(p, sp, 5, mmr, u)
+        expect(Object.values(got)[i]).toBe(p)
+        mean[k]![i]! += weight * c * p
+        walk([...us, u], weight * c)
+      })
+    }
+    walk([], 1)
+    for (let k = 0; k < boxes.length; k++) for (let i = 0; i < 3; i++) close(mean[k]![i]!, want[k]![i]!)
+  })
+
+  it('in a seeded battle (Battle.random) each Enhanced Basic box has one whole effect', () => {
+    const outcomes = new Set<string>()
+    for (let seed = 1; seed <= 12; seed++) {
+      const { battle, act, dealt, mmr, give } = setup({ enemies: 3, skillPoints: 2, random: seed })
+      battle.elation.onBattleStart() // 20 CB, Hidden MMR 1
+      give(159) // 160
+      act.ultimate!.use() // 120
+      const before = dealt.length
+      const kaboomRequests: number[] = []
+      battle.timeline.bus.on('skillPointsChanged', (e) => { if (e.by === 'sw' && e.requested > 0) kaboomRequests.push(e.requested) })
+      act.basic!.use()
+      const mine = dealt.slice(before)
+      const box = 720 * 0.9 * 1.3 // 3 boxes at chance 1, x the Hidden MMR factor 1.3
+      // Kaboom +2 Skill Points (asked for; the pool caps at 5), Bean +3 Hidden MMR (via 3 Punchline), Sword 20% of the box as True DMG:
+      // whole numbers of each, 3 in all.
+      expect(kaboomRequests.every((x) => x === 2)).toBe(true)
+      const kaboom = kaboomRequests.length
+      const bean = (mmr() - 120) / 3
+      const sword = total(mine.filter((d) => d.ability === 'BIG_FLIPPING_SWORD')) / (box * 0.2)
+      for (const n of [kaboom, bean, sword]) close(n, Math.round(n))
+      close(kaboom + bean + sword, 3)
+      outcomes.add(`${Math.round(sword)}/${Math.round(kaboom)}/${Math.round(bean)}`)
+    }
+    // The seeds do not all draw the same items.
+    expect(outcomes.size).toBeGreaterThan(1)
   })
 })
 
