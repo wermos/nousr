@@ -31,6 +31,7 @@ import type { CharacterId } from '../../../vendor/hsr-optimizer/src/types/charac
 import type { CritHit, ElationHit, HealTallyHit, Hit } from '../../../vendor/hsr-optimizer/src/types/hitConditionalTypes'
 import type { Form, Teammate } from '../../../vendor/hsr-optimizer/src/types/form'
 import type { LightConeId } from '../../../vendor/hsr-optimizer/src/types/lightCone'
+import type { ContentItem } from '../../../vendor/hsr-optimizer/src/types/conditionals'
 import type {
   BasicStats,
   CombatStats,
@@ -316,9 +317,10 @@ function simulate(
   units: readonly KernelUnit[] = [],
 ) {
   const extra: ExtraHitSlot = { hits: [] }
-  const context = withTraceOverrides(units, () => withoutAshblazingFinalizer(characterId, () => extraHits !== undefined && extraHits.length > 0
-    ? withExtraHits(characterId!, extraHits, extra, () => generateContext(form))
-    : generateContext(form)))
+  const context = withTraceOverrides(units, () => withUnboundedCounts(form, () => withoutAshblazingFinalizer(characterId, () =>
+    extraHits !== undefined && extraHits.length > 0
+      ? withExtraHits(characterId!, extraHits, extra, () => generateContext(form))
+      : generateContext(form))))
   injectBuffs(context, injectedBuffs ?? [])
   if (isScannedBuild(build)) {
     for (const action of context.allActions) resetConditionalState(action)
@@ -395,6 +397,59 @@ function withoutAshblazingFinalizer<T>(characterId: string | undefined, run: () 
     return run()
   } finally {
     characterOptionMapping[characterId as CharacterId] = original
+  }
+}
+
+/**
+ * Slider ids whose value is a game count with no upper bound: the Punchline taken into account and Certified Banger points
+ * (framework ledger 160). Fribbels' sliders cap them for its UI (`punchlineStacks` 100; `certifiedBangerStacks` 200 for Silver
+ * Wolf LV.999, Yao Guang, Sparxie and the Elation Trailblazer, 75 for Pearl; `teammateCertifiedBangerStacks` 200), and
+ * `generateComboConditionals` (combo/comboInitializers.ts) clamps the request's value to the slider before any hit reads it, so a
+ * kit that sent 155 Punchline was priced at 100. The game has no such bound: Certified Banger is the stacked property
+ * `ElationEchoPoint` (StageAbility_Elation.json `MBattleEvent_Elation_ElationEchoPointBuff`, `StackProperty`; the global template
+ * `AddElationEchoPoint` adds without a limit), the Punchline listener's range is 0-9999 (`OnElationPointChange`), and the only cap in
+ * any text is Pearl's ("has a max limit of" 50), which her conditional applies itself (Pearl.ts `Math.min(r.certifiedBangerStacks,
+ * 50 | 75)`) and her kit too. Every text-capped effect that reads these counts applies its own `Math.min` (Sparxie's CRIT DMG, E1 and
+ * E6; Evanescia's E6), so lifting the slider's maximum changes only the uncapped readings. Upstream raised two of these sliders
+ * (Silver Wolf LV.999 1000, Yao Guang 400) and keeps Punchline at 100.
+ */
+const UNBOUNDED_COUNT_IDS: ReadonlySet<string> = new Set(['punchlineStacks', 'certifiedBangerStacks', 'teammateCertifiedBangerStacks'])
+
+function withoutCountMaxima(items: ContentItem[]): ContentItem[] {
+  return items.map((item) => (item.formItem === 'slider' && UNBOUNDED_COUNT_IDS.has(item.id) ? { ...item, max: Number.POSITIVE_INFINITY } : item))
+}
+
+/**
+ * Lifts the slider maximum of the unbounded counts (`UNBOUNDED_COUNT_IDS`) for every character of the form, as its own content and
+ * as a teammate's, for the duration of `run`. Restores the registry in `finally` (NouSR is single-threaded; see `withExtraHits`).
+ */
+function withUnboundedCounts<T>(form: Form, run: () => T): T {
+  const ids = new Set<string>()
+  if (form.characterId) ids.add(String(form.characterId))
+  for (const slot of TEAMMATE_SLOTS) {
+    const id = form[slot]?.characterId
+    if (id) ids.add(String(id))
+  }
+  const originals = new Map<CharacterId, (typeof characterOptionMapping)[CharacterId]>()
+  for (const id of ids) {
+    const original = characterOptionMapping[id as CharacterId]
+    if (original === undefined) continue
+    originals.set(id as CharacterId, original)
+    characterOptionMapping[id as CharacterId] = (eidolon, withContent, ex) => {
+      const controller = original(eidolon, withContent, ex)
+      const content = controller.content
+      const teammateContent = controller.teammateContent
+      return {
+        ...controller,
+        content: () => withoutCountMaxima(content()),
+        ...(teammateContent !== undefined ? { teammateContent: () => withoutCountMaxima(teammateContent()) } : {}),
+      }
+    }
+  }
+  try {
+    return run()
+  } finally {
+    for (const [id, original] of originals) characterOptionMapping[id] = original
   }
 }
 
