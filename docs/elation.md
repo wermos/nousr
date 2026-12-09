@@ -20,6 +20,10 @@ From the 4.7.0 game text (`.gamedata/TextMapEN.json`; keys in the header of `src
 - **Elation DMG** = 7535.107 x multiple x (1 + Elation) x (1 + Merrymake) x (1 + 5P / (P + 240)) x DEF x RES x Vulnerability x
   CRIT x broken; no DMG Boost (Fribbels' `ElationDamageFunction`, damageCalculator.ts ~819). P is the Punchline taken into account
   (Certified Banger for hits the Certified Banger state produces).
+  Neither count has an upper bound in the game (Certified Banger is the stacked property `ElationEchoPoint`, added without a
+  limit; only Pearl's own Certified Banger is capped, at 50). Fribbels' sliders cap `punchlineStacks` at 100 and
+  `certifiedBangerStacks` at 200 for its UI; the kernel lifts those maxima (`fribbelsKernel.ts` `UNBOUNDED_COUNT_IDS`), so
+  every count reaches the hit as the kit sends it.
 
 The numbers the text leaves out are from the HSR fandom wiki pages "Aha Instant", "Punchline" and "Certified Banger" (scraped into
 `tools/FiniteHSR/hsr-data/data/combat_mechanics.json`; facts only): Aha's SPD formula, 1 Punchline per Elation character at battle
