@@ -4,9 +4,11 @@
 (2026-11-10) plus the commits below. They are speed-ups only. Every number the kernel returns is bit-identical to `31644d9`
 (evidence per patch below; summary in framework/optimizer/perf-2026-12.md).
 
-**Publishing:** the branch lives only in this machine's clone of the submodule. Before pushing NouSR, create a fork of
-fribbels/hsr-optimizer (as with NouSR: `wermos/hsr-optimizer`), push `hsr-framework-perf` there, and point `.gitmodules`'
-`vendor/hsr-optimizer` url at the fork, or the pinned commit cannot be fetched.
+**Publishing:** the branch is published on the fork `wermos/hsr-optimizer` (branch `hsr-framework-perf`), and `.gitmodules`
+points `vendor/hsr-optimizer` at that fork (2026-12-10), so a clone of NouSR fetches the pinned commit from there. Push the
+branch to the fork before (or with) any NouSR push that moves the pin: `git -C vendor/hsr-optimizer push fork hsr-framework-perf`
+(the submodule's remote `fork`; `origin` stays Fribbels' repository for updates). An existing checkout picks up the new url with
+`git submodule sync`.
 
 **Updating Fribbels** (a user decision, AGENTS.md B5/D7): rebase or re-apply each patch below on the new upstream commit,
 in order, then rerun `src/kernel/fribbels/fribbelsPatches.integration.test.ts`, the suite, and `run.cjs --check`. Each patch is
