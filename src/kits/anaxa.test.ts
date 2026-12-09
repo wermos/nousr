@@ -935,6 +935,31 @@ describe('stages: enemies entering in a later wave (2026-12-04)', () => {
   })
 })
 
+describe('a dispelling phase change removes the implants (J3 recording, the Judge\'s Phase II; j3-wave2-decode 2026-12-09)', () => {
+  it('after enemyDebuffsDispelled the enemy has only its own Types, for the count and for toughness; later hits implant again', () => {
+    const s = setup({ enemies: 1, weaknesses: ['Physical', 'Ice', 'Imaginary'] })
+    s.act.skill!.use()
+    expect(s.types()).toBe(7)
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(1)
+    s.battle.timeline.bus.emit('enemyDebuffsDispelled', { enemy: 'enemy1', at: 0 })
+    expect(s.types()).toBe(3)
+    for (const t of ['Fire', 'Lightning', 'Wind', 'Quantum'] as const) expect(s.battle.weaknessChance('enemy1', t)).toBe(0)
+    expect(s.battle.weaknessChance('enemy1', 'Ice')).toBe(1)
+    s.act.basic!.use()
+    expect(s.types()).toBe(4)
+  })
+
+  it('another enemy keeps its implants', () => {
+    const s = setup({ enemies: 2, weaknesses: ['Physical', 'Ice', 'Imaginary'] })
+    s.act.skill!.use()
+    const before = s.types('enemy2')
+    expect(before).toBeGreaterThan(3)
+    s.battle.timeline.bus.emit('enemyDebuffsDispelled', { enemy: 'enemy1', at: 0 })
+    expect(s.types('enemy1')).toBe(3)
+    expect(s.types('enemy2')).toBe(before)
+  })
+})
+
 describe('applied Weaknesses for toughness (review AN-3; user 2026-12-09; J3 recording, ledger 142)', () => {
   /** A teammate whose Basic ATK removes 30 toughness (internal units, 10 in game) from the primary target, in `element`. */
   const breakerMember = (element: Element): MemberSetup => ({

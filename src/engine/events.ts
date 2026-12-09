@@ -308,6 +308,11 @@ export interface EngineEvents {
    * (`EnemySpec.phases`). Not a defeat: no `enemyDefeated`.
    */
   enemyPhaseChanged: { enemy: UnitId, phase: number, maxHp: number, at: number }
+  /**
+   * The debuffs on `enemy` were dispelled (a phase change whose `enter` dispels, `EnemyPhase`). The battle removes its debuff
+   * modifiers itself; a kit that keeps a debuff as its own state (Anaxa's Weakness implants) drops it here (local fork, 2026-12-09).
+   */
+  enemyDebuffsDispelled: { enemy: UnitId, at: number }
   /** Every enemy of the wave is defeated. */
   waveCleared: { wave: number, at: number, cycle: number }
   /** The next wave appeared, with full action gauges. `wave` counts from 1. */
