@@ -696,7 +696,15 @@ these readings; the IDs are the reviews' (framework `validation/review-inherited
 2. **AN-C2 Sublimation and RES.** Same enemy (not Wind-weak). A non-crit Basic ATK before and during Sublimation (Ultimate, then Basic
    in that turn before the enemy acts). NouSR now: ratio about 1.0 (the Ultimate adds Weaknesses only); 1.25 would mean RES is removed.
 3. **AN-C5 Sublimation's implant.** Ultimate on a lone enemy with 3 innate Types and no live implants; after its turn, count the implanted
-   icons left. NouSR: a new Type with chance 4/7 per hit; the data may give 1.0 (one step not decoded).
+   icons left. NouSR (2026-12-09, the step decoded: `max(odd - 1, 0)`, framework ledger #?): a new Type for certain (1.0; it was 4/7
+   per hit). A confirmation only.
+   **AN-R1 / AN-R2 / AN-R3 / AN-R4 (local fork, 2026-12-09; framework review-anaxa-implant-2026-12.md).** R1 renewal: a lone enemy
+   with 3 own Types, none Wind; Skill, then a Basic ATK every turn: the extra Skill follows each Basic and the 4 implant icons stay
+   (data, implemented). R2 Technique Type: use his Technique, enter battle with another character (Tribbie, Quantum) against enemies
+   not weak to it: the implant icon is that character's Type (data) or Wind (NouSR). R3 Technique waves: a two-wave stage with the
+   Technique at E0 / E1: wave-2 enemies show no implant before they are hit (data, implemented). R4 Tenacious Resolve: on the AS node 2
+   Guide, the same hit before and during Sublimation (same crit state): ratio (0.8 + 0.35) / (0.8 + 0.05 k) with k own Types (about
+   1.21 for k = 3) means applied Weaknesses count; 1.0 means not (NouSR: not).
    **AN-C6 Sublimation and out-of-turn enemy actions.** Between his Ultimate and an enemy's own turn, does that enemy (Control RES 0)
    counter or take an inserted action (e.g. the Winged Serpent's Torque Counter after an ally's attack)? Data: `DisableAction` while
    Sublimation holds, so none is expected. NouSR blocks them (`Enemies.addActionBlock`; review EA-4, 2026-12-07): the game's inserted

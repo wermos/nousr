@@ -494,10 +494,22 @@ describe('Sublimation (the Ultimate) and the Control RES rule (K29)', () => {
     startTurn('enemy2')
     expect(battle.timeline.modifiers.has('enemy2', 'anaxa.sublimation')).toBe(false)
     expect(battle.timeline.modifiers.has('enemy1', 'anaxa.sublimation')).toBe(true)
-    // After it ends: 1 Type of the scenario plus the Ultimate hit's implant, which is a new Type with the chance that the random
-    // one is a Type the enemy lacks (6 of the 7).
-    expect(types('enemy2')).toBeCloseTo(1 + 6 / 7, 12)
+    // After it ends: 1 Type of the scenario plus the Ultimate hit's implant. Data (`TAvatar_Anaxa_00_AddWeakness`, review AN-7): with
+    // every Type held, the odds are 0.000999 for each Type held but not innately and 0 for an innate one, so the implant is one of
+    // the 6 non-innate Types, none implanted yet: a new Type for certain (the kit read 6 of 7 until 2026-12-09).
+    expect(types('enemy2')).toBe(2)
     expect(types('enemy1')).toBe(7)
+  })
+
+  it('AN-7: an implant in Sublimation is a new Type only where no live implant holds its Type: (6 - 1) / 6 after one implant on [Ice]', () => {
+    const { battle, act, types, startTurn } = setup({ enemies: 1, weaknesses: ['Ice'] })
+    act.basic!.use()
+    expect(types()).toBe(2)
+    battle.party.setEnergy('anaxa', 140)
+    act.ultimate!.use()
+    startTurn('enemy1')
+    // 1 innate + the Basic's implant + the Ultimate's at 5/6 (it renews the Basic's Type with 1/6: a renewal is not modelled).
+    expect(types()).toBeCloseTo(2 + 5 / 6, 12)
   })
 
   it('an enemy in Sublimation still takes its turn: the state ends at the start of the turn, then it attacks (data OnPhase1; J3 0:42)', () => {
@@ -899,14 +911,200 @@ describe('Anaxa: other facts', () => {
 })
 
 describe('stages: enemies entering in a later wave (2026-12-04)', () => {
-  it('E2 and the Technique apply to the enemies of each new wave, as at the start of battle', () => {
-    const e2 = setup({ eidolon: 2, enemies: 3, weaknesses: ['Ice'], techniques: true, members: [anaxaMember(2), allyMember('a')] })
+  it('E2 applies to the enemies of each new wave, as at the start of battle', () => {
+    const e2 = setup({ eidolon: 2, enemies: 3, weaknesses: ['Ice'], members: [anaxaMember(2), allyMember('a')] })
     e2.start()
-    const before = e2.types('enemy2')
+    for (let i = 0; i < 3; i++) e2.endTurn('enemy2')
+    expect(e2.types('enemy2')).toBe(1)
     e2.battle.timeline.modifiers.remove('enemy2', 'anaxa.e2_res_down')
     e2.battle.timeline.bus.emit('waveStarted', { wave: 2, enemies: ['enemy2'], at: 0 })
-    expect(e2.types('enemy2')).toBeGreaterThan(before)
+    expect(e2.types('enemy2')).toBe(2)
     expect(e2.battle.timeline.modifiers.get('enemy2', 'anaxa.e2_res_down')!.debuff).toBe(true)
-    expect(e2.types('enemy1')).toBe(before)
+    expect(e2.types('enemy1')).toBe(2)
+  })
+
+  it('the Technique Weakness is for the first wave only (data: ByCompareWaveCount Equal 1; review-anaxa-implant #10)', () => {
+    const s = setup({ enemies: 3, weaknesses: ['Ice'], techniques: true })
+    s.start()
+    expect(s.types('enemy2')).toBe(2)
+    for (let i = 0; i < 3; i++) s.endTurn('enemy2')
+    expect(s.types('enemy2')).toBe(1)
+    s.battle.timeline.bus.emit('waveStarted', { wave: 2, enemies: ['enemy2'], at: 0 })
+    expect(s.types('enemy2')).toBe(1)
+    expect(s.battle.weaknessChance('enemy2', 'Wind')).toBe(0)
+  })
+})
+
+describe('applied Weaknesses for toughness (review AN-3; user 2026-12-09; J3 recording, ledger 142)', () => {
+  /** A teammate whose Basic ATK removes 30 toughness (internal units, 10 in game) from the primary target, in `element`. */
+  const breakerMember = (element: Element): MemberSetup => ({
+    ...allyMember('q'),
+    kit: {
+      ...allyKit('Harmony'),
+      element,
+      create: (battle, self) => ({
+        actions: {
+          basic: {
+            kind: 'basic',
+            canUse: () => true,
+            use: () =>
+              battle.performAction(self.key, 'basic', 'basic', () =>
+                battle.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0, toughness: 30 }] }),
+              ),
+          },
+        },
+        attackerState: () => ({}),
+        teammateState: () => ({}),
+      }),
+    },
+  })
+  /** The Aurumaton Spectral Envoy's own Weaknesses (MoC 1036 node 3, J3): Physical, Lightning, Imaginary. */
+  const ENVOY: Element[] = ['Physical', 'Lightning', 'Imaginary']
+  const withQuantumAlly = (o: Options = {}) => {
+    const s = setup({ enemies: 1, weaknesses: ENVOY, members: [anaxaMember(o.eidolon ?? 0), breakerMember('Quantum')], ...o })
+    const broken: string[] = []
+    s.battle.timeline.bus.on('weaknessBroken', (b) => broken.push(`${b.enemy}:${b.element}`))
+    const quantumBasic = () => s.battle.member('q').instance.actions.basic!.use()
+    return { ...s, broken, quantumBasic, bar: (id = 'enemy1') => s.battle.enemies.toughness(id) }
+  }
+
+  it('J3 93.5 s: after his Skill on a lone Envoy, a Quantum Basic ATK breaks it (no own Quantum Weakness); his later instances already use his Wind implants', () => {
+    const s = withQuantumAlly({ profile: { ...profile, toughness: 60 } })
+    s.act.skill!.use()
+    // 5 instances on the one enemy, each implanting after its hit (OnAfterHit, AN-6). It lacks 4 Types (Fire, Ice, Wind, Quantum):
+    // the k-th implant is a uniformly random lacking Type, so after k of them each of the 4 is held with k / 4; the 5th finds none
+    // lacking (a renewal). Wind for his own toughness: the designated hit 30 x 0, then 15 x 1/4, 15 x 2/4, 15 x 3/4, 15 x 1 = 37.5.
+    for (const t of ['Fire', 'Ice', 'Wind', 'Quantum'] as const) expect(s.battle.weaknessChance('enemy1', t)).toBe(1)
+    expect(s.types()).toBe(7)
+    expect(s.bar()).toBeCloseTo(60 - 37.5, 12)
+    expect(s.broken).toEqual([])
+    s.quantumBasic()
+    expect(s.broken).toEqual(['enemy1:Quantum'])
+    // RES is the enemy's own (the implant passes no RES value to MCommon_WeakType_Quantum): the kernel is told "not weak".
+    const ally = s.requests.filter((r) => r.attacker.characterId === 'ally')
+    expect(ally.length).toBeGreaterThan(0)
+    for (const r of ally) expect(r.enemy!.elementalWeak).toBe(false)
+  })
+
+  it('one Basic ATK implants each of the 4 lacking Types at 1/4: a Quantum Basic removes 30 / 4 = 7.5; his own Basic removed none (implant after the hit)', () => {
+    const s = withQuantumAlly()
+    s.act.basic!.use()
+    expect(s.bar()).toBe(profile.toughness)
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(0.25)
+    expect(s.battle.weaknessChance('enemy1', 'Physical')).toBe(1)
+    s.quantumBasic()
+    expect(s.bar()).toBe(profile.toughness - 7.5)
+  })
+
+  it('2 enemies, the Skill: each enemy gets 1 + 3 x 1/2 implants; Quantum on each = E[implants] / 4; his own Wind toughness hit by hit', () => {
+    const s = withQuantumAlly({ enemies: 2 })
+    s.act.skill!.use()
+    // Designated hit on enemy1, the covering instance on enemy2, then 3 free instances at 1/2 each. Each enemy: 2.5 implants over 4
+    // lacking Types alike, 0.625 a Type (exact: the Types are exchangeable).
+    for (const id of ids(2)) expect(s.battle.weaknessChance(id, 'Quantum')).toBeCloseTo(0.625, 12)
+    // His toughness on each enemy: the designated (or covering) instance at Wind 0; each free instance 15 x 1/2 at Wind 1/4, 3/8,
+    // 1/2 (each adds 1/8).
+    const anaxaOnEach = 15 * 0.5 * (0.25 + 0.375 + 0.5)
+    for (const id of ids(2)) expect(s.bar(id)).toBeCloseTo(profile.toughness - anaxaOnEach, 9)
+    // The Quantum Basic on the primary target (whichever has more HP left): 30 x 0.625.
+    s.quantumBasic()
+    expect(s.bar('enemy1') + s.bar('enemy2')).toBeCloseTo(2 * (profile.toughness - anaxaOnEach) - 30 * 0.625, 9)
+  })
+
+  it('the implant ends after 3 of the enemy\'s turns: then a Quantum Basic removes none', () => {
+    const s = withQuantumAlly()
+    s.act.basic!.use()
+    s.endTurn('enemy1')
+    s.endTurn('enemy1')
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(0.25)
+    s.endTurn('enemy1')
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(0)
+    s.quantumBasic()
+    expect(s.bar()).toBe(profile.toughness)
+  })
+
+  it('Sublimation gives every Type to every attacker until the start of the enemy\'s turn; then only the implant counts (1/4 Quantum)', () => {
+    const s = withQuantumAlly()
+    s.battle.party.setEnergy('anaxa', 140)
+    s.act.ultimate!.use()
+    expect(s.bar()).toBe(profile.toughness - 60)
+    s.quantumBasic()
+    expect(s.bar()).toBe(profile.toughness - 90)
+    s.startTurn('enemy1')
+    // The Ultimate's implant, in Sublimation: one of the 4 non-innate Types (odds 0.000999 each, AN-7), so Quantum with 1/4.
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(0.25)
+    s.quantumBasic()
+    expect(s.bar()).toBe(profile.toughness - 97.5)
+  })
+
+  it('the Technique implants Wind: his first Basic ATK on a non-Wind enemy removes 30; without it none', () => {
+    const on = withQuantumAlly({ techniques: true })
+    on.start()
+    expect(on.battle.weaknessChance('enemy1', 'Wind')).toBe(1)
+    on.act.basic!.use()
+    expect(on.bar()).toBe(profile.toughness - 30)
+    const off = withQuantumAlly()
+    off.start()
+    off.act.basic!.use()
+    expect(off.bar()).toBe(profile.toughness)
+  })
+
+  it('E2 then the Technique: Wind is held for certain (E2 1/4 + the Technique the rest), Quantum at 1/4', () => {
+    const s = withQuantumAlly({ eidolon: 2, techniques: true })
+    s.start()
+    expect(s.battle.weaknessChance('enemy1', 'Wind')).toBe(1)
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(0.25)
+    // 3 innate + E2's implant + the Technique's Wind at 3/4 (E2 took Wind with 1/4).
+    expect(s.types()).toBeCloseTo(3 + 1 + 3 / 4, 12)
+  })
+
+  it('after the Technique\'s Wind, a Basic ATK\'s implant is one of the 3 Types still lacking: Quantum 1/3, Wind not again', () => {
+    const s = withQuantumAlly({ techniques: true })
+    s.start()
+    s.act.basic!.use()
+    // Lacking now: Fire, Ice, Quantum (Wind held by the Technique, odds 0.000999 -> 0): 1/3 each.
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBeCloseTo(1 / 3, 12)
+    expect(s.types()).toBe(5)
+    s.quantumBasic()
+    expect(s.bar()).toBeCloseTo(profile.toughness - 30 - 10, 9)
+  })
+
+  it('renewal (review-anaxa-implant #2): with every Type held, an implant renews one for 3 turns; 6 own Types, Imaginary implanted twice', () => {
+    const s = setup({ enemies: 1, weaknesses: ['Physical', 'Fire', 'Ice', 'Lightning', 'Wind', 'Quantum'] })
+    s.act.basic!.use()
+    expect(s.battle.weaknessChance('enemy1', 'Imaginary')).toBe(1)
+    s.endTurn('enemy1')
+    s.endTurn('enemy1')
+    // All seven held: the data's odds are 0.000999 for Imaginary (held, not innate) and 0 for the rest: it is renewed, 3 turns again.
+    s.act.basic!.use()
+    s.endTurn('enemy1')
+    s.endTurn('enemy1')
+    expect(s.battle.weaknessChance('enemy1', 'Imaginary')).toBe(1)
+    expect(s.types()).toBe(7)
+    s.endTurn('enemy1')
+    expect(s.battle.weaknessChance('enemy1', 'Imaginary')).toBe(0)
+    expect(s.types()).toBe(6)
+  })
+
+  it('renewal in Sublimation (review-anaxa-implant P3): [Ice], a Skill, 2 enemy turns, the Ultimate, the 3rd turn: exactly 2 Types left', () => {
+    const s = setup({ enemies: 1, weaknesses: ['Ice'] })
+    s.act.skill!.use()
+    expect(s.types()).toBe(6)
+    s.endTurn('enemy1')
+    s.endTurn('enemy1')
+    s.battle.party.setEnergy('anaxa', 140)
+    s.act.ultimate!.use()
+    s.startTurn('enemy1')
+    s.endTurn('enemy1')
+    // The Skill's 5 implants end now. The Ultimate's implant is one of the 6 non-innate Types: the one not implanted (a new Type) or
+    // one of the 5 implanted (renewed for 3 turns): either way 1 implant outlives them, so 1 + 1 Types.
+    expect(s.types()).toBeCloseTo(2, 12)
+  })
+
+  it('under "all" an implant adds nothing: every Type is innate', () => {
+    const s = withQuantumAlly({ weaknesses: 'all' })
+    s.act.skill!.use()
+    expect(s.types()).toBe(7)
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(1)
   })
 })

@@ -3,6 +3,8 @@ import type { Battle, HitPart, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
 import type { InjectedBuff } from '../kernel/types'
 import { levelBuff, levelsOf } from '../levels/levels'
+import type { Element } from '../scenario/types'
+import { ELEMENTS } from '../stage/stage'
 import type { Kit, KitInstance } from './kit'
 import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } from './weaknessTypes'
 
@@ -55,12 +57,34 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  * count (a linear DMG term for the light cone; for the DEF ignore the kernel's DEF formula is not linear in it, so this is a
  * small approximation, as is the independence of the count and Disclosure). Under the default scenario weaknesses 'all' every
  * enemy has 7 Types from the start, nothing is fractional, Disclosure is always on and the DEF ignore is 28%. The count is
- * published to equipment through `weaknessTypes.ts`. Teammates' RES and toughness use the scenario's list (the engine does not
- * know about implants), and so do his own: a documented approximation until per-enemy weaknesses are in the engine, except that
- * Sublimation (certain: it gives every Type) lets his Ultimate's hit ignore the scenario's list for toughness. Sublimation does not
- * change RES: its modifier only stacks Weaknesses (review AN-2, data `MAvatar_Anaxa_00_UltraDebuff`; until 2026-12-06 the kit removed
- * the Wind RES while it held). IN-GAME CHECK AN-C2: a Basic ATK on a non-Wind-weak enemy in and out of Sublimation (same crit state):
- *   about 1.0 apart (the data reading, implemented) or about 1.25 (RES removed).
+ * published to equipment through `weaknessTypes.ts`. Sublimation does not change RES: its modifier only stacks Weaknesses (review
+ * AN-2, data `MAvatar_Anaxa_00_UltraDebuff`; until 2026-12-06 the kit removed the Wind RES while it held). IN-GAME CHECK AN-C2: a
+ *   Basic ATK on a non-Wind-weak enemy in and out of Sublimation (same crit state): about 1.0 apart (the data reading, implemented)
+ *   or about 1.25 (RES removed).
+ *
+ * APPLIED WEAKNESSES FOR TOUGHNESS (user 2026-12-09; review AN-3; DESIGN.md "Applied Weaknesses"; until then NOT MODELLED, K28).
+ * The implants and Sublimation are Weaknesses for every attacker's toughness, his own included: the kit registers them with
+ * `Battle.addWeaknessSource`, and a hit removes toughness times the chance its element is a Weakness there (`Battle.weaknessChance`).
+ * Data: each Type's implant is `MCommon_WeakType_<Type>` (GlobalModifier_Common_Specific.json), whose `OnStack` runs `StackWeakness
+ * Attach [<Type>]`, the task Sublimation uses for all seven, and lowers that Type's RES only when the caster passes `MDF_PropertyValue`
+ * > 0, which neither the talent template nor the Technique does: so RES stays the enemy's own (the kernel's weakness flag reads
+ * `Battle.isWeakTo`, the enemy's own list). Observed (J3, MoC 1036 node 3, ledger 142): at 93.5 s Tribbie's Quantum Basic ATK broke
+ * the Aurumaton Spectral Envoy (own Weaknesses Physical / Lightning / Imaginary), and at 250 s his Wind broke the Winged Serpent
+ * (Physical / Fire / Ice) with "Implant Quantum / Lightning / Imaginary Weakness" on screen.
+ * Which Type (`TAvatar_Anaxa_00_AddWeakness`, run `OnAfterHit` for every hit he lands, by E2 on entering, review AN-6): per Type the
+ *   odds are 1000 if the enemy lacks it, 0.000999 if it holds it but not innately (`ByHasStanceWeak` `All` yes, `AllDefault` no),
+ *   0 if innate; then if TDF_NoImaginary >= 1 - (the other six odds), i.e. the odds sum to 1 or more, i.e. some Type is lacking
+ *   (op codes: 0 push fixed, 1 push dynamic, 3 subtract, 16 2 = call with 2 arguments; the function hash 696029444 is `max`), every
+ *   odd becomes max(odd - 1, 0): 999 for a lacking Type, 0 otherwise. So the implant is a uniformly random lacking Type (one more
+ *   Type), and when the enemy holds all seven (Sublimation, or innate + implants) a uniformly random Type it lacks innately (it
+ *   renews the implant of that Type, `Stacking: ReplaceByCaster`, or adds a Type that outlasts Sublimation). Lifetime: the template's
+ *   3 turns. As expected values each implant keeps, per Type, the chance it is that Type; a new one weights the lacking Types by the
+ *   chance each is lacking (exact when those chances are whole, or alike as they are when every implant was random); implants hold
+ *   different Types, so the masses add. The Technique's implant is Wind (the attacker's Type, `MCommon_WeakType_Wind` on every enemy).
+ *   A renewal (the Type picked is already implanted) gives that implant 3 turns again: the renewed share of each live segment of
+ *   that Type gets 3 turns in the implant that holds it (review-anaxa-implant #2, 2026-12-09; it was dropped until then).
+ *   Approximations: the extra Skill's own hits on its designated enemy read the unconditioned Type chances (not those given 5 or
+ *   more Types); live implants are independent for the count (each one more Type at its chance).
  *
  * Toughness (K7), internal units (3 x the in-game number): Basic ATK 30 on the target, the Skill's designated hit 30 and each
  * further instance 15 (the text prints only 30/0/0 for the Skill; data `Anaxa_00_Skill02_SingleHit`: each added instance's
@@ -108,29 +132,34 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  *   at 0:43.5, then its extra action; the Envoy keeps the look until its own turn (0:54), then attacks; after the Ultimate at 2:05
  *   the Serpent's turn opens in the constellation look at 2:10, it recovers from its break and casts Hemotort Whip at 2:12. No
  *   wave-1 turn is lost. So the kit no longer calls `Enemies.skipNextTurn`: Control RES changes nothing the engine models.
- * IN-GAME CHECK: Sublimation's implant. Hits during Sublimation implant a random Type of the 7 (all are possessed), so the implant
- *   adds a Type that outlasts Sublimation only with the chance that it is a Type the enemy lacks apart from Sublimation; implemented
- *   so. Look: the weakness icons on an enemy after his Ultimate and its next turn. The data may say otherwise (review AN-7, open):
- *   `TAvatar_Anaxa_00_AddWeakness` weights a Type 1000 if the enemy lacks it, 0.000999 if it holds it only through Sublimation or an
- *   implant, 0 if innate, then one step not decoded; if neutral, the implant takes a new Type with (7 - innate - live) / (7 - innate),
- *   e.g. 1.0 instead of 0.57 with 3 innate Types. IN-GAME CHECK AN-C5: count the implanted icons left after Sublimation ends.
- * IN-GAME CHECK: E2 and the Technique: "entering the battlefield" is the start of the battle (waves are not modelled), the E2
- *   implant comes first and the Technique's Wind implant adds a Type only if Wind is still missing, with Anaxa as the one who
- *   entered. Look: the weakness icons at the start of a battle.
+ * Sublimation's implant (review AN-7, decoded 2026-12-09; until then the kit read "a random Type of the 7", a new Type with
+ *   (7 - E[Types without Sublimation]) / 7): with every Type held the data's odds are 0.000999 for each non-innate Type and 0 for an
+ *   innate one, so the implant is a new Type (one that outlasts Sublimation) with (7 - innate - live implants) / (7 - innate): 1.0
+ *   with 3 innate Types and no implant (APPLIED WEAKNESSES above). IN-GAME CHECK AN-C5 (confirmation): count the implanted icons
+ *   left after Sublimation ends.
+ * IN-GAME CHECK: E2 and the Technique at the start of the battle: the E2 implant comes first (both `OnEnterBattle` priority -80, the
+ *   order is not in the data; review-anaxa-implant #12) and the Technique's Wind implant adds a Type only if Wind is still missing.
+ *   Look: the weakness icons at the start of a battle.
+ * IN-GAME CHECK AN-R2: the Technique's Type is the attacker's who entered battle (`STAT_TriggerBattleCharacter`); the engine has no
+ *   input for who opened the fight, so the kit takes Anaxa (Wind) (review-anaxa-implant #9, open for the lead). Look: use his Technique, enter
+ *   with another character (Tribbie: Quantum), read the implant icon at battle start.
  * IN-GAME CHECK: E1's "first time" Skill Point is once per battle.
  *
  * NOT MODELLED:
- * - Per-enemy weaknesses for the teammates and the engine (K28): toughness for hits that are not his Ultimate uses the scenario's
- *   list, so an implant or Sublimation does not let his Skill or a teammate break an enemy weak only through him (review AN-3; an
- *   engine hook in `Battle`'s weakness list, a design call). RES is right to ignore them (AN-2). Under the default 'all' this changes
- *   nothing.
+ * - Effects other than toughness that read an enemy's Weaknesses: they read its own list (RES rightly, AN-2 and the data above; a
+ *   stage's Weakness-count trait such as AS's Tenacious Resolve, `EnemyMechanics.weaknessCount`, an open question for the lead).
+ * - E2 on enemies created mid-wave (summons): the data's `OnListenCharacterCreate` covers them; the kit covers battle start and each
+ *   new wave only (review-anaxa-implant #11; this account's Anaxa is E0).
+ * - A Type that becomes one of the enemy's own mid-fight (`WeaknessFromSummons`) while an implant holds it counts twice in the Type
+ *   count (review-anaxa-implant #18, edge case).
  * - What "unable to take action" does block: while Sublimation holds (Control RES 0, no Endurance flag: `Endurance`,
  *   `EnduranceLogicOnly`, `EnduranceEnemyOnly`, `EnduranceEnemyLogicOnly`), the enemy has `DisableAction`, so an action it would
  *   take outside its own turn (a counter such as the Winged Serpent's Torque Counter, an inserted skill, a summon acting at once)
  *   should not happen until its turn starts: the kit registers that rule (`Enemies.addActionBlock`; out-of-turn enemy actions,
  *   `Enemies.useAttack` and stack counters, ask `canActOutOfTurn`). IN-GAME CHECK AN-C6: an enemy counter or inserted action
  *   between his Ultimate and that enemy's turn (none is expected).
- * - (Waves: since 2026-12-04 a stage's later waves get E2 and the Technique on entering, `entering`.)
+ * - (Waves: since 2026-12-04 a stage's later waves get E2 on entering, `entering`; the Technique's Weakness only the first wave, data
+ *   `StageAbility_Maze_Anaxa_00_Modifier` `ByCompareWaveCount` Equal 1, since 2026-12-09.)
  * - Dispelling or replacing implants. Defeated enemies (S6).
  */
 
@@ -187,13 +216,23 @@ interface Call {
   landings: Array<{ enemy: UnitId, land: number }>
 }
 
-/** A weakness implant: alive with `chance`, for `turnsLeft` more of its enemy's turns. */
+/**
+ * A weakness implant that added one more Type: its segments are, per Type, the chance that it is that Type and alive for `turnsLeft`
+ * more of its enemy's turns (only Types the enemy lacks innately). A renewal splits a segment: the renewed share gets 3 turns again.
+ * The implant is alive (one more Type) with the sum of its segments' masses (`implantChance`).
+ */
 interface Implant {
-  chance: number
-  turnsLeft: number
-  /** The serial of the turn it was applied in (the enemy's own turn does not count down at its end), if any. */
-  appliedIn: number | undefined
+  segments: Array<{
+    type: Element
+    mass: number
+    turnsLeft: number
+    /** The serial of the turn it was applied or renewed in (the enemy's own turn does not count down at its end), if any. */
+    appliedIn: number | undefined
+  }>
 }
+
+/** The chance an implant is alive (one more Type). */
+const implantChance = (entry: Implant): number => entry.segments.reduce((sum, seg) => sum + seg.mass, 0)
 
 export const Anaxa: Kit = {
   characterId: ANAXA_ID,
@@ -237,6 +276,15 @@ export const Anaxa: Kit = {
     // ---------------------------------------------------------------- Weakness Types (K28)
 
     const sublimated = (enemy: UnitId) => timeline.modifiers.has(enemy, SUBLIMATION)
+    /** The chance that a live implant holds `element` on `enemy` (implants hold different Types, so their masses add). */
+    const implanted = (enemy: UnitId, element: Element): number => {
+      let held = 0
+      for (const entry of implants.get(enemy) ?? []) for (const seg of entry.segments) if (seg.type === element) held += seg.mass
+      return Math.min(1, held)
+    }
+    // Applied Weaknesses count for toughness, for every attacker (`Battle.weaknessChance`): Sublimation gives every Type until the
+    // start of the enemy's turn; an implant gives its Type at the chance it is that Type and alive (review AN-3, J3 93.5 s and 250 s).
+    battle.addWeaknessSource(me, (enemy, element) => (sublimated(enemy) ? 1 : implanted(enemy, element)))
     // "Unable to take action" (`DisableAction`, Control RES 0): no action outside its own turn until that turn starts (a counter, an
     // inserted skill: `Enemies.canActOutOfTurn`). The Endurance flags are not modelled (header). IN-GAME CHECK AN-C6.
     battle.enemies.addActionBlock((enemy) => sublimated(enemy) && battle.enemies.profileOf(enemy).controlRes <= 0)
@@ -248,17 +296,18 @@ export const Anaxa: Kit = {
      */
     let conditioned: { enemy: UnitId, dist: number[], weight: number } | undefined
 
-    /** P(an enemy has exactly k Types), k = 0 to 7. `withSublimation` false ignores the Sublimation state. */
-    const typeDistribution = (enemy: UnitId, withSublimation = true): number[] => {
+    /** P(an enemy has exactly k Types), k = 0 to 7. */
+    const typeDistribution = (enemy: UnitId): number[] => {
       const distribution = new Array<number>(MAX_WEAKNESS_TYPES + 1).fill(0)
-      if (withSublimation && sublimated(enemy)) {
+      if (sublimated(enemy)) {
         distribution[MAX_WEAKNESS_TYPES] = 1
         return distribution
       }
       if (conditioned !== undefined && conditioned.enemy === enemy) return [...conditioned.dist]
       // The number of live implants: independent, each present with its own chance (a Poisson-binomial).
       let live = [1]
-      for (const { chance } of implants.get(enemy) ?? []) {
+      for (const entry of implants.get(enemy) ?? []) {
+        const chance = implantChance(entry)
         const next = new Array<number>(live.length + 1).fill(0)
         live.forEach((q, k) => {
           next[k]! += q * (1 - chance)
@@ -277,11 +326,9 @@ export const Anaxa: Kit = {
       return Math.abs(mean - Math.round(mean)) < EPSILON ? Math.round(mean) : mean
     }
     /**
-     * An enemy entering the battlefield: E2's implant and All-Type RES -20%, and the Technique's Wind Weakness. At battle start for
-     * the first wave; in a stage also for each later wave's enemies (IN-GAME CHECK: the Technique's Weakness reading "after entering
-     * battle" as every wave, like E2's "when enemy targets enter the battlefield").
+     * An enemy entering the battlefield: E2's implant and All-Type RES -20%, and (first wave only) the Technique's Wind Weakness. At
+     * battle start for the first wave; in a stage also for each later wave's enemies, E2 only.
      */
-    let usedTechnique = false
     const entering = (enemy: UnitId, techniques: boolean) => {
       // E2: enemies entering the battlefield get 1 implant and All-Type RES -20% (a debuff, for as long as the enemy is there).
       if (e >= 2) {
@@ -291,13 +338,13 @@ export const Anaxa: Kit = {
       // Technique: 1 Weakness of the attacker's Type (Anaxa's, Wind) for 3 turns. It adds a Type only if Wind is not already
       // one, and with E2's random implant first, only if that implant did not take Wind.
       const base = baseTypes(enemy)
-      if (techniques && !scenarioHasWind(enemy) && base < MAX_WEAKNESS_TYPES) {
-        implant(enemy, e >= 2 ? 1 - 1 / (MAX_WEAKNESS_TYPES - base) : 1)
-      }
+      if (techniques && !scenarioHasWind(enemy) && base < MAX_WEAKNESS_TYPES) implant(enemy, 1, 'Wind')
     }
+    // Later waves: E2 only. The Technique's Weakness is for the first wave (data `StageAbility_Maze_Anaxa_00_Modifier`: `OnEnterBattle`
+    // with `ByCompareWaveCount` Equal 1; review-anaxa-implant #10, 2026-12-09; until then every wave got it).
     battle.timeline.bus.on('waveStarted', ({ enemies }) => {
       if (battle.party.get(me).downed) return
-      for (const enemy of enemies) entering(enemy, usedTechnique)
+      for (const enemy of enemies) entering(enemy, false)
     })
 
     /** The chance the enemy is in Qualitative Disclosure: 5 or more Types, while Anaxa is on the field. */
@@ -311,17 +358,62 @@ export const Anaxa: Kit = {
     registerWeaknessCounter(battle, me, expectedTypes)
 
     /**
-     * An implant on `enemy`, alive with `chance`. The marker debuff stands for "has an implant" (one id per enemy); a hit that
-     * lands where the enemy already holds every Type (Sublimation) implants a random one of the seven, which is a new Type only
-     * with the chance that it is one the enemy lacks apart from Sublimation.
+     * An implant on `enemy`, alive with `chance` (`TAvatar_Anaxa_00_AddWeakness`; the Technique passes its Type, `element`). The
+     * talent's Type is drawn by the template's odds: per Type, 1000 if the enemy lacks it, 0.000999 if it holds it but not innately
+     * (an implant or Sublimation), 0 if innate; then, when some Type is lacking, every odd becomes max(odd - 1, 0) (999 / 0 / 0). So
+     * outside Sublimation the implant is a uniformly random Type the enemy lacks (one more Type), and when it holds all seven
+     * (Sublimation) a uniformly random Type it lacks innately, which is one more Type only where no implant holds it (the rest
+     * renews the live implant of that Type, `ReplaceByCaster`: 3 turns again). As expected values the lacking Types are weighted by
+     * the chance each is lacking (exact when the chances are whole or alike), and a renewal gives the renewed share of that Type's
+     * live mass 3 turns again in the implant that holds it (the count of Types unchanged now, its life longer). The marker debuff
+     * stands for "has an implant" (one id per enemy).
      */
-    const implant = (enemy: UnitId, chance: number) => {
+    const implant = (enemy: UnitId, chance: number, element?: Element) => {
       const landed = Math.min(1, chance)
       if (landed <= EPSILON) return
-      const lacking = sublimated(enemy) ? Math.max(0, MAX_WEAKNESS_TYPES - typeDistribution(enemy, false).reduce((sum, p, k) => sum + p * k, 0)) / MAX_WEAKNESS_TYPES : 1
+      const types = new Map<Element, number>()
+      /** Per Type, the chance this implant renews a live implant of that Type (`ReplaceByCaster`: 3 turns again). */
+      const renews = new Map<Element, number>()
+      const open = ELEMENTS.filter((t) => !battle.isWeakTo(enemy, t))
+      if (element !== undefined) {
+        if (open.includes(element)) {
+          types.set(element, landed * (1 - implanted(enemy, element)))
+          renews.set(element, landed * implanted(enemy, element))
+        }
+      } else if (sublimated(enemy)) {
+        for (const t of open) {
+          types.set(t, (landed * (1 - implanted(enemy, t))) / open.length)
+          renews.set(t, (landed * implanted(enemy, t)) / open.length)
+        }
+      } else {
+        const lacking = open.reduce((sum, t) => sum + (1 - implanted(enemy, t)), 0)
+        if (lacking > EPSILON) for (const t of open) types.set(t, (landed * Math.min(1, lacking) * (1 - implanted(enemy, t))) / lacking)
+        // With no Type lacking (chance 1 - min(1, lacking)), every Type is held: a uniformly random non-innate one, implanted.
+        const full = 1 - Math.min(1, lacking)
+        if (full > EPSILON) for (const t of open) renews.set(t, (landed * full) / open.length)
+      }
+      const added = [...types.values()].reduce((sum, m) => sum + m, 0)
+      // A renewal gives that share of the Type's live mass 3 turns again (it stays in its implant: the count of Types is unchanged).
+      const appliedIn = timeline.activeTurn?.serial
+      for (const [t, renewal] of renews) {
+        const held = (implants.get(enemy) ?? []).reduce((sum, entry) => sum + entry.segments.reduce((m, seg) => m + (seg.type === t ? seg.mass : 0), 0), 0)
+        if (!(renewal > EPSILON) || !(held > EPSILON)) continue
+        const share = Math.min(1, renewal / held)
+        for (const entry of implants.get(enemy) ?? []) {
+          for (const seg of [...entry.segments]) {
+            if (seg.type !== t || seg.mass <= 0) continue
+            const renewed = seg.mass * share
+            seg.mass -= renewed
+            const same = entry.segments.find((x) => x.type === t && x.turnsLeft === IMPLANT_TURNS && x.appliedIn === appliedIn)
+            if (same !== undefined && same !== seg) same.mass += renewed
+            else if (same === seg) seg.mass += renewed
+            else entry.segments.push({ type: t, mass: renewed, turnsLeft: IMPLANT_TURNS, appliedIn })
+          }
+        }
+      }
       if (conditioned !== undefined && conditioned.enemy === enemy) {
         // Inside the extra Skill: the implant lands with its chance given the cast.
-        const given = Math.min(1, landed / conditioned.weight) * lacking
+        const given = Math.min(1, landed / conditioned.weight) * (added / landed)
         const next = new Array<number>(MAX_WEAKNESS_TYPES + 1).fill(0)
         conditioned.dist.forEach((q, k) => {
           next[k]! += q * (1 - given)
@@ -330,7 +422,9 @@ export const Anaxa: Kit = {
         conditioned.dist = next
       }
       const list = implants.get(enemy) ?? []
-      if (landed * lacking > EPSILON) list.push({ chance: landed * lacking, turnsLeft: IMPLANT_TURNS, appliedIn: timeline.activeTurn?.serial })
+      if (added > EPSILON) {
+        list.push({ segments: [...types].filter(([, mass]) => mass > 0).map(([type, mass]) => ({ type, mass, turnsLeft: IMPLANT_TURNS, appliedIn })) })
+      }
       implants.set(enemy, list)
       battle.applyDebuff({ id: IMPLANT, target: enemy, source: me, chance: landed, duration: { turns: IMPLANT_TURNS, tick: 'turnEnd' } })
     }
@@ -341,12 +435,12 @@ export const Anaxa: Kit = {
       const list = implants.get(turn.unit)
       if (list === undefined) return
       for (const entry of list) {
-        if (entry.appliedIn === turn.serial) continue
-        entry.turnsLeft -= 1
+        for (const seg of entry.segments) if (seg.appliedIn !== turn.serial) seg.turnsLeft -= 1
+        entry.segments = entry.segments.filter((seg) => seg.turnsLeft > 0 && seg.mass > EPSILON)
       }
       implants.set(
         turn.unit,
-        list.filter((entry) => entry.turnsLeft > 0),
+        list.filter((entry) => entry.segments.length > 0),
       )
     })
 
@@ -471,7 +565,7 @@ export const Anaxa: Kit = {
       // ability defeated is replaced by a random enemy ("cast on one random enemy instead": the battle's primary), unconditioned.
       if (given !== undefined && battle.enemies.has(target)) {
         let dist = given
-        for (const { chance: landed } of (implants.get(target) ?? []).slice(read.implantsBefore)) {
+        for (const landed of (implants.get(target) ?? []).slice(read.implantsBefore).map(implantChance)) {
           const next = new Array<number>(MAX_WEAKNESS_TYPES + 1).fill(0)
           dist.forEach((q, k) => {
             next[k]! += q * (1 - landed)
@@ -590,7 +684,6 @@ export const Anaxa: Kit = {
       }),
 
       onBattleStart: ({ techniques }) => {
-        usedTechnique = techniques
         for (const enemy of battle.enemies.ids) entering(enemy, techniques)
       },
     }

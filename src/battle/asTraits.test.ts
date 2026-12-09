@@ -208,6 +208,20 @@ describe('layered-reduction (Steam Wash) and ally-helper (Alloy Pommy)', () => {
     expect(before - b.enemies.hp('enemy1')).toBeCloseTo(0.015 * 10_000_000)
   })
 
+  it('the basic attack takes Toughness only through a Weakness to its Type: an applied Quantum one (addWeaknessSource) at 1/2 gives 15 a turn', () => {
+    const make = () => battle([boss([helper({ initialGauge: 0.1, threshold: 1e9 })], { profile: profile('boss', 10_000_000, { spd: 1000, attacks: [STRIKE], pattern: [STRIKE] }) })], striker('Physical'), { cycles: 1 })
+    const plain = make()
+    plain.run()
+    expect(mechanics(plain).helperOf('enemy1')!.turns).toBeGreaterThan(0)
+    expect(plain.enemies.toughness('enemy1')).toBe(600)
+    const b = make()
+    b.addWeaknessSource('test', (_e, element) => (element === 'Quantum' ? 0.5 : 0))
+    b.run()
+    const turns = mechanics(b).helperOf('enemy1')!.turns
+    expect(turns).toBeGreaterThan(0)
+    expect(b.enemies.toughness('enemy1')).toBe(600 - 15 * turns)
+  })
+
   it('the basic attack gains Punchline (its own Charge); the last layer gone costs it emptyTrueDmg x Max HP', () => {
     const b = battle([boss([wash, helper({ initialGauge: 0.1, threshold: 5 })], { profile: profile('boss', 10_000_000, { spd: 1000, attacks: [WASH, STRIKE], pattern: [STRIKE] }), opening: [WASH] })], striker('Ice'), { cycles: 3 })
     b.run()

@@ -103,6 +103,13 @@ describe('death-blast', () => {
     expect(defPen(b, 'enemy3')).toBeCloseTo(0.3)
   })
 
+  it('an applied Fire Weakness (Battle.addWeaknessSource) on the Ice-only enemy takes the blast\'s Toughness times its chance: 30 x 1/2', () => {
+    const { b } = setup([enemy('A', 1000, [BLAST]), enemy('B', 10_000), enemy('C', 10_000, [], { weaknesses: ['Ice'] }), BOSS], 'A')
+    b.addWeaknessSource('test', (e, element) => (e === 'enemy3' && element === 'Fire' ? 0.5 : 0))
+    b.run()
+    expect(b.enemies.toughness('enemy3')).toBe(585)
+  })
+
   it('chains: a kill by a blast is a defeat (no killer) and sets off its own blast, priced through the DEF already reduced', () => {
     const { b } = setup([enemy('A1', 1000, [BLAST]), enemy('A2', 150, [BLAST]), enemy('C', 10_000), BOSS], 'A1')
     const defeated: { enemy: string, killer?: string }[] = []
