@@ -160,6 +160,22 @@ describe('Tengoku@Livestream', () => {
     expect(seen).toEqual([false, true])
   })
 
+  it('an Ultimate used inside the turn does not restart the count: 2, Ultimate, 2 triggers (open IN-GAME CHECK, pinned)', () => {
+    const t = setup([{ unit: 'm', use: 'basic', when: [] }, { unit: 'w', use: 'spend2', when: [] }])
+    let done = false
+    const seen: boolean[] = []
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.action !== 'spend2' || done) return
+      done = true
+      t.battle.performAction('m', 'ult', 'ultimate', () => {})
+      seen.push(t.has())
+      t.battle.spendSkillPoints(2, 'w')
+      seen.push(t.has())
+    })
+    t.battle.run()
+    expect(seen).toEqual([false, true])
+  })
+
   it('a consumption outside any turn is not counted', () => {
     const t = setup([{ unit: 'm', use: 'basic', when: [] }, { unit: 'w', use: 'basic', when: [] }])
     t.battle.spendSkillPoints(5)

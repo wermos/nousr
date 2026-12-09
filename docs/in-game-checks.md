@@ -1040,9 +1040,13 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    before that action's hit (MoC 1036 Node 1, recording 2026-12-08 20.04: Archer's Skills 1-3 with nothing inserted, x1.622 / x1.348 in
    game vs x1.620 / x1.348 in the sim). An inserted follow-up restarts the count (config `MRelic_324_Main` `OnListenTurnPhase1Begin`;
    AS node 2 recording: Rin Tohsaka's Joint ATK between Skills 1 and 2 put the buff on Skill 3).
-2. **Open: does an Ultimate or a memosprite's inserted action restart it too?** The same config event; not restarted in the sim. Check:
-   an Archer turn starting without the buff in which an Ultimate (Sparkle's, say) comes between his Skill 1 and Skill 2 with no Joint
-   ATK: the buff on Skill 2 (no restart) or on Skill 3 (restart).
+2. **Open: does an Ultimate or a memosprite's inserted action restart it too?** The same config event; not restarted in the sim (pinned
+   by the test "an Ultimate used inside the turn does not restart the count"). No existing recording can show it (framework
+   recording-checks-2026-12-09.md section 5): the buff lasts 3 of Archer's turns and every turn with 2 or more Skills triggers it again, so
+   a turn starts without it only at the fight's first chain (or after a one-Skill turn), and in every recorded one (MoC 1036 Node 1:
+   the 2026-12-08 20.04 run and the four P46 attempts of 2026-12-09; AS node 2) the Ultimates come before Skill 1. Check: an Archer turn
+   starting without the buff in which an Ultimate (Sparkle's, say) comes between his Skill 1 and Skill 2 with no Joint ATK: the buff on
+   Skill 2 (no restart, Skill 2 / Skill 1 about x1.62 on one target) or on Skill 3 (restart, about x1.53).
 3. **Who counts (local fork, 2026-12-10): settled, the wearer only.** The config counts a change only when `ParamEntity` =
    `ModifierOwnerEntity`, and in the AS node 2 recording (2026-12-05 06.23.45.29, 0:56) Rin Tohsaka's Enhanced Skill consumed 4 Skill Points
    in her own turn with no buff added to Archer (his buff row unchanged); at his next turn's Skill 2 two CRIT DMG buffs land together, as

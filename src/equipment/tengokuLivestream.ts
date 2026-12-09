@@ -31,7 +31,9 @@ import type { EquipmentInstance, SetModule, SetPieces } from './equipment'
  * `OnListenTurnPhase1Begin`, and in the AS node 2 recording (as-n2-gap.md) Rin Tohsaka's Joint ATK between Archer's Skill 1 and Skill 2
  * pushed the buff to Skill 3 (2, Joint ATK, 2 + 2). Every `followUp` action started inside a turn restarts the count here.
  * IN-GAME CHECK: whether an Ultimate used inside the turn, or a memosprite's inserted action, also restarts the count (the same config
- * event; no recording shows one between two of the wearer's consumptions with the buff off). Not restarted here.
+ * event). Not restarted here (pinned by a test). No existing recording can show it: the buff lasts 3 of the wearer's turns and Archer's
+ * every turn with 2 or more Skills triggers it again, so his turn starts without it only at the fight's first chain (or after a
+ * one-Skill turn), and in every recorded one the Ultimates come before Skill 1 (framework recording-checks-2026-12-09.md section 5).
  */
 
 const NAME = 'Tengoku@Livestream'
