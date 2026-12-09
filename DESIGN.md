@@ -752,8 +752,13 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
      uniformly among those with HP left, each hit landing before the next draw (an ally hit gives that ally its 2 Energy).
   The realized hits are certain: `actionUsed.hitChance` is 1 for an enemy that was hit and the enemy is absent otherwise, so every
   reader of "was it hit" sees one consistent outcome.
+  5. Silver Wolf LV.999's Top Loot Box effect (local fork 2026-12-09, framework job pf-cycle1): each box's item (Big Flipping Sword,
+     Kaboom Eggsplosion, Funky Munch Bean) drawn from its chance given a trigger (`LootBoxDraw.drawWith`, the kit's weight states
+     weighted by their probabilities), the whole effect at the box's chance p. Whether the box triggered stays expected value (the
+     Zone's odds), so the kit keeps "unchanged with 1 - p, rolled with p" for the weights; averaged over the draws it is the
+     expected-value roll (test).
 - **Not drawn (expected value inside each seeded battle, listed in the result):** whether a proc happens (`AttackSpec.chance`, Silver
-  Wolf LV.999's box trigger odds: kits do arithmetic on the expected damage), kit-side random choices (Top Loot Box effect, Sparxie's
+  Wolf LV.999's box trigger odds: kits do arithmetic on the expected damage), other kit-side random choices (Sparxie's
   gifts), debuff chances (K22 states), crits (decision 3), enemy targeting of allies (by aggro; see "Death risk"),
   and kit-side consequences that a kit computes itself from the chance (Welt's Slow on each enemy at the chance his hit landed there).
   Each can be moved to the generator later through `Battle.random` (undefined without the option), one kit at a time.

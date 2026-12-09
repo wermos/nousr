@@ -45,7 +45,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   then the drawn item's weight x0.01 and the other two are set to 1. In game (I1 video, 36 boxes): no item twice in a row, no Kaboom at
  *   full Skill Points, Kaboom 3 of 4 at 1 Skill Point. The kit carries the exact distribution of the three weights over the boxes so far
  *   (a box that triggered with chance p updates it with weight p) and deals each box's expected effect. Skill Points and Hidden MMR
- *   are the expected values at the box.
+ *   are the expected values at the box. With the Monte Carlo option (`Battle.random`, local fork 2026-12-09) the effect is drawn per
+ *   box instead (`LootBoxDraw.drawWith`: the item from its chance given a trigger; the trigger itself stays expected value).
  *   Nothing sets the weights before the battle's first roll (the full datamine at 957e082: only this template reads or writes them; the
  *   config declares them with ReadInfo None, i.e. 0; no OnStart / OnBattleStart / passive OnCreate / global template / Technique task
  *   touches them), so that roll draws with all three at 0. It is read as uniform, 1/3 each (the user's reading: one Sword and one
@@ -319,6 +320,53 @@ export class LootBoxDraw {
     this.states = [...next.values()]
     return { sword: out[0]!, kaboom: out[1]!, bean: out[2]! }
   }
+
+  /**
+   * The Monte Carlo option (local fork, 2026-12-09; DESIGN.md "Random targets on crowds"): the same box with its effect DRAWN by the
+   * uniform number `u` in [0, 1) (`Battle.random`). Whether the box triggered stays expected value (chance `p`, as the Zone's odds do).
+   * The item, if it did, is drawn from its chance given a trigger (each weight state's chances, weighted by the state's probability:
+   * `draw`'s shares / p); the distribution then becomes "unchanged with 1 - p" plus "item i rolled with p", each state's share of the
+   * latter weighted by its own chance of i. Returns `p` on the drawn item and 0 on the others. Averaged over `u`, its shares and the
+   * distribution it leaves are `draw`'s (test: the mean over a grid of draws).
+   */
+  drawWith(p: number, sp: number, cap: number, mmr: number, u: number): LootBoxShares {
+    if (!(p >= 0 && p <= 1 + 1e-12)) throw new Error(`LootBoxDraw.drawWith needs a chance in [0, 1], got ${p}`)
+    if (!(u >= 0 && u < 1)) throw new Error(`LootBoxDraw.drawWith needs a uniform number in [0, 1), got ${u}`)
+    const kf = kaboomFactor(sp, cap)
+    const bf = beanFactor(mmr)
+    const rolled = this.states.map((state) => {
+      const w: [number, number, number] = [state.w[0], state.w[1] * kf, state.w[2] * bf]
+      const sum = w[0] + w[1] + w[2]
+      return { state, w, chances: sum > 0 ? w.map((x) => x / sum) : [1 / 3, 1 / 3, 1 / 3] }
+    })
+    // The item's chance given a trigger, over the states; the item i with u in its slice (the last one with a chance takes any rounding).
+    const marginal = [0, 1, 2].map((i) => rolled.reduce((a, r) => a + r.state.p * r.chances[i]!, 0))
+    const total = marginal[0]! + marginal[1]! + marginal[2]!
+    let item = -1
+    let acc = 0
+    for (let i = 0; i < 3; i++) {
+      if (!(marginal[i]! > 0)) continue
+      item = i
+      acc += marginal[i]! / total
+      if (u < acc) break
+    }
+    if (item < 0) throw new Error('LootBoxDraw.drawWith: no item has a chance')
+    const next = new Map<string, { w: [number, number, number], p: number, key: string }>()
+    const add = (w: [number, number, number], q: number, known?: string) => {
+      if (!(q > 1e-15)) return
+      const key = known ?? weightKey(w)
+      const at = next.get(key)
+      if (at === undefined) next.set(key, { w, p: q, key })
+      else at.p += q
+    }
+    for (const { state, w, chances } of rolled) {
+      add(state.w, state.p * (1 - p), state.key)
+      const c = chances[item]!
+      if (c > 0) add(w.map((x, j) => (j === item ? x * 0.01 : 1)) as [number, number, number], (p * state.p * c) / marginal[item]!)
+    }
+    this.states = [...next.values()]
+    return { sword: item === 0 ? p : 0, kaboom: item === 1 ? p : 0, bean: item === 2 ? p : 0 }
+  }
 }
 
 /** Hidden MMR is kept rounded to 1e-9, so that a sum of expected values that should be 120 is 120 for the thresholds. */
@@ -425,7 +473,10 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
         // given BEFORE the box's damage (`Item2_Phase02` / `Skill11_Item2_Phase02`: `ModifyTeamBoostPoint` before the damage tasks;
         // `SilverWolf999_00_Item3_AfterBox` / `Skill11_Item3_Phase02`: the +3 Punchline task before them; framework
         // review-sw999-1506-2026-12-08 item 2), so a Bean box's own hit already has the +3 Hidden MMR (CRIT, the Enhanced Basic factor).
-        const share = roll.draw(p, battle.skillPoints, battle.skillPointCap, mmr)
+        // With the Monte Carlo option the effect is drawn (`LootBoxDraw.drawWith`); the trigger odds stay expected value.
+        const share = battle.random === undefined
+          ? roll.draw(p, battle.skillPoints, battle.skillPointCap, mmr)
+          : roll.drawWith(p, battle.skillPoints, battle.skillPointCap, mmr, battle.random.uniform())
         if (share.kaboom > 0) battle.gainSkillPoints(KABOOM_SKILL_POINTS * share.kaboom, me)
         if (share.bean > 0) elation.gainPunchline(FUNKY_PUNCHLINE * share.bean, me)
         const ids = battle.enemies.ids

@@ -12,10 +12,11 @@ export const MONTE_CARLO_DRAWS = [
   "kits' random-target groups (one choice per random hit)",
   "Pure Fiction's Concordant Truce hits, one by one among the enemies still standing",
   "Aha's Let There Be Laughter loops (ally or enemy, then which one)",
+  "Silver Wolf LV.999's Top Loot Box effect (Sword / Kaboom / Bean; whether the box triggers stays expected value)",
 ] as const
 export const MONTE_CARLO_NOT_DRAWN = [
   'whether a proc happens (an attack with a chance; Top Loot Box trigger odds)',
-  "kit-side random choices (Top Loot Box effect, Sparxie's gifts)",
+  "other kit-side random choices (Sparxie's gifts)",
   "random-target groups whose chances sum above 1 (a chance-weighted attack: Anaxa's extra Skill; counted per seed as kept_expected)",
   'debuff chances (K22 states)',
   'crits (decision 3)',
