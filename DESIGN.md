@@ -349,6 +349,12 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   id `enemyN` — numbered across the stage in wave order, summons after — or a stage enemy key) to choose the primary for that action.
   The policy quantity `battle.wave` is the wave in progress (from 1; 1 for an enemy profile), so a rule can hold an Ultimate for a
   later wave's opening (local fork 2026-12-07, framework `validation/policy-study-moc1036-n1.md`).
+  The member quantity `<key>.acted_this_turn` (yes/no) holds only in the Ultimate window right after that member's own action in
+  its own turn (regular or extra): false at battle entry, before its action, on other units' turns, in Aha Instants and on enemy
+  turns. A rule `{ "unit": "sw", "use": "ultimate", "when": [{ "what": "sw.acted_this_turn", "is": true }] }` casts "on her turn,
+  after her action" as a player does; naming a teammate (`pearl.acted_this_turn`) casts right after that teammate's action. It only
+  restricts when a rule may fire: the default play (an Ultimate as soon as it is ready) is unchanged. Local fork 2026-12-09, for
+  recorded play orders (framework recording I1: Silver Wolf LV.999's Ultimate after her Skill at 51.0 AV, Pearl's after her Basic ATK).
 - **Enemies** have their own profile, weaknesses (toughness and the kernel's weakness flag per enemy), RES per element, effect RES,
   level and ATK. The kernel's enemy count is the number standing in the wave. `Battle.weaknesses` is the stage's common list (every
   enemy weak to it); `Battle.weaknessesOf(enemy)` / `isWeakTo` are per enemy.
