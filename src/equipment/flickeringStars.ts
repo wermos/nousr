@@ -30,9 +30,9 @@ import type { LightConeModule } from './equipment'
  *   `Defender_DefenceAddedRatio` -20%, removed when the Sub ends (`OnDestroy`).
  *
  * IN-GAME CHECK (FS1): Radiant Crown is applied at the Skill Point change, so the rest of that action's hits already have it (the
- *   engine changes Skill Points before an action's hit). The same question for Tengoku@Livestream (TG1, framework `as-n2-gap.md`) has
- *   one recording against it (the buff seemed to come one Skill later); this module follows the same rule as that module until TG1 is
- *   settled.
+ *   engine changes Skill Points before an action's hit). The same rule is seen in game for Tengoku@Livestream (TG1, settled from two
+ *   recordings, framework ledger 158: its buff lands at the Skill Point change; the AS node 2 recording's later buff was Rin Tohsaka's
+ *   Joint ATK restarting Tengoku's count). Whether Radiant Crown's per-turn tally also restarts at that Joint ATK is FS4 (open).
  * IN-GAME CHECK (FS2): "3 turns" are the wearer's turns, counted at the end of the turn, as for every other "lasting for N turns" buff on
  *   the wearer (Tengoku@Livestream, The Finale of a Lie).
  * IN-GAME CHECK (FS3): a Skill Point consumption paid from an offset resource (Sparxie's Thrill, `consumeSkillPointOffset`) counts, as
