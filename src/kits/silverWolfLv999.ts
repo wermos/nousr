@@ -109,10 +109,17 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Enhanced Elation Skill (Honkai-DMG Demo), in Godmode: 6 instances of 90% Imaginary Elation DMG (94.5% / 99% with E3 / E3+E5) on
  *   random enemies, toughness 30 each, priced with the Punchline taken into account [ELATION_SKILL 0, `punchlineStacks`]; then the
  *   Top Loot Box chance goes back to 100%.
- * - Technique (This? Absolute Meta!): with her technique on, one Top Loot Box at battle start, with a fixed 99 Certified Banger. It is
+ * - Technique (This? Absolute Meta!): with her technique on, one Top Loot Box at the start of each wave ("1 instance of "Top Loot Box"
+ *   from "Funky Munch Bean" is triggered at the start of each wave"), with a fixed 99 Certified Banger. It is
  *   always a Funky Munch Bean, with no roll (`Avatar_SilverWolf999_00_MazeSkill_Insert` -> the box damage + `SilverWolf999_00_Item3_AfterBox`;
  *   the I1 video: +3 Punchline, no Sword), so it leaves the roll's weights alone; its damage is NOT MODELLED (NouSR prices no technique
- *   damage, DESIGN.md).
+ *   damage, DESIGN.md). Every wave, every mode (local fork, 2026-12-09, user decision): `Avatar_SilverWolf999_00_SkillMazeInLevel` adds
+ *   `StageAbility_Maze_Silwolf_Modifier`, which nothing removes, and its `OnEnterBattle` callback (run at every wave entry, DESIGN.md
+ *   "Techniques at later waves") inserts the box with no wave predicate. Seen in Pure Fiction (I1: boxes at the wave-2 and wave-3
+ *   entries, +3 Punchline at 2:49). Memory of Chaos waves get it too (the data; IN-GAME CHECK SW999-T1 for MoC); Apocalyptic Shadow
+ *   stages have one wave. Battle start: given in `onBattleStart`; a later wave: at its entry (`waveStarted`), or, when the wave
+ *   starts inside an Aha Instant, right after it (the box is an inserted ability; I1's wave-2 box came after Instant A2), so that
+ *   Instant neither takes it into account nor consumes it. Not while she is downed.
  *
  * Traces (B1 to B3 in the text's order)
  * - False Ending Speedrun (B1): Elation +50% at 160 SPD, +2% per SPD above, up to 100 above. Fribbels' `spdToElation` converts it.
@@ -773,7 +780,25 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
           if (!techniques) return
           // The Technique triggers the Top Loot Box "corresponding to Funky Munch Bean" (TextMap 17838810875921160486; review
           // 2026-12-04): 3 Punchline, no Skill Points. Its damage is technique damage, not priced.
-          elation.gainPunchline(FUNKY_PUNCHLINE, me)
+          const techniqueBox = () => {
+            if (alive()) elation.gainPunchline(FUNKY_PUNCHLINE, me)
+          }
+          techniqueBox()
+          // "... is triggered at the start of each wave" (kit text 150607): `StageAbility_Maze_Silwolf_Modifier` stays on her for the
+          // whole battle and its `OnEnterBattle` callback has no wave predicate (no ByCompareWaveCount, no
+          // ByIsMazeSkillAffectCurrentWave), so every later wave in every mode gets a box (PF 2028 n1 recording I1: waves 2 and 3,
+          // framework ledger row "sw-technique"). Not `Battle.techniqueAffectsWave`, which answers only for that predicate. The box is
+          // an inserted ability (`TurnInsertAbility`), so a wave that starts inside an Aha Instant gets it after the Instant (I1: the
+          // wave-2 box at 1:50 after Instant A2), and the Instant's consumption does not take it.
+          let heldTechniqueBoxes = 0
+          timeline.bus.on('waveStarted', () => {
+            const instant = elation.instant
+            if (instant !== undefined && instant.kind !== 'insert') heldTechniqueBoxes += 1
+            else techniqueBox()
+          })
+          timeline.bus.on('ahaInstantEnded', () => {
+            for (; heldTechniqueBoxes > 0; heldTechniqueBoxes -= 1) techniqueBox()
+          })
         },
       }
     },

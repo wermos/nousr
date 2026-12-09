@@ -7,6 +7,7 @@ import { loadEnemyProfile } from '../enemy/profile'
 import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest, HitResult } from '../kernel/types'
 import { LevelView } from '../levels/levels'
+import type { StageModeSetup } from '../modes/mode'
 import type { Kit } from './kit'
 import { beanFactor, kaboomFactor, LOOT_BOX_NEXT_CHANCE, LootBoxDraw, LootBoxOdds, makeSilverWolfLv999, mmrDamageFactor, SilverWolfLv999, silverWolfLv999Scalings, trueEndingMmr } from './silverWolfLv999'
 
@@ -832,6 +833,157 @@ describe('Technique and traces', () => {
     close(battle.elation.punchline, 3)
     close(mmr(), 3)
     expect(total(dealt)).toBe(0)
+  })
+
+  describe('the Technique box at every wave entry (kit text 150607 "at the start of each wave"; config: OnEnterBattle, no wave predicate)', () => {
+    const stageEnemy = (name: string, hp: number) => ({ profile: { ...profile, id: name, hp, spd: 100 }, name, weaknesses: ['Imaginary' as const], rank: 'minion' as const })
+    /** A bare mode module: stands for Pure Fiction (a stage with a mode; `Battle.techniqueAffectsWave` says no for its later waves). */
+    const pfMode: StageModeSetup = { id: 'test-mode', create: () => ({ score: () => { throw new Error('not scored here') } }) }
+    /**
+     * Waves of one 100-HP enemy (her Skill deals 2,000 x 1.6 = 3,200 to it) and a last one that does not die. Her battle-start effects
+     * are run by hand, so the battle's own start (1 Punchline per Elation character, the 20-point Certified Banger) is not in the counts.
+     */
+    function staged(waves: number, options: { mode?: StageModeSetup, techniques?: boolean } = {}) {
+      const techniques = options.techniques ?? true
+      const members = [sw(), ally('a')]
+      const enemies = [...Array.from({ length: waves - 1 }, (_, i) => [stageEnemy(`w${i + 1}`, 100)]), [stageEnemy('last', 1e9)]]
+      const battle = new Battle({
+        members,
+        policy: [],
+        profile,
+        enemyCount: 1,
+        weaknesses: 'all',
+        cycles: 1,
+        start: { energy: 0, skillPoints: 5, techniques },
+        kernel: makeKernel(),
+        stage: { id: 'waves', waves: enemies, targeting: 'highest-hp', ...(options.mode && { mode: options.mode }) },
+      })
+      /** Her +3 Punchline gains (the box's Funky Munch Bean), with the wave they came in. */
+      const boxes: number[] = []
+      battle.timeline.bus.on('punchlineChanged', (ev) => {
+        if (ev.source === 'sw' && ev.reason === 'gain' && ev.delta === 3) boxes.push(battle.enemies.wave)
+      })
+      battle.member('sw').instance.onBattleStart!({ techniques })
+      const self = battle.member('sw').instance
+      return { battle, boxes, skill: () => self.actions.skill!.use(), mmr: () => self.quantities!.hidden_mmr!() as number }
+    }
+
+    /** An Elation ally whose Elation Skill (Participant ID unlisted: after hers) deals 1,000 x 100 to every enemy. */
+    const killer: Kit = {
+      characterId: 'killer',
+      path: 'Elation',
+      element: 'Ice',
+      maxEnergy: 0,
+      create: (battle, self) => {
+        battle.elation.registerElationSkill(self.key, {
+          use: () => battle.attack({ attacker: self.key, ability: 'ELATION_SKILL', parts: [{ shape: 'aoe', scaling: 1000, hit: 0 }] }),
+        })
+        return {
+          actions: { basic: { kind: 'basic', canUse: () => true, use: () => battle.performAction(self.key, 'basic', 'basic', () => battle.gainSkillPoints(1)) } },
+          attackerState: () => ({}),
+          teammateState: () => ({}),
+        }
+      },
+    }
+
+    it('Pure Fiction (a stage with a mode): a box at battle start and at the wave-2 and wave-3 entries (recording I1)', () => {
+      const t = staged(3, { mode: pfMode })
+      expect(t.boxes).toEqual([1])
+      t.skill()
+      expect(t.battle.enemies.wave).toBe(2)
+      t.skill()
+      expect(t.battle.enemies.wave).toBe(3)
+      expect(t.boxes).toEqual([1, 2, 3])
+      // 3 (box) + 5 (Skill) + 3 (box) + 5 (Skill) + 3 (box) = 19 Punchline, and as much Hidden MMR; no Skill Point from a box (5 - 2).
+      close(t.battle.elation.punchline, 19)
+      close(t.mmr(), 19)
+      close(t.battle.skillPoints, 3)
+      expect(t.battle.techniqueAffectsWave(2), 'the predicate-gated rule still says no for PF wave 2').toBe(false)
+    })
+
+    it('Memory of Chaos (no mode): a box at the wave-2 entry too; with her technique off, none at any wave', () => {
+      const moc = staged(2)
+      moc.skill()
+      expect(moc.boxes).toEqual([1, 2])
+      close(moc.battle.elation.punchline, 3 + 5 + 3)
+      const off = staged(3, { mode: pfMode, techniques: false })
+      off.skill()
+      off.skill()
+      expect(off.battle.enemies.wave).toBe(3)
+      expect(off.boxes).toEqual([])
+      close(off.battle.elation.punchline, 10)
+    })
+
+    it('no box at a wave that starts while she is downed', () => {
+      const t = staged(3, { mode: pfMode })
+      t.skill()
+      expect(t.boxes).toEqual([1, 2])
+      t.battle.party.takeDamage('sw', 2e9, 'test')
+      expect(t.battle.party.get('sw').downed).toBe(true)
+      // The ally ends wave 2 (1,000 per 100% on the 100-HP enemy).
+      t.battle.performAction('a', 'basic', 'basic', () => t.battle.attack({ attacker: 'a', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1, hit: 0 }] }))
+      expect(t.battle.enemies.wave).toBe(3)
+      expect(t.boxes).toEqual([1, 2])
+    })
+
+    it('a wave that starts inside a natural Aha Instant: the box comes after the Instant, which neither counts nor consumes it', () => {
+      // The killer's Elation Skill ends wave 1 (10,000 HP) inside the first natural Aha Instant. Nobody else damages wave 1 (her Pro-Gamer Move deals none; Basic ATKs: the
+      // ally's none, hers 1,000 each, too few before Aha's first turn).
+      const k: MemberSetup = { ...ally('k'), kit: killer }
+      const battle = new Battle({
+        members: [sw(), k],
+        policy: [{ unit: 'sw', use: 'basic', when: [] }, { unit: 'k', use: 'basic', when: [] }],
+        profile,
+        enemyCount: 1,
+        weaknesses: 'all',
+        cycles: 1,
+        start: { energy: 0, skillPoints: 3, techniques: true },
+        kernel: makeKernel(),
+        stage: { id: 'waves', waves: [[stageEnemy('w1', 1e4)], [stageEnemy('last', 1e9)]], targeting: 'highest-hp' },
+      })
+      const log: string[] = []
+      battle.timeline.bus.on('waveStarted', ({ wave }) => log.push(`wave ${wave} in instant ${battle.elation.instant?.kind ?? 'none'}`))
+      battle.timeline.bus.on('ahaInstantStarted', ({ serial, kind }) => log.push(`instant ${serial} ${kind} start`))
+      battle.timeline.bus.on('ahaInstantEnded', ({ serial, punchline }) => log.push(`instant ${serial} end, took ${punchline}`))
+      battle.timeline.bus.on('punchlineChanged', (ev) => {
+        if (ev.source === 'sw' && ev.delta === 3) log.push(`box: ${ev.before} -> ${ev.after}${battle.elation.instant ? ' (inside an instant)' : ''}`)
+      })
+      battle.run()
+      // Battle start: the battle's 1 per Elation character (2), then her box: 2 -> 5. Instant 1 takes 5 into account, ends wave 1,
+      // consumes the pool to 0 and refills 2 (1 per Elation character); her held box then adds 3: 2 -> 5 (given inside the Instant
+      // it would have been taken into account, 8, and consumed).
+      expect(log.slice(0, 5)).toEqual([
+        'box: 2 -> 5',
+        'instant 1 natural start',
+        'wave 2 in instant natural',
+        'instant 1 end, took 5',
+        'box: 2 -> 5',
+      ])
+      expect(log.filter((l) => l.startsWith('box'))).toHaveLength(2)
+    })
+    it('a wave that starts inside an inserted Elation Skill (not an Aha Instant: no end event to wait for): the box comes at once', () => {
+      const battle = new Battle({
+        members: [sw(), { ...ally('k'), kit: killer }],
+        policy: [],
+        profile,
+        enemyCount: 1,
+        weaknesses: 'all',
+        cycles: 1,
+        start: { energy: 0, skillPoints: 3, techniques: true },
+        kernel: makeKernel(),
+        stage: { id: 'waves', waves: [[stageEnemy('w1', 100)], [stageEnemy('last', 1e9)]], targeting: 'highest-hp' },
+      })
+      const boxes: string[] = []
+      battle.timeline.bus.on('punchlineChanged', (ev) => {
+        if (ev.source === 'sw' && ev.delta === 3) boxes.push(`wave ${battle.enemies.wave}, instant ${battle.elation.instant?.kind ?? 'none'}`)
+      })
+      battle.member('sw').instance.onBattleStart!({ techniques: true })
+      const waves: string[] = []
+      battle.timeline.bus.on('waveStarted', ({ wave }) => waves.push(`wave ${wave}, instant ${battle.elation.instant?.kind ?? 'none'}`))
+      expect(battle.elation.useElationSkillNow('k', { fixedPunchline: 10, source: 'test' })).toBe(true)
+      expect(waves).toEqual(['wave 2, instant insert'])
+      expect(boxes).toEqual(['wave 1, instant none', 'wave 2, instant insert'])
+    })
   })
 
   it('False Ending Speedrun is the `spdToElation` switch, off with the trace', () => {

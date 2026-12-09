@@ -557,6 +557,14 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   Chaos stage's later waves yes (two showcase recordings, Trailblazer (Remembrance)'s 50% delay at wave 2); a Pure Fiction / Apocalyptic
   Shadow stage's later waves no (IN-GAME CHECK). Kits ask it for effects without a `ByCompareWaveCount` check; 54 avatar configs use the
   predicate, most with a wave-1 check as well, so the other kits stay as they are until each is decoded.
+  **No wave predicate (local fork, 2026-12-09; framework ledger row "sw-technique"):** an `OnEnterBattle` callback with neither predicate,
+  on a modifier that nothing removes, runs at every wave entry in every mode, so the kit listens to `waveStarted` itself and does not
+  ask `techniqueAffectsWave`: Robin's 5 energy, Silver Wolf LV.999's Funky Munch Bean box (seen at Pure Fiction waves 2 and 3, recording
+  I1). A scan of every avatar config at the pinned datamine (technique modifiers with an `OnEnterBattle` callback: 12 with only
+  `ByIsMazeSkillAffectCurrentWave`, 40 with it and `ByCompareWaveCount`, 42 with only `ByCompareWaveCount`, 19 with neither) finds
+  among the 19 no other registered kit with a persistent one: the rest remove themselves (`RemoveSelfModifier`: Aventurine 1304,
+  Constance 1321, Trailblazer (Elation) 8009 / 8010; 1510 `HimekoNova` with `RemoveModifier` in the callback), are removed by the Technique Skill they insert (Yao Guang, Dan Heng • Permansor Terrae, Ruan Mei,
+  Cerydra), or have no kit (1310 `Sam`'s weakness implant; The Herta's Simulated Universe variant).
 - **Recorded CRIT DMG buffs (2026-12-07).** `ModifierSpec.critDmgBase`: the CRIT DMG a modifier adds to its target's game property
   `CriticalDamageBase`, summed by `ModifierStore.critDmgBase` at each modifier's presence probability. It prices nothing (the kernel gets
   CRIT DMG from the conditionals); it lets an effect that reads a unit's live `CriticalDamageBase` see buffs without knowing who gave them
