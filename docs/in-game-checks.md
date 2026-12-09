@@ -446,7 +446,10 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
   turn (seen: the Judge's Glower took 2 extra actions). Check on another boss with a "holds OneMore" branch: how many actions per turn.
 - **Judge, lock-on:** after Hemotort Glower its next actions are Teethgrind (same turn), Teethgrind (next turn), Saw (the turn after),
   one per turn, at SPD +50% (Skill03[0]) until the Saw; a break ends it. Check the bar spacing of its two lock-on turns (~34 AV apart at
-  SPD 297, ~51 without the SPD up).
+  SPD 297, ~51 without the SPD up). **Seen (J3 recording, MoC 1036 node 3, framework j3-wave2-decode 2026-12-09): ~50.5 AV apart, no
+  SPD up**, in phase 1 (The Herta's turn at 86.2 and Tribbie's at ~99.7 come before its 2nd turn; its Saw turn after the cycle-5
+  start) and in phase 2 (order bar after Glower). The stage still applies the data's +50%: a design call for the lead (why the
+  modifier does not show is not decoded).
 - **Judge, shield:** each Teethgrind / Saw on a shielded ally removes 180 of its Toughness (60 on the bar), never below 1. Check the
   Toughness bar after one Teethgrind on Khaslana's Shield (seen at 3:43: the bar dropped by about half).
 - **Judge, phase 2:** Name the Culprit, then Hemotort Decapitation at once (no ally turn between; seen twice), then Glower. Who takes the

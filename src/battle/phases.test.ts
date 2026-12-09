@@ -180,12 +180,15 @@ describe('boss phases: the next phase at 0 HP (generic, from the stage data)', (
       b.run()
       b.applyDebuff({ id: 'test.shred', target: 'enemy1', source: 'a' })
       b.timeline.modifiers.apply({ id: 'test.mark', target: 'enemy1', source: 'a' })
+      const dispelled: string[] = []
+      b.timeline.bus.on('enemyDebuffsDispelled', (e) => dispelled.push(e.enemy))
       b.enemies.takeDamage('enemy1', 2500)
       b.enemies.settle()
-      return [b.timeline.modifiers.has('enemy1', 'test.shred'), b.timeline.modifiers.has('enemy1', 'test.mark')]
+      return [b.timeline.modifiers.has('enemy1', 'test.shred'), b.timeline.modifiers.has('enemy1', 'test.mark'), dispelled]
     }
-    expect(run(true)).toEqual([false, true])
-    expect(run(false)).toEqual([true, true])
+    // The event tells kits that keep a debuff as their own state (Anaxa's implants; j3-wave2-decode, 2026-12-09).
+    expect(run(true)).toEqual([false, true, ['enemy1']])
+    expect(run(false)).toEqual([true, true, []])
   })
 
   it('killSummons: its summons are defeated at the change (a ForceKill, no Voracity revive)', () => {

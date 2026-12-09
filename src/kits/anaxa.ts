@@ -160,7 +160,8 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  *   between his Ultimate and that enemy's turn (none is expected).
  * - (Waves: since 2026-12-04 a stage's later waves get E2 on entering, `entering`; the Technique's Weakness only the first wave, data
  *   `StageAbility_Maze_Anaxa_00_Modifier` `ByCompareWaveCount` Equal 1, since 2026-12-09.)
- * - Dispelling or replacing implants. Defeated enemies (S6).
+ * - Dispelling implants by other means than an enemy's dispelling phase change (modelled since 2026-12-09: `enemyDebuffsDispelled`
+ *   drops every implant on that enemy; J3 recording, the Judge's Phase II). Replacing implants. Defeated enemies (S6).
  */
 
 export const ANAXA_ID = '1405'
@@ -428,6 +429,13 @@ export const Anaxa: Kit = {
       implants.set(enemy, list)
       battle.applyDebuff({ id: IMPLANT, target: enemy, source: me, chance: landed, duration: { turns: IMPLANT_TURNS, tick: 'turnEnd' } })
     }
+
+    // A dispel on the enemy (a phase change that dispels) removes every implant on it: J3 recording (MoC 1036 node 3, 2026-12-07,
+    // ~425 s), the Judge of Oblivion's Phase II shows only its own three Weakness icons right after implants were shown in phase 1
+    // (framework j3-wave2-decode, 2026-12-09). The marker debuff goes with the battle's own dispel.
+    timeline.bus.on('enemyDebuffsDispelled', ({ enemy }) => {
+      implants.delete(enemy)
+    })
 
     // An implant lasts for 3 of its enemy's turns, counted at the end of each (not the turn it was applied in).
     timeline.bus.on('turnEnd', (turn) => {

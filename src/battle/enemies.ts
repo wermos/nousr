@@ -1409,6 +1409,8 @@ export class Enemies {
     const enter = phase.enter
     if (enter?.dispel === true) {
       for (const m of [...this.timeline.modifiers.on(id)]) if (m.debuff) this.timeline.modifiers.remove(id, m.id)
+      // Debuffs a kit keeps as its own state (Anaxa's implants: J3 recording, the Judge's phase change shows only its own Weaknesses).
+      this.timeline.bus.emit('enemyDebuffsDispelled', { enemy: id, at: this.timeline.now })
     }
     if (enter?.killSummons === true) {
       for (const [other, s] of this.states) if (s.summoner === id && s.alive) this.defeat(other, true)
