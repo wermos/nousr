@@ -1,5 +1,6 @@
 import type { BattleResult, StageResult } from '../battle/battle'
 import type { DeathRiskReport } from '../battle/deathRisk'
+import type { MonteCarloReport, SeedRun } from '../run/monteCarlo'
 import type { TeamRun } from '../run/run'
 import type { RunWarning } from '../run/warnings'
 import type { Member, Scenario, Team } from '../scenario/types'
@@ -12,7 +13,9 @@ import type {
   ResultDeathRisk,
   ResultMember,
   ResultMemberRun,
+  ResultMonteCarlo,
   ResultRun,
+  ResultSeedRun,
   ResultStage,
   ResultStandardBuild,
   ResultTeam,
@@ -187,7 +190,41 @@ function resultRun(run: TeamRun, scenario: Scenario, withLog: boolean): ResultRu
     },
     ...(r.stage !== undefined && { stage: resultStage(r.stage) }),
     ...(run.deathRisk !== undefined && { death_risk: resultDeathRisk(run.deathRisk) }),
+    ...(run.monteCarlo !== undefined && { monte_carlo: resultMonteCarlo(run.monteCarlo) }),
     ...(withLog && { actions: r.actions.map(resultAction) }),
+  }
+}
+
+function resultSeedRun(r: SeedRun): ResultSeedRun {
+  return {
+    seed: r.seed,
+    total: r.totalDamage,
+    ...(r.cleared !== undefined && { cleared: r.cleared }),
+    ...(r.clearedAt !== undefined && { cleared_at: r.clearedAt }),
+    ...(r.clearCycle !== undefined && { clear_cycle: r.clearCycle }),
+    ...(r.points !== undefined && { points: r.points }),
+    waves: r.waves.map((w) => ({ wave: w.wave, ...(w.clearedAt !== undefined && { cleared_at: w.clearedAt }), ...(w.cycle !== undefined && { cycle: w.cycle }) })),
+    boss_hp: r.bossHp.map((p) => ({ cycle: p.cycle, at: p.at, enemy: p.enemy, hp: p.hp })),
+    draws: r.draws,
+    kept_expected: r.keptExpected,
+  }
+}
+
+function resultMonteCarlo(m: MonteCarloReport): ResultMonteCarlo {
+  return {
+    seeds: m.seeds,
+    base_seed: m.baseSeed,
+    drawn: [...m.drawn],
+    not_drawn: [...m.notDrawn],
+    total: { ...m.totalDamage },
+    ...(m.clearedShare !== undefined && { cleared_share: m.clearedShare }),
+    ...(m.clearAv !== undefined && { clear_av: { ...m.clearAv } }),
+    ...(m.clearCycle !== undefined && { clear_cycle: { ...m.clearCycle, histogram: m.clearCycle.histogram.map((h) => ({ ...h })) } }),
+    ...(m.points !== undefined && { points: { ...m.points } }),
+    ...(m.waves !== undefined && { waves: m.waves.map((w) => ({ wave: w.wave, cleared_at: { ...w.clearedAt } })) }),
+    ...(m.bossHp !== undefined && { boss_hp: m.bossHp.map((b) => ({ cycle: b.cycle, enemy: b.enemy, at: { ...b.at }, hp: { ...b.hp } })) }),
+    ...(m.ev !== undefined && { ev: resultSeedRun(m.ev) }),
+    per_seed: m.perSeed.map(resultSeedRun),
   }
 }
 

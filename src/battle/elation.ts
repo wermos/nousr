@@ -497,38 +497,63 @@ export class Elation {
     const punchline = extra?.fixedPunchline ?? this.pool
     const enemyDamage: Record<string, number> = {}
     const allyEnergy: Record<string, number> = {}
-    const targets = [...enemies.ids]
+    /** One enemy hit's DMG on `id` as the enemy is now. */
+    const enemyHit = (id: UnitId): number => {
+      const spec = enemies.specOf(id)
+      const weak = this.battle.isWeakTo(id, LAUGHTER.element)
+      const debuffs = this.battle.enemyDebuffs(id)
+      return laughterHit({
+        attackerLevel: spec.profile.level,
+        enemyLevel: spec.profile.level,
+        punchline,
+        res: weak ? 0 : (spec.res?.[LAUGHTER.element] ?? spec.profile.res),
+        vulnerability: debuffs.vulnerability,
+        defReduction: debuffs.defReduction,
+        resReduction: debuffs.resReduction,
+        broken: enemies.isBroken(id),
+      })
+    }
+    /** One ally hit on `id`: 1 DMG, and Energy to the character (a memosprite's owner). */
+    const allyHit = (id: UnitId, share: number): void => {
+      party.takeDamage(id, share * LAUGHTER.allyDamage, AHA_ID)
+      // A memosprite has no Energy of its own: its owner gains it (READING, as for kill Energy: KE2).
+      const owner = this.battle.isCharacter(id) ? id : this.battle.ownerOf(id)
+      if (owner === undefined) return
+      const gained = party.gainEnergy(owner, share * LAUGHTER.allyEnergy)
+      allyEnergy[owner] = (allyEnergy[owner] ?? 0) + gained
+    }
+    const draws = this.battle.random
+    if (draws !== undefined) {
+      // The Monte Carlo option (DESIGN.md "Random targets on crowds"): each of the 10 loops drawn, ally or enemy by the odds, then the
+      // unit uniformly among those with HP left (`Bounce_SelectTarget`), each hit landing before the next is drawn.
+      for (let i = 0; i < LAUGHTER.hits; i++) {
+        const side = draws.choose([LAUGHTER.enemyOdds, LAUGHTER.allyOdds])
+        if (side === 0) {
+          const standing = enemies.ids.filter((id) => enemies.hp(id) > 0)
+          if (standing.length === 0) continue
+          const id = standing[draws.index(standing.length)]!
+          const amount = enemyHit(id)
+          enemyDamage[id] = (enemyDamage[id] ?? 0) + amount
+          enemies.takeDamage(id, amount, 1)
+        } else if (side === 1) {
+          const allies = party.alive()
+          if (allies.length > 0) allyHit(allies[draws.index(allies.length)]!, 1)
+        }
+      }
+    }
+    const targets = draws === undefined ? [...enemies.ids] : []
     if (targets.length > 0) {
       const share = (LAUGHTER.hits * LAUGHTER.enemyOdds) / targets.length
       for (const id of targets) {
-        const spec = enemies.specOf(id)
-        const weak = this.battle.isWeakTo(id, LAUGHTER.element)
-        const debuffs = this.battle.enemyDebuffs(id)
-        const amount = share * laughterHit({
-          attackerLevel: spec.profile.level,
-          enemyLevel: spec.profile.level,
-          punchline,
-          res: weak ? 0 : (spec.res?.[LAUGHTER.element] ?? spec.profile.res),
-          vulnerability: debuffs.vulnerability,
-          defReduction: debuffs.defReduction,
-          resReduction: debuffs.resReduction,
-          broken: enemies.isBroken(id),
-        })
+        const amount = share * enemyHit(id)
         enemyDamage[id] = amount
         enemies.takeDamage(id, amount, 1)
       }
     }
-    const allies = party.alive()
+    const allies = draws === undefined ? party.alive() : []
     if (allies.length > 0) {
       const share = (LAUGHTER.hits * LAUGHTER.allyOdds) / allies.length
-      for (const id of allies) {
-        party.takeDamage(id, share * LAUGHTER.allyDamage, AHA_ID)
-        // A memosprite has no Energy of its own: its owner gains it (READING, as for kill Energy: KE2).
-        const owner = this.battle.isCharacter(id) ? id : this.battle.ownerOf(id)
-        if (owner === undefined) continue
-        const gained = party.gainEnergy(owner, share * LAUGHTER.allyEnergy)
-        allyEnergy[owner] = (allyEnergy[owner] ?? 0) + gained
-      }
+      for (const id of allies) allyHit(id, share)
     }
     timeline.bus.emit('letThereBeLaughter', { kind, source: extra?.source, punchline, enemyDamage, allyEnergy, at: timeline.now })
     // Its kills leave before anything else acts, as after a character's action.

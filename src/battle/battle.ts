@@ -17,6 +17,7 @@ import { BREAK_BASE_DELAY, ENTANGLEMENT_DELAY, Enemies, IMPRISONMENT_DELAY, IMPR
 import type { EnemyReport, EnemySpec, TargetStrategy } from './enemies'
 import { type BigHelp, bigHelpInjectedBuffs } from '../stage/mechanics'
 import { AHA_ID, Elation } from './elation'
+import { drawBounces, drawEvenly, RandomDraws, realizeRandomGroups } from './randomDraws'
 import { EnemyMechanics } from './enemyMechanics'
 import { BASE_AGGRO, Party, removeDownedFromTimeline } from './party'
 
@@ -334,6 +335,11 @@ export interface BattleSetup {
    * every enemy's own list is `Battle.weaknessesOf`.
    */
   stage?: StageBattleSetup
+  /**
+   * The Monte Carlo option (local fork, 2026-12-09; DESIGN.md "Random targets on crowds"): random enemy targets are drawn with this
+   * seed instead of split by their chance. Left out: expected value, unchanged.
+   */
+  random?: { seed: number }
 }
 
 /**
@@ -567,9 +573,15 @@ export class Battle {
    * it. Set only while `kernelResult` collects state; undefined means reads give probabilities.
    */
   private world: ReadonlySet<string> | undefined
+  /**
+   * The Monte Carlo option's generator (`BattleSetup.random`; DESIGN.md "Random targets on crowds"); undefined in expected value.
+   * Modes and kits that draw a random choice of their own read it; with undefined they keep their expected-value code.
+   */
+  readonly random: RandomDraws | undefined
 
   constructor(private readonly setup: BattleSetup) {
     if (setup.members.length === 0) throw new Error('A battle needs at least one member')
+    this.random = setup.random === undefined ? undefined : new RandomDraws(setup.random.seed)
     this.party = new Party(this.timeline.bus, () => this.timeline.now)
     this.skillPointCount = Math.min(setup.start.skillPoints, MAX_SKILL_POINTS)
     this.damageByCycle = new Array<number>(setup.cycles).fill(0)
@@ -1393,6 +1405,10 @@ export class Battle {
           : { ...part, scaling: part.scaling * factor })),
       }
     }
+    // The Monte Carlo option: the kits' random-target groups are drawn here, so every reader of the attack sees the drawn parts.
+    if (this.random !== undefined && spec.parts.some((part) => part.random !== undefined && part.shape !== 'bounce')) {
+      spec = { ...spec, parts: realizeRandomGroups(spec.parts, this.primary, this.random, `${spec.attacker}'s ${spec.ability} attack`) }
+    }
     const outer = this.attackSpecInProgress
     this.attackSpecInProgress = spec
     try {
@@ -1460,6 +1476,8 @@ export class Battle {
     }
     /** A stage's bounce parts, shared out after the other parts are known. */
     const stageBounces: HitPart[] = []
+    /** Per bounce part: the hits each enemy takes (a stage's `shareBounces`, or drawn with the Monte Carlo option), for toughness. */
+    const bounceHits = new Map<HitPart, Map<UnitId, number>>()
     for (const part of spec.parts) {
       if (!Number.isInteger(part.hit) || part.hit < 0) {
         throw new Error(`${spec.attacker}'s ${spec.ability} attack names hit ${part.hit}: a hit is a position from 0`)
@@ -1481,6 +1499,15 @@ export class Battle {
           // A stage: shared out below among the enemies still standing (`shareBounces`).
           if (this.enemies.mortal) {
             stageBounces.push(part)
+            break
+          }
+          // The Monte Carlo option: each hit on one enemy, drawn; the hits each enemy got are certain.
+          if (this.random !== undefined) {
+            const landed = drawEvenly(part.hits, ids.length, this.random)
+            bounceHits.set(part, new Map(ids.map((enemy, i) => [enemy, landed[i]!])))
+            ids.forEach((enemy, i) => {
+              if (landed[i]! > 0) add(enemy, part.hit, part.scaling * landed[i]!, undefined, part.worldWeight)
+            })
             break
           }
           // Each of the bounce's hits lands on a given enemy with probability 1 / enemies. One group per part.
@@ -1536,8 +1563,6 @@ export class Battle {
       return { damage, scaling }
     }
 
-    /** A stage's bounce parts: the expected hits each enemy takes (`shareBounces`), per part. */
-    const bounceHits = new Map<HitPart, Map<UnitId, number>>()
     this.bouncesLeftOfLastAttack = []
     if (stageBounces.length > 0) {
       // What each enemy can still take before it leaves the field, less what the attack's other parts deal it (read as landing
@@ -1564,13 +1589,16 @@ export class Battle {
             : { plain: 0, weighted: [{ scaling: part.scaling, weight: part.worldWeight }] }]])
           perHit.set(enemy, priceAsked(enemy, one).damage)
         }
-        const { hits: landed, left } = shareBounces(part.hits, targets, perHit, room, held)
+        const { hits: landed, left } = this.random === undefined
+          ? shareBounces(part.hits, targets, perHit, room, held)
+          : drawBounces(part.hits, targets, perHit, room, held, this.random)
         bounceHits.set(part, landed)
         this.bouncesLeftOfLastAttack.push(left)
         const group = `bounce:${spec.parts.indexOf(part)}`
         for (const [enemy, h] of landed) {
           if (!(h > 0)) continue
-          add(enemy, part.hit, part.scaling * h, { hits: part.hits, chance: h / part.hits, group }, part.worldWeight)
+          // Drawn (the Monte Carlo option): the hits it got are certain.
+          add(enemy, part.hit, part.scaling * h, this.random === undefined ? { hits: part.hits, chance: h / part.hits, group } : undefined, part.worldWeight)
         }
       }
     }
@@ -1666,7 +1694,7 @@ export class Battle {
           for (const enemy of ids) add(enemy, part.toughness)
           break
         case 'bounce': {
-          // A stage's bounce: the hits each enemy took (`shareBounces`); otherwise split evenly.
+          // A stage's bounce: the hits each enemy took (`shareBounces`, or drawn); otherwise split evenly.
           const landed = bounceHits?.get(part)
           if (landed !== undefined) for (const [enemy, h] of landed) add(enemy, part.toughness === undefined ? undefined : part.toughness * h)
           else for (const enemy of ids) add(enemy, part.toughness === undefined ? undefined : (part.toughness * part.hits) / ids.length)

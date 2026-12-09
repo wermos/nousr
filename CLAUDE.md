@@ -91,7 +91,9 @@ The order the project was built in, kept as history. Steps 1 to 6 are done (all 
 - **srsim has no license.** Architecture ideas only, never its code. hsr-simulator and Fribbels are MIT;
   credit them if their logic is ported.
 - **The engine is deterministic expected value.** Thresholds evaluated on expected values are a
-  documented approximation (DESIGN.md → Known approximations). Don't add RNG.
+  documented approximation (DESIGN.md → Known approximations). Don't add RNG. (Local fork, 2026-12-09: the opt-in
+  `nousr run --random <n>` draws random enemy targets per seed, DESIGN.md "Random targets on crowds"; the default stays
+  expected value and no default code path draws.)
 - **Effect Hit Rate stays a full stat** (EHR→ATK conversions, thresholds), but debuffs always land.
 
 ## Reference numbers (Computed, 2026-11-10)

@@ -232,6 +232,44 @@ describe('Pure Fiction in a battle', () => {
     expect(result.stage!.cleared).toBe(false)
   })
 
+  it('drawn (the Monte Carlo option): the Concordant Truce\'s 15 hits land whole, one enemy each, never on one already defeated', () => {
+    // The Surging Grit stage: a Boss that never falls and 500-HP grunts. Every enemy has the same level and Imaginary RES and none is
+    // broken (the Skill removes no toughness), so one Truce hit costs the same P on any of them, far more than a grunt's 500 HP.
+    const tough = { ...ENEMIES, boss: enemy({ rank: 'LittleBoss', hp: 1e9, toughness: 300 }) }
+    const stage = pfStage([{ wave: 1, spawn_queue: ['grunt', 'grunt', 'boss', ...grunts(40)], max_on_field: 5, max_monster_count: 45, wave_ability: { params: [0, 0] }, boss_from_stage_config: 'boss' }], tough, ['boss'])
+    for (const seed of [1, 2, 3]) {
+      const kernel = fakeKernel()
+      const setup = stageBattleSetup({ stage, targeting: 'highest-hp', bigHelp: false })
+      const battle = new Battle({
+        members: [{ ...striker, stats: { ...striker.stats, baseSpd: 300 } }], policy: skillAt('enemy2'), profile: setup.waves[0]![0]!.profile, enemyCount: 5,
+        weaknesses: ['Fire'], cycles: 2, start: { energy: 0, skillPoints: 3, techniques: false }, kernel, stage: setup, random: { seed },
+      })
+      // The Truce is the only Elation DMG here (`takeDamage(..., 1)`); one list per Aha Instant.
+      const instants: Array<Array<{ id: string, amount: number, hpBefore: number }>> = []
+      battle.timeline.bus.on('ahaInstantStarted', () => instants.push([]))
+      const take = battle.enemies.takeDamage.bind(battle.enemies)
+      battle.enemies.takeDamage = (id, amount, elationShare = 0, by) => {
+        if (elationShare === 1 && instants.length > 0) instants[instants.length - 1]!.push({ id, amount, hpBefore: battle.enemies.hp(id) })
+        take(id, amount, elationShare, by)
+      }
+      battle.run()
+      const truces = instants.filter((list) => list.length > 0)
+      expect(truces.length).toBeGreaterThan(0)
+      for (const list of truces) {
+        const onGrunts = list.filter((x) => x.hpBefore <= 500)
+        expect(onGrunts.length).toBeGreaterThan(0)
+        const P = onGrunts[0]!.amount
+        expect(P).toBeGreaterThan(500)
+        // A grunt takes exactly one hit (the first kills it; it is never hit again), the rest are whole hits on the Boss: 15 in all.
+        for (const x of onGrunts) expect(x.amount).toBeCloseTo(P, 6)
+        expect(new Set(onGrunts.map((x) => x.id)).size).toBe(onGrunts.length)
+        const total = list.reduce((s, x) => s + x.amount / P, 0)
+        expect(total).toBeCloseTo(15, 6)
+        for (const x of list) expect(x.amount / P).toBeCloseTo(Math.round(x.amount / P), 6)
+      }
+    }
+  })
+
   it('stops at the cycle limit', () => {
     const stage = pfStage([{ wave: 1, spawn_queue: ['ensemble', ...grunts(24)], max_on_field: 5, max_monster_count: 25, wave_ability: { params: [0, 1000] } }], ENEMIES, grunts(5))
     const { battle } = battleOn(stage, skillAt('enemy3'), 10)

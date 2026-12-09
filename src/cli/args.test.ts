@@ -46,6 +46,17 @@ describe('command line parsing', () => {
     expect(parseCommandLine(['run', 's.json'])).not.toHaveProperty('deathRisk')
   })
 
+  it('--random takes a seed count, with --random-seed (default 1), which needs it', () => {
+    expect(parseCommandLine(['run', 's.json', '--random', '200'])).toMatchObject({ monteCarlo: { seeds: 200, baseSeed: 1 } })
+    expect(parseCommandLine(['run', 's.json', '--random', '3', '--random-seed=-7'])).toMatchObject({ monteCarlo: { seeds: 3, baseSeed: -7 } })
+    for (const bad of [['--random', '0'], ['--random', '2.5'], ['--random', 'x'], ['--random', '5', '--random-seed', '0.5'], ['--random-seed', '2']]) {
+      expect(parseCommandLine(['run', 's.json', ...bad]).command).toBe('error')
+    }
+    expect(parseCommandLine(['run', 's.json'])).not.toHaveProperty('monteCarlo')
+    // --seed belongs to --death-risk, not to --random.
+    expect(parseCommandLine(['run', 's.json', '--random', '5', '--seed', '2']).command).toBe('error')
+  })
+
   it('validate takes a scenario, --no-color and --strict', () => {
     expect(parseCommandLine(['validate', 's.json', '--strict'])).toEqual({ command: 'validate', scenario: 's.json', noColor: false, strict: true })
     expect(parseCommandLine(['validate', '--json', 's.json'])).toMatchObject({ command: 'error' })

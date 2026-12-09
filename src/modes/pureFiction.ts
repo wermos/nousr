@@ -2,6 +2,7 @@ import type { Battle } from '../battle/battle'
 import type { EnemySpec, WaveController } from '../battle/enemies'
 import { AHA_ID } from '../battle/elation'
 import { punchlineFactor } from '../battle/elationLevels'
+import { drawOnStanding } from '../battle/randomDraws'
 import { ACTION_GAUGE } from '../engine/timeline'
 import type { UnitId } from '../engine/events'
 import type { InjectedBuff } from '../kernel/types'
@@ -415,7 +416,7 @@ export class PureFictionRun implements StageModeInstance, WaveController {
     if (ids.length === 0) return
     const { hits, multiple } = this.params.concordant
     const element: Element = 'Imaginary'
-    for (const id of ids) {
+    const perHit = (id: UnitId): number => {
       const spec = enemies.specOf(id)
       const weak = spec.weaknesses?.includes(element) ?? false
       const res = spec.res?.[element] ?? (weak ? 0 : spec.profile.res)
@@ -428,7 +429,26 @@ export class PureFictionRun implements StageModeInstance, WaveController {
         broken: enemies.isBroken(id),
         elationSkillScale: surgingTurn ? this.params.surging.elationSkillScale : 1,
       })
-      const amount = (per * hits) / ids.length
+      return per
+    }
+    const draws = this.battle.random
+    if (draws !== undefined) {
+      // The Monte Carlo option (DESIGN.md "Random targets on crowds"): the hits drawn one by one like a bounce (`drawBounces`): each on a
+      // random enemy still standing, and an enemy leaves once the hits it took reach its fatal damage. The hit deals no toughness, so
+      // its price on each enemy is fixed for the whole Instant.
+      const price = new Map(ids.map((id) => [id, perHit(id)]))
+      const landed = drawOnStanding(hits, ids, price, enemies, draws)
+      for (const id of ids) {
+        const n = landed.get(id) ?? 0
+        if (!(n > 0)) continue
+        const amount = price.get(id)! * n
+        this.stageDamage += amount
+        enemies.takeDamage(id, amount, 1)
+      }
+      return
+    }
+    for (const id of ids) {
+      const amount = (perHit(id) * hits) / ids.length
       this.stageDamage += amount
       enemies.takeDamage(id, amount, 1)
     }

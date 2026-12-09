@@ -715,6 +715,57 @@ part's multiple, a debuff-state weight or the kernel's price per multiple is NaN
 read such a part as "deals nothing", so a NaN multiple dealt 0 without a trace (found by the sweep test, framework ledger 110). A
 multiple of exactly 0 still deals nothing. The CLI reports the throw as an internal error (exit 70). Tests: `src/battle/failFast.test.ts`.
 
+## Random targets on crowds: the Monte Carlo option (local fork, 2026-12-09; framework job crowd-random)
+
+- **Why.** Decision 4 spreads every random target choice over the enemies by its chance. On a crowd that keeps every add at the same
+  fraction of its HP, so nobody dies until all of them do: no early kill, no death passive, no Pure Fiction "Boss loses 3% per kill"
+  until late, while in game the same hits pile onto a few enemies and kill them one by one (framework `validation/recordings/
+  i1-pf2028-n1-cycle1-timeline.md`, wave 2: kill chains within ~7 AV; the sim keeps the adds at 40-78%). Kill order is not linear in the
+  hits, so the expected-value battle is not the expected battle. The option measures that gap; it does not replace decision 4.
+- **Default unchanged.** Without the option no draw is made and no code path changes: `run.cjs --check` shows no difference and every
+  existing test holds (the expected-value branches are the old code, untouched). The upstream trap "don't add RNG" still holds for the
+  default; the option is opt-in only.
+- **The option.** `nousr run --random <n> [--random-seed <s>]` (`RunOptions.random`, `BattleSetup.random = { seed }` for one battle):
+  every run (team x enemy count) is played once in expected value, as today, and then n more times with seeds s, s+1, ..., s+n-1
+  (default s = 1). Each seeded battle owns one generator (`RandomDraws`, mulberry32 as in `deathRisk.ts`), so a seed gives the same
+  battle every time (X9 holds per seed). An invalid seed (not a whole number) or count (not a whole number of 1 or more) is an error.
+- **What is drawn (enemy targets only).** Every place the engine itself splits a random enemy target by chance:
+  1. A `bounce` part (`Battle.attack`). On a stage, hit by hit among the enemies still standing (`drawBounces`, the same room / HP-lock
+     rules as `shareBounces`: an enemy leaves at fatal damage, one held by its phase lock stays a target and wastes its hits; the hits
+     that find nobody are `Battle.bouncesLeft`); with an enemy profile each hit picks any enemy. A fractional last hit (a bounce count
+     scaled by a chance) lands on one random enemy at its fraction, so the hits dealt are the expected-value ones.
+  2. A random-target group (K17 `HitPart.random`, kits' "1 random enemy" parts: Jing Yuan's Lightning-Lord, Castorice's Wings Sweep,
+     Sparxie's Talent instances, Yao Guang's Great Boon, Welt's Skill). Each of the group's `hits` picks one choice part with its
+     `chance` (none with what is left); a choice part then deals `scaling x (hits it got) / (hits x chance)` (toughness and adjacent
+     alike), i.e. its whole per-hit multiple on the hits that landed and nothing otherwise. A part with chance 0 in the group (a
+     rider: Welt's Talent hit on the enemy his hit lands on) moves with the choice parts aimed at the same enemy; a rider with no
+     choice part on its enemy stays expected value.
+  3. Pure Fiction's Concordant Truce: its 15 hits drawn like a bounce (`drawBounces`: one by one on a random enemy still standing,
+     an enemy leaving at its fatal damage), instead of an even split over the field.
+  4. Aha's "Let There Be Laughter" (`elation.ts`): each of its 10 loops drawn, ally or enemy by the odds (0.5 / 0.5), then the unit
+     uniformly among those with HP left, each hit landing before the next draw (an ally hit gives that ally its 2 Energy).
+  The realized hits are certain: `actionUsed.hitChance` is 1 for an enemy that was hit and the enemy is absent otherwise, so every
+  reader of "was it hit" sees one consistent outcome.
+- **Not drawn (expected value inside each seeded battle, listed in the result):** whether a proc happens (`AttackSpec.chance`, Silver
+  Wolf LV.999's box trigger odds: kits do arithmetic on the expected damage), kit-side random choices (Top Loot Box effect, Sparxie's
+  gifts), debuff chances (K22 states), crits (decision 3), enemy targeting of allies (by aggro; see "Death risk"),
+  and kit-side consequences that a kit computes itself from the chance (Welt's Slow on each enemy at the chance his hit landed there).
+  Each can be moved to the generator later through `Battle.random` (undefined without the option), one kit at a time.
+- **Aggregation.** Per run: `runs[].monte_carlo` with the seeds, the draw list above, and for each quantity the mean, standard
+  deviation, 5th / 50th / 95th percentiles, min, max and how many seeds have it: total damage, cleared share, clear AV (cleared seeds
+  only), clear cycle (with its histogram), mode points (PF / AS), each wave's clear AV, and each boss's HP fraction at every cycle end
+  (`cycleEnd`; 0 once defeated). The expected-value run stays the run's main result, so one file shows both. Per-seed rows are kept
+  (`per_seed`) for scripts.
+- **Groups that are not one hit's choices.** A group whose choice chances sum above 1 is a chance-weighted attack, not disjoint
+  choices (Anaxa's extra Skill marks each enemy with "weight x the chance the Skill reaches it"); it stays expected value, like any
+  proc, and each seed counts such groups (`kept_expected`).
+- **Fail fast.** A drawn multiple goes through the same checks as any part (finite, 0 or more); a non-finite chance, a
+  group whose parts give different hit counts, a negative or infinite hit count, or a seed that is not a whole number is an error. A
+  group of 0 hits deals nothing (its choice parts and riders are dropped).
+- **Tests.** `src/battle/randomDraws.test.ts` (seed determinism, mean of many seeds of a bounce on a profile = expected value within
+  noise, a stage bounce never hits an enemy past its fatal damage, groups and riders), `src/run/monteCarlo.test.ts` (aggregation),
+  `src/cli/args.test.ts` (the flags). Measured results: framework `.work/reports/crowd-random.md` and ledger row for the job.
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an
