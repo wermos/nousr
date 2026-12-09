@@ -381,6 +381,9 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
   (Woe's Whisper, Ink Splash, Mushy Shroomy's Elation Vulnerability) it takes.
 - **PF Surging Grit start.** Starts at once when Grit reaches 100 (the game inserts it after the action). "Each time Punchline is
   gained" counts one gain event (+2 Grit). Check: Grit bar after one kill outside Surging Grit (+5 kill, +2 Punchline = +7?).
+  In expected value a gain that only may have happened (Silver Wolf LV.999's Funky Munch Bean box at its chance) counts as that
+  chance of an event (local fork 2026-12-09, framework job elation-pf-n1; before, each expected box was a whole +2). Check with it:
+  the Grit bar across one Zone Top Loot Box that is a Bean (+2) and one that is not (+0).
 - **AS timer size.** 2,000 action value (community calculator; not in the fetched data). Check: the timer at battle start.
 - **AS Steadfast Safeguard.** Params [0.5, 1, 1.5] = [Common_Defence, WeaknessDMGUpRatio, BreakDelay] (ledger 46): DMG taken -50%
   until broken, DMG taken +100% while broken, +150% extra action delay on break; on break all Energy and Skill Points filled.

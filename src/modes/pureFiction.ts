@@ -55,8 +55,11 @@ import { StageEffects } from './stageEffects'
  * APPROXIMATIONS (each a run note): the Concordant Truce hit is priced as Elation DMG of a level-80 unit with no Elation, no CRIT and
  * no DMG boost (7535.107 x 3.5 x Punchline factor x DEF x RES x DMG taken x broken), IN-GAME CHECK; its 15 hits are spread evenly
  * over the enemies on the field (expected value) and deal no toughness; Surging Grit starts at once when the gauge fills (the game
- * inserts it after the action); "each time Punchline is gained" is one gain event (a kit's fractional, expected-value gain is one
- * event).
+ * inserts it after the action); "each time Punchline is gained" is one gain event; a gain whose amount is an expected value of an
+ * event that surely happened (Sparxie's gifts: one of two amounts) is one event, and a gain that only may have happened (Silver Wolf
+ * LV.999's Funky Munch Bean box, `punchlineChanged.chance` < 1) is `chance` of one (local fork 2026-12-09, framework job
+ * elation-pf-n1: before, every such expected box counted as a whole event, about +70 Grit over PF 2028 node 1's first 155 AV, an
+ * extra Surging Grit the Monte Carlo seeds did not get).
  * KILL ENERGY (2026-12-05, datamine audit B4): the stage file's `kill_energy` (5 here: BattleEvent 31001 binds `Local_SPAdd_Modify`,
  * FantasticStoryHard_Scoring_Ability, which re-adds the characters' `Local_SPAdd` with 5 instead of 10; TextMapEN 4152100066188604
  * "50% of normal"). The engine's generic rule runs it (src/battle/battle.ts `KillEnergy`); nothing in this module.
@@ -308,9 +311,11 @@ export class PureFictionRun implements StageModeInstance, WaveController {
       }
       this.pending.push({ enemy, wave })
     })
-    timeline.bus.on('punchlineChanged', ({ reason }) => {
+    // One gain event = gritPerPunchline; a gain that only may have happened (`chance` < 1, an expected-value effect) is that share
+    // of an event, so the expected Grit is right (header: APPROXIMATIONS).
+    timeline.bus.on('punchlineChanged', ({ reason, chance }) => {
       if (reason !== 'gain' || this.surging) return
-      this.addGrit(this.params.gritPerPunchline)
+      this.addGrit(this.params.gritPerPunchline * chance)
     })
     // The chosen Cacophony (data/stage-buffs/effects.json): after the mode's own listeners, as the game's PlusAddOns follow its base.
     this.effects = buff !== undefined && buff.effects.length > 0

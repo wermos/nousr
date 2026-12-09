@@ -163,6 +163,22 @@ describe('Pure Fiction in a battle', () => {
     expect(result.stage!.enemies.find((e) => e.id === 'enemy1')!.maxHp).toBe(950)
   })
 
+  // Local fork 2026-12-09 (framework job elation-pf-n1): an expected-value gain that only may have happened (SW LV.999's Funky Munch
+  // Bean box at its chance) is that chance of a gain event, not a whole one; a sure gain of an expected amount stays one event.
+  it('Grit +2 per Punchline gain counts a gain with chance c (Elation.gainPunchline) as c of a gain; amounts do not matter', () => {
+    const stage = pfStage([{ wave: 1, spawn_queue: ['ensemble', ...grunts(24)], max_on_field: 5, max_monster_count: 25, wave_ability: { params: [0, 0.9] } }], ENEMIES, grunts(5))
+    const gritAfter = (gains: [number, number | undefined][]) => {
+      const { battle } = battleOn(stage, skillAt('enemy3'), 1)
+      for (const [n, chance] of gains) battle.elation.gainPunchline(n, 'test', chance)
+      // The mode's Grit gauge (read-only peek; no action taken, so nothing else feeds it).
+      return (battle as unknown as { mode: { gritValue: number } }).mode.gritValue
+    }
+    expect(gritAfter([])).toBe(0)
+    expect(gritAfter([[0.75, 0.25]])).toBeCloseTo(2 * 0.25, 12)
+    expect(gritAfter([[0.75, undefined]])).toBe(2)
+    expect(gritAfter([[3, 1], [0.03, 0.01], [1.3, undefined]])).toBeCloseTo(2 + 2 * 0.01 + 2, 12)
+  })
+
   it('a respawned unit takes its first turn after pf.battle_event.respawn_delay_ratio of a gauge (audit B7); without it, a full gauge', () => {
     const waves = [{ wave: 1, spawn_queue: ['ensemble', ...grunts(24)], max_on_field: 5, max_monster_count: 25, wave_ability: { params: [0, 0] } }]
     const gaugeOfRespawn = (battleEvent?: Record<string, unknown>) => {

@@ -442,6 +442,18 @@ describe('the Punchline pool', () => {
     expect(() => battle.elation.gainPunchline(-1)).toThrow(/non-negative/)
   })
 
+  it('a gain carries the chance that it happened on punchlineChanged (default 1); a chance outside (0, 1] is refused', () => {
+    const { battle, events } = setup([member('e1', testKit('Elation', { noSkill: true }), 100)])
+    battle.elation.gainPunchline(3, 'e1')
+    battle.elation.gainPunchline(0.6, 'e1', 0.2)
+    battle.elation.losePunchline(1, 'e1')
+    const changes = ofType(events, 'punchlineChanged')
+    expect(changes.map((c) => [c.reason, +c.delta.toFixed(12), c.chance])).toEqual([['gain', 3, 1], ['gain', 0.6, 0.2], ['lose', -1, 1]])
+    // The amount is the expected value whatever the chance: the pool and the total gained take it as is.
+    expect(battle.elation.accumulatedPunchline).toBeCloseTo(3.6, 12)
+    for (const bad of [0, -0.1, 1.5, Number.NaN]) expect(() => battle.elation.gainPunchline(1, 'e1', bad)).toThrow(/chance in \(0, 1\]/)
+  })
+
   it('policies read team.punchline and <member>.certified_banger', () => {
     const used = (punchlineMin: number, cbMin: number) => {
       const policy: Rule[] = [
