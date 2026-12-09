@@ -382,7 +382,7 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
 - **PF Surging Grit start.** Starts at once when Grit reaches 100 (the game inserts it after the action). "Each time Punchline is
   gained" counts one gain event (+2 Grit). Check: Grit bar after one kill outside Surging Grit (+5 kill, +2 Punchline = +7?).
   In expected value a gain that only may have happened (Silver Wolf LV.999's Funky Munch Bean box at its chance) counts as that
-  chance of an event (local fork 2026-12-09, framework job elation-pf-n1; before, each expected box was a whole +2). Check with it:
+  chance of an event (local fork 2026-12-09, framework job elation-pf-n1, ledger 153; before, each expected box was a whole +2). Check with it:
   the Grit bar across one Zone Top Loot Box that is a Bean (+2) and one that is not (+0).
 - **AS timer size.** 2,000 action value (community calculator; not in the fetched data). Check: the timer at battle start.
 - **AS Steadfast Safeguard.** Params [0.5, 1, 1.5] = [Common_Defence, WeaknessDMGUpRatio, BreakDelay] (ledger 46): DMG taken -50%
@@ -446,7 +446,7 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
   turn (seen: the Judge's Glower took 2 extra actions). Check on another boss with a "holds OneMore" branch: how many actions per turn.
 - **Judge, lock-on:** after Hemotort Glower its next actions are Teethgrind (same turn), Teethgrind (next turn), Saw (the turn after),
   one per turn, at SPD +50% (Skill03[0]) until the Saw; a break ends it. Check the bar spacing of its two lock-on turns (~34 AV apart at
-  SPD 297, ~51 without the SPD up). **Seen (J3 recording, MoC 1036 node 3, framework j3-wave2-decode 2026-12-09): ~50.5 AV apart, no
+  SPD 297, ~51 without the SPD up). **Seen (J3 recording, MoC 1036 node 3, framework j3-wave2-decode 2026-12-09, ledger 155): ~50.5 AV apart, no
   SPD up**, in phase 1 (The Herta's turn at 86.2 and Tribbie's at ~99.7 come before its 2nd turn; its Saw turn after the cycle-5
   start) and in phase 2 (order bar after Glower). The stage still applies the data's +50%: a design call for the lead (why the
   modifier does not show is not decoded).

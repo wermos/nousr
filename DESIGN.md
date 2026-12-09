@@ -166,7 +166,7 @@ Consequence of S6 to keep in mind: with an enemy profile, effects that trigger o
   when the gauge fills; the game inserts it after the action, so the sim's comes up to one action early (slightly optimistic).
   Grit's "+2 each time Punchline is gained" counts gain events: a gain of an expected amount that surely happened (Sparxie's gifts) is
   one event; a gain that only may have happened carries its chance (`Elation.gainPunchline(n, source, chance)`, `punchlineChanged.chance`:
-  Silver Wolf LV.999's Funky Munch Bean box) and counts as that share of one (local fork 2026-12-09, framework job elation-pf-n1). Before,
+  Silver Wolf LV.999's Funky Munch Bean box) and counts as that share of one (local fork 2026-12-09, framework job elation-pf-n1, ledger 153). Before,
   each expected box was a whole event: on PF 2028 node 1 (I1 anchor) the expected-value run had about 36 more gain events than any
   random-target seed by 155 AV, an extra Surging Grit, and a clear 60 AV faster than all 200 seeds (290.1 vs 293-395).
 - **Hits no kit prices** (enemy helpers' and death blasts' DMG, an enemy's own Toughness-layer Break DMG: `plainHit` in
