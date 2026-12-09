@@ -911,15 +911,27 @@ describe('Anaxa: other facts', () => {
 })
 
 describe('stages: enemies entering in a later wave (2026-12-04)', () => {
-  it('E2 and the Technique apply to the enemies of each new wave, as at the start of battle', () => {
-    const e2 = setup({ eidolon: 2, enemies: 3, weaknesses: ['Ice'], techniques: true, members: [anaxaMember(2), allyMember('a')] })
+  it('E2 applies to the enemies of each new wave, as at the start of battle', () => {
+    const e2 = setup({ eidolon: 2, enemies: 3, weaknesses: ['Ice'], members: [anaxaMember(2), allyMember('a')] })
     e2.start()
-    const before = e2.types('enemy2')
+    for (let i = 0; i < 3; i++) e2.endTurn('enemy2')
+    expect(e2.types('enemy2')).toBe(1)
     e2.battle.timeline.modifiers.remove('enemy2', 'anaxa.e2_res_down')
     e2.battle.timeline.bus.emit('waveStarted', { wave: 2, enemies: ['enemy2'], at: 0 })
-    expect(e2.types('enemy2')).toBeGreaterThan(before)
+    expect(e2.types('enemy2')).toBe(2)
     expect(e2.battle.timeline.modifiers.get('enemy2', 'anaxa.e2_res_down')!.debuff).toBe(true)
-    expect(e2.types('enemy1')).toBe(before)
+    expect(e2.types('enemy1')).toBe(2)
+  })
+
+  it('the Technique Weakness is for the first wave only (data: ByCompareWaveCount Equal 1; review-anaxa-implant #10)', () => {
+    const s = setup({ enemies: 3, weaknesses: ['Ice'], techniques: true })
+    s.start()
+    expect(s.types('enemy2')).toBe(2)
+    for (let i = 0; i < 3; i++) s.endTurn('enemy2')
+    expect(s.types('enemy2')).toBe(1)
+    s.battle.timeline.bus.emit('waveStarted', { wave: 2, enemies: ['enemy2'], at: 0 })
+    expect(s.types('enemy2')).toBe(1)
+    expect(s.battle.weaknessChance('enemy2', 'Wind')).toBe(0)
   })
 })
 
@@ -1055,6 +1067,38 @@ describe('applied Weaknesses for toughness (review AN-3; user 2026-12-09; J3 rec
     expect(s.types()).toBe(5)
     s.quantumBasic()
     expect(s.bar()).toBeCloseTo(profile.toughness - 30 - 10, 9)
+  })
+
+  it('renewal (review-anaxa-implant #2): with every Type held, an implant renews one for 3 turns; 6 own Types, Imaginary implanted twice', () => {
+    const s = setup({ enemies: 1, weaknesses: ['Physical', 'Fire', 'Ice', 'Lightning', 'Wind', 'Quantum'] })
+    s.act.basic!.use()
+    expect(s.battle.weaknessChance('enemy1', 'Imaginary')).toBe(1)
+    s.endTurn('enemy1')
+    s.endTurn('enemy1')
+    // All seven held: the data's odds are 0.000999 for Imaginary (held, not innate) and 0 for the rest: it is renewed, 3 turns again.
+    s.act.basic!.use()
+    s.endTurn('enemy1')
+    s.endTurn('enemy1')
+    expect(s.battle.weaknessChance('enemy1', 'Imaginary')).toBe(1)
+    expect(s.types()).toBe(7)
+    s.endTurn('enemy1')
+    expect(s.battle.weaknessChance('enemy1', 'Imaginary')).toBe(0)
+    expect(s.types()).toBe(6)
+  })
+
+  it('renewal in Sublimation (review-anaxa-implant P3): [Ice], a Skill, 2 enemy turns, the Ultimate, the 3rd turn: exactly 2 Types left', () => {
+    const s = setup({ enemies: 1, weaknesses: ['Ice'] })
+    s.act.skill!.use()
+    expect(s.types()).toBe(6)
+    s.endTurn('enemy1')
+    s.endTurn('enemy1')
+    s.battle.party.setEnergy('anaxa', 140)
+    s.act.ultimate!.use()
+    s.startTurn('enemy1')
+    s.endTurn('enemy1')
+    // The Skill's 5 implants end now. The Ultimate's implant is one of the 6 non-innate Types: the one not implanted (a new Type) or
+    // one of the 5 implanted (renewed for 3 turns): either way 1 implant outlives them, so 1 + 1 Types.
+    expect(s.types()).toBeCloseTo(2, 12)
   })
 
   it('under "all" an implant adds nothing: every Type is innate', () => {
