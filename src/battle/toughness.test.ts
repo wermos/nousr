@@ -179,6 +179,58 @@ describe('toughness reduction', () => {
   })
 })
 
+describe('applied Weaknesses (Battle.addWeaknessSource, local fork 2026-12-09)', () => {
+  it('an applied Weakness lets a hit of its element remove toughness, times the chance it is there; the own list stays for RES', () => {
+    const s = setup({ element: 'Quantum', weaknesses: ['Physical', 'Lightning', 'Imaginary'] })
+    let quantum = 1
+    s.battle.addWeaknessSource('test', (_enemy, element) => (element === 'Quantum' ? quantum : 0))
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(1)
+    expect(s.battle.weaknessChance('enemy1', 'Fire')).toBe(0)
+    expect(s.battle.weaknessChance('enemy1', 'Physical')).toBe(1)
+    // RES: the game's MCommon_WeakType_<Type> lowers RES only with a value passed in; the own list decides the kernel's flag.
+    expect(s.battle.isWeakTo('enemy1', 'Quantum')).toBe(false)
+    s.attack()
+    expect(s.bar()).toBe(450)
+    expect(s.requests[0]!.enemy!.elementalWeak).toBe(false)
+    // At a chance of 1/4: a quarter of 30.
+    quantum = 0.25
+    s.attack()
+    expect(s.bar()).toBe(450 - 7.5)
+    quantum = 0
+    s.attack()
+    expect(s.bar()).toBe(442.5)
+  })
+
+  it('two sources are independent: 1 - (1 - 0.5)(1 - 0.5) = 0.75; the own list wins over any source', () => {
+    const s = setup({ element: 'Fire', weaknesses: ['Ice'] })
+    s.battle.addWeaknessSource('one', () => 0.5)
+    s.battle.addWeaknessSource('two', (_e, element) => (element === 'Ice' ? 0 : 0.5))
+    expect(s.battle.weaknessChance('enemy1', 'Fire')).toBe(0.75)
+    expect(s.battle.weaknessChance('enemy1', 'Ice')).toBe(1)
+    s.attack()
+    expect(s.bar()).toBe(480 - 22.5)
+  })
+
+  it('a part that ignores weakness is whole whatever the chance; a source giving an invalid chance stops the run', () => {
+    const s = setup({ element: 'Fire', weaknesses: ['Ice'], parts: () => single(30, { ignoresWeakness: true }) })
+    s.battle.addWeaknessSource('half', () => 0.5)
+    s.attack()
+    expect(s.bar()).toBe(450)
+    const bad = setup({ element: 'Fire', weaknesses: ['Ice'] })
+    bad.battle.addWeaknessSource('bad', () => Number.NaN)
+    expect(() => bad.attack()).toThrow(/Weakness source bad gave enemy1 a Fire Weakness chance of NaN/)
+  })
+
+  it('a hit through an applied Weakness breaks like any other (the J3 93.5 s Quantum break on the Envoy, ledger 142)', () => {
+    const s = setup({ element: 'Quantum', weaknesses: ['Physical', 'Lightning', 'Imaginary'], toughness: 30 })
+    s.attack()
+    expect(s.log.filter((e) => e.type === 'weaknessBroken')).toEqual([])
+    s.battle.addWeaknessSource('implant', (_e, element) => (element === 'Quantum' ? 1 : 0))
+    s.attack()
+    expect(s.log.filter((e) => e.type === 'weaknessBroken').map((e) => e.detail)).toEqual(['Quantum'])
+  })
+})
+
 describe('the break', () => {
   it('breaks at exactly 0, not before', () => {
     const s = setup({ toughness: 60 })

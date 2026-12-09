@@ -692,7 +692,8 @@ these readings; the IDs are the reviews' (framework `validation/review-inherited
 2. **AN-C2 Sublimation and RES.** Same enemy (not Wind-weak). A non-crit Basic ATK before and during Sublimation (Ultimate, then Basic
    in that turn before the enemy acts). NouSR now: ratio about 1.0 (the Ultimate adds Weaknesses only); 1.25 would mean RES is removed.
 3. **AN-C5 Sublimation's implant.** Ultimate on a lone enemy with 3 innate Types and no live implants; after its turn, count the implanted
-   icons left. NouSR: a new Type with chance 4/7 per hit; the data may give 1.0 (one step not decoded).
+   icons left. NouSR (2026-12-09, the step decoded: `max(odd - 1, 0)`, framework ledger #?): a new Type for certain (1.0; it was 4/7
+   per hit). A confirmation only.
    **AN-C6 Sublimation and out-of-turn enemy actions.** Between his Ultimate and an enemy's own turn, does that enemy (Control RES 0)
    counter or take an inserted action (e.g. the Winged Serpent's Torque Counter after an ally's attack)? Data: `DisableAction` while
    Sublimation holds, so none is expected. NouSR blocks them (`Enemies.addActionBlock`; review EA-4, 2026-12-07): the game's inserted

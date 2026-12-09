@@ -1326,8 +1326,10 @@ export class EnemyMechanics {
       return
     }
     enemies.takeDamage(holder, this.plainHit(holder, def.element, def.basic.hpMultiplier * def.maxHp))
-    if (def.basic.toughness > 0 && enemies.has(holder) && !enemies.isBroken(holder) && this.battle.isWeakTo(holder, def.element) && !this.immuneTo(holder).includes(def.element)) {
-      if (enemies.reduceToughness(holder, def.basic.toughness)) this.mechanicBreak(holder)
+    // Toughness only through a Weakness to its Type, an applied one (an implant) at its chance (`Battle.weaknessChance`).
+    const weak = this.battle.weaknessChance(holder, def.element)
+    if (def.basic.toughness > 0 && enemies.has(holder) && !enemies.isBroken(holder) && weak > 0 && !this.immuneTo(holder).includes(def.element)) {
+      if (enemies.reduceToughness(holder, def.basic.toughness * weak)) this.mechanicBreak(holder)
     }
     if (def.basic.punchline > 0) this.battle.elation.gainPunchline(def.basic.punchline, run.id)
   }
@@ -1454,9 +1456,10 @@ export class EnemyMechanics {
       const dealt = this.plainHit(other, def.element, amount)
       this.noteActionDamage(other, dealt, blast)
       enemies.takeDamage(other, dealt)
-      // Toughness only through a Weakness to the blast's Type (the game's StanceDamageType), as for any attack.
-      if (toughness > 0 && enemies.has(other) && !enemies.isBroken(other) && this.battle.isWeakTo(other, def.element) &&
-        enemies.reduceToughness(other, toughness)) this.mechanicBreak(other)
+      // Toughness only through a Weakness to the blast's Type (the game's StanceDamageType), as for any attack: an applied one (an
+      // implant) at its chance (`Battle.weaknessChance`).
+      const weak = toughness > 0 && enemies.has(other) && !enemies.isBroken(other) ? this.battle.weaknessChance(other, def.element) : 0
+      if (weak > 0 && enemies.reduceToughness(other, toughness * weak)) this.mechanicBreak(other)
       const d = def.defDown
       if (d === undefined || !(d.value > 0) || !(d.turns > 0) || !enemies.has(other)) continue
       const chance = Math.min(1, d.chance * (1 + d.effectHitRate) * (1 - (enemies.specOf(other).effectRes ?? 0)))

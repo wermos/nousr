@@ -552,6 +552,8 @@ export class Battle {
   private readonly actionDamageScales = new Map<number, Array<{ attacker: string, factor: () => number }>>()
   /** `registerEnemyDebuffs`: kit and module debuffs on enemies, for hits no character makes. */
   private readonly enemyDebuffSources: Array<{ source: string, read: (enemy: UnitId) => Partial<EnemyDebuffEffects> }> = []
+  /** `addWeaknessSource`: kit-applied Weaknesses (implants), as the chance an enemy holds one of an element now. */
+  private readonly weaknessSources: Array<{ source: string, chance: (enemy: UnitId, element: Element) => number }> = []
   private readonly downed: string[] = []
   private readonly downedAt: { member: string, at: number, cycle: number }[] = []
   private readonly damageByAbility: Record<string, Record<string, number>> = {}
@@ -961,10 +963,41 @@ export class Battle {
     return this.enemyMechanics?.weaknessesOf(enemy) ?? this.enemies.specOf(enemy).weaknesses ?? this.setup.weaknesses
   }
 
-  /** Whether `enemy` is weak to `element`. */
+  /**
+   * Whether `enemy` is weak to `element` by its own list (`weaknessesOf`). RES reads this one: an applied Weakness (an implant,
+   * `addWeaknessSource`) changes no RES by itself (the game's `MCommon_WeakType_<Type>` lowers RES only when the caster passes a
+   * value, which Anaxa's talent does not). Toughness reads `weaknessChance`.
+   */
   isWeakTo(enemy: UnitId, element: Element): boolean {
     const w = this.weaknessesOf(enemy)
     return w === 'all' || w.includes(element)
+  }
+
+  /**
+   * A source of applied Weaknesses (local fork, 2026-12-09; DESIGN.md "Applied Weaknesses"): `chance(enemy, element)` is the chance
+   * that `enemy` holds a Weakness to `element` that the source applied and that is alive now (0 to 1; an expected value when the
+   * applied Type was random, K22). The game attaches such a Weakness with the same `StackWeakness` as an enemy's own, so it lets
+   * hits of that element remove toughness (`weaknessChance`). Anaxa's talent implants and his Sublimation register one.
+   */
+  addWeaknessSource(source: string, chance: (enemy: UnitId, element: Element) => number): void {
+    this.weaknessSources.push({ source, chance })
+  }
+
+  /**
+   * The chance that `enemy` is weak to `element` for toughness: 1 when its own list has it (`isWeakTo`), else the chance that an
+   * applied Weakness (`addWeaknessSource`) of that element is on it, the sources taken as independent. A hit removes toughness times
+   * this chance (expected value; whole when nothing is random). An invalid chance stops the run (fail fast, ledger 112).
+   */
+  weaknessChance(enemy: UnitId, element: Element): number {
+    if (this.isWeakTo(enemy, element)) return 1
+    let none = 1
+    for (const { source, chance } of this.weaknessSources) {
+      const p = chance(enemy, element)
+      if (!(p >= 0 && p <= 1 + CHANCE_EPSILON)) throw new Error(`Weakness source ${source} gave ${enemy} a ${element} Weakness chance of ${p}`)
+      none *= 1 - Math.min(1, p)
+    }
+    const weak = 1 - none
+    return weak < CHANCE_EPSILON ? 0 : weak > 1 - CHANCE_EPSILON ? 1 : weak
   }
 
   /** `enemy` when it is on the field, else the primary target (a part or price aimed at an enemy that was defeated). */
@@ -1671,7 +1704,8 @@ export class Battle {
   /**
    * Per enemy, the base toughness (internal units, before Weakness Break Efficiency) the attack's parts remove.
    * A part removes toughness only from an enemy weak to the attacker's element, unless it ignores weakness;
-   * with `weaknesses: 'all'` every element is a weakness (S5). An enemy no part touches has no entry.
+   * with `weaknesses: 'all'` every element is a weakness (S5). A Weakness applied at a chance (`weaknessChance`, an implant)
+   * removes that share of the part's toughness. An enemy no part touches has no entry.
    */
   private toughnessByEnemy(attacker: Member, parts: readonly HitPart[], bounceHits?: ReadonlyMap<HitPart, ReadonlyMap<UnitId, number>>): Map<UnitId, number> {
     const out = new Map<UnitId, number>()
@@ -1681,8 +1715,10 @@ export class Battle {
       if (amount === undefined) return
       if (!(amount >= 0)) throw new Error(`${attacker.key} has a part with negative toughness ${amount}`)
       // Per enemy (a stage has its own list per enemy): only an enemy weak to the attacker's element, unless the part ignores it.
-      if (!ignores && !this.isWeakTo(enemy, attacker.kit.element)) return
-      out.set(enemy, (out.get(enemy) ?? 0) + amount)
+      // An applied Weakness (an implant) counts at the chance it is there (`weaknessChance`).
+      const weak = ignores ? 1 : this.weaknessChance(enemy, attacker.kit.element)
+      if (weak === 0) return
+      out.set(enemy, (out.get(enemy) ?? 0) + amount * weak)
     }
     for (const part of parts) {
       ignores = part.ignoresWeakness === true
