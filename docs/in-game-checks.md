@@ -1094,6 +1094,22 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    in her own turn with no buff added to Archer (his buff row unchanged); at his next turn's Skill 2 two CRIT DMG buffs land together, as
    in the MoC recording where this buff is known to land at Skill 2. Changed in the sim: only the wearer's own consumption counts.
 
+## Acheron's review fixes (local fork, 2026-12-10; framework review-acheron-1308-2026-12; checks AC-IG1, AC-IG2, AC-IG5, AC-TC)
+
+1. **Quadrivalent Ascendance pays out every stack (AC-IG1): built from the data.** `UltraSkillSpareCount_PointB1` `OnDestroy` adds its
+   layer count as Slashed Dream after her Ultimate. Check: reach 3 stacks (9 Slashed Dream, then 3 more debuffing actions without the
+   Ultimate), use the Ultimate and note the Slashed Dream counter right after it: 3 (the sim) or 1.
+2. **The Affinitive Eidolon on the attack that places the knot (AC-IG2): open.** Right after her Ultimate (no knots, no Quadrivalent
+   Ascendance), a teammate whose attack debuffs (Silver Wolf's Skill) attacks an enemy without knots. The sim places the talent's knot
+   first, so that same attack triggers her follow-up. Check: does the follow-up come on that attack or only on the next one?
+3. **A debuff at 9 Slashed Dream adds no knot (AC-IG5): built from the data.** Check (optional): at 9 Slashed Dream with N knots on the
+   boss, one teammate debuff on the boss: its knots stay N (the sim) or become N + 1.
+4. **Thunder Core on the Rainblade that grants it (AC-TC): conflict.** The sim follows Smitty's 2026-11-15 observation (DESIGN.md: the buff
+   icon appears after the slash), the ability config adds the stack before the Rainblade's damage. Check: the first Rainblade's damage
+   number on a knotted enemy against an unknotted Rainblade of the same Ultimate state (x1.3 if the data is right).
+5. **Knots into the next wave: built from the data** (`Acheron_LimboTransfer` at `OnWaveMonster`). Optional check: count the knots on a
+   wave-2 enemy when wave 1 ended with N knots on its last enemy.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,

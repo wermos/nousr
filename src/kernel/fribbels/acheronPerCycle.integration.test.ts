@@ -65,6 +65,21 @@ import { FribbelsKernel } from './fribbelsKernel'
  *   multiplier alone +25028.92, Break DMG alone +11440.40, delay alone 0). Cycle 4 670296.22 -> 741444.10
  *   (+71147.88: multiplier alone +44727.21, delay alone +26420.68, Break DMG alone 0, and the sum is more than
  *   the three because the delay re-times which hits land on a broken enemy).
+ *
+ * Re-pinned 2026-12-10 for the Acheron review fixes (framework/validation/review-acheron-1308-2026-12.md; `src/kits/acheron.ts` header).
+ * Each fix was measured by taking it out of the fixed kit alone (leave-one-out; figures per cycle, fixed minus without that fix):
+ * - #7 the Technique's 200% ATK hit at battle start (techniques are on here), priced on her Basic ATK request without The Abyss: cycle 1
+ *   only, +11251.11 / +43944.84 / +69756.86 / +54491.60 (cases in order: 1, 3, 5, 3 enemies).
+ * - #2 the Ultimate's RES reduction is a debuff on every enemy: Pioneer Diver (and E1 from E1) counts it on every Ultimate hit, so each
+ *   Ultimate is worth more: E0 alone cycle 2 +4853.41; E6 alone cycles 2 / 5 +5633.62 / +6294.03; E2 + Tribbie cycles 1 / 3 / 4
+ *   +36321.59 / +48733.18 / +26894.95; E6 + Tribbie cycles 1 / 3 / 5 +6414.16 / +9572.88 / +5352.83.
+ * - #3 her own Ultimate's Mirage Fizzle no longer feeds her talent (one Slashed Dream and knot less per Ultimate), so later Ultimates
+ *   come later: E6 alone's second Ultimate moves from cycle 4 to cycle 5; in both Tribbie cases the Ultimates re-time in cycles 2 to 5
+ *   (without the fix: E2 + Tribbie [.., 942651.81, 438045.25, 970200.61, 1340627.86], E6 + Tribbie [.., 733996.94, 31228.74, 1176201.80,
+ *   56951.92]). E0 alone: no change in 5 cycles.
+ * - #4 every Quadrivalent Ascendance stack pays out after the Ultimate: both Tribbie cases (they overflow 9 Slashed Dream), cycles 3 to 5
+ *   (without the fix: E2 + Tribbie [.., 1047178.13, 946628.47, 334012.87], E6 + Tribbie [.., 775888.79, 802169.87, 316762.66]).
+ * - #5 (no knot for a gain clamped at 9), #1 (knot transfer on death: the generic enemies never die), #13, #16: no change here.
  */
 
 const acheronBuild: KernelBuild = {
@@ -141,7 +156,9 @@ describe('Acheron per cycle is unchanged by per-hit pricing', () => {
       // Pioneer alone: [9000.885, 9000.885, 9000.885, 5625.553, 63908.243]; Along alone: [9229.231, 72510.879, 14457.270, 9035.794, 14457.270].
       // Re-pinned 2026-11-15: the hit that applies Along the Passing Shore's Mirage Fizzle already gets its DMG bonus (settled by Smitty in game),
       // so every hit is priced with it; was [7736.715825864165, 65118.68542569704, 12477.35049630593, 7798.344060191204, 12477.35049630593].
-      expected: [9000.8850713153, 66382.85467114818, 13741.519741757063, 8588.449838598164, 13741.519741757063],
+      // Re-pinned 2026-12-10 (framework review-acheron-1308-2026-12 fixes; see the header), was
+      // [9000.8850713153, 66382.85467114818, 13741.519741757063, 8588.449838598164, 13741.519741757063].
+      expected: [20251.991410459428, 71236.26129347838, 13741.519741757063, 8588.449838598164, 13741.519741757063],
     },
     {
       name: 'E6 with the Affinitive Eidolon alone against 3 enemies',
@@ -153,7 +170,8 @@ describe('Acheron per cycle is unchanged by per-hit pricing', () => {
       // Weakness break (K7): cycle 5 was 39786.53780486456, now with one Break DMG hit (see the header).
       // Re-pinned 2026-11-15: the hit that applies Along the Passing Shore's Mirage Fizzle already gets its DMG bonus (settled by Smitty in game),
       // so every hit is priced with it; was [25398.92774981611, 266791.2389769713, 39786.53780486456, 245039.99289891825, 47672.11447928316].
-      expected: [33072.31977917528, 271376.14054173435, 47459.92983422372, 251601.24135623002, 55345.50650864233],
+      // Re-pinned 2026-12-10, was [33072.31977917528, 271376.14054173435, 47459.92983422372, 251601.24135623002, 55345.50650864233].
+      expected: [77017.16069502379, 277009.76413112174, 47459.92983422372, 16949.97494079419, 299769.84802844335],
     },
     {
       name: 'E2 with the Affinitive Eidolon beside Tribbie E1 against 5 enemies',
@@ -177,7 +195,8 @@ describe('Acheron per cycle is unchanged by per-hit pricing', () => {
       // Ultimate comes sooner. Only cycle 5 moved; it was 308839.2669066245.
       // Re-pinned 2026-11-15: the hit that applies Along the Passing Shore's Mirage Fizzle already gets its DMG bonus (settled by Smitty in game),
       // so every hit is priced with it; was [1149081.9975542831, 356614.9391330746, 990961.6572651827, 894334.9762539868, 1276192.8525157706].
-      expected: [1211623.3324326305, 408227.33367409447, 1002224.8034975916, 965674.1287234235, 1305768.1931466397],
+      // Re-pinned 2026-12-10, was [1211623.3324326305, 408227.33367409447, 1002224.8034975916, 965674.1287234235, 1305768.1931466397].
+      expected: [1317701.7833807836, 408227.33367409447, 1076381.0791488923, 970200.6133614139, 315526.8954071506],
     },
     {
       name: 'E6 with the Affinitive Eidolon beside Tribbie E0 against 3 enemies',
@@ -195,7 +214,8 @@ describe('Acheron per cycle is unchanged by per-hit pricing', () => {
       // Ultimate comes sooner. Only cycle 5 moved; it was 275505.7258835326.
       // Re-pinned 2026-11-15: the hit that applies Along the Passing Shore's Mirage Fizzle already gets its DMG bonus (settled by Smitty in game),
       // so every hit is priced with it; was [913328.7246385348, 295126.54774301045, 761531.7946724296, 762665.9727559718, 932103.6220911326].
-      expected: [966045.9244246517, 352045.84316425264, 768380.4465402955, 813299.0700102698, 973360.5610541806],
+      // Re-pinned 2026-12-10, was [966045.9244246517, 352045.84316425264, 768380.4465402955, 813299.0700102698, 973360.5610541806].
+      expected: [1026951.6883079157, 352045.84316425264, 412293.2299434866, 412307.21298424713, 598675.1710360899],
     },
   ]
 

@@ -18,7 +18,7 @@ import type { Kit } from './kit'
 const profile = loadEnemyProfile('generic-moc')
 const noBuild = { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet: '', planarSphere: '', linkRope: '', substatRolls: {} }
 
-/** 1,000 damage per 100% ATK, times 1.18 against a debuffed enemy (her E1). One hit per ability, as Fribbels builds them. */
+/** 1,000 damage per 100% ATK, times 1.18 against a debuffed enemy from E1 (her E1, as Fribbels gates it). One hit per ability, as Fribbels builds them. */
 const kernel: DamageKernel = {
   actionDamage(request) {
     const c = request.attacker.characterConditionals ?? {}
@@ -26,7 +26,7 @@ const kernel: DamageKernel = {
     const multiples = request.attacker.characterId === '1308'
       ? { BASIC: s.basic, SKILL: s.skillMain, ULT: 3 * s.rainblade + 3 * s.knot + s.stygianResurge, FUA: 3.0 + (0.8 * 6) / (request.enemy?.count ?? 1) }
       : { BASIC: 1 }
-    const boost = c.e1EnemyDebuffed ? 1.18 : 1
+    const boost = c.e1EnemyDebuffed && request.attacker.eidolon >= 1 ? 1.18 : 1
     return fakeResult(Object.fromEntries(Object.entries(multiples).map(([ability, scaling]) => [ability, [{ damage: 1000 * scaling * boost, scaling }]])))
   },
 }
@@ -143,6 +143,29 @@ describe('Acheron\'s talent at a chance (K22)', () => {
     act()
     expect(read('slashed_dream')).toBeCloseTo(9, 9)
     expect(battle.member('acheron').instance.actions.ultimate!.canUse()).toBe(true)
+  })
+
+  // Review #5 (2026-12-10): knots follow the Slashed Dream actually gained (`PassiveUltra` `OnAbilityPropertyChange CurrentSpecialSP`,
+  // `Acheron_CheckCurrentSpecialSPChange`); a gain clamped away at 9 only adds Quadrivalent Ascendance (`TriggerClampedChange`).
+  it('a debuff landing at 9 Slashed Dream adds Quadrivalent Ascendance but no knot (review #5)', () => {
+    const { battle, read, knotsOn, act } = setup([acheron(), chancer([{ enemy: 'enemy1', chance: 1 }])], 3)
+    battle.member('acheron').instance.onBattleStart!({ techniques: false })
+    // Red Oni's 5 knots on the primary (enemy2); four debuffs on enemy1 take Slashed Dream from 5 to 9 and put 4 knots there.
+    for (let i = 0; i < 4; i++) act()
+    expect([read('slashed_dream'), knotsOn('enemy1'), knotsOn('enemy2')]).toEqual([9, 4, 5])
+    act()
+    act()
+    expect([read('slashed_dream'), read('quadrivalent_ascendance'), knotsOn('enemy1'), knotsOn('enemy2')]).toEqual([9, 2, 4, 5])
+  })
+
+  it('a gain cut at 9 puts knots only for the part that fit (review #5, expected values)', () => {
+    const { battle, read, knotsOn, act } = setup([acheron(), chancer([{ enemy: 'enemy1', chance: 0.6 }])], 3)
+    battle.member('acheron').instance.onBattleStart!({ techniques: false })
+    // 5 + 6 x 0.6 = 8.6. The seventh 0.6 fits 0.4 (and 0.2 goes to Quadrivalent Ascendance): enemy1's knots 6 x 0.6 + 0.4 = 4.0.
+    for (let i = 0; i < 7; i++) act()
+    expect(read('slashed_dream')).toBeCloseTo(9, 12)
+    expect(read('quadrivalent_ascendance')).toBeCloseTo(0.2, 12)
+    expect(knotsOn('enemy1')).toBeCloseTo(4.0, 12)
   })
 
   it('E1 against an enemy debuffed at chance 0.4: priced in both states and weighted, +18% at 0.4', () => {

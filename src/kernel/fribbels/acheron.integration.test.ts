@@ -122,3 +122,24 @@ describe('Acheron through the real kernel', () => {
     expect(result.downed).toEqual([])
   })
 })
+
+// Review #7 (2026-12-10): the Technique's wave-start hit is AttackType Maze with the plain SkillMaze 200% (no Abyss ratio in its
+// DamagePercentage), so the kit prices it on her Basic ATK request with `nihilityTeammatesBuff` (and `e6UltBuffs`) off. With buffed Silver
+// Wolf and buffed Welt beside her, The Abyss is x1.60 (Trace PointB2 param 1; Fribbels `nihilityTeammateScaling` at 2 Nihility
+// teammates), so the Technique's rate per 100% ATK is the Basic ATK's / 1.60.
+describe('Acheron\'s Technique hit through the real kernel (review #7)', () => {
+  it('The Abyss (x1.60 with two Nihility teammates) is on her Basic ATK and off for the Technique hit', () => {
+    const withTeam = (nihilityTeammatesBuff: boolean): DamageRequest => ({
+      ...request({ nihilityTeammatesBuff }),
+      teammates: [
+        { characterId: '1006b1', lightConeId: '21001', eidolon: 0, superimposition: 5 },
+        { characterId: '1004b1', lightConeId: '23004', eidolon: 0, superimposition: 1 },
+      ],
+    })
+    const rate = (r: DamageRequest) => {
+      const hit = kernel.actionDamage(r).hits.BASIC![0]!
+      return hit.damage / hit.scaling!
+    }
+    expect(rate(withTeam(true)) / rate(withTeam(false))).toBeCloseTo(1.6, 9)
+  })
+})

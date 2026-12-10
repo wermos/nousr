@@ -9,15 +9,46 @@ import type { Kit, KitInstance } from './kit'
  *
  * - No energy. The Ultimate needs 9 Slashed Dream. Points past 9 become Quadrivalent Ascendance
  *   (up to 3), each of which gives 1 Slashed Dream and 1 Crimson Knot back after an Ultimate.
- * - Crimson Knot is a mark on an enemy (not a debuff), up to 9 per enemy.
+ * - Crimson Knot is a mark on an enemy (not a debuff; `AvatarStatusConfig` StatusType Other), with no cap per enemy
+ *   (`MAvatar_Acheron_00_PassiveFlag01` has no MaxLayer; framework review-acheron-1308-2026-12 #13).
  * - Talent: when any action puts a debuff on an enemy, +1 Slashed Dream and 1 Crimson Knot, once per action.
+ *
+ * Decoded from the ability config (`Config/ConfigAbility/Avatar/Avatar_Acheron_00_Ability.json`; framework review
+ * review-acheron-1308-2026-12, fixes 2026-12-10):
+ * - Knots follow the Slashed Dream actually gained (`MAvatar_Acheron_00_PassiveUltra` `OnAbilityPropertyChange CurrentSpecialSP`, template
+ *   `Acheron_CheckCurrentSpecialSPChange`): a gain clamped away at 9 adds no knot, only Quadrivalent Ascendance (#5). The Skill's own
+ *   point, the talent's, E2's, the follow-up's and Quadrivalent Ascendance's all go through it.
+ * - Her own Ultimate does not feed her talent: `OnListenDeBuffAdd` and the knot template are gated on her not holding
+ *   `MAvatar_Acheron_00_Skill03_Special`, which she holds for the whole Ultimate (#3; text: "Crimson Knot cannot be applied to enemies
+ *   during the Ultimate"). So Along the Passing Shore's Mirage Fizzle on her Ultimate's hits gives nothing.
+ * - The Ultimate's All-Type RES -20% is a debuff (`MAvatar_Acheron_00_AllDamageTypeResistance`, `AvatarStatusConfig` 10013082 StatusType
+ *   Debuff) put on every enemy at `Skill03_Phase02` and removed at the end of `Skill34_Phase02` (#2). The kit puts it on as a debuff for
+ *   the whole Ultimate, so her E1, Good Night and Sleep Well and Pioneer Diver count it on every Ultimate hit; the RES itself stays
+ *   priced by Fribbels (`talentResPen` on the ULT action kind), so the modifier carries no stat.
+ * - Quadrivalent Ascendance pays out every stack at once after the Ultimate (`UltraSkillSpareCount_PointB1` `OnDestroy`:
+ *   `ModifySpecialSP + MDF_UltraSkillSpareCount`, its layer count; it removes itself at the Ultimate's settle) (#4).
+ * - A defeated enemy's knots (or one that left the field) go to the enemy with the most knots (talent text; `PassiveFlag01`
+ *   `OnBeingLimbo` / `OnListenCharacterEscape` add them to `Limbo_Count`); with nobody left in the wave they wait and are placed on the
+ *   next wave at its entry (`Acheron_LimboTransfer` at `OnWaveMonster`) or at the next turn start (`OnListenAllowAction`: a Pure Fiction
+ *   respawn, which is not a wave) (#1). A dead Acheron leaves none (`RemoveWhenCasterDead`).
+ * - Technique (`SkillMaze_Acheron_Modifier` `OnEnterBattle`, no wave predicate on the modifier, never removed, so at every wave entry in
+ *   every mode; DESIGN.md "No wave predicate"): one Quadrivalent Ascendance stack (MaxLayer 3) and 200% ATK Lightning to all enemies
+ *   (SkillMaze param 0). Wave 1: no Toughness (the `ByCompareWaveCount Greater 1` check fails: its `FailedTaskList` has no StanceValue).
+ *   Later waves: `Stance_One` = the Technique's `ShowStanceList` [0] = 60 to each enemy, whatever its weaknesses
+ *   (`MAvatar_Acheron_00_SkillMazeWeakType_BUFF` ForceStanceDamage) (#7). The hit is AttackType Maze: dealt with `Battle.techniqueAttack`
+ *   (outside any action) and priced per 100% ATK on her Basic ATK request with The Abyss and E6's "regarded as Ultimate DMG" switched
+ *   off for it (`nihilityTeammatesBuff`, `e6UltBuffs`: the hit's DamagePercentage is the plain SkillMaze value, not multiplied by
+ *   the Abyss ratio). Approximation: a Basic ATK DMG bonus from her gear would apply to it (none in her kit).
+ * - E4's Ultimate DMG vulnerability goes on every enemy that enters combat, also later waves and respawns
+ *   (`Rank04_Listen_OnCharacterCreate`) (#16).
  *
  * Expected-value stacks (DESIGN.md, K22). A debuff that landed with a probability (a random-target hit) gives the talent's
  * Slashed Dream and Crimson Knot at the chance that at least one debuff landed in the action, so Slashed Dream and knots
  * are numbers that can be fractional. The chance is 1 - the product over the debuffed enemies of the chance none landed on
  * each (`actionUsed.debuffChance`; enemies taken as independent, which overstates it slightly when one random hit can
  * only land on one of them; any enemy hit for certain makes it 1). The knot goes to the debuffed enemy with the most knots:
- * the enemies are ranked (the primary wins ties) and each gets the chance that it is debuffed and no higher-ranked one is.
+ * the enemies are ranked (the primary wins ties) and each gets the chance that it is debuffed and no higher-ranked one is,
+ * scaled by the share of the gain that was not clamped at 9.
  * Thresholds that read these numbers are thresholds on an expected value (DESIGN.md, "Known approximations"):
  * - the Ultimate at 9 Slashed Dream is available when the expected Slashed Dream is 9 (within 1e-9): a discrete action
  *   cannot be scaled by a chance, so it waits for the expected value, not for the chance of 9;
@@ -29,10 +60,23 @@ import type { Kit, KitInstance } from './kit'
  * All three are exact whenever the knots are whole numbers, as they are with deterministic debuffs.
  *
  * Who she aims at: the enemy with the most Crimson Knots, which is the primary target unless a
- * teammate's debuff put knots elsewhere (DESIGN.md, K2 and K3).
+ * teammate's debuff put knots elsewhere (DESIGN.md, K2 and K3). Stacks the text puts on "a random enemy" (Red Oni, Quadrivalent
+ * Ascendance, knots carried into a new wave) go on the primary target (K2).
  *
- * Open (DESIGN.md): Thunder Core's +30% is applied from the hit after the Rainblade that grants it.
- * Not modelled: the technique's own 200% ATK hit.
+ * Thunder Core's +30% is applied from the hit after the Rainblade that grants it (DESIGN.md: settled by Smitty in game 2026-11-15,
+ * "the buff icon appears after the slash"). The ability config adds the stack first (`Skill31/32/33_Phase02`: `Acheron_HitFlower`
+ * before `DamageByAttackProperty`; framework review #6), which would put it on the granting Rainblade too: kept as recorded until the
+ * user decides (design question in the fixes report).
+ *
+ * IN-GAME CHECKs (framework review-acheron-1308-2026-12; readings kept):
+ * - IG-1 (data reading, implemented): three Quadrivalent Ascendance stacks all pay out after one Ultimate (Slashed Dream 3 right after).
+ * - IG-2: a teammate's debuffing attack on an enemy without knots right after her Ultimate: the talent's knot is placed first (its
+ *   listener is registered first), so the same attack triggers the Affinitive Eidolon follow-up. The data does not order the talent's
+ *   knot (placed at the ability's settle) against the follow-up's `OnAfterBeingAttacked`.
+ * - IG-5 (data reading, implemented): a debuff landing at 9 Slashed Dream adds no knot.
+ * - Where the talent's knot goes when several enemies are debuffed: the debuffed enemy with the most knots (text). The data's target
+ *   alias (`AcheronPassiveSkillTarget`) draws from the ability's targets, not only the debuffed ones (review #14: the same enemy in
+ *   the usual case).
  *
  * Toughness (K7), internal units from `node tools/gamedata/kit-text.mjs 1308` ("toughness a/b/c": the
  * designated target / every enemy / adjacent): Basic 30/0/0, Skill 60/0/30, each Rainblade 15/15/0, Stygian
@@ -41,15 +85,15 @@ import type { Kit, KitInstance } from './kit'
  * target, which is Fribbels' 35 (`toughnessDmg(35)`, vendor/hsr-optimizer/src/lib/conditionals/character/
  * 1300/Acheron.ts:287) times 3. Her Ultimate ignores weaknesses (talent text); from E6 so do her Basic ATK and
  * Skill. Thunder Core's six hits have no toughness in the game data.
- * IN-GAME CHECK: the Affinitive Eidolon's follow-up. The data lists no toughness for it. Fribbels gives the
- * follow-up `toughnessDmg(10)` (30 here) on its one hit; read as 30 to every enemy on the 300% AoE part and 0 on
- * the bounces, and as following weaknesses (the talent text only names the Ultimate and E6's Basic and Skill).
+ * The Affinitive Eidolon's follow-up, from the data (`ExRank01_Insert_Phase02`; review #9): 30 to every enemy on the 300% AoE part
+ * (`StanceValue 30`), none on the bounces, following weaknesses (no `ForceStanceDamage`; not inside the Ultimate).
  */
 
 const MAX_SLASHED_DREAM = 9
-const MAX_KNOTS = 9
 const MAX_QUADRIVALENT = 3
 const MAX_THUNDER_CORE = 3
+/** Thunder Core lasts 3 turns of hers (PointB3 param 2). */
+const THUNDER_CORE_TURNS = 3
 /** Expected-value stacks (K22) are compared with this tolerance, so a sum that should reach 9 does. */
 const EPSILON = 1e-9
 const THUNDER_CORE_HIT = 0.25
@@ -57,6 +101,8 @@ const THUNDER_CORE_HITS = 6
 const FOLLOW_UP_AOE = 3.0
 const FOLLOW_UP_BOUNCE = 0.8
 const FOLLOW_UP_BOUNCES = 6
+/** The Technique's wave-start hit: 200% ATK to all enemies (Technique 130807 param 0). */
+const TECHNIQUE_ATK = 2.0
 
 /** Toughness per part, internal units (see the header). */
 const TOUGHNESS_BASIC = 30
@@ -66,10 +112,14 @@ const TOUGHNESS_RAINBLADE = 15
 const TOUGHNESS_RAINBLADE_ALL = 15
 const TOUGHNESS_STYGIAN_RESURGE = 15
 const TOUGHNESS_FOLLOW_UP_AOE = 30
+/** The Technique's hit from wave 2 on: `Stance_One`, its `ShowStanceList` [0] (130807 toughness 60/0/0), on each enemy. */
+const TOUGHNESS_TECHNIQUE = 60
 
 const KNOT = 'acheron.crimson_knot'
 const THUNDER_CORE = 'acheron.thunder_core'
 const E4_VULNERABILITY = 'acheron.e4_ultimate_vulnerability'
+/** The Ultimate's All-Type RES reduction, a debuff on every enemy while the Ultimate lasts (priced by Fribbels, so no stat here). */
+const ULTIMATE_RES_DOWN = 'acheron.ultimate_res_down'
 
 /** Ability multipliers by eidolon. E3 raises the Ultimate and Basic ATK, E5 the Skill. */
 export function acheronScalings(eidolon: number) {
@@ -102,10 +152,16 @@ export const Acheron: Kit = {
     let quadrivalent = 0
     /** How much of the follow-up's once-per-turn has been used this turn: 0 to 1 (K21, fractional when it fired at a chance). */
     let followUpUsed = 0
+    /** Knots of enemies that left the field with nobody left to take them (`Limbo_Count`), placed when enemies are back. */
+    let limboKnots = 0
+    /** Her Technique was used before the battle: its effects come at every wave. */
+    let techniqueUsed = false
+    /** True while her Technique's wave-start hit is being priced (The Abyss and E6 do not apply to it). */
+    let techniqueHitting = false
 
     const knots = (enemy: UnitId) => timeline.modifiers.get(enemy, KNOT)?.stacks ?? 0
     const setKnots = (enemy: UnitId, stacks: number) => {
-      if (stacks > EPSILON) timeline.modifiers.apply({ id: KNOT, target: enemy, source: me, stacks: Math.min(MAX_KNOTS, stacks) })
+      if (stacks > EPSILON) timeline.modifiers.apply({ id: KNOT, target: enemy, source: me, stacks })
       else timeline.modifiers.remove(enemy, KNOT)
     }
     /** The enemy with the most knots among the candidates; the primary target wins ties. */
@@ -123,40 +179,95 @@ export const Acheron: Kit = {
       })
     const thunderCore = () => timeline.modifiers.get(me, THUNDER_CORE)?.stacks ?? 0
 
+    /** Adds Slashed Dream up to 9, the rest to Quadrivalent Ascendance (up to 3). Returns the Slashed Dream actually gained. */
     const gainSlashedDream = (n: number) => {
-      const total = slashedDream + n
+      const before = slashedDream
+      const total = before + n
       slashedDream = Math.min(MAX_SLASHED_DREAM, total)
       quadrivalent = Math.min(MAX_QUADRIVALENT, quadrivalent + Math.max(0, total - MAX_SLASHED_DREAM))
+      return slashedDream - before
     }
-    /** One Slashed Dream and one knot on `enemy`, or `amount` of each (an expected value, K22). */
+    /** `amount` Slashed Dream, and a knot on `enemy` for each point actually gained (a gain clamped at 9 adds none). */
     const gainStack = (enemy: UnitId, amount = 1) => {
-      gainSlashedDream(amount)
-      setKnots(enemy, knots(enemy) + amount)
+      const gained = gainSlashedDream(amount)
+      if (gained > EPSILON) setKnots(enemy, knots(enemy) + gained)
+    }
+    /** Knots waiting for an enemy (`Acheron_LimboTransfer`): onto the enemy with the most, once there is one. */
+    const placeLimboKnots = () => {
+      if (limboKnots <= EPSILON || battle.enemies.ids.length === 0) return
+      const target = mostKnotted()
+      setKnots(target, knots(target) + limboKnots)
+      limboKnots = 0
+    }
+
+    /** The Technique's hit at a wave: 200% ATK to all enemies; from wave 2 on with 60 Toughness whatever the weakness. */
+    const techniqueHit = (wave: number) => {
+      techniqueHitting = true
+      try {
+        battle.techniqueAttack({
+          attacker: me,
+          ability: 'BASIC',
+          parts: [{ shape: 'aoe', scaling: TECHNIQUE_ATK, hit: 0, ...(wave > 1 && { toughness: TOUGHNESS_TECHNIQUE, ignoresWeakness: true }) }],
+        }, wave)
+      } finally {
+        techniqueHitting = false
+      }
     }
 
     // Talent: a debuff landing during any action. Once per action, on the debuffed enemy with the most knots, at the chance
-    // that a debuff landed (K22, see the header).
+    // that a debuff landed (K22, see the header). Not during her own Ultimate (`Skill03_Special` gate, #3).
     timeline.bus.on('actionUsed', (action) => {
       if (action.debuffed.length === 0) return
+      if (action.actor === me && action.kind === 'ultimate') return
       let none = 1
       for (const enemy of action.debuffed) none *= 1 - (action.debuffChance[enemy] ?? 0)
       const landed = 1 - none
       if (landed <= EPSILON) return
-      gainSlashedDream(landed)
+      const gained = gainSlashedDream(landed)
+      if (gained <= EPSILON) return
+      // Knots for the points actually gained (#5), shared out as the landing chances say.
+      const share = gained / landed
       let nobodyAhead = 1
       for (const enemy of rankByKnots(action.debuffed)) {
         const chance = action.debuffChance[enemy] ?? 0
-        setKnots(enemy, knots(enemy) + nobodyAhead * chance)
+        setKnots(enemy, knots(enemy) + share * nobodyAhead * chance)
         nobodyAhead *= 1 - chance
       }
     })
 
     timeline.bus.on('turnStart', (turn) => {
+      placeLimboKnots()
       if (turn.unit !== me) return
       followUpUsed = 0
       // E2: at the start of her turn, 1 Slashed Dream and 1 knot on the enemy with the most.
       if (e >= 2) gainStack(mostKnotted())
     })
+
+    // A defeated enemy's knots (or one that left the field) go to the enemy with the most knots, or wait for the next enemies (#1).
+    timeline.bus.on('enemyDefeated', ({ enemy }) => {
+      const held = knots(enemy)
+      if (held <= EPSILON) return
+      timeline.modifiers.remove(enemy, KNOT)
+      if (battle.party.get(me).downed) return
+      limboKnots += held
+      placeLimboKnots()
+    })
+
+    timeline.bus.on('waveStarted', ({ wave }) => {
+      // `OnWaveMonster`: the last wave's knots go to the new wave.
+      placeLimboKnots()
+      if (!techniqueUsed || battle.party.get(me).downed) return
+      // Technique at a later wave: a Quadrivalent Ascendance stack, then 200% ATK with 60 Toughness on every enemy (#7).
+      quadrivalent = Math.min(MAX_QUADRIVALENT, quadrivalent + 1)
+      techniqueHit(wave)
+    })
+
+    // E4: every enemy that enters combat later (a new wave, a respawn, a summon) gets the vulnerability too (#16).
+    if (e >= 4) {
+      timeline.bus.on('unitAdded', ({ unit }) => {
+        if (battle.enemies.known(unit)) timeline.modifiers.apply({ id: E4_VULNERABILITY, target: unit, source: me, debuff: true })
+      })
+    }
 
     // Affinitive Eidolon: after a teammate attacks an enemy that has Crimson Knot. Once per turn of hers.
     if (self.affinitiveEidolon) {
@@ -225,6 +336,8 @@ export const Acheron: Kit = {
           use: () =>
             battle.performAction(me, 'ultimate', 'ultimate', () => {
               slashedDream = 0
+              // The talent's RES reduction: a debuff on every enemy for the whole Ultimate (#2).
+              for (const enemy of battle.enemies.ids) battle.applyDebuff({ id: ULTIMATE_RES_DOWN, target: enemy, source: me })
               for (let blade = 0; blade < 3; blade++) {
                 const target = mostKnotted()
                 const held = knots(target)
@@ -240,7 +353,7 @@ export const Acheron: Kit = {
                   target: me,
                   source: me,
                   stacks: Math.min(MAX_THUNDER_CORE, thunderCore() + Math.min(1, held)),
-                  duration: { turns: 3, tick: 'turnEnd' },
+                  duration: { turns: THUNDER_CORE_TURNS, tick: 'turnEnd' },
                 })
                 const removed = Math.min(3, held)
                 setKnots(target, held - removed)
@@ -268,10 +381,13 @@ export const Acheron: Kit = {
                 ability: 'ULT',
                 parts: [{ shape: 'bounce', scaling: THUNDER_CORE_HIT, hits: THUNDER_CORE_HITS, hit: 0 }],
               })
-              // Quadrivalent Ascendance: after the Ultimate, on a random enemy (the primary target, K2).
-              if (quadrivalent > 0) {
-                quadrivalent -= 1
-                gainStack(battle.primary)
+              // The end of `Skill34_Phase02`: the RES reduction goes.
+              for (const enemy of [...battle.enemies.ids, ...battle.enemies.limbo]) timeline.modifiers.remove(enemy, ULTIMATE_RES_DOWN)
+              // Quadrivalent Ascendance: after the Ultimate every stack pays out at once (#4), its knots on a random enemy (the primary, K2).
+              if (quadrivalent > EPSILON) {
+                const stacks = quadrivalent
+                quadrivalent = 0
+                gainStack(battle.primary, stacks)
               }
             }),
         },
@@ -290,11 +406,12 @@ export const Acheron: Kit = {
           crimsonKnotStacks: 0,
           stygianResurgeHitsOnTarget: 0,
           thunderCoreStacks: thunderCore(),
-          nihilityTeammatesBuff: true,
+          // The Technique's hit is AttackType Maze: not Basic, Skill or Ultimate DMG, so neither The Abyss nor E6 applies to it.
+          nihilityTeammatesBuff: !techniqueHitting,
           // A boolean kernel switch: priced in each debuff state and weighted (K21, `Battle.kernelResult`).
           e1EnemyDebuffed: certain(battle.debuffChance(enemy)),
           e4UltVulnerability: true,
-          e6UltBuffs: true,
+          e6UltBuffs: !techniqueHitting,
         },
       }),
 
@@ -303,10 +420,14 @@ export const Acheron: Kit = {
 
       onBattleStart: ({ techniques }) => {
         // Red Oni: 5 Slashed Dream, and 5 Crimson Knots on a random enemy (the primary target, K2).
-        gainSlashedDream(5)
-        setKnots(battle.primary, 5)
-        // Technique: one stack of Quadrivalent Ascendance at the start of the wave.
-        if (techniques) quadrivalent = Math.min(MAX_QUADRIVALENT, quadrivalent + 1)
+        gainStack(battle.primary, 5)
+        // Technique: one stack of Quadrivalent Ascendance at the start of the wave, and its 200% ATK hit (no Toughness at wave 1)
+        // after every battle-start effect.
+        if (techniques) {
+          techniqueUsed = true
+          quadrivalent = Math.min(MAX_QUADRIVALENT, quadrivalent + 1)
+          battle.insertAtBattleStart(() => techniqueHit(1))
+        }
         // E4: enemies entering combat are inflicted with the Ultimate DMG vulnerability. Fribbels
         // adds the 8% itself; what matters here is that every enemy now counts as debuffed (her
         // E1, and anyone else's "against debuffed enemies"). Not an ability use, so no talent stack.

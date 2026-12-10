@@ -188,6 +188,7 @@ list, ordered by effect on results and with step-by-step procedures, is `docs/in
 | Where | Question | As implemented |
 |---|---|---|
 | Acheron | Does Thunder Core's +30% apply to the Rainblade that grants it? | **Settled by Smitty 2026-11-15: no**, from the next hit on (the buff icon appears after the slash; the text does not say otherwise) |
+| Acheron | (local fork, 2026-12-10, framework review-acheron-1308-2026-12 #6) The ability config adds the Thunder Core stack before the Rainblade's own damage (`Skill31/32/33_Phase02`: `Acheron_HitFlower` first), which would put the +30% on the granting Rainblade too | Kept as settled above (an in-game observation outranks the data); a design question for the user (about 1% of an Ultimate) |
 | Tribbie | E2: one extra Zone instance per instance, or one per attack? | Per instance (Fribbels' reading) |
 | Tribbie | Does the Glass Ball Max HP bonus count her own HP? | **Local fork, 2026-12-06: yes, from the data** (`SKL03_PointB2` sums `MaxHP - HPConvert` over every character, hers included; framework review TB-1). Until then other allies only |
 | Tribbie | Does her Ultimate's own hit get the Zone's damage bonus? | Yes |
@@ -1110,6 +1111,12 @@ the owner's own hits, whoever's ability made them). Used by Silver Wolf LV.999's
 
 **Not modelled yet:** the 200% ATK hit of Acheron's technique (Fribbels has no number for technique damage);
 the technique's Quadrivalent Ascendance stack is modelled.
+**(local fork, 2026-12-10, framework review-acheron-1308-2026-12 #7):** now modelled at every wave (`SkillMaze_Acheron_Modifier`
+`OnEnterBattle`, no wave predicate): a Quadrivalent Ascendance stack and the 200% ATK hit through `Battle.techniqueAttack`, priced per
+100% ATK on her Basic ATK request with The Abyss and E6 switched off for it; no Toughness at wave 1, 60 to every enemy whatever its
+weakness from wave 2 (`src/kits/acheron.ts` header). The same review's fixes: knots of a defeated enemy move to the most-knotted
+enemy (or the next wave), the Ultimate's RES reduction is a debuff for the whole Ultimate, her own Ultimate does not feed her talent,
+Quadrivalent Ascendance pays out every stack, a gain clamped at 9 adds no knot, no 9-knot cap, E4 on later enemies.
 
 **Built so far for step 6:**
 
