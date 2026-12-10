@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Battle, CYRENE_KERNEL_ID } from '../battle/battle'
 import type { BattleSetup, MemberSetup } from '../battle/battle'
+import type { EnemySpec } from '../battle/enemies'
 import type { EngineEvents } from '../engine'
 import { loadEnemyProfile } from '../enemy/profile'
 import { DEATH_FLOWER_MODIFIER, MakeFarewellsMoreBeautiful } from '../equipment/makeFarewellsMoreBeautiful'
@@ -26,6 +27,8 @@ const noBuild = { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet:
 const NW = netherwingId('cas')
 const CAS_HP = 10_000
 const ALLY_HP = 5000
+/** A fight without her Technique starts with 30% of max Newbud (passive OnEnterBattle; Technique 140707 param 3): 0.3 x 34,000. */
+const START_NEWBUD = 10_200
 
 /** Per 100% of the multiple: Basic 1,000; Skill hit 0 1,000 and hit 1 1,500; Breath 2,000; Wings Sweep 3,000. */
 function makeKernel(requests: DamageRequest[] = [], ohb = 0): DamageKernel {
@@ -126,6 +129,8 @@ interface Options {
   cyrene?: number
   ohb?: number
   policy?: Rule[]
+  stage?: BattleSetup['stage']
+  weaknesses?: BattleSetup['weaknesses']
 }
 
 function setup(eidolon = 0, options: Options = {}) {
@@ -137,10 +142,11 @@ function setup(eidolon = 0, options: Options = {}) {
     policy: options.policy ?? members.map((m) => ({ unit: m.key, use: 'basic', when: [] })),
     profile,
     enemyCount: options.enemies ?? 3,
-    weaknesses: 'all',
+    weaknesses: options.weaknesses ?? 'all',
     cycles: options.cycles ?? 1,
     start: { energy: 0, skillPoints: 3, techniques: options.techniques ?? false },
     kernel: makeKernel(requests, options.ohb ?? 0),
+    ...(options.stage !== undefined && { stage: options.stage }),
   }
   const battle = new Battle(arg)
   const dealt: EngineEvents['damageDealt'][] = []
@@ -186,7 +192,8 @@ describe('Basic ATK and Skill', () => {
     expect(t.battle.skillPoints).toBe(sp)
     expect(hp(t, 'cas')).toBeCloseTo(0.7 * CAS_HP, 9)
     expect(hp(t, 'a')).toBeCloseTo(0.7 * ALLY_HP, 9)
-    expect(t.q('newbud')).toBeCloseTo(0.3 * (CAS_HP + 2 * ALLY_HP), 9)
+    // On top of the 30% of max Newbud a fight without her Technique starts with (10,200).
+    expect(t.q('newbud')).toBeCloseTo(START_NEWBUD + 0.3 * (CAS_HP + 2 * ALLY_HP), 9)
     // 50% on the target (the middle of 3 enemies), 30% on each of its 2 neighbours, 1,000 per 100%.
     expect(total(t, 'SKILL')).toBeCloseTo(1000 * (0.5 + 2 * 0.3), 9)
   })
@@ -220,7 +227,7 @@ describe('Newbud', () => {
     const t = setup()
     expect(t.battle.member('cas').instance.actions.ultimate!.canUse()).toBe(false)
     t.battle.party.consumeHp('a', 1000, 'a')
-    expect(t.q('newbud')).toBe(1000)
+    expect(t.q('newbud')).toBe(START_NEWBUD + 1000)
     fillNewbud(t, NEWBUD_MAX * 2)
     expect(t.q('newbud')).toBe(NEWBUD_MAX)
     expect(t.q('newbud_full')).toBe(true)
@@ -248,7 +255,7 @@ describe('Newbud', () => {
     const t = setup()
     expect(hp(t, 'a')).toBe(t.battle.party.get('a').maxHp)
     t.battle.party.heal('a', 500, 'b')
-    expect(t.q('newbud')).toBe(500)
+    expect(t.q('newbud')).toBe(START_NEWBUD + 500)
   })
 
   it('a heal that is part restored and part overheal gives the whole of it, and the 12% cap per ally holds for overheal', () => {
@@ -261,7 +268,7 @@ describe('Newbud', () => {
     // Full-HP allies healed enormously: each gives exactly 12% of the maximum.
     const u = setup()
     for (const id of ['a', 'b']) u.battle.party.heal(id, 1_000_000, 'cas')
-    expect(u.q('newbud')).toBeCloseTo(2 * 0.12 * NEWBUD_MAX, 9)
+    expect(u.q('newbud')).toBeCloseTo(START_NEWBUD + 2 * 0.12 * NEWBUD_MAX, 9)
   })
 })
 
@@ -354,19 +361,31 @@ describe('Ultimate and Netherwing', () => {
     expect(turns.map((a) => a.action)).toEqual(['breath'])
   })
 
-  it('Wings Sweep heals every ally 6% of her Max HP + 800 (times 1 + OHB), converted to Newbud at most 12% each; the Territory is gone', () => {
+  it('Wings Sweep heals every ally 6% of her Max HP + 800 (times 1 + OHB) before the Territory goes, and the heal gives no Newbud (row 2)', () => {
     const t = summoned(0, { ohb: 0.1 })
     // Room to be healed: raise the Max HP (the HP stays at 5,000).
     t.battle.party.setStats('a', { maxHp: 100_000 })
-    const heals: number[] = []
-    t.battle.timeline.bus.on('healed', (h) => { if (h.source === 'cas') heals.push(h.amount) })
+    const heals: { amount: number, territory: boolean }[] = []
+    t.battle.timeline.bus.on('healed', (h) => {
+      if (h.source === 'cas') heals.push({ amount: h.amount, territory: t.battle.timeline.modifiers.has(t.battle.enemies.ids[0]!, TERRITORY_MODIFIER) })
+    })
+    // Newbud when Netherwing's turn starts and when it is removed after Wings Sweep (`Battle.run` gives the battle start's 30%
+    // again: the test's setup already called onBattleStart, so the comparison is within Netherwing's turn).
+    let newbudAtTurn: number | undefined
+    let newbudAtRemoval: number | undefined
+    t.battle.timeline.bus.on('turnStart', (turn) => { if (turn.unit === NW && newbudAtTurn === undefined) newbudAtTurn = t.q('newbud') as number })
+    t.battle.timeline.bus.on('memospriteRemoved', ({ unit }) => { if (unit === NW) newbudAtRemoval = t.q('newbud') as number })
     t.battle.run()
+    // (6% x 10,000 + 800) x 1.1 = 1,540 on each ally; 'a' has room for all of it.
     const heal = (0.06 * CAS_HP + 800) * 1.1
-    // The two other allies have no room (full HP) unless hurt by an enemy; the one with room is healed the whole amount.
-    expect(heals).toContainEqual(expect.closeTo(heal, 6))
+    expect(heals.map((h) => h.amount)).toContainEqual(expect.closeTo(heal, 6))
+    // Skill23_Phase02: HealHP comes before the Territory (Skill03_Field) is removed.
+    expect(heals.every((h) => h.territory)).toBe(true)
     for (const enemy of t.battle.enemies.ids) expect(t.battle.timeline.modifiers.has(enemy, TERRITORY_MODIFIER)).toBe(false)
-    // Newbud rose by the converted heals (three allies, each below its cap).
-    expect(t.q('newbud')).toBeGreaterThan(0)
+    // Netherwing acted first (advanced 100%) and burned to Wings Sweep in that turn; the heal under GoDie converts to nothing
+    // (HealTaxesListen: Netherwing alive with GoDie -> no branch). Before the fix: + 3 x 1,540 = 4,620.
+    expect(newbudAtTurn).toBeDefined()
+    expect(newbudAtRemoval).toBe(newbudAtTurn)
   })
 
   it('E3: Wings Sweep 44%, 6.6% + 880 heal; E5: Breath 26.4 / 30.8 / 37.4%; E6: 9 bounces', () => {
@@ -380,7 +399,16 @@ describe('Ultimate and Netherwing', () => {
 
   it('West Wind: Breath k has min(k, 6) stacks of the turn, which the kernel is told; they are gone at the turn\'s end', () => {
     const t = summoned()
+    // The stacks each Breath is priced with: read at its damage on the first enemy (the layer is added before the hit loop).
+    const atBreath: unknown[] = []
+    t.battle.timeline.bus.on('damageDealt', (d) => {
+      if (d.ability === 'MEMO_SKILL' && d.enemy === t.battle.enemies.ids[0]) {
+        atBreath.push(t.battle.member('cas').instance.attackerState(d.enemy).characterConditionals!.memoDmgStacks)
+      }
+    })
     t.battle.run()
+    // 4 Breaths from full HP (100 -> 75 -> 50 -> 25%, then the finisher): 1, 2, 3, 4 stacks.
+    expect(atBreath).toEqual([1, 2, 3, 4])
     const stacks = t.requests.filter((r) => r.attacker.characterId === '1407').map((r) => r.attacker.characterConditionals!.memoDmgStacks)
     expect(Math.max(...(stacks as number[]))).toBe(4)
     expect(t.battle.member('cas').instance.attackerState(t.battle.enemies.ids[0]!).characterConditionals!.memoDmgStacks).toBe(0)
@@ -422,6 +450,9 @@ describe('Ultimate and Netherwing', () => {
     expect(turns[1]!.hpShare).toBeLessThanOrEqual(0.25 + 1e-9)
     expect(turns[2]!.present).toBe(false)
     expect(turns).toHaveLength(3)
+    // Three turns of its own (LifeTime 3): the third is the finishing Breath, not a Wings Sweep after a 2-turn lifetime.
+    // Turn 2 starts at 25% (no ally lost HP in between): Claw.
+    expect(turns.map((x) => x.action)).toEqual(['breath', 'claw', 'breath'])
     expect(t.dealt.filter((d) => d.ability === 'MEMO_TALENT' && d.enemy === t.battle.enemies.ids[0])).toHaveLength(1)
   })
 
@@ -489,6 +520,219 @@ describe('Ultimate and Netherwing', () => {
   })
 })
 
+describe('Review 2026-12 (review-castorice-1407-2026-12): data over the earlier readings', () => {
+  const atk = profile.attacks[0]!
+  /** A stage enemy that never acts in the test's cycles (SPD 1). */
+  const foe = (name: string, hpValue: number): EnemySpec => ({ profile: { ...profile, id: name, hp: hpValue, spd: 1, pattern: [atk] }, name, rank: 'minion' })
+  /** Two waves: wave 1 three enemies of `w1` HP, wave 2 three that never die. */
+  const twoWaves = (w1: number): BattleSetup['stage'] => ({
+    id: 'two-waves',
+    targeting: 'highest-hp',
+    waves: [[foe('a1', w1), foe('a2', w1), foe('a3', w1)], [foe('b1', 1e12), foe('b2', 1e12), foe('b3', 1e12)]],
+  })
+  const summonedOn = (options: Options, eidolon = 0) => {
+    const t = setup(eidolon, options)
+    fillNewbud(t)
+    use(t, 'cas', 'ultimate')
+    return t
+  }
+  const nwActions = (t: Setup) => t.actions.filter((a) => a.actor === NW).map((a) => a.action)
+
+  it('row 3: a Breath that leaves no enemy ends the turn; Netherwing keeps HP, step, Territory and backup, and gets SPD +100% for 1 turn', () => {
+    // Wave 1: 3 x 100 HP; the first Breath deals 24% x 2,000 = 480 to each, so it clears the wave.
+    const t = summonedOn({ stage: twoWaves(100), cycles: 1 })
+    let afterTurn1: { hp: number, present: boolean, spd: number } | undefined
+    let wave2: { at: number, ids: readonly string[] } | undefined
+    t.battle.timeline.bus.on('waveStarted', ({ enemies, at }) => { wave2 = { at, ids: enemies } })
+    const turnAt: number[] = []
+    t.battle.timeline.bus.on('turnStart', (turn) => { if (turn.unit === NW) turnAt.push(turn.at) })
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.actor !== NW || afterTurn1 !== undefined) return
+      afterTurn1 = {
+        hp: hp(t, NW),
+        present: t.q('netherwing') as boolean,
+        spd: t.battle.timeline.spd(NW),
+      }
+    })
+    t.battle.run()
+    // Turn 1: one Breath (25% of 34,000 paid), then the turn ends: HP 25,500, SPD 165 x (1 + 100%) = 330.
+    expect(afterTurn1).toMatchObject({ hp: 0.75 * NEWBUD_MAX, present: true, spd: 330 })
+    expect(t.battle.enemies.wave).toBe(2)
+    // Its next turn comes a full gauge at 330 SPD after the wave change restarts the bar: 10,000 / 330 = 30.30 AV.
+    expect(turnAt[1]! - wave2!.at).toBeCloseTo(10_000 / 330, 6)
+    // Turn 2 on wave 2: 75 -> 50 -> 25%, then the finisher; the step was kept (28%, 34%, 34%), not restarted at 24%.
+    const onWave2 = t.dealt.filter((d) => d.ability === 'MEMO_SKILL' && d.enemy === wave2!.ids[0])
+    expect(onWave2.map((d) => d.damage / 2000)).toEqual([0.28, 0.34, 0.34].map((x) => expect.closeTo(x, 9)))
+    expect(nwActions(t)).toEqual(['breath', 'breath'])
+    expect(t.q('netherwing')).toBe(false)
+  })
+
+  it('row 3: after the wave is cleared the Territory and the backup stay, and the SPD +100% lasts one Netherwing turn', () => {
+    const t = summonedOn({ kit: makeCastorice({ finishOnTurn: 3 }), stage: twoWaves(100), cycles: 1 })
+    const seen: { turn: number, spd: number }[] = []
+    t.battle.timeline.bus.on('turnStart', (turn) => { if (turn.unit === NW) seen.push({ turn: turn.index, spd: t.battle.timeline.spd(NW) }) })
+    let atWave2: { netherwing: boolean, territory: boolean[], held: number } | undefined
+    t.battle.timeline.bus.on('waveStarted', ({ enemies }) => {
+      // The Territory is a halo on every enemy, the new wave's too; an ally hit for more than its HP is held at 1 (the backup).
+      t.battle.party.takeDamage('a', ALLY_HP + 100, 'enemy')
+      atWave2 = {
+        netherwing: t.q('netherwing') as boolean,
+        territory: enemies.map((id) => t.battle.timeline.modifiers.has(id, TERRITORY_MODIFIER)),
+        held: hp(t, 'a'),
+      }
+    })
+    t.battle.run()
+    expect(atWave2).toEqual({ netherwing: true, territory: [true, true, true], held: 1 })
+    // Hold to turn 3: turn 1 cleared wave 1; turn 2 starts at 330 SPD, and the buff is gone by turn 3 (165).
+    expect(seen.slice(0, 3)).toEqual([{ turn: 1, spd: 165 }, { turn: 2, spd: 330 }, { turn: 3, spd: 165 }])
+  })
+
+  it('row 3: a finisher that leaves no enemy keeps Netherwing at 1 HP into the next wave, and Wings Sweep is its next action', () => {
+    const t = summonedOn({ stage: twoWaves(100), cycles: 1 })
+    // 20% HP: the first launch is the finisher (25% or less, no Ardent Will).
+    t.battle.party.consumeHp(NW, 0.8 * NEWBUD_MAX, 'cas')
+    const state: { hp: number, present: boolean, spd: number }[] = []
+    let wave2: readonly string[] = []
+    t.battle.timeline.bus.on('waveStarted', ({ enemies }) => { wave2 = enemies })
+    t.battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.actor === NW && a.action === 'breath') state.push({ hp: hp(t, NW), present: t.q('netherwing') as boolean, spd: t.battle.timeline.spd(NW) })
+    })
+    t.battle.run()
+    expect(state).toEqual([{ hp: 1, present: true, spd: 330 }])
+    expect(nwActions(t)).toEqual(['breath', 'wings_sweep'])
+    // Wings Sweep lands on wave 2: 6 x 40% x 3,000 over 3 enemies = 2,400 on each.
+    const sweep = t.dealt.filter((d) => d.ability === 'MEMO_TALENT')
+    expect(wave2).toHaveLength(3)
+    expect(sweep.map((d) => d.enemy)).toEqual(wave2)
+    expect(sweep[0]!.damage).toBeCloseTo(3000 * 0.4 * 2, 9)
+    expect(t.q('netherwing')).toBe(false)
+  })
+
+  it('row 3: on its last turn the loop does not stop for an empty field: it goes on to the finisher and Wings Sweep', () => {
+    // Hold to turn 3. Turn 1: 100 -> 75 -> 50 -> 25% (24 + 28 + 34% = 1,720 per enemy); turn 2 at 25%: Claw (40%, 800): 2,520.
+    // Turn 3 (its last) starts with 50% more HP (given at its start): Breath 34% (680) takes the wave (2,800 HP) out at 3,200, and the
+    // loop still launches Breath (50 -> 25%) and the finisher: 3 Breaths in that turn.
+    const t = summonedOn({ kit: makeCastorice({ finishOnTurn: 3 }), stage: twoWaves(2800), cycles: 1 })
+    t.battle.timeline.bus.on('turnStart', (turn) => { if (turn.unit === NW && turn.index === 3) t.battle.party.gainHp(NW, 0.5 * NEWBUD_MAX) })
+    const breathsInTurn: number[] = []
+    let count = 0
+    t.battle.timeline.bus.on('attackResolved', (a) => { if (a.ability === 'MEMO_SKILL') count++ })
+    t.battle.timeline.bus.on('actionUsed', (a) => { if (a.actor === NW) { breathsInTurn.push(count); count = 0 } })
+    t.battle.run()
+    expect(nwActions(t)).toEqual(['breath', 'claw', 'breath'])
+    expect(breathsInTurn).toEqual([3, 1, 3])
+    expect(t.q('netherwing')).toBe(false)
+  })
+
+  it('row 5: a fight without her Technique starts with 30% of max Newbud (10,200); with it, Netherwing and no Newbud', () => {
+    expect(setup().q('newbud')).toBe(0.3 * 34_000)
+    expect(setup(0, { techniques: true }).q('newbud')).toBe(0)
+  })
+
+  it('row 4: E2 advances her 100% at the summoning and Netherwing acts right after her; Ardent Will advances nothing', () => {
+    const t = setup(2)
+    fillNewbud(t)
+    use(t, 'cas', 'ultimate')
+    expect(t.battle.timeline.order().slice(0, 2).map((o) => o.unit)).toEqual(['cas', NW])
+    let herGaugeAfterBreaths: number | undefined
+    t.battle.timeline.bus.on('actionUsed', (a) => { if (a.actor === NW && herGaugeAfterBreaths === undefined) herGaugeAfterBreaths = t.battle.timeline.gauge('cas') })
+    const from = t.actions.length
+    t.battle.run()
+    expect(t.actions.slice(from, from + 2).map((a) => a.actor)).toEqual(['cas', NW])
+    // She acted first (gauge refilled to 10,000); Netherwing acted at once after her (no AV passed), its two Ardent Will moved nothing.
+    expect(herGaugeAfterBreaths).toBeCloseTo(10_000, 6)
+    // The same at the Technique's summoning.
+    const u = setup(2, { techniques: true })
+    expect(u.battle.timeline.order().slice(0, 2).map((o) => o.unit)).toEqual(['cas', NW])
+    // Below E2 Netherwing goes first and she is not advanced.
+    const v = setup(1)
+    fillNewbud(v)
+    use(v, 'cas', 'ultimate')
+    expect(v.battle.timeline.order()[0]!.unit).toBe(NW)
+    expect(v.battle.timeline.gauge('cas')).toBe(10_000)
+  })
+
+  it('row 6: at 25% HP or less an Ardent Will left pays for a normal Breath; the finisher comes only when none is left', () => {
+    const t = setup(2)
+    fillNewbud(t)
+    use(t, 'cas', 'ultimate')
+    t.battle.party.consumeHp(NW, 0.8 * NEWBUD_MAX, 'cas')
+    t.dealt.length = 0
+    t.battle.run()
+    const breaths = t.dealt.filter((d) => d.ability === 'MEMO_SKILL' && d.enemy === t.battle.enemies.ids[0])
+    // Two Breaths paid by Ardent Will at 20% HP (24%, 28%), then the finisher (34%). E1 is on at E2: against a full-HP enemy the
+    // text gives x1, so Fribbels' own x1.2 on Netherwing is divided out.
+    expect(breaths.map((d) => d.damage / 2000)).toEqual([0.24, 0.28, 0.34].map((x) => expect.closeTo(x / 1.2, 9)))
+    expect(t.q('ardent_will')).toBe(0)
+  })
+
+  it('row 8: the finisher pays its cost first: Netherwing is at 1 HP when its damage lands', () => {
+    const t = summonedOn({})
+    const hpAtBreath: number[] = []
+    t.battle.timeline.bus.on('damageDealt', (d) => {
+      if (d.ability === 'MEMO_SKILL' && d.enemy === t.battle.enemies.ids[0]) hpAtBreath.push(hp(t, NW))
+    })
+    t.battle.run()
+    // 34,000 x 75%, 50%, 25%, then 1 HP for the finisher.
+    expect(hpAtBreath).toEqual([25_500, 17_000, 8_500, 1])
+  })
+
+  it('row 10: the backup covers characters only, not another memosprite', () => {
+    const t = summonedOn({})
+    t.battle.addMemosprite({ id: 'a.pet', owner: 'a', name: 'pet', maxHp: 1000, baseAggro: 1, takeTurn: () => {} })
+    t.battle.party.takeDamage('a.pet', 1500, 'enemy')
+    // Not held at 1 HP: it falls, and Netherwing bears nothing (it gains the 1,000 the pet lost, already full).
+    expect(t.battle.isMemosprite('a.pet')).toBe(false)
+    expect(hp(t, NW)).toBe(NEWBUD_MAX)
+  })
+
+  it('row 11: Boneclaw takes 30 toughness from each part (60 in all); at E6 only Netherwing\'s part ignores weakness', () => {
+    const drop = (e: number, weaknesses: BattleSetup['weaknesses']) => {
+      const t = summonedOn({ enemies: 1, weaknesses }, e)
+      const enemy = t.battle.enemies.ids[0]!
+      const before = t.battle.enemies.toughness(enemy)
+      use(t, 'cas', 'skill')
+      return before - t.battle.enemies.toughness(enemy)
+    }
+    expect(drop(0, 'all')).toBeCloseTo(60, 9)
+    expect(drop(0, ['Fire'])).toBe(0)
+    // E6 against an enemy not weak to Quantum: Netherwing's 30 only (before the fix: her 60).
+    expect(drop(6, ['Fire'])).toBeCloseTo(30, 9)
+  })
+
+  it('row 15 (Make Farewells More Beautiful): Netherwing losing HP in her turn gives the Death Flower', () => {
+    const t = setup(0, { lc: true, policy: [
+      { unit: 'cas', use: 'basic', when: [] },
+      { unit: 'a', use: 'basic', when: [] },
+      { unit: 'b', use: 'basic', when: [] },
+    ] })
+    fillNewbud(t)
+    use(t, 'cas', 'ultimate')
+    // Netherwing's own turn far away, so her Basic ATK comes first.
+    t.battle.timeline.delay(NW, 5)
+    t.battle.timeline.bus.on('actionStarted', (a) => { if (a.actor === 'cas') t.battle.party.consumeHp(NW, 100, 'cas') })
+    let flower: boolean | undefined
+    t.battle.timeline.bus.on('actionUsed', (a) => { if (a.actor === 'cas' && flower === undefined) flower = t.battle.timeline.modifiers.has('cas', DEATH_FLOWER_MODIFIER) })
+    t.battle.run()
+    expect(flower).toBe(true)
+  })
+
+  it('M9: a fourth HP loss leaves 3 Talent stacks', () => {
+    const t = setup()
+    use(t, 'cas', 'skill')
+    t.battle.party.consumeHp('b', 10, 'b')
+    expect(t.q('talent_stacks')).toBe(3)
+  })
+
+  it('M7: SPD +40% at exactly 50% of her Max HP, not 1 HP below', () => {
+    const t = setup()
+    t.battle.party.consumeHp('cas', 0.5 * CAS_HP, 'cas')
+    expect(t.battle.timeline.spd('cas')).toBeCloseTo(90 * 1.4, 9)
+    t.battle.party.consumeHp('cas', 1, 'cas')
+    expect(t.battle.timeline.spd('cas')).toBeCloseTo(90, 9)
+  })
+})
+
 describe('E1', () => {
   it('120% below 80% enemy HP and 140% below 50% on Boneclaw (both parts), Breath and Wings Sweep; Fribbels\' own +20% / +40% on Netherwing is divided out', () => {
     const run = (fraction: number) => {
@@ -512,6 +756,11 @@ describe('E1', () => {
     expect(full.damage).toBeCloseTo(300 + 750 / 1.2, 6)
     expect(mid.damage).toBeCloseTo(300 * 1.2 + 750, 6)
     expect(low.damage).toBeCloseTo(300 * 1.4 + 750, 6)
+    // The bands are "80% / 50% of Max HP or lower" (`Avatar_Castorice_SetDamageRatio`: LessEqual): exactly 80% is x1.2, exactly
+    // 50% is x1.4, and 81% is not boosted.
+    expect(run(0.8).damage).toBeCloseTo(300 * 1.2 + 750, 6)
+    expect(run(0.81).damage).toBeCloseTo(300 + 750 / 1.2, 6)
+    expect(run(0.5).damage).toBeCloseTo(300 * 1.4 + 750, 6)
   })
 })
 

@@ -13,7 +13,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Skill (Silence, Wraithfly's Caress): no Skill Point (the text gives none and Fribbels' `skillPointsUsed` is 0). Consumes 30% of every
  *   ally's current HP, 50% (E5: 55%) of her Max HP to one enemy and 30% (33%) to adjacent ones, toughness 60 / 30. With Netherwing on
  *   the field it is Boneclaw, Doomdrake's Embrace instead: consumes 40% of every ally's current HP except Netherwing's, then a Joint
- *   ATK on all enemies, 30% (33%) from her and 50% (55%) from Netherwing, toughness 60 on every enemy (Fribbels' SKILL hits 0 and 1).
+ *   ATK on all enemies, 30% (33%) from her and 50% (55%) from Netherwing, toughness 60 on every enemy, 30 from each part (StanceValue
+ *   0.5 x 60 in Avatar Skill21_Phase02 and Servant Together_Phase01; Fribbels' SKILL hits 0 and 1).
  * - Ultimate (Doomshriek, Dawn's Chime): needs max Newbud, costs it, summons Netherwing (advanced 100%) and deploys the Territory
  *   Lost Netherland (all enemies' All-Type RES -20%, E3: -22%), until Netherwing disappears. Netherwing: SPD 165, Max HP 100% of max
  *   Newbud, aggro 100, untargetable (`UNTARGETABLE_MEMOSPRITES`).
@@ -22,42 +23,64 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   Netherwing is on the field no Newbud is gained, and the HP any ally except Netherwing loses is given to Netherwing as HP.
  * - Contained Dark Tide (trace): after an ally (not Netherwing) is healed, 100% of the healed amount (overheal included) becomes Newbud (Netherwing's HP
  *   while it is on the field), each ally at most 12% of max Newbud, the tally of every ally resetting after any unit takes action.
- * - Inverted Torch (trace): SPD +40% while her HP is at 50% of her Max HP or more (a timeline modifier, Fribbels' `spdBuff`).
+ * - Inverted Torch (trace): SPD +40% while her HP is at 50% of her Max HP or more (a timeline modifier, Fribbels' `spdBuff`). Second
+ *   part: after a Breath that leaves no enemy that can be damaged (all dealt fatal damage or held by an HP lock), on a Netherwing turn
+ *   before its last, the turn ends and Netherwing gets SPD +100% for 1 turn (below, "A wave cleared during the Breath loop").
  * - Where the West Wind Dwells (trace): each Breath Netherwing launches gives its DMG +30%, 6 stacks, until the end of the turn.
- * - Netherwing's talents: Mooncocoon Shrouds the Form (backup, `Party.addBackup`, multiplier 5, covering every ally but itself), Roar
- *   Rumbles the Realm (all allies +10% DMG for 3 turns when it is summoned) and Wings Sweep the Ruins (when it disappears: 6 bounces,
- *   E6: 9, of 40% (E3: 44%) of her Max HP on random enemies, toughness 15 each, and all allies healed 6% (E3: 6.6%) of her Max HP + 800
- *   (880)).
+ * - Netherwing's talents: Mooncocoon Shrouds the Form (backup, `Party.addBackup`, multiplier 5, covering the characters only: the
+ *   game's `MServant_CastoriceServant_HitDamageSplit` halo is on AllLightTeam...RemoveServant, no memosprite), Roar Rumbles the Realm
+ *   (all allies +10% DMG for 3 turns when it is summoned) and Wings Sweep the Ruins (when it disappears: 6 bounces, E6: 9, of 40% (E3:
+ *   44%) of her Max HP on random enemies, toughness 15 each, and all allies healed 6% (E3: 6.6%) of her Max HP + 800 (880)). Wings Sweep
+ *   (Servant Skill23_Phase02 / PassiveInsertAbility_Phase02) puts GoDie on Netherwing first, heals, and only then removes the Territory
+ *   and kills it: Contained Dark Tide's listener converts nothing while Netherwing holds GoDie, so its heal gives no Newbud.
  * - Technique (Wail, Death's Herald): the scenario's `techniques` setting: Netherwing is summoned at the start with 50% of max Newbud
- *   as HP and 40% of every other ally's current HP is consumed (the HP goes to Netherwing like any HP lost). The branch "if Netherwing
- *   is not summoned, 30% of max Newbud" is never taken (the technique always reaches an enemy).
- * - E1: against an enemy at 80% HP or lower her Boneclaw, Netherwing's Breath and its Wings Sweep deal 120% (140% at 50%); E2: after
- *   summoning, 2 Ardent Will (each pays for one Breath's HP and advances her 100%) and the next Boneclaw gives 30% of max Newbud;
- *   E4: healing received +20%; E6: Quantum RES PEN +20%, Netherwing breaks toughness whatever the weakness and Wings Sweep bounces +3.
+ *   as HP and 40% of every other ally's current HP is consumed (the HP goes to Netherwing like any HP lost). Without it (`techniques`
+ *   false) she starts with 30% of max Newbud: the passive's `OnEnterBattle` (priority -80) gives it at wave 1 whenever the Technique's
+ *   summon flag is unset, so with no Technique at all too (data over the text, which puts it under the Technique).
+ * - E1: against an enemy at 80% HP or lower her Boneclaw, Netherwing's Breath and its Wings Sweep deal 120% (140% at 50%); E2: at the
+ *   summoning (Ultimate or Technique) she is advanced 100% and Netherwing is set to act right after her (`SetActionDelayNearTarget`
+ *   After), and she has 2 Ardent Will (each pays for one Breath's HP, no advance) and the next Boneclaw gives 30% of max Newbud;
+ *   E4: healing received +20%; E6: Quantum RES PEN +20%, Netherwing breaks toughness whatever the weakness (its own hits: Breath, Claw,
+ *   Wings Sweep and its Boneclaw part, not hers) and Wings Sweep bounces +3.
  *
  * Netherwing's turn and the Breath loop. A Breath consumes 25% of its Max HP for 24% of her Max HP on all enemies (E5: 26.4%); "in one
  * attack, Breath can be launched repeatedly" with the multiple going to 28% and then 34% and staying there until Netherwing is gone
- * (E5: 30.8%, 37.4%). The text says nothing of when the repetition stops, so it is read as: Netherwing launches Breath again and again
- * for as long as its current HP is above 25% of its Max HP; at 25% or less the launch is the last one: it deals its damage, takes
- * Netherwing down to 1 HP and triggers Wings Sweep's effect (the bounces and the heal), and Netherwing disappears after it (one Wings
- * Sweep in all). That gives 4 Breaths from full HP, 6 with the two Ardent Will, which is the 4 Memosprite Skills before the Memosprite
- * Talent of Fribbels' own combo and the 6 stacks of the trace. Each Ardent Will, while there is one, pays for a launch instead of HP
- * (and advances her by 100%). After 3 turns of its own Netherwing disappears and Wings Sweep triggers; at 0 HP (the backup bearing too
- * much) it does too.
+ * (E5: 30.8%, 37.4%). The data (Servant Skill02/21/22_Phase02 and `Servant_CastoriceServant_BP_OneMore_SkillChange`): every Breath
+ * first pays its cost (LoseHP 25% of Max HP, floor 1; at E2 an Ardent Will instead while there is one), then deals its 10 hits; after
+ * it, a Breath at 25% HP or less is armed as the finisher (BPCost_3), and the next one is offered as a "one more" of the same attack.
+ * So Netherwing launches Breath again and again while its HP is above 25%; at 25% or less with no Ardent Will left the launch is the
+ * finisher (BP_Explode): its cost takes Netherwing down to 1 HP BEFORE its damage, then Wings Sweep's effect (the bounces and the heal)
+ * follows as the next one-more, and Netherwing is gone (one Wings Sweep in all). With an Ardent Will left at 25% or less the launch is
+ * a normal Breath paid by the Ardent Will. That gives 4 Breaths from full HP, 6 with the two Ardent Will, which is the 4 Memosprite
+ * Skills before the Memosprite Talent of Fribbels' own combo and the 6 stacks of the trace. After 3 turns of its own Netherwing
+ * disappears and Wings Sweep triggers; at 0 HP (the backup bearing too much) it does too.
+ *
+ * A wave cleared during the Breath loop (BP_OneMore_SkillChange; review row 3). After each Breath, if no enemy can be damaged
+ * (`ByCheckTargetHPCanBeDamage` on AllDarkTeam.RemoveUnselectable: here `enemies.ids` empty, every enemy dealt fatal damage or held at
+ * an HP lock until the action settles) and it is not Netherwing's last turn (`MServant_CastoriceServant_TiggerKiller` absent), the
+ * turn ends: no further Breath, Netherwing gets SPD +100% for 1 turn (Inverted Torch, `MServant_Castorice_SpeedRatio` lifetime 1, up
+ * for its next turn) and keeps its HP, its Breath step, the Territory and the backup into the next wave. If that Breath was the
+ * finisher, Netherwing stays at 1 HP with the finisher armed and its next action is Wings Sweep (ControlSkill02 = Skill23, Claw
+ * disabled). On its last turn the data offers the next Breath whatever the field holds, so the loop goes on to the finisher (on an
+ * empty field: the engine settles the wave after the whole action; IN-GAME CHECK IG-3 covers when the next wave comes in).
  *
  * Burn or hold (Smitty, 2026-11-15: model both, selectable per scenario; the option is `finishOnTurn`). The game's auto-battle burns:
  * everything on the first turn, as above (finishOnTurn 1, the default). Hold (finishOnTurn 2 or 3): on the turns before the finishing
- * one, Netherwing launches Breath only while its HP is above 25% and stops there, since any launch at 25% or less is the finisher (the
- * text keys it on HP, so Ardent Will does not change that). A turn that starts at 25% or less uses Claw Splits the Veil (40%, E5: 44%,
+ * one, Netherwing launches Breath only while the next launch is not the finisher (HP above 25%, or an Ardent Will left) and stops
+ * there. IN-GAME CHECK IG-4: how a held turn ends in game (Claw appears to be selectable after a Breath on a non-final turn: Claw's
+ * Skill01_Phase02 starts with BP_OneMore_Clean, and Claw is disabled only on the last turn or once the finisher is armed; the kit just
+ * stops after its last Breath above 25%). A turn that starts with only the finisher left uses Claw Splits the Veil (40%, E5: 44%,
  * of her Max HP to all enemies, toughness 30, no HP cost, E1 applies by the text). The HP refilled between its turns (allies' HP loss
  * and healing, Contained Dark Tide) pays for more Breaths, and the Territory and backup stay up longer; the Breath multiple's step is
  * kept across turns by the text, West Wind is not. On the finishing turn it burns. With finishOnTurn at most 3 the 3-turn exit without
  * a finishing Breath is never reached; the code path stays for safety. Claw is priced on Fribbels' MEMO_SKILL hit (the Breath's) at its
  * own multiple: the price is per 100% (K11), and the only other Breath-specific switch, `memoDmgStacks`, is 0 on a Claw turn.
  *
- * Newbud. Her maximum is not in the text ("related to the levels of all characters on the battlefield"): it is NEWBUD_MAX, 34,000, the
- * Netherwing Max HP of Fribbels' Castorice (`Castorice.ts`, `memoBaseHpFlat`). IN-GAME CHECK below. The Ultimate needs it, and it is
- * emptied by the summon. Cyrene's Ode to Life and Death on her (`Battle.cyreneEffect`) lets Newbud overflow to 200%; the Ultimate then
+ * Newbud. Her maximum is not in the text ("related to the levels of all characters on the battlefield"): it is NEWBUD_MAX, 34,000. The
+ * data settles it for Equilibrium Level 5 and up (`Castorice_RefreshMaxSpecialSP`: 5.3125 x 80^2 = 34,000 whatever the team's levels;
+ * below Equilibrium 5, 5.3125 x (highest ally level)^2, never below 2,000), equal to Fribbels' `memoBaseHpFlat`. The Ultimate needs it,
+ * and it is emptied by the summon. What overflows the maximum is clipped (the data keeps it in `CurExtraSpecialSP` and returns it at
+ * the Ultimate times a value set at run time, read as 0 without Cyrene; review row 14). Cyrene's Ode to Life and Death on her (`Battle.cyreneEffect`) lets Newbud overflow to 200%; the Ultimate then
  * consumes the overflow and each 1% of it adds 0.24% (Cyrene E3: 0.26%) to the multiple of every Wings Sweep bounce of that Netherwing,
  * plus 0.48% (0.53%) with 2 enemies or fewer on the field at the summoning (the same numbers Fribbels' `cyreneSpecialEffect` prices,
  * but with the live overflow in place of its fixed 30% assumption: the kit asks for the multiple, the kernel prices per 100%).
@@ -70,40 +93,63 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * threshold, while the text gives 120% / 140% below 80% / 50% for Boneclaw (both parts), Breath and Wings Sweep: the kit asks for the
  * multiple times the text's factor over Fribbels' own, per enemy, so a hit against an enemy above 80% is not boosted.
  *
- * IN-GAME CHECK notes mark the readings Smitty will check in game:
- * - Maximum Newbud (above): 34,000 whatever the levels. Newbud is emptied by the Ultimate.
- * - The Breath loop's stopping rule (above), and that the last launch deals its damage and ends in one Wings Sweep with Netherwing gone.
- * - Each Ardent Will is spent at once on a launch when Netherwing is above 25% HP, and the advance is per Ardent Will used.
- * - The Talent's stacks: one per ally that loses HP, per HP loss (Netherwing's own Breath cost too: "allies lose HP"), refreshing the
- *   3 turns, counted on her own turns; the stack is already there for the hit that follows the HP she consumes; the stacks are one
- *   set for her and Netherwing. The expected-value engine gives every enemy attack a loss to each ally it hits, each one a stack.
+ * Settled by the game data (review-castorice-1407-2026-12, framework; the ability configs `Avatar_Castorice_00_Ability.json` and
+ * `Servant_CastoriceServant_00_Ability.json`), each still with an in-game confirmation proposed:
+ * - Maximum Newbud: 34,000 at Equilibrium 5 and up (above). Newbud is emptied by the Ultimate.
+ * - The Breath loop (above): the cost before the hits for every Breath, the finisher included; Ardent Will before the finisher.
+ * - A wave cleared during the Breath loop (above). IN-GAME CHECK IG-3: in a multi-wave MoC stage, a Netherwing turn whose first Breath
+ *   kills the last enemy of a wave: does the turn end at once, Netherwing keep its HP and stay into the next wave, and act sooner
+ *   (SPD +100%)? Also on its last turn: does the loop go on (and when does the next wave come in)?
+ * - Wings Sweep's heal gives no Newbud (above). IN-GAME CHECK IG-1: Netherwing finishes (Wings Sweep) with every ally at full HP and
+ *   no other HP change before the next action; read the Newbud bar right after the heal numbers. Data: 0%. Before this fix: ~12-15%.
+ * - No Technique: 30% of max Newbud at the start (above). IN-GAME CHECK IG-2: enter a fight without her Technique; read the Newbud bar
+ *   before anyone acts. Data: 30%.
+ * - E2: the advance at the summoning, her first, Netherwing right after (no in-game check possible on an E0 account).
+ * - E2: Ardent Will and the +30% Newbud are given at each summoning (the technique's too: SkillMazeInLevel sets the count and
+ *   `MAvatar_Castorice_00_Rank02_Check` as the Ultimate does); a Boneclaw that never comes loses the Newbud.
+ * - Boneclaw: 30 toughness from each part; at E6 only Netherwing's part ignores weakness.
+ * - The backup covers characters only.
+ *
+ * IN-GAME CHECK notes mark the readings the data does not settle:
+ * - The Talent's stacks: one per ally that loses HP, per HP loss (Netherwing's own Breath cost too: "allies lose HP"; the data's
+ *   `MDF_Castorice_AttackFlag` is never set, so every loss counts), refreshing the 3 turns, counted on her own turns; the stack is
+ *   already there for the hit that follows the HP she consumes. The data gives her and Netherwing each their own modifier (lifetime 3,
+ *   counted on each one's turns; the Ultimate copies hers onto Netherwing); the kit keeps one set, counted on her turns and read for
+ *   Netherwing's hits too (review row 9: refreshed by almost every action, so rarely visible). The expected-value engine gives every
+ *   enemy attack a loss to each ally it hits, each one a stack.
  * - Skill / Boneclaw HP costs take 30% / 40% of the current HP of memosprites too (Robin's Songbirds): "all allies". The cost never
  *   asks for more than the ally has (30% / 40% of current HP), so the "down to 1" clause and Netherwing bearing a shortfall at 500% do
  *   not arise; the kit asks for at most (current HP - 1).
- * - West Wind: the stack a Breath gives is already there for that Breath (Breath k has min(k, 6) stacks).
- * - Boneclaw's toughness 60 is Castorice's part's; at E6 it ignores weakness (the Joint ATK is Netherwing's attack too).
+ * - West Wind: the stack a Breath gives is already there for that Breath (Breath k has min(k, 6) stacks; the data adds the layer
+ *   before the hit loop).
  * - Roar Rumbles the Realm: the +10% DMG is given to every ally and every memosprite on the field, Netherwing included, each counting
  *   its own turns (3); a memosprite that arrives later does not have it.
- * - E2: Ardent Will and the +30% Newbud are given at each summoning (the technique's too); a Boneclaw that never comes loses the Newbud.
  * - E4's +20% healing received is added to her Outgoing Healing Boost for HER Wings Sweep heal only; the Wings Sweep heal has no Fribbels
  *   hit, so it is (6% of her Max HP + 800) x (1 + Outgoing Healing Boost + 20% at E4), her Max HP being the kernel's in-combat HP.
+ *   IN-GAME CHECK IG-5 (review row 13): the heal is cast by Netherwing (`HealByBaseValue` on its summoner's Max HP); whether HER Outgoing
+ *   Healing Boost applies is not in the data.
  * - Territory: a marker modifier on every enemy while Netherwing is on the field (not a debuff for the debuff counts); the RES PEN
  *   itself reaches allies' prices through `memospriteActive`.
  * - The Netherwing HP given from allies' HP loss and from healing is not a heal (`Party.gainHp`, no `healed` event), so effects that
  *   react to healing (Robin Summeretto's Vibes, Gentle Rain, Contained Dark Tide itself) do not see it.
  * - Contained Dark Tide converts the whole heal, overheal included (`amount + overheal` of the `healed` event), at most 12% of max Newbud
  *   per ally per action. Settled by Smitty in game, 2026-11-15 (Newbud 47% to 63% from Hyacine's Ultimate on 3 full-HP allies).
- * - Hold mode: Claw Splits the Veil is what Netherwing does on a held turn with no HP above 25%.
+ * - Hold mode (IG-4 above): the kit ends a held turn after its last Breath that is not the finisher, and uses Claw Splits the Veil on a
+ *   held turn that starts with only the finisher left.
  *
  * NOT MODELLED:
  * - E4 +20% healing received for heals other kits give (`Party.heal` has no incoming-healing hook).
- * - Inverted Torch's second part (Netherwing SPD +100% after a Breath that leaves all enemies at 0 HP: enemies never die here, S6).
- * - Wings Sweep's "restores HP" counts as a heal from her for Newbud (the tally is the same as any heal).
- * - The Technique's Newbud branch when Netherwing is not summoned, and the Netherveil state.
+ * - The Netherveil state (overworld).
  * - The Quantum Weakness Break effect at E6 beyond what `Battle.attack` does for any Quantum break.
+ * - Each Breath is 10 hits in the data (`CastoriceBPLoopMax` 10, `HitSplitRatio` 1/10); the kit gives one part per enemy, so the opt-in
+ *   Monte Carlo draws one crit per Breath instead of 10 (expected value unchanged; a part has no in-game hit count, review row 12).
+ * - An enemy held at an HP floor while staying on the field (a barrier's floor) does not end the Breath loop as "HP cannot be reduced
+ *   further"; only enemies off the field (fatal damage, an HP lock at a phase change) do.
+ * - The account-wide passive "Sanctuary of Mooncocoon" (an engine primitive elsewhere); the backup runs first: it holds a covered ally
+ *   at 1 HP inside the one HP-loss path, so no hit downs a character while Netherwing is up.
  */
 
-/** IN-GAME CHECK: see the header. Fribbels' value for Netherwing's Max HP (`Castorice.ts`). */
+/** Settled by the data at Equilibrium 5+ (`Castorice_RefreshMaxSpecialSP`, see the header); Fribbels' `memoBaseHpFlat` too. */
 export const NEWBUD_MAX = 34000
 
 const NETHERWING_SPD = 165
@@ -122,6 +168,10 @@ const SKILL_HP_SHARE = 0.3
 const BONECLAW_HP_SHARE = 0.4
 const TECHNIQUE_HP_SHARE = 0.4
 const TECHNIQUE_NETHERWING_HP = 0.5
+/** Technique 140707 param 3: Newbud at the first wave's entry when the Technique did not summon Netherwing (passive `OnEnterBattle`). */
+const NO_SUMMON_NEWBUD = 0.3
+/** Inverted Torch (B2) param 3: Netherwing's SPD +100% for 1 turn after a Breath that leaves no enemy to damage. */
+const WAVE_CLEAR_SPD = 1
 const E2_NEWBUD = 0.3
 const ARDENT_WILL = 2
 const MAX_BREATHS = 50
@@ -130,6 +180,8 @@ const EPSILON = 1e-9
 const TOUGHNESS_BASIC = 30
 const TOUGHNESS_SKILL = 60
 const TOUGHNESS_SKILL_ADJACENT = 30
+/** Each of Boneclaw's two parts: StanceValue 0.5 x the pair's 60 (Avatar Skill21_Phase02, Servant Together_Phase01). */
+const TOUGHNESS_BONECLAW_PART = 30
 const TOUGHNESS_BREATH = 30
 const TOUGHNESS_BOUNCE = 15
 
@@ -137,6 +189,8 @@ export const TALENT_MODIFIER = 'castorice.talent_dmg'
 export const TEAM_DMG_MODIFIER = 'castorice.team_dmg'
 export const TERRITORY_MODIFIER = 'castorice.territory'
 export const SPD_MODIFIER = 'castorice.inverted_torch'
+/** Inverted Torch's second part, on Netherwing (the game's `MServant_Castorice_SpeedRatio`). */
+export const NETHERWING_SPD_MODIFIER = 'castorice.netherwing_spd'
 export const netherwingId = (me: string): UnitId => `${me}.netherwing`
 
 /** Ability numbers by eidolon (the in-game Lv6 / Lv7 and Lv10 / Lv12 lines). */
@@ -211,6 +265,13 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
       /** Extra multiple on each Wings Sweep bounce from Cyrene's overflow, set at the summoning. */
       let cyreneBonus = 0
       let disappearing = false
+      /**
+       * The finisher was launched and Netherwing stays at 1 HP (the game's `MServant_CastoriceServant_BP_Explode` kept): a finisher
+       * that left no enemy to damage on a turn before its last. Its next action is Wings Sweep (ControlSkill02 = Skill23).
+       */
+      let armed = false
+      /** Wings Sweep in progress (the game's `MServant_CastoriceServant_GoDie`): a heal now converts to nothing. */
+      let goDie = false
       /** Per ally, the HP converted to Newbud so far (Contained Dark Tide's 12% cap). */
       const converted = new Map<UnitId, number>()
 
@@ -270,7 +331,9 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
         if (unit === me) syncSpd()
         // The whole heal counts, overheal included (settled by Smitty in game, 2026-11-15), up to the per-ally cap.
         const healed = amount + overheal
-        if (unit === nw || !battle.isAlly(unit) || !(healed > 0)) return
+        // While Netherwing carries GoDie (its Wings Sweep) the trace's listener converts nothing: no Netherwing HP and no Newbud
+        // (`MAvatar_Castorice_00_PointB1_HealTaxesListen`: Netherwing alive with its passive, GoDie present -> no branch).
+        if (goDie || unit === nw || !battle.isAlly(unit) || !(healed > 0)) return
         const take = Math.min(healed, CONVERSION_CAP * NEWBUD_MAX - (converted.get(unit) ?? 0))
         if (!(take > 0)) return
         converted.set(unit, (converted.get(unit) ?? 0) + take)
@@ -305,8 +368,12 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
         battle.attack({ attacker: me, ability: 'MEMO_SKILL', parts: perEnemy(0, base, true, { toughness: TOUGHNESS_BREATH }) })
       }
 
-      /** Wings Sweep: the bounces, then Netherwing is gone and the heal goes to every ally. */
+      /**
+       * Wings Sweep (Servant Skill23_Phase02 / PassiveInsertAbility_Phase02): GoDie first, the bounces, the heal to every ally (while
+       * Netherwing still holds GoDie, so it converts to nothing), then the Territory goes and Netherwing is gone.
+       */
       const wingsSweep = () => {
+        goDie = true
         const ids = battle.enemies.ids
         const n = s.bounces
         const bounce = s.wings + cyreneBonus
@@ -323,15 +390,18 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
             random: { hits: n, chance: 1 / ids.length, group: 'wings' },
           })),
         })
+        if (!party.get(me).downed) {
+          const stats = battle.combatStats(me)
+          const heal = (s.healShare * stats.HP + s.healFlat) * (1 + stats.OHB + (e >= 4 ? 0.2 : 0))
+          for (const id of allies()) party.heal(id, heal, me)
+        }
         endField()
-        if (party.get(me).downed) return
-        const stats = battle.combatStats(me)
-        const heal = (s.healShare * stats.HP + s.healFlat) * (1 + stats.OHB + (e >= 4 ? 0.2 : 0))
-        for (const id of allies()) party.heal(id, heal, me)
       }
 
       /** Netherwing leaves the field: its rules, the Territory and what it gave. Safe to call twice. */
       function endField(): void {
+        goDie = false
+        armed = false
         if (!present) return
         present = false
         party.removeBackup(`${me}.backup`)
@@ -356,6 +426,12 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
           disappearing = false
         }
       }
+
+      // The Territory (`MAvatar_Castorice_00_Skill03_Field`) is a halo on all enemies: a new wave's enemies are inside it too.
+      timeline.bus.on('waveStarted', ({ enemies }) => {
+        if (!present) return
+        for (const enemy of enemies) modifiers.apply({ id: TERRITORY_MODIFIER, target: enemy, source: me })
+      })
 
       timeline.bus.on('memospriteRemoved', ({ unit, reason }) => {
         if (unit !== nw || disappearing || !present) return
@@ -389,8 +465,18 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
         nwTurns = 0
         launches = 0
         westWind = 0
+        armed = false
+        goDie = false
+        if (e >= 2 && !party.get(me).downed && timeline.has(me)) {
+          // E2 (Skill03_Phase02 / SkillMazeInLevel, ByRankActivated): she is advanced 100% and Netherwing is set right AFTER her
+          // (`SetActionDelayNearTarget ... NearType After`). Its advance below is a later ability than hers (timeline tie rule).
+          timeline.advance(me, 1)
+          timeline.newAdvanceGroup()
+        }
         timeline.advance(nw, 1)
-        party.addBackup({ id: `${me}.backup`, by: nw, multiplier: 5, covers: (id) => id !== nw, active: () => present })
+        // Mooncocoon Shrouds the Form: `MServant_CastoriceServant_HitDamageSplit` is a halo on
+        // AllLightTeamWithAllLightTeamUnselectable.RemoveBattleEvent.RemoveServant: characters only, no memosprite (review row 10).
+        party.addBackup({ id: `${me}.backup`, by: nw, multiplier: 5, covers: (id) => battle.isCharacter(id), active: () => present })
         for (const enemy of enemies) modifiers.apply({ id: TERRITORY_MODIFIER, target: enemy, source: me })
         // Roar Rumbles the Realm: every ally and memosprite on the field, each counting its own turns.
         for (const member of battle.members) {
@@ -405,42 +491,67 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
         }
       }
 
+      /** No enemy left that can be damaged: all dealt fatal damage or held by an HP lock (both leave `enemies.ids` until settled). */
+      const fieldCleared = () => battle.enemies.ids.length === 0
+
+      /** Inverted Torch's second part: Netherwing's SPD +100% for 1 turn (lifetime 1, applied in its own turn: up for its next one). */
+      const waveClearedSpd = () =>
+        modifiers.apply({ id: NETHERWING_SPD_MODIFIER, target: nw, source: me, spdPct: WAVE_CLEAR_SPD, duration: { turns: 1, tick: 'turnEnd' } })
+
       function netherwingTurn(): void {
         if (!present) return
         nwTurns += 1
         westWind = 0
+        // Its last turn: LifeTime destroyed at the turn start, TiggerKiller added (Claw disabled, Breath repeats to the finisher).
+        const final = nwTurns >= NETHERWING_TURNS
+        if (armed) {
+          // The finisher already went off on an earlier turn that left no enemy (see the header): Wings Sweep is the action.
+          battle.performAction(nw, 'wings_sweep', 'skill', () => disappear(true))
+          return
+        }
         const holding = nwTurns < finishOnTurn
         const atFloor = () => party.get(nw).hp <= BREATH_COST_SHARE * party.get(nw).maxHp + EPSILON
-        if (holding && atFloor()) {
-          // Holding with no HP above the finisher: any Breath now would be the finisher (the text keys it on HP, so Ardent Will does not
-          // change that). Claw Splits the Veil instead (no HP cost; E1 applies by the text).
+        // The Breath becomes the finisher (BP_Explode) at 25% HP or less only with no Ardent Will left (`Castorice_Rank02_Count` <= 0).
+        const finisherNext = () => atFloor() && ardent <= 0
+        if (holding && finisherNext()) {
+          // Holding with no launch left above the finisher: Claw Splits the Veil instead (no HP cost; E1 applies by the text).
           battle.performAction(nw, 'claw', 'skill', () => {
             battle.attack({ attacker: me, ability: 'MEMO_SKILL', parts: perEnemy(0, s.claw, true, { toughness: TOUGHNESS_BREATH }) })
           })
-          if (present && nwTurns >= NETHERWING_TURNS) disappear(false)
+          if (present && final) disappear(false)
           return
         }
         battle.performAction(nw, 'breath', 'skill', () => {
           for (let i = 0; ; i++) {
             if (i >= MAX_BREATHS) throw new Error(`${me}'s Netherwing launched ${MAX_BREATHS} Breaths in one turn: the loop does not stop`)
-            const her = party.get(nw)
-            if (atFloor()) {
+            if (finisherNext()) {
               // Holding: stop above the finisher and keep the HP for a later turn.
               if (holding) return
-              // The last launch: its damage, then Netherwing down to 1 HP and Wings Sweep's effect, and it is gone.
-              launchBreath()
+              // The finisher: its cost first (LoseHP before the hit loop, floor 1: down to 1 HP), then its damage.
               party.consumeHp(nw, party.get(nw).hp - 1, me)
+              launchBreath()
+              if (!final && fieldCleared()) {
+                // BP_OneMore_SkillChange: no enemy to damage and not the last turn: the turn ends, BP_Explode stays (Wings Sweep next).
+                armed = true
+                waveClearedSpd()
+                return
+              }
+              // Wings Sweep as the one-more of the same attack, and it is gone.
               disappear(true)
               return
             }
-            if (ardent > 0) {
-              ardent -= 1
-              if (!party.get(me).downed && timeline.has(me)) timeline.advance(me, 1)
-            } else party.consumeHp(nw, BREATH_COST_SHARE * her.maxHp, me)
+            // E2: an Ardent Will pays instead of HP (no advance here: she was advanced at the summoning).
+            if (ardent > 0) ardent -= 1
+            else party.consumeHp(nw, BREATH_COST_SHARE * party.get(nw).maxHp, me)
             launchBreath()
+            if (!final && fieldCleared()) {
+              // The turn ends; Netherwing keeps its HP, Breath step, Territory and backup into the next wave.
+              waveClearedSpd()
+              return
+            }
           }
         })
-        if (present && nwTurns >= NETHERWING_TURNS) disappear(false)
+        if (present && final) disappear(false)
         westWind = 0
       }
 
@@ -499,13 +610,11 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
                 battle.attack({
                   attacker: me,
                   ability: 'SKILL',
+                  // Each part 30 toughness (60 in all); at E6 only Netherwing's part ignores weakness (ForceStanceDamage is added to
+                  // Netherwing in Together_Phase01). E1 applies to both parts by the text; Fribbels prices Netherwing's part only.
                   parts: [
-                    ...perEnemy(0, s.boneclawCastorice, false, { toughness: TOUGHNESS_SKILL }).map((p) => ({
-                      ...p,
-                      ...(e >= 6 && { ignoresWeakness: true }),
-                      // E1 applies to both parts of Boneclaw by the text; Fribbels prices Netherwing's part only.
-                    })),
-                    ...perEnemy(1, s.boneclawNetherwing, true),
+                    ...perEnemy(0, s.boneclawCastorice, false, { toughness: TOUGHNESS_BONECLAW_PART }),
+                    ...perEnemy(1, s.boneclawNetherwing, true, { toughness: TOUGHNESS_BONECLAW_PART }),
                   ],
                 })
               })
@@ -559,7 +668,11 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
 
         onBattleStart: ({ techniques }) => {
           syncSpd()
-          if (!techniques) return
+          if (!techniques) {
+            // Passive `OnEnterBattle` (priority -80): Technique's summon flag unset and wave 1 -> Newbud + 30% of max (param 3 of 140707).
+            gainNewbud(NO_SUMMON_NEWBUD * NEWBUD_MAX)
+            return
+          }
           // Wail, Death's Herald: Netherwing with half of max Newbud as HP, then 40% of every other ally's current HP is consumed.
           summon(TECHNIQUE_NETHERWING_HP, 0)
           consumeShare(TECHNIQUE_HP_SHARE, allies())
