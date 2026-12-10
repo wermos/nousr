@@ -67,6 +67,20 @@ describe('Acheron through the real kernel', () => {
     }
   })
 
+  it('each damage hit carries the CRIT Rate and CRIT DMG it was priced with (for crit draws); Break has none', () => {
+    const base = kernel.actionDamage(request({}))
+    const moreCrit = kernel.actionDamage({ ...request({}), build: { ...build, substatRolls: { ...build.substatRolls, [Stats.CR]: 15 } } })
+    expect(base.hits.BREAK![0]!.crit).toBeUndefined()
+    const c1 = base.hits.BASIC![0]!.crit!
+    const c2 = moreCrit.hits.BASIC![0]!.crit!
+    expect(c1.rate).toBeGreaterThan(0)
+    expect(c2.rate).toBeGreaterThan(c1.rate)
+    expect(c2.dmg).toBeCloseTo(c1.dmg, 12)
+    // Only CRIT Rate changed, so the expected damage moves by the ratio of expected crit multipliers rate (1 + dmg) + 1 - rate.
+    const m = (c: { rate: number, dmg: number }) => c.rate * (1 + c.dmg) + 1 - c.rate
+    expect(moreCrit.hits.BASIC![0]!.damage / base.hits.BASIC![0]!.damage).toBeCloseTo(m(c2) / m(c1), 9)
+  })
+
   it('a solo battle: the Skill matches Fribbels, and the Ultimate sits between no Thunder Core and full Thunder Core', () => {
     const battle = new Battle({
       members: [{

@@ -17,7 +17,7 @@ import { BREAK_BASE_DELAY, ENTANGLEMENT_DELAY, Enemies, IMPRISONMENT_DELAY, IMPR
 import type { EnemyReport, EnemySpec, TargetStrategy } from './enemies'
 import { type BigHelp, bigHelpInjectedBuffs } from '../stage/mechanics'
 import { AHA_ID, Elation } from './elation'
-import { drawBounces, drawEvenly, RandomDraws, realizeRandomGroups } from './randomDraws'
+import { drawBounces, drawCritFactor, drawEvenly, RandomDraws, realizeRandomGroups } from './randomDraws'
 import { EnemyMechanics } from './enemyMechanics'
 import { BASE_AGGRO, Party, removeDownedFromTimeline } from './party'
 
@@ -339,7 +339,16 @@ export interface BattleSetup {
    * The Monte Carlo option (local fork, 2026-12-09; DESIGN.md "Random targets on crowds"): random enemy targets are drawn with this
    * seed instead of split by their chance. Left out: expected value, unchanged.
    */
-  random?: { seed: number }
+  random?: {
+    seed: number
+    /**
+     * Also draw each damage hit's crit from the CRIT Rate the kernel priced it with (`HitResult.crit`; local fork 2026-12-10, DESIGN.md
+     * "Crits and enemy targets drawn"). Off: crits stay expected value, as in the random-targets option alone.
+     */
+    crits?: boolean
+    /** Also draw which ally an enemy's attack lands on, by aggro (`Enemies.drawAllyTargets`). Off: every ally takes its share. */
+    allyTargets?: boolean
+  }
 }
 
 /**
@@ -611,6 +620,12 @@ export class Battle {
     this.enemies = setup.stage === undefined
       ? new Enemies(this.timeline, this.party, setup.profile, setup.enemyCount)
       : new Enemies(this.timeline, this.party, setup.profile, setup.enemyCount, { waves: setup.stage.waves, targeting: setup.stage.targeting })
+    if (this.random !== undefined && setup.random?.allyTargets === true) this.enemies.drawAllyTargets(this.random)
+    // `<member>.ultimates_this_wave` (policy quantity): counted per actor, restarted at each new wave.
+    this.timeline.bus.on('actionUsed', (e) => {
+      if (e.kind === 'ultimate') this.ultimatesThisWave.set(e.actor, (this.ultimatesThisWave.get(e.actor) ?? 0) + 1)
+    })
+    this.timeline.bus.on('waveStarted', () => this.ultimatesThisWave.clear())
     removeDownedFromTimeline(this.timeline)
     // Memory of Chaos (a plain stage, no mode module): a new wave starts the action order and the cycle in progress over. Every
     // unit's gauge is full again and the cycle ends one full cycle (150 AV in the first) after the wave appears; the cycle number
@@ -1458,6 +1473,8 @@ export class Battle {
   }
 
   private attackSpecInProgress: AttackSpec | undefined
+  /** Per actor: Ultimates used since the current wave began (`<member>.ultimates_this_wave`). */
+  private readonly ultimatesThisWave = new Map<UnitId, number>()
 
   /**
    * The `Battle.attack` call being resolved (its attacker, ability and parts, read-only), undefined outside one. For an equipment module
@@ -1479,6 +1496,8 @@ export class Battle {
     /** Per enemy: the multiple each kernel hit is asked for, plain and with a debuff-state weight (`HitPart.worldWeight`). */
     interface Asked { plain: number, weighted: Array<{ scaling: number, weight: () => number }> }
     const multiples = new Map<UnitId, Map<number, Asked>>()
+    /** Per enemy and kernel hit: how many in-game hits the parts stand for (a bounce's landed hits; 1 per other part), for crit draws. */
+    const hitCounts = new Map<UnitId, Map<number, number>>()
     /** Enemies a deterministic part reaches. */
     const certain = new Set<UnitId>()
     /** Random-target groups (K17): per group, the hits it stands for and each enemy's chance per hit. */
@@ -1489,6 +1508,7 @@ export class Battle {
       scaling: number,
       random?: { hits: number, chance: number, group?: string },
       weight?: () => number,
+      count = 1,
     ) => {
       // Fail fast (user, 2026-12-08; framework ledger 112): a NaN, infinite or negative multiple is a kit bug, never "no damage".
       if (!Number.isFinite(scaling) || scaling < 0) {
@@ -1501,6 +1521,9 @@ export class Battle {
       else asked.weighted.push({ scaling, weight })
       byHit.set(hit, asked)
       multiples.set(enemy, byHit)
+      const counts = hitCounts.get(enemy) ?? new Map<number, number>()
+      counts.set(hit, (counts.get(hit) ?? 0) + count)
+      hitCounts.set(enemy, counts)
       if (random === undefined) {
         certain.add(enemy)
         return
@@ -1545,7 +1568,7 @@ export class Battle {
             const landed = drawEvenly(part.hits, ids.length, this.random)
             bounceHits.set(part, new Map(ids.map((enemy, i) => [enemy, landed[i]!])))
             ids.forEach((enemy, i) => {
-              if (landed[i]! > 0) add(enemy, part.hit, part.scaling * landed[i]!, undefined, part.worldWeight)
+              if (landed[i]! > 0) add(enemy, part.hit, part.scaling * landed[i]!, undefined, part.worldWeight, landed[i]!)
             })
             break
           }
@@ -1576,13 +1599,15 @@ export class Battle {
       return p
     }
     /** One enemy's damage and scaling for the multiples asked of each kernel hit. */
-    const priceAsked = (enemy: UnitId, byHit: ReadonlyMap<number, Asked>): { damage: number, scaling: number } => {
+    const priceAsked = (enemy: UnitId, byHit: ReadonlyMap<number, Asked>, critFactor?: (index: number) => number): { damage: number, scaling: number } => {
       const { worlds, hits } = priced(enemy)
       let scaling = 0
       let damage = 0
       for (const [index, asked] of byHit) {
+        // The Monte Carlo option's crit draw for this enemy and hit (1 in expected value): scales the hit's price in every world.
+        const f = critFactor === undefined ? 1 : critFactor(index)
         if (asked.plain > 0) {
-          damage += this.damagePerUnitScaling(attacker, spec.ability, index, hits) * asked.plain
+          damage += f * this.damagePerUnitScaling(attacker, spec.ability, index, hits) * asked.plain
           scaling += asked.plain
         }
         for (const { scaling: multiple, weight } of asked.weighted) {
@@ -1594,7 +1619,7 @@ export class Battle {
             }
             if (w === 0) continue
             const worldHits = this.hitsOf(attacker, spec.ability, world.result)
-            damage += w * multiple * this.damagePerUnitScaling(attacker, spec.ability, index, worldHits)
+            damage += f * w * multiple * this.damagePerUnitScaling(attacker, spec.ability, index, worldHits)
             scaling += w * multiple
           }
         }
@@ -1637,7 +1662,7 @@ export class Battle {
         for (const [enemy, h] of landed) {
           if (!(h > 0)) continue
           // Drawn (the Monte Carlo option): the hits it got are certain.
-          add(enemy, part.hit, part.scaling * h, this.random === undefined ? { hits: part.hits, chance: h / part.hits, group } : undefined, part.worldWeight)
+          add(enemy, part.hit, part.scaling * h, this.random === undefined ? { hits: part.hits, chance: h / part.hits, group } : undefined, part.worldWeight, h)
         }
       }
     }
@@ -1671,7 +1696,13 @@ export class Battle {
       const { result } = priced(enemy)
       if (byHit !== undefined) {
         const { hits } = priced(enemy)
-        const { damage, scaling } = priceAsked(enemy, byHit)
+        // Crits drawn (BattleSetup.random.crits): one draw per enemy and kernel hit when the attack lands; the room and bounce sharing
+        // above stay on expected prices (an approximation: a bounce is shared out as if every hit dealt its expected damage).
+        const random = this.random
+        const critFactor = random !== undefined && this.setup.random?.crits === true
+          ? (index: number) => drawCritFactor(hits[index]?.crit, hitCounts.get(enemy)?.get(index) ?? 1, random)
+          : undefined
+        const { damage, scaling } = priceAsked(enemy, byHit, critFactor)
         total += damage
         if (this.current) {
           this.current.enemiesHit.add(enemy)
@@ -2207,6 +2238,9 @@ export class Battle {
       // window right after its action (local fork, 2026-12-09), so a rule can hold an Ultimate to "on my turn, after my action"
       // as a player does. False in every other window (another unit's turn, an Aha Instant, an enemy turn, battle entry).
       if (name === 'acted_this_turn') return () => this.turnInProgress?.unit === member.key && this.turnInProgress.acted
+      // Ultimates this member has used since the current wave began (local fork, 2026-12-10): "one Ultimate in wave 1, the other held for
+      // wave 2" (framework policy variant n1_video) as a player plays it, also when energy comes early (the Monte Carlo option).
+      if (name === 'ultimates_this_wave') return () => this.ultimatesThisWave.get(member.key) ?? 0
     }
     throw new Error(`Unknown quantity "${path}" in a policy condition`)
   }
@@ -2640,7 +2674,11 @@ function mixResults(parts: ReadonlyArray<readonly [DamageResult, number]>): Dama
       const scaling = mean((r) => r.hits[ability]?.[i]?.scaling)
       const output = parts.map(([r]) => r.hits[ability]?.[i]?.output).find((o) => o !== undefined)
       const elation = parts.some(([r]) => r.hits[ability]?.[i]?.elation === true)
-      return { damage: d, ...(output !== undefined && { output }), ...(scaling !== undefined && { scaling }), ...(elation && { elation: true as const }) }
+      // Crit inputs: their weighted means over the states that have them (exact when the states share them, the usual case).
+      const rate = mean((r) => r.hits[ability]?.[i]?.crit?.rate)
+      const dmg = mean((r) => r.hits[ability]?.[i]?.crit?.dmg)
+      const crit = rate !== undefined && dmg !== undefined ? { rate, dmg } : undefined
+      return { damage: d, ...(output !== undefined && { output }), ...(scaling !== undefined && { scaling }), ...(elation && { elation: true as const }), ...(crit && { crit }) }
     })
   }
   const stats = { ...parts[0]![0].stats }

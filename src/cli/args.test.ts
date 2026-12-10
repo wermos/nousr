@@ -57,6 +57,16 @@ describe('command line parsing', () => {
     expect(parseCommandLine(['run', 's.json', '--random', '5', '--seed', '2']).command).toBe('error')
   })
 
+  it('--random-draw adds crits and / or ally targets to --random, and needs it', () => {
+    expect(parseCommandLine(['run', 's.json', '--random', '5', '--random-draw', 'crits,ally-targets'])).toMatchObject({ monteCarlo: { seeds: 5, crits: true, allyTargets: true } })
+    const crits = parseCommandLine(['run', 's.json', '--random', '5', '--random-draw', 'crits'])
+    expect(crits).toMatchObject({ monteCarlo: { crits: true } })
+    expect((crits as { monteCarlo: object }).monteCarlo).not.toHaveProperty('allyTargets')
+    expect(parseCommandLine(['run', 's.json', '--random', '5'])).not.toHaveProperty('monteCarlo.crits')
+    expect(parseCommandLine(['run', 's.json', '--random', '5', '--random-draw', 'crits,dice']).command).toBe('error')
+    expect(parseCommandLine(['run', 's.json', '--random-draw', 'crits']).command).toBe('error')
+  })
+
   it('validate takes a scenario, --no-color and --strict', () => {
     expect(parseCommandLine(['validate', 's.json', '--strict'])).toEqual({ command: 'validate', scenario: 's.json', noColor: false, strict: true })
     expect(parseCommandLine(['validate', '--json', 's.json'])).toMatchObject({ command: 'error' })

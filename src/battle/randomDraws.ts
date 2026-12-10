@@ -217,3 +217,77 @@ export function realizeRandomGroups(
   })
   return out
 }
+
+/**
+ * Crits drawn (`BattleSetup.random.crits`; DESIGN.md "Crits and enemy targets drawn"): the factor that turns one enemy's expected
+ * price for a kernel hit into a drawn one. The hit stands for `hits` in-game hits (a bounce's landed hits, else 1); each crits with
+ * chance `rate` (the game rolls every hit on every target), so with k crits of n the damage is
+ * (n - k + k (1 + dmg)) / (n x (rate (1 + dmg) + 1 - rate)) times the expected value. A hit without crit inputs (Break, DoT, a fake
+ * kernel), or with a rate of 0 or 1, draws nothing and keeps its price. A fractional hit count is rounded (at least 1).
+ */
+export function drawCritFactor(crit: { rate: number, dmg: number } | undefined, hits: number, draws: RandomDraws): number {
+  if (crit === undefined) return 1
+  const { rate, dmg } = crit
+  if (!(Number.isFinite(rate) && Number.isFinite(dmg) && dmg > -1)) throw new Error(`A crit draw needs a finite CRIT Rate and CRIT DMG above -100%, got ${rate} / ${dmg}`)
+  if (!(Number.isFinite(hits) && hits > 0)) throw new Error(`A crit draw needs a positive hit count, got ${hits}`)
+  if (rate <= 0 || rate >= 1) return 1
+  const n = Math.max(1, Math.round(hits))
+  let k = 0
+  for (let i = 0; i < n; i++) if (draws.uniform() < rate) k++
+  return (n + k * dmg) / (n * (rate * (1 + dmg) + 1 - rate))
+}
+
+/**
+ * Enemy targets of allies drawn (`BattleSetup.random.allyTargets`; DESIGN.md "Crits and enemy targets drawn"): for one enemy attack,
+ * the hits each standing ally takes, where the expected-value engine gives every ally its aggro share (`Enemies.act`). `shares` are
+ * the allies' chances (aggro / the team's aggro, or 1 for a forced target), in `allies` order.
+ * - single: one ally, drawn by share, takes 1 main hit;
+ * - bounce: each of `hits` hits drawn by share;
+ * - blast: the main target drawn by share; its neighbours in line take 1 adjacent hit each;
+ * - aoe: every ally 1 hit, or with `randomTargets` N that many distinct allies drawn evenly; an AoE with a main target
+ *   (`mainMultiplier`) also draws its main ally by share (`isMain`).
+ */
+export function drawAllyHits(
+  target: 'single' | 'bounce' | 'blast' | 'aoe',
+  shares: readonly number[],
+  draws: RandomDraws,
+  o: { hits?: number, randomTargets?: number, withMain?: boolean } = {},
+): Array<{ main: number, adjacent: number, isMain: boolean }> {
+  const n = shares.length
+  const out = shares.map(() => ({ main: 0, adjacent: 0, isMain: false }))
+  if (n === 0) return out
+  const total = shares.reduce((t, x) => t + x, 0)
+  if (!(total > 0)) throw new Error(`An ally-target draw needs aggro shares that sum above 0, got ${shares.join(', ')}`)
+  const pick = (): number => {
+    const i = draws.choose(shares.map((x) => x / total))
+    return i < 0 ? n - 1 : i // the leftover of a rounding
+  }
+  switch (target) {
+    case 'single':
+      out[pick()]!.main = 1
+      break
+    case 'bounce': {
+      const hits = o.hits ?? 1
+      if (!(Number.isInteger(hits) && hits >= 0)) throw new Error(`A drawn bounce needs a whole number of hits, got ${hits}`)
+      for (let h = 0; h < hits; h++) out[pick()]!.main += 1
+      break
+    }
+    case 'blast': {
+      const i = pick()
+      out[i]!.main = 1
+      if (i > 0) out[i - 1]!.adjacent = 1
+      if (i < n - 1) out[i + 1]!.adjacent = 1
+      break
+    }
+    case 'aoe': {
+      if (o.randomTargets === undefined) for (const x of out) x.main = 1
+      else {
+        const left = shares.map((_, i) => i)
+        for (let t = 0; t < Math.min(o.randomTargets, n); t++) out[left.splice(draws.index(left.length), 1)[0]!]!.main = 1
+      }
+      if (o.withMain === true) out[pick()]!.isMain = true
+      break
+    }
+  }
+  return out
+}
