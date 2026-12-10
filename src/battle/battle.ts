@@ -1328,6 +1328,16 @@ export class Battle {
     return none <= CHANCE_EPSILON ? 1 : 1 - none
   }
 
+  /**
+   * The expected number of modifiers on `unit` that `matches` (each at its presence probability, K22): a whole number in a priced
+   * world. `debuffCount` for any kind of modifier, e.g. those with a behavior flag (`ModifierSpec.flags`; local fork 2026-12-10).
+   */
+  countPresent(unit: UnitId, matches: (modifier: Modifier) => boolean): number {
+    let count = 0
+    for (const modifier of this.timeline.modifiers.on(unit)) if (matches(modifier)) count += this.chanceOf(modifier)
+    return count
+  }
+
   /** The probability that an enemy has at least one debuff, from any source (K22). Exactly 0 or 1 in a priced world. */
   debuffChance(enemy: UnitId): number {
     return this.anyPresent(enemy, (m) => m.debuff)

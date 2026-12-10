@@ -52,6 +52,8 @@ export const TrendOfTheUniversalMarket: LightConeModule = {
         id,
         target: enemy,
         source: me,
+        // `MCommon_DOT_Burn` carries STAT_DOT: a DoT for effects that count them (Prisoner in Deep Confinement; local fork 2026-12-10).
+        flags: ['STAT_DOT'],
         chance: Math.min(1, chance),
         duration: { turns: DURATION_TURNS, tick: 'turnStart' },
       })

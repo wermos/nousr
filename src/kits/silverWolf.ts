@@ -1,6 +1,7 @@
 import { certain, expectedCapped } from '../battle/battle'
 import type { Battle, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
+import type { BehaviorFlag } from '../engine/modifiers'
 import { levelBuff, levelsOf } from '../levels/levels'
 import type { Kit, KitInstance } from './kit'
 
@@ -107,6 +108,12 @@ const BUG_TURNS = 4
 
 type BugType = 'def' | 'atk' | 'spd'
 
+/**
+ * The game's behavior flag of her DEF reductions (`Avatar_Silwolf_00_Ability.json`: `Ultra_DefenceRatioDown` and the DEF Bug `Normal_Bug2`
+ * carry STAT_DefenceDown), for effects on "DEF-reduced enemies" (Before the Tutorial Mission Starts; local fork 2026-12-10).
+ */
+const DEF_DOWN: readonly BehaviorFlag[] = ['STAT_DefenceDown']
+
 /** The Bugs a random Bug is one of, each with the same chance (K22). */
 const BUG_TYPES: readonly BugType[] = ['atk', 'def', 'spd']
 
@@ -200,6 +207,8 @@ export const SilverWolf: Kit = {
           target: enemy,
           source: me,
           ...(type === 'spd' && { spdPct: -s.bugSpd }),
+          // The DEF Bug (`MAvatar_Silwolf_00_Normal_Bug2`) carries the game's STAT_DefenceDown flag (local fork 2026-12-10).
+          ...(type === 'def' && { flags: DEF_DOWN }),
           duration: { turns: bugTurns, tick: 'turnEnd' as const },
         })),
         landing,
@@ -308,7 +317,7 @@ export const SilverWolf: Kit = {
               battle.party.gainEnergy(me, ULT_ENERGY)
               const enemies = battle.enemies.ids
               for (const enemy of enemies) {
-                battle.applyDebuff({ id: id.ultDef, target: enemy, source: me, duration: { turns: ULT_DEF_TURNS, tick: 'turnEnd' } })
+                battle.applyDebuff({ id: id.ultDef, target: enemy, source: me, flags: DEF_DOWN, duration: { turns: ULT_DEF_TURNS, tick: 'turnEnd' } })
               }
               battle.attack({ attacker: me, ability: 'ULT', parts: [{ shape: 'aoe', scaling: s.ult, hit: 0, toughness: TOUGHNESS_ULT }] })
 

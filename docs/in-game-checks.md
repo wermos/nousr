@@ -1094,6 +1094,30 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    in her own turn with no buff added to Archer (his buff row unchanged); at his next turn's Skill 2 two CRIT DMG buffs land together, as
    in the MoC recording where this buff is known to land at Skill 2. Changed in the sim: only the wearer's own consumption counts.
 
+## Second account's light cones and sets (local fork, 2026-12-10)
+
+Each is the reading the module builds (its header has the config it follows). None has been seen in the game yet.
+
+1. **Before the Tutorial Mission Starts, timing (BT-1).** Built: the Energy is checked after the whole action, so a DEF Bug Silver
+   Wolf's talent implants with this attack already counts. Check: before her first Ultimate, on an enemy with no DEF reduction, a Basic
+   ATK that implants the DEF Bug: does her Energy rise by 4 (S1) more than the Basic's own 20 (counts) or not?
+2. **Before the Tutorial Mission Starts, per ability (BT-2).** Built: one grant per ability. The config fires per attack; it matters only
+   for a wearer whose ability has several attacks (not Silver Wolf).
+3. **Though Worlds Apart, summons (TWA-1).** Built as Fribbels: the extra 12% goes to an attacker with a summon or memosprite, and
+   (Fribbels) to the holder of Dan Heng • Permansor Terrae's Bondmate. The game checks when Redoubt is applied. Check: Redoubt's DMG
+   on the Bondmate's holder with no memosprite: 24% or 36% (S1)?
+4. **Though Worlds Apart, memosprites (TWA-2).** Built: memosprites are not healed. Check: does a memosprite's HP rise at the Ultimate?
+5. **Though Worlds Apart, Outgoing Healing (TWA-3).** Built: the heal is 10% ATK x (1 + the wearer's Outgoing Healing Boost) (S1).
+   Check: one heal number with the wearer's ATK and Outgoing Healing Boost known.
+6. **Cruising in the Stellar Sea, kill buff (CS-1).** Built: "2 turns" does not count the turn of the kill. Check: Archer kills with a
+   Skill; is the ATK buff still on at the start of his second turn after that one?
+7. **For Tomorrow's Journey, Robin (FTJ-1).** Built: the +18% lasts until the end of her next turn, so her Concerto's Additional DMG
+   has it the whole Concerto. Check: the buff is on her during her Concerto.
+8. **Victory In a Blink with Hyacine (VB-1).** Built: never triggers (Little Ica's only ability hits enemies). Check: no "DMG dealt +8%"
+   buff on allies at any point with Hyacine wearing it.
+9. **Hunter of Glacial Forest, the Ultimate itself (HG-1).** Built: the Ultimate's own damage has the +25% CRIT DMG (the config applies it
+   before the skill; the text says after). Check: a non-crit and a crit hit of the same Ultimate give the crit ratio with or without +25%.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,
