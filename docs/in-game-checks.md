@@ -1096,21 +1096,20 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
 
 ## Global passives (local fork, 2026-12-10; DESIGN.md "Global passives"; checks GP1-GP5)
 
-1. **GP1: are the passives on in MoC, PF and AS?** The blacklists (`GameModeBlackList [14, 15]`, `StageTypeBlackList [17, 19, 37]`,
-   `TeamBlackList [15]`) are numbers no data table names; every current MoC / PF / AS stage is StageType "Challenge", so the three are
-   all in or all out. Built: on in all three. Seen for MoC already: "Castorice protected you" (Mooncocoon) in the MoC 1036 Node 1
-   showcase, and the user's Archer freed by SW LV.999 in MoC (framework test plan item 7). Check: the MoC 1036 Node 1 recording, attempt
-   3, Imprisonment lands on Mem at ~1:21: a "McAwolfee 999" inserted action or toast right after means MoC is allowed (and with it the
-   Challenge StageType, so PF and AS); for PF and AS, the Firewall buff icon or toast after the first enemy Crowd Control of a wave.
+1. **GP1: are the passives on in MoC, PF and AS? Settled (2026-12-11): on in every game mode.** The user: "The point of a global
+   passive is to be global. All of the passives are used and available in all game modes." Seen in MoC: the 2026-12-09 07.55.55
+   recording (MoC 1036 Node 1, attempt 3) shows the "McAwolfee 999" insert. The rows' blacklists stay in the data, never applied.
 2. **GP2: when does an un-healed Mooncocoon down its holder?** The text: "after the action and before the start of the next turn";
    the data (DeathTime: MDF_LifeTime + 1 at each ModifierPhase1End, ForceKill at 2): at the holder's 2nd own turn start, so it plays
    one turn. Built: the data. Check: an ally in Mooncocoon (no heal, no Shield) takes its next turn or is downed first.
-3. **GP3: does Firewall free the allies already Crowd Controlled (READING FW-C)?** Built: yes (flag 501
-   `IncludeTemplate_RemoveCTRLOnAddEnemyOnly` on ImmuneCTRL; the user's sighting "freed by SW LV.999's dispel, still delayed"). The
-   framework's audit reads the file as no removal (no DispelStatus). Check: the first Imprisonment of a wave on an ally whose turn comes
-   before the enemy's next one: the ally acts at its delayed time (freed) or loses that turn (not freed).
-4. **GP4: how long does Firewall last?** "1 turn": built as each holder's own next turn, ending at its end (ImmuneCTRL LifeTime 1,
-   default LifeStepMoment). Check: an enemy Crowd Control on an ally after its own turn ended but in the same wave (lands) vs before.
+3. **GP3: does Firewall free the allies already Crowd Controlled? Seen (2026-12-11): yes, and the delay stays.** MoC 1036 Node 1,
+   recording 2026-12-09 07.55.55, attempt 3: Imprisonment on Mem at 1:21, SW LV.999's insert queued; at ~1:23.5 "McAwolfee 999",
+   "Firewall" on all four characters, "Debuff dispelled" and "Recovered from Imprisonment" on Mem, who stays behind the cycle marker.
+   A Crowd Control on a memosprite triggers it. The user said the same. Built: always frees (flag 501), no switch.
+4. **GP4: how long does Firewall last, and does a memosprite hold it?** "1 turn": built as each holder's own next turn, ending at its end
+   (ImmuneCTRL LifeTime 1, default LifeStepMoment); memosprites get it (AllLightTeam). The recording shows "Firewall" labels on the four
+   characters (two stacked at the Trailblazer / Mem position): Mem's own not settled. Check: an enemy Crowd Control on an ally after its
+   own turn ended but in the same wave (lands) vs before; a Firewall icon on Mem.
 5. **GP5: Mooncocoon's HP.** Built: 1 HP absolute (the insert's `SetHP FixedValue 1`; ParamList 0.1 is read and unused). Check: the HP
    bar of a cocooned ally.
 

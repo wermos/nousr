@@ -8,7 +8,9 @@
 // TextMap/TextMapEN.json and the ability files Config/ConfigAbility/Avatar/GlobalSkill/Avatar_GlobalSkill_*_Ability.json.
 // What each passive DOES is hand-read below (READINGS, keyed by MazeBuffID, each value citing its ability-file key). The script checks
 // that every cited value is still in the ability file and stops when one is not (a new game version changed it: re-read the file).
-// A row with no entry in READINGS is written with effect null: a run where it is active warns that it is not modelled.
+// A row whose reading has effect null (or no entry) is written with effect null: a run where it is active says it is not modelled.
+// The rows' blacklists are written as the game gives them and never applied: every global passive is on in every game mode (user,
+// 2026-12-11; seen in MoC 1036 Node 1, recording 2026-12-09 07.55.55).
 // --check: exit 1 when the written file would change.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -45,18 +47,14 @@ function expect(ok, what) {
 
 /**
  * Hand-read effects, keyed by MazeBuffID (the row's MazeBuffID; also the BuffID its ability's SetAvatarGlobalBuffState names). Each
- * reading's numbers are verified against the ability file by `verify`. `modes`: the stage modes (data/stages `mode`) where the passive is
- * active. The row's blacklists cannot be mapped onto them from the data (StageType / TeamType ids are numbers here, names in
- * StageConfig; no table maps one to the other), so every current mode is on by default (coordinator, 2026-12-10): every current MoC, PF
- * and AS stage is StageType "Challenge" (StageConfig 30126121-3, 30326041-3, 420564 / 420574 / 420584), so they are all in or all out.
- * IN-GAME CHECK GP1 (docs/in-game-checks.md).
+ * reading's numbers are verified against the ability file by `verify`. The engine effect named by `effect` is the registry
+ * GLOBAL_PASSIVE_EFFECTS in src/battle/globalPassives.ts.
  */
 const READINGS = {
   // Castorice (1407), Sanctuary of Mooncocoon. Avatar_GlobalSkill_Castorice_00_Ability.json.
   140703: {
     file: 'Avatar_GlobalSkill_Castorice_00_Ability',
     effect: 'mooncocoon',
-    modes: ['moc', 'pf', 'as'],
     reading: {
       // Avatar_GlobalSkill_Castorice_Insert (the battle event's inserted ability after the action): SetHP FixedValue 1 on every ally
       // with LimboWakeUpMark, then MAvatar_GlobalSkill_Castorice_DeathTime (LifeTime 2).
@@ -90,17 +88,14 @@ const READINGS = {
   150602: {
     file: 'Avatar_GlobalSkill_SilverWolf999_00_Ability',
     effect: 'firewall',
-    modes: ['moc', 'pf', 'as'],
     reading: {
       // Insert_Phase02 adds MAvatar_GlobalSkill_SilverWolf999_00_ImmuneCTRL to AllLightTeam with LifeTime 1 (no LifeStepMoment: the
       // holder's turn end, the engine's "1 turn").
       turns: 1,
-      // ImmuneCTRL's BehaviorFlagList holds 501 = IncludeTemplate_RemoveCTRLOnAddEnemyOnly (Config/GlobalConfig/JsonEnumDefineConfig.json
-      // ModifierBehaviorFlag). READING FW-C (IN-GAME CHECK GP3): adding Firewall also removes the enemy-inflicted Crowd Control the allies
-      // hold then (the action delay already taken stays). Supported by the user's own sighting (framework test-plan item 7: "Archer
-      // Imprisoned, freed by SW LV.999's dispel, still delayed") and by Insert_Phase02's effect on every ally holding STAT_CTRL just
-      // before the modifier is added. Set false for the other reading (the first Crowd Control of the wave lands in full).
-      cleanses: true,
+      // Adding it frees the allies under enemy Crowd Control, the delay taken stays (always, no switch): ImmuneCTRL's BehaviorFlagList
+      // holds 501 = IncludeTemplate_RemoveCTRLOnAddEnemyOnly (Config/GlobalConfig/JsonEnumDefineConfig.json ModifierBehaviorFlag); seen
+      // in MoC 1036 Node 1, recording 2026-12-09 07.55.55 at ~1:23.5 ("Debuff dispelled", "Recovered from Imprisonment" on Mem, who stays
+      // behind the cycle marker). GP3 settled 2026-12-11.
       // The text: "at most 1 time per wave"; the Listener, removed by Insert_Phase02, is added again OnEnterBattle.
       once_per: 'wave',
       // AllLightTeam (no RemoveServant): memosprites get it too.
@@ -117,6 +112,17 @@ const READINGS = {
       expect(find(phase2, (o) => o.$type === 'RPG.GameCore.AddModifier' && o.ModifierName?.Value === 'MAvatar_GlobalSkill_SilverWolf999_00_ImmuneCTRL' && o.TargetType?.Alias === 'AllLightTeam' && fixed(o.LifeTime) === 1).length === 1, 'ImmuneCTRL on AllLightTeam, LifeTime 1')
       const immune = a.GlobalModifiers?.MAvatar_GlobalSkill_SilverWolf999_00_ImmuneCTRL
       expect(immune?.BehaviorFlagList?.includes(501) && immune.LifeStepMoment === undefined, 'ImmuneCTRL flag 501, default LifeStepMoment')
+    },
+  },
+  // Aeon Aha (1511), Aha Instant Incoming. Avatar_GlobalSkill_Nihilux_10_Ability.json. Read, not modelled (effect null): the kit-aha job
+  // sets `effect` (and its engine entry in GLOBAL_PASSIVE_EFFECTS), the reading (BaseSpeedOverride: the Aha Instant's base SPD 80 + her
+  // BaseSpeed - 80; SkipSkillAnim during an Elation Instant; ParamList [30]) and `verify` for those numbers.
+  151104: {
+    file: 'Avatar_GlobalSkill_Nihilux_10_Ability',
+    effect: null,
+    reading: {},
+    verify(a) {
+      expect(Array.isArray(a.AbilityList) && a.AbilityList.length > 0, 'its abilities')
     },
   },
 }
@@ -149,8 +155,8 @@ const passives = rows.map((r) => {
       trial_stage_type_white: r.TrialBagStageTypeWhiteList ?? [],
     },
     ...(known !== undefined
-      ? { ability_file: `Config/ConfigAbility/Avatar/GlobalSkill/${known.file}.json`, effect: known.effect, modes: known.modes, reading: known.reading }
-      : { ability_file: null, ability_files_unread: unclaimed.map((f) => `Config/ConfigAbility/Avatar/GlobalSkill/${f}`), effect: null, modes: ['moc', 'pf', 'as'], reading: {} }),
+      ? { ability_file: `Config/ConfigAbility/Avatar/GlobalSkill/${known.file}.json`, effect: known.effect, reading: known.reading }
+      : { ability_file: null, ability_files_unread: unclaimed.map((f) => `Config/ConfigAbility/Avatar/GlobalSkill/${f}`), effect: null, reading: {} }),
   }
 })
 
@@ -158,7 +164,7 @@ const out = {
   format: 'nousr-global-passives',
   version: 1,
   source: `DimbreathBot/TurnBasedGameData @ ${COMMIT}: AvatarGlobalBuffConfig (AvatarID, SkillID, MazeBuffID, Name, Desc, ParamList, ExtraEffectIDList, blacklists), AvatarConfig, TextMapEN, Config/ConfigAbility/Avatar/GlobalSkill. Generated by tools/gamedata/global-passives.mjs; effects hand-read there (READINGS) and verified against the ability files.`,
-  modes_note: 'modes: where the passive is active. The blacklists are numbers no table maps to StageType names; every current MoC / PF / AS stage is StageType "Challenge", so every mode is on by default (IN-GAME CHECK GP1). GameMode 14 / 15 read as TrialActivity / AetherDivide from LittleWheelSelectConfig\'s row order (inferred).',
+  blacklist_note: 'blacklist: the row\'s fields as the game gives them, kept as raw data and never applied: every global passive is on in every game mode (user 2026-12-11; seen in MoC 1036 Node 1, recording 2026-12-09 07.55.55).',
   passives,
 }
 const json = JSON.stringify(out, null, 2) + '\n'

@@ -46,9 +46,10 @@ describe('data/global-passives.json (generated from AvatarGlobalBuffConfig and t
     expect(spec('1511').params).toEqual([30])
     // SetHP FixedValue 1; DeathTime kills at MDF_LifeTime >= 2. ImmuneCTRL LifeTime 1; flag 501 IncludeTemplate_RemoveCTRLOnAddEnemyOnly.
     expect(spec('1407').reading).toEqual({ hp: 1, down_at_turn: 2, memosprites: false, once_per: 'battle' })
-    expect(spec('1506').reading).toEqual({ turns: 1, cleanses: true, once_per: 'wave', memosprites: true })
+    expect(spec('1506').reading).toEqual({ turns: 1, once_per: 'wave', memosprites: true })
     for (const s of DATA) expect(s.blacklist).toEqual({ game_mode: [14, 15], stage_type: [17, 19, 37], team_stage_type: [17, 19, 37], team: [15], trial_stage_type_white: [1] })
-    for (const s of DATA) expect(s.modes).toEqual(['moc', 'pf', 'as'])
+    // Aeon Aha: read (her ability file named, the stub the kit-aha job fills), not modelled.
+    expect([spec('1511').ability_file, spec('1511').effect]).toEqual(['Config/ConfigAbility/Avatar/GlobalSkill/Avatar_GlobalSkill_Nihilux_10_Ability.json', null])
   })
 
   it('refuses a file with an unknown effect or a reading the effect cannot run on', async () => {
@@ -63,42 +64,41 @@ describe('data/global-passives.json (generated from AvatarGlobalBuffConfig and t
     }
     expect(() => loadGlobalPassives(write([{ ...spec('1506'), effect: 'teleport' }]))).toThrow(/unknown effect "teleport"/)
     expect(() => loadGlobalPassives(write([{ ...spec('1407'), reading: { hp: 1, down_at_turn: 0 } }]))).toThrow(/mooncocoon needs/)
-    expect(() => loadGlobalPassives(write([{ ...spec('1506'), reading: { turns: 1 } }]))).toThrow(/firewall needs/)
+    expect(() => loadGlobalPassives(write([{ ...spec('1506'), reading: { turns: 0 } }]))).toThrow(/firewall needs/)
     expect(loadGlobalPassives(write([spec('1511')]))).toHaveLength(1)
   })
 })
 
 describe('which global passives a battle has (resolveGlobalPassives)', () => {
   const owned = (...ids: string[]) => new Set(ids)
-  it('owned (the account export) or in the team, in a mode the data lists; why is reported', () => {
-    const r = resolveGlobalPassives(DATA, { owned: owned('1506', '1006'), team: ['1407', '1308'], mode: 'moc' })
+  it('owned (the account export) or in the team; why is reported', () => {
+    const r = resolveGlobalPassives(DATA, { owned: owned('1506', '1006'), team: ['1407', '1308'] })
     expect(r.active.map((a) => [a.character, a.why, a.effect])).toEqual([['1407', 'team', 'mooncocoon'], ['1506', 'owned', 'firewall']])
     expect(r.lines[2]).toMatch(/Aha Instant Incoming .*: off \(not owned, not in the team\)/)
     expect(r.lines[1]).toMatch(/McAwolfee 999 \(Silver Wolf LV.999, 1506\): active \(owned \(account export\)\), effect firewall/)
   })
 
   it('no account and no such character in the team: none', () => {
-    expect(resolveGlobalPassives(DATA, { owned: owned(), team: ['1308'], mode: 'as' }).active).toEqual([])
+    expect(resolveGlobalPassives(DATA, { owned: owned(), team: ['1308'] }).active).toEqual([])
   })
 
   it('the scenario override turns one on or off by character id; an id with no passive is an error', () => {
-    const on = resolveGlobalPassives(DATA, { owned: owned(), team: [], mode: 'pf', override: { 1407: true } })
+    const on = resolveGlobalPassives(DATA, { owned: owned(), team: [], override: { 1407: true } })
     expect(on.active.map((a) => [a.character, a.why])).toEqual([['1407', 'scenario']])
-    const off = resolveGlobalPassives(DATA, { owned: owned('1506'), team: ['1506'], mode: 'pf', override: { 1506: false } })
+    const off = resolveGlobalPassives(DATA, { owned: owned('1506'), team: ['1506'], override: { 1506: false } })
     expect(off.active).toEqual([])
     expect(off.lines[1]).toMatch(/off \(battle.global_passives turns it off\)/)
-    expect(() => resolveGlobalPassives(DATA, { owned: owned(), team: [], mode: 'moc', override: { 1308: true } })).toThrow(/1308 has no global passive/)
+    expect(() => resolveGlobalPassives(DATA, { owned: owned(), team: [], override: { 1308: true } })).toThrow(/1308 has no global passive/)
   })
 
-  it('a mode the data leaves out excludes it (a blacklisted battle), override or not', () => {
-    const only = DATA.map((s) => ({ ...s, modes: ['moc'] }))
-    const r = resolveGlobalPassives(only, { owned: owned('1506', '1407'), team: [], mode: 'as', override: { 1407: true } })
-    expect(r.active).toEqual([])
-    expect(r.lines[0]).toMatch(/off in mode "as" \(the data's modes: moc\)/)
+  it('every game mode: the blacklists are raw data and never read (user, 2026-12-11)', () => {
+    const everything = DATA.map((s) => ({ ...s, blacklist: { game_mode: [1, 2, 3, 4, 5], stage_type: [1, 17, 19, 37], team: [1, 15] } }))
+    const r = resolveGlobalPassives(everything, { owned: owned('1506', '1407'), team: [] })
+    expect(r.active.map((a) => a.character)).toEqual(['1407', '1506'])
   })
 
   it('an owned passive the engine does not model is active but says so (Aeon Aha)', () => {
-    const r = resolveGlobalPassives(DATA, { owned: owned('1511'), team: [], mode: 'moc' })
+    const r = resolveGlobalPassives(DATA, { owned: owned('1511'), team: [] })
     expect(r.active.map((a) => [a.character, a.effect])).toEqual([['1511', null]])
     expect(r.lines[2]).toMatch(/ACTIVE \(owned \(account export\)\) but NOT MODELLED/)
   })
@@ -328,16 +328,7 @@ describe('Firewall (Silver Wolf LV.999\'s McAwolfee 999), with enemy Imprisonmen
     expect(battle.timeline.modifiers.has('a', `${FIREWALL_MODIFIER}.150602`)).toBe(false)
   })
 
-  it('without the cleanse (the other reading) the turn is still lost, but a second Imprisonment before that turn is blocked', () => {
-    const two = [veilOnce({ key: 'b1' }), veilOnce({ key: 'b2', spd: 120 })]
-    const s = setup([member('a', 100)], [two], mc)
-    const { acts, result } = play({ ...s, globalPassives: [active('1506', { cleanses: false })] })
-    expect(acts[0]).toBe('250 a')
-    // The second boss (83.3) finds 'a' still Imprisoned: no roll (as without Firewall).
-    expect(result.allyCrowdControl).toEqual({ landed: 1, blocked: 0 })
-  })
-
-  it('with the cleanse, a second enemy\'s Imprisonment before the ally\'s turn is blocked, for every ally', () => {
+  it('a second enemy\'s Imprisonment before the ally\'s turn is blocked, for every ally', () => {
     // b1 (SPD 125) AoE at 80 Imprisons a and b; the insert frees both and gives both Firewall; b2 (SPD 120) AoE at 83.3 is blocked twice.
     const two = [veilOnce({ key: 'b1', target: 'aoe' }), veilOnce({ key: 'b2', spd: 120, target: 'aoe' })]
     const s = setup([member('a', 100), member('b', 90)], [two], mc)
@@ -347,6 +338,24 @@ describe('Firewall (Silver Wolf LV.999\'s McAwolfee 999), with enemy Imprisonmen
     expect(result.allyCrowdControl).toEqual({ landed: 2, blocked: 2 })
     // Half a gauge each: a 100 + 50 = 150, b (SPD 90) 111.1 + 55.6 = 166.7; both played.
     expect(acts.slice(0, 2)).toEqual(['150 a', '166.7 b'])
+  })
+
+  it('a Crowd Control on a memosprite triggers it too (Mem in the recording): Mem is freed, the delay stays', () => {
+    // The kernel gives the character Effect RES 1 (never Imprisoned); a memosprite counts Effect RES 0. The boss's AoE at 80 Imprisons
+    // only the memosprite (SPD 50, due at 200): +100 AV -> 300, played there (freed); without Firewall that turn is lost (4 cycles: none).
+    const resOne: DamageKernel = { actionDamage: () => fakeResult({ BASIC: [{ damage: 0, scaling: 1 }] }, { ...ZERO_STATS, RES: 1 }) }
+    const s = setup([member('a', 100)], [[veilOnce({ target: 'aoe' })]], { ...mc, kernel: resOne })
+    const memoTurns = (passives: BattleSetup['globalPassives']): { at: string[], result: ReturnType<Battle['run']> } => {
+      const battle = new Battle({ ...s, ...(passives !== undefined && { globalPassives: passives }) })
+      const at: string[] = []
+      battle.addMemosprite({ id: 'a.mem', owner: 'a', name: 'mem', maxHp: 1e9, baseAggro: 4, baseSpd: 50, targetable: true, takeTurn: () => at.push(`${Math.round(battle.timeline.now)}`) })
+      return { at, result: battle.run() }
+    }
+    expect(memoTurns(undefined).at).toEqual([])
+    const { at, result } = memoTurns([FIREWALL])
+    expect(at).toEqual(['300'])
+    expect(result.allyCrowdControl).toEqual({ landed: 1, blocked: 0 })
+    expect(result.globalPassives![0]!.events.map((e) => [e.what, e.units])).toEqual([['Firewall', ['a', 'a.mem']], ['Firewall freed', ['a.mem']]])
   })
 
   it('a second hit of the same enemy action still lands (the insert comes after the action)', () => {

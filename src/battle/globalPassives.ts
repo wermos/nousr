@@ -11,9 +11,12 @@ import type { Battle } from './battle'
  * ability file); this module has no character id in it.
  *
  * Which passives a battle has: `resolveGlobalPassives` (the run, src/run/run.ts) from the account export's characters, the team and the
- * scenario's `battle.global_passives` override, filtered by the stage's mode (`modes`). The battle gets the resolved list
- * (`BattleSetup.globalPassives`) and attaches one effect per entry here (`attachGlobalPassives`). An entry whose effect is null (not
- * modelled: Aeon Aha's "Aha Instant Incoming") is reported by the run and does nothing.
+ * scenario's `battle.global_passives` override. Every game mode (user, 2026-12-11: "The point of a global passive is to be global. All
+ * of the passives are used and available in all game modes"; seen in MoC 1036 Node 1, the 2026-12-09 07.55.55 recording): the rows'
+ * blacklists are kept in the data as the game gives them and never read. The battle gets the resolved list (`BattleSetup.globalPassives`)
+ * and `GlobalPassives` attaches one effect per entry from the registry `GLOBAL_PASSIVE_EFFECTS`, keyed by the data's `effect`. An entry
+ * whose effect is null (not modelled: Aeon Aha's "Aha Instant Incoming", until the kit-aha job adds it there) is reported by the run and
+ * does nothing.
  *
  * "After the action" (`InsertQueue`): both effects are inserted abilities in the game (`TurnInsertAbility`), which run once the action in
  * progress is over: right after an enemy attack (`enemyAttackDone`, also between the actions of one enemy turn), after the outermost
@@ -57,15 +60,16 @@ import type { Battle } from './battle'
  * - `GlobalPassives.crowdControlLanded(ally)` (called by every enemy Crowd Control on an ally the engine models: today only the drawn
  *   Imprisonment, `random.allyCc`, in `Battle.imprisonAlly`) queues the insert unless the passive is spent this wave or one is queued.
  * - The insert: no ally Crowd Controlled any more -> nothing (not spent). Else spent until the next `waveStarted`; every ally standing gets
- *   the modifier `global.firewall` for `reading.turns` (1) of its own turns, ending at that turn's end; with `reading.cleanses` the enemy
- *   Crowd Control the allies hold is removed (`Battle.removeEnemyCrowdControl`: an Imprisoned ally keeps the action delay already taken
- *   and gets its next turn and its Ultimate back).
+ *   the modifier `global.firewall` for `reading.turns` (1) of its own turns, ending at that turn's end, and the enemy Crowd Control the
+ *   allies hold is removed (`Battle.removeEnemyCrowdControl`: an Imprisoned ally keeps the action delay already taken and gets its next
+ *   turn and its Ultimate back).
  * - While an ally holds it, `GlobalPassives.blocks(ally)` is true: an enemy Crowd Control on it does not land (the draw is still
  *   made, so the seed's other draws do not move).
- * - READING FW-C (IN-GAME CHECK GP3): whether adding Firewall frees the allies already Crowd Controlled. The text says only "immune";
- *   flag 501's name, the insert's effect on every ally holding STAT_CTRL and the user's own sighting in MoC 1036 Node 1 (framework
- *   test-plan item 7: "Archer Imprisoned, freed by SW LV.999's dispel, still delayed") say it does. Built: it does (`cleanses` true in
- *   the data; false gives the other reading).
+ * - Adding Firewall frees the allies already Crowd Controlled, and the delay stays: SEEN (GP3, settled 2026-12-11). MoC 1036 Node 1,
+ *   recording 2026-12-09 07.55.55, attempt 3: at 1:21 the Decaying Shadow's Imprisonment lands on Mem (a memosprite: it triggers too) and
+ *   SW LV.999's insert is queued; at ~1:23.5 the "McAwolfee 999" banner, "Firewall" on all four characters, "Debuff dispelled" and
+ *   "Recovered from Imprisonment" on Mem, and Mem stays behind the cycle marker. In the data: ImmuneCTRL's flag 501
+ *   IncludeTemplate_RemoveCTRLOnAddEnemyOnly.
  * - EXPECTED VALUE: the expected-value run models no enemy Crowd Control on allies (DESIGN.md "Ally Imprisonment"), so Firewall never
  *   triggers there; it acts in the Monte Carlo draws (`--random --random-draw ally-cc`). The death-risk replay has no Crowd Control.
  */
@@ -85,8 +89,6 @@ export interface MooncocoonReading {
 export interface FirewallReading {
   /** Turns of each holder's own (ImmuneCTRL LifeTime). */
   turns: number
-  /** READING FW-C: adding Firewall removes the enemy Crowd Control allies hold. */
-  cleanses: boolean
   once_per: 'wave'
   memosprites: boolean
 }
@@ -96,7 +98,6 @@ export interface GlobalPassiveReading {
   hp?: number
   down_at_turn?: number
   turns?: number
-  cleanses?: boolean
   memosprites?: boolean
   once_per?: 'battle' | 'wave'
 }
@@ -110,12 +111,13 @@ export interface GlobalPassiveSpec {
   name: string
   text: string
   params: number[]
-  /** The engine effect, or null for a passive the engine does not model. */
+  /** The engine effect (a key of `GLOBAL_PASSIVE_EFFECTS`), or null for a passive the engine does not model. */
   effect: GlobalPassiveEffect | null
-  /** Stage modes (data/stages `mode`) where it is active. */
-  modes: string[]
-  /** The effect's numbers and switches (MooncocoonReading or FirewallReading). */
+  /** The effect's numbers (MooncocoonReading or FirewallReading). */
   reading: GlobalPassiveReading
+  /** The GlobalSkill ability file the reading comes from (Config/...), or null when none is named. */
+  ability_file: string | null
+  /** The game's blacklists, kept as raw data: never applied (every passive is on in every mode, module header). */
   blacklist: Record<string, number[]>
 }
 
@@ -140,15 +142,13 @@ export interface GlobalPassiveRecord {
   events: { at: number, cycle: number, what: string, units: UnitId[] }[]
 }
 
-const EFFECTS: readonly GlobalPassiveEffect[] = ['mooncocoon', 'firewall']
-
 /** Reads data/global-passives.json (a malformed row is an error naming it). */
 export function loadGlobalPassives(file = repoPath('data/global-passives.json')): GlobalPassiveSpec[] {
   const json = JSON.parse(readFileSync(file, 'utf8')) as { format?: string, passives?: GlobalPassiveSpec[] }
   if (json.format !== 'nousr-global-passives' || !Array.isArray(json.passives)) throw new Error(`${file}: not a nousr-global-passives file`)
   for (const p of json.passives) {
-    if (typeof p.character !== 'string' || typeof p.name !== 'string' || !Array.isArray(p.modes)) throw new Error(`${file}: malformed row ${JSON.stringify(p).slice(0, 80)}`)
-    if (p.effect !== null && !EFFECTS.includes(p.effect)) throw new Error(`${file}: ${p.name}: unknown effect "${String(p.effect)}"`)
+    if (typeof p.character !== 'string' || typeof p.name !== 'string') throw new Error(`${file}: malformed row ${JSON.stringify(p).slice(0, 80)}`)
+    if (p.effect !== null && !Object.hasOwn(GLOBAL_PASSIVE_EFFECTS, p.effect)) throw new Error(`${file}: ${p.name}: unknown effect "${String(p.effect)}"`)
     checkReading(p)
   }
   return json.passives
@@ -160,8 +160,8 @@ function checkReading(p: GlobalPassiveSpec): void {
   if (p.effect === 'mooncocoon' && !(typeof r.hp === 'number' && r.hp > 0 && whole(r.down_at_turn, 1))) {
     throw new Error(`global passive ${p.name}: mooncocoon needs reading.hp > 0 and a whole reading.down_at_turn >= 1`)
   }
-  if (p.effect === 'firewall' && !(whole(r.turns, 1) && typeof r.cleanses === 'boolean')) {
-    throw new Error(`global passive ${p.name}: firewall needs a whole reading.turns >= 1 and a boolean reading.cleanses`)
+  if (p.effect === 'firewall' && !whole(r.turns, 1)) {
+    throw new Error(`global passive ${p.name}: firewall needs a whole reading.turns >= 1`)
   }
 }
 
@@ -173,14 +173,14 @@ export function globalPassiveData(): GlobalPassiveSpec[] {
 }
 
 /**
- * The passives a battle has. A passive is on when the account owns its character (`owned`: the export's character ids) or the team has
- * it (`team`), and the stage's mode is in its `modes`; `override` (the scenario's `battle.global_passives`, by character id) forces one
- * on (true: as if owned, the mode list still applies) or off (false). `lines`: one sentence per passive, on or off and why, for the run's
+ * The passives a battle has, in every game mode. A passive is on when the account owns its character (`owned`: the export's character
+ * ids) or the team has it (`team`); `override` (the scenario's `battle.global_passives`, by character id) forces one on (true) or off
+ * (false). `lines`: one sentence per passive, on or off and why, for the run's
  * info line.
  */
 export function resolveGlobalPassives(
   specs: readonly GlobalPassiveSpec[],
-  input: { owned: ReadonlySet<string>, team: readonly string[], mode: string, override?: Readonly<Record<string, boolean>> },
+  input: { owned: ReadonlySet<string>, team: readonly string[], override?: Readonly<Record<string, boolean>> },
 ): { active: ActiveGlobalPassive[], lines: string[] } {
   const active: ActiveGlobalPassive[] = []
   const lines: string[] = []
@@ -197,10 +197,6 @@ export function resolveGlobalPassives(
       lines.push(`${label}: off (${forced === false ? 'battle.global_passives turns it off' : 'not owned, not in the team'})`)
       continue
     }
-    if (!s.modes.includes(input.mode)) {
-      lines.push(`${label}: off in mode "${input.mode}" (the data's modes: ${s.modes.join(', ')})`)
-      continue
-    }
     const whyText = why === 'team' ? 'in the team' : why === 'owned' ? 'owned (account export)' : 'battle.global_passives'
     lines.push(s.effect === null ? `${label}: ACTIVE (${whyText}) but NOT MODELLED: the battle runs without it` : `${label}: active (${whyText}), effect ${s.effect}`)
     active.push({ character: s.character, characterName: s.character_name, name: s.name, mazeBuff: s.maze_buff, effect: s.effect, why, reading: { ...s.reading } })
@@ -211,10 +207,46 @@ export function resolveGlobalPassives(
 /** What the effects need from the battle (a `Battle` fits). */
 export type GlobalPassiveHost = Pick<Battle, 'timeline' | 'party' | 'isCharacter' | 'isAlly' | 'enemyCrowdControlled' | 'removeEnemyCrowdControl' | 'warn'>
 
+/** What an effect gets when a battle attaches it. */
+export interface GlobalPassiveContext {
+  battle: GlobalPassiveHost
+  passive: ActiveGlobalPassive
+  /** Runs a body "after the action" (the game's TurnInsertAbility; module header). */
+  insert(body: () => void): void
+  /** Records what the effect did (`BattleResult.globalPassives` and the battle's info line). */
+  log(what: string, units: UnitId[]): void
+}
+
+/** What an effect answers to (all optional): an enemy Crowd Control landed on an ally; whether one on an ally is blocked now. */
+export interface GlobalPassiveHooks {
+  crowdControlLanded?(ally: UnitId): void
+  blocks?(ally: UnitId): boolean
+}
+
+/**
+ * The engine effects, by the data's `effect` name: each attaches itself to a battle (listeners, guards) and returns its hooks.
+ * To add one: a name in `GlobalPassiveEffect`, an entry here, its reading in the generator's READINGS (tools/gamedata/global-passives.mjs,
+ * with `verify` against the ability file) and the row's `effect` set there.
+ * - AEON AHA (1511, MazeBuff 151104, "Aha Instant Incoming"; Avatar_GlobalSkill_Nihilux_10_Ability.json): effect null today (READINGS
+ *   has her stub). The kit-aha job adds it here, e.g. `'aha-instant'`: the Aha Instant's base SPD 80 becomes Aeon Aha's own (94,
+ *   `BaseSpeedOverride`: her BaseSpeed - 80 added) and her Elation Skills can be fast-forwarded (SkipSkillAnim); the battle event is
+ *   src/battle/elation.ts's Aha, so the attach reaches it through the host it needs.
+ */
+export const GLOBAL_PASSIVE_EFFECTS: Readonly<Record<GlobalPassiveEffect, (ctx: GlobalPassiveContext) => GlobalPassiveHooks>> = {
+  mooncocoon: (ctx) => {
+    mooncocoon(ctx)
+    return {}
+  },
+  firewall: (ctx) => {
+    const f = new Firewall(ctx)
+    return { crowdControlLanded: (ally) => f.landed(ally), blocks: (ally) => f.holds(ally) }
+  },
+}
+
 /** The battle's global passives at work: one effect per active entry with an effect. */
 export class GlobalPassives {
   readonly records: GlobalPassiveRecord[] = []
-  private readonly firewalls: Firewall[] = []
+  private readonly hooks: GlobalPassiveHooks[] = []
 
   constructor(private readonly battle: GlobalPassiveHost, active: readonly ActiveGlobalPassive[]) {
     const inserts = new InsertQueue(battle)
@@ -225,19 +257,18 @@ export class GlobalPassives {
         record.events.push({ at: battle.timeline.now, cycle: battle.timeline.cycle, what, units: [...units] })
         this.report()
       }
-      if (passive.effect === 'mooncocoon') mooncocoon(battle, passive, inserts, log)
-      if (passive.effect === 'firewall') this.firewalls.push(new Firewall(battle, passive, inserts, log))
+      if (passive.effect !== null) this.hooks.push(GLOBAL_PASSIVE_EFFECTS[passive.effect]({ battle, passive, insert: (body) => inserts.push(body), log }))
     }
   }
 
   /** An enemy Crowd Control landed on `ally` (called where the engine lands one: `Battle.imprisonAlly`). */
   crowdControlLanded(ally: UnitId): void {
-    for (const f of this.firewalls) f.landed(ally)
+    for (const h of this.hooks) h.crowdControlLanded?.(ally)
   }
 
   /** Whether an enemy Crowd Control on `ally` is blocked now (Firewall). */
   blocks(ally: UnitId): boolean {
-    return this.firewalls.some((f) => f.holds(ally))
+    return this.hooks.some((h) => h.blocks?.(ally) === true)
   }
 
   /** One info line for the run (K19), kept current: what each passive did in this battle. */
@@ -278,7 +309,7 @@ class InsertQueue {
   }
 }
 
-function mooncocoon(battle: GlobalPassiveHost, passive: ActiveGlobalPassive, inserts: InsertQueue, log: (what: string, units: UnitId[]) => void): void {
+function mooncocoon({ battle, passive, insert, log }: GlobalPassiveContext): void {
   const { party, timeline } = battle
   const reading = passive.reading as unknown as MooncocoonReading
   const eligible = (unit: UnitId): boolean => battle.isCharacter(unit) || (reading.memosprites && battle.isAlly(unit))
@@ -298,7 +329,7 @@ function mooncocoon(battle: GlobalPassiveHost, passive: ActiveGlobalPassive, ins
     window.add(unit)
     savedInWindow.delete(unit)
     // Queued after the unit is in the window: outside any turn or action the insert runs at once, before the guard returns.
-    if (opening) inserts.push(closeWindow)
+    if (opening) insert(closeWindow)
     return reading.hp
   })
 
@@ -343,12 +374,12 @@ class Firewall {
   private queued = false
   private readonly id: string
 
-  constructor(
-    private readonly battle: GlobalPassiveHost,
-    passive: ActiveGlobalPassive,
-    private readonly inserts: InsertQueue,
-    private readonly log: (what: string, units: UnitId[]) => void,
-  ) {
+  private readonly battle: GlobalPassiveHost
+  private readonly queue: (body: () => void) => void
+
+  constructor({ battle, passive, insert, log }: GlobalPassiveContext) {
+    this.battle = battle
+    this.queue = insert
     this.id = `${FIREWALL_MODIFIER}.${passive.mazeBuff}`
     const reading = passive.reading as unknown as FirewallReading
     battle.timeline.bus.on('waveStarted', () => {
@@ -363,10 +394,11 @@ class Firewall {
       for (const ally of battle.party.alive()) {
         if (!reading.memosprites && !battle.isCharacter(ally)) continue
         battle.timeline.modifiers.apply({ id: this.id, target: ally, source: this.id, duration: { turns: reading.turns, tick: 'turnEnd' } })
-        if (reading.cleanses && battle.removeEnemyCrowdControl(ally)) freed.push(ally)
+        // Frees the ally (seen, GP3; flag 501 RemoveCTRLOnAddEnemyOnly): the delay it took stays.
+        if (battle.removeEnemyCrowdControl(ally)) freed.push(ally)
       }
-      this.log('Firewall', battle.party.alive().filter((a) => reading.memosprites || battle.isCharacter(a)))
-      if (freed.length > 0) this.log('Firewall freed', freed)
+      log('Firewall', battle.party.alive().filter((a) => reading.memosprites || battle.isCharacter(a)))
+      if (freed.length > 0) log('Firewall freed', freed)
     }
   }
 
@@ -375,7 +407,7 @@ class Firewall {
   landed(_ally: UnitId): void {
     if (this.spent || this.queued) return
     this.queued = true
-    this.inserts.push(this.insert)
+    this.queue(this.insert)
   }
 
   holds(ally: UnitId): boolean {

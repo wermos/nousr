@@ -8,7 +8,6 @@ import { createPeriodRegistry, type PeriodModule } from '../periods/index'
 import { parseScenario } from '../scenario/load'
 import type { AccountScan, MemberFile, ScanRelic, ScenarioFile } from '../scenario/types'
 import { isScannedBuild } from '../kernel/types'
-import { globalPassiveData } from '../battle/globalPassives'
 import { buildBattleSetup, planTeam, RunError, runScenario, runTeam, type StandardBuildRequest } from './run'
 
 /** A made-up character: Basic 100% single (+1 skill point), Skill 200% to all (-1 skill point). */
@@ -640,13 +639,6 @@ describe('global passives (DESIGN.md "Global passives")', () => {
     const bad = scenarioFile()
     ;(bad.battle as Record<string, unknown>).global_passives = { castorice: true }
     expect(() => setup(bad)).toThrow(/global_passives/)
-  })
-
-  it('a stage mode the data leaves out excludes it (options.globalPassives replaces the data file)', () => {
-    const { scenario, options } = setup(scenarioFile({ account: account('1506') }))
-    const pfOnly = globalPassiveData().map((s) => ({ ...s, modes: ['pf'] }))
-    const plan = planTeam(scenario, 'solo', 1, { ...options, globalPassives: pfOnly })
-    expect(plan.setup.globalPassives).toBeUndefined()
   })
 
   it('a run with Mooncocoon records it for the death-risk replay (trace and turn steps)', () => {

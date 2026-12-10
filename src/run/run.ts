@@ -420,11 +420,10 @@ function buildSetup(
   if (problems.length > 0) throw new RunError(problems)
   const stage = scenario.enemies.stage
   if (stage) warnings.push(...stageWarnings(stage, team.id))
-  // Global passives (DESIGN.md "Global passives"): owned characters (the account export) and the team, in the stage's mode.
+  // Global passives (DESIGN.md "Global passives"): owned characters (the account export) and the team, in every mode.
   const passives = resolveGlobalPassives(options.globalPassives ?? globalPassiveData(), {
     owned: new Set(scenario.ownedCharacters ?? []),
     team: team.members.map((m) => m.character),
-    mode: stage?.stage.mode ?? scenario.battle.mode,
     ...(scenario.battle.globalPassives !== undefined && { override: scenario.battle.globalPassives }),
   })
   // Said only when one is active: no line (and no `BattleResult.globalPassives`) means the battle has none.
