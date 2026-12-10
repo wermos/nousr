@@ -1,0 +1,6 @@
+# What Is Real? (light cone 21035)  path Priest  rarity CombatPowerLightconeRarity4
+  S1 [Hypothesis]: Increases the wearer's Break Effect by 24%. After using Basic ATK, restores HP for the wearer by an amount equal to 2% of Max HP plus 800.
+  S2 [Hypothesis]: Increases the wearer's Break Effect by 30%. After using Basic ATK, restores HP for the wearer by an amount equal to 2.5% of Max HP plus 800.
+  S3 [Hypothesis]: Increases the wearer's Break Effect by 36%. After using Basic ATK, restores HP for the wearer by an amount equal to 3% of Max HP plus 800.
+  S4 [Hypothesis]: Increases the wearer's Break Effect by 42%. After using Basic ATK, restores HP for the wearer by an amount equal to 3.5% of Max HP plus 800.
+  S5 [Hypothesis]: Increases the wearer's Break Effect by 48%. After using Basic ATK, restores HP for the wearer by an amount equal to 4% of Max HP plus 800.

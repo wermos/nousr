@@ -1094,6 +1094,28 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    in her own turn with no buff added to Archer (his buff row unchanged); at his next turn's Skill 2 two CRIT DMG buffs land together, as
    in the MoC recording where this buff is known to land at Skill 2. Changed in the sim: only the wearer's own consumption counts.
 
+## Gallagher (1301) and What Is Real? (local fork, 2026-12-10; branch kit-gallagher; checks GA-C1 to GA-C5, GA-T, WIR-1, WIR-2)
+
+Kit `src/kits/gallagher.ts` (game text + `Avatar_Gallagher_00_Ability.json`), light cone `src/equipment/whatIsReal.ts` (`Ability21035`).
+Settled by the data, not listed here: the Ultimate puts Besotted on before its damage (so its own hits heal him); Besotted leaves every
+enemy when he is downed (`RemoveWhenCasterDead`); Nectar Blitz's enhancement does not stack and is removed after Nectar Blitz only; the
+Technique is first-wave only and its hit has no Toughness; What Is Real?'s heal follows any Basic ATK (Nectar Blitz included).
+
+1. **Besotted's turns (GA-C1).** 2 turns (3 at E4), counted on each enemy's own turns at their ends; the turn of the application not
+   counted. Check: Ultimate, then count the enemy's turns until the Besotted icon goes.
+2. **E1's energy (GA-C2).** Its 20 energy (`ModifySPNew AddValue`) is scaled by Energy Regeneration Rate. Check: with an ERR rope, his
+   energy at the start of wave 1.
+3. **Talent heals per enemy (GA-C3).** The Talent heals once per Besotted enemy an ability hits (`OnAfterBeingAttacked` per enemy), so
+   an AoE on 3 Besotted enemies heals the attacker 3 times; a follow-up is its own ability use. Check: an AoE on 3 Besotted enemies;
+   count the heal numbers on the attacker.
+4. **Bottoms Up (GA-C4).** Nectar Blitz on a Besotted enemy heals every ally on the field once, Gallagher included (not twice for him).
+5. **ATK reduction (GA-C5).** Nectar Blitz's ATK reduction lands on its target after the damage; on a target it defeats, nothing.
+   Not modelled on the enemy's damage (design question GA-ATK).
+6. **Skill target (GA-T, design question).** Without a policy `target` the Skill heals the ally on the field with the lowest HP share.
+7. **What Is Real? and Outgoing Healing (WIR-1).** The heal (2% of Max HP + 800 at S1) is a `HealHP` with the wearer as healer, read as
+   raised by his Outgoing Healing (Novel Concoction's Break Effect share included). Check: the heal number after a Basic ATK.
+8. **What Is Real?'s Max HP (WIR-2).** Read on his in-combat Max HP at the heal.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,
