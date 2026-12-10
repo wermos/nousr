@@ -1094,6 +1094,33 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    in her own turn with no buff added to Archer (his buff row unchanged); at his next turn's Skill 2 two CRIT DMG buffs land together, as
    in the MoC recording where this buff is known to land at Skill 2. Changed in the sim: only the wearer's own consumption counts.
 
+## Cerydra (1412) and The Forever Victual (local fork, 2026-12-10; checks CE-IG1 to CE-IG6, TFV-1)
+
+Kit `src/kits/cerydra.ts` (game text `docs/kit-text/1412.txt` + her decoded ability config, `Avatar_Cerydra_00_Ability.json`, and the
+common `MCommon_Windfury` for Coup de Main); light cone `src/equipment/theForeverVictual.ts` (`Equip35.json` `Ability22005`). Settled by
+the data, not listed here: the holder's Charge at 6 upgrades Merit after the holder's action (an inserted ability, not an action), at
+once inside her Skill; Vici's 5 energy is scaled by her Energy Regeneration Rate, E1's 2 energy is not; The Forever Victual's stacks have
+no duration.
+
+1. **Coup de Main's order and Skill Point (CE-IG1).** The sim uses the holder's Skill, then its copy at once (the data's
+   `TurnInsertAction` on `OnAfterSkillUse`); the original pays the Skill Point and the copy is free. The text says the copy goes first.
+   Check: with Peerage on Phainon and exactly 1 Skill Point, use his Skill: both Skills happen and the Skill Point count goes to 0; which
+   of the two shows the Coreflame and damage numbers first.
+2. **Soulscorch Edict (CE-IG2).** Khaslana's Soulscorch Edict (no damage) neither triggers Coup de Main nor ends Peerage, and gives
+   1 Charge. Check: with Peerage on Phainon, use Soulscorch Edict: no second Edict, Cerydra's Charge goes up by 1, Peerage stays.
+3. **The Additional DMG count before her first Ultimate (CE-IG3).** The sim allows 20 from the start of battle (the text); the data
+   sets the count to 20 only in her Ultimate. Check: before her first Ultimate, does the holder's attack give her Additional DMG (a Wind
+   number after the holder's hit)?
+4. **Additional DMG while she has departed (CE-IG4).** During Khaslana's transformation Cerydra has departed; the sim still deals her
+   Additional DMG after Khaslana's attacks. Check: one Bloodthorn Ferry with Merit on Phainon: a Wind Additional number after it.
+5. **Merit from her Ultimate (CE-IG5).** With no holder, the sim gives Merit to the first other member after the Ultimate has resolved:
+   no Sacerdos' Relived Ordeal stack and no Coreflame for Phainon. Also: who gets it when Cerydra is herself first in the team (the sim:
+   the next member). Check: Ultimate with no holder and Phainon first: his Coreflame count before and after.
+6. **Technique (CE-IG6).** The free Skill at battle start goes to the overworld leader; the sim uses the first other member in party
+   order. Check: enter a battle with Phainon second and another leader: who holds Merit at the start.
+7. **The Forever Victual through a wave change (TFV-1).** The stacks stay (no duration in the data). Check: in a battle with 2 waves,
+   the wearer's 3 stacks on the buff list after the wave change.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,

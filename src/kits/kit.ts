@@ -59,6 +59,14 @@ export interface AttackerState {
    * `'self'` or `'team'` target both reach the attacker here.
    */
   injectedBuffs?: InjectedBuff[]
+  /**
+   * Extra Additional DMG hits the character deals on its own stats that the kernel has no hit for (local fork, 2026-12-10, for
+   * Cerydra's "Cerydra additionally deals 1 instance of Wind Additional DMG equal to 60% of her ATK", which Fribbels leaves out).
+   * The same `ExtraHit` as a teammate's (K23, `TeammateState.extraHits`), merged into the attacker's own request before the
+   * teammates' ones; dealt the same way: a bare `battle.attack({ attacker, ability: 'EXTRA', parts: [{ ..., hit:
+   * battle.extraHitIndex(attacker, id) }] })` outside any action of the attacker, so it does not count as the attacker attacking.
+   */
+  extraHits?: ExtraHit[]
 }
 
 /** What the damage kernel needs to know about this character when a teammate attacks. */

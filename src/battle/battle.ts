@@ -547,6 +547,8 @@ export class Battle {
   private enemyMechanics: EnemyMechanics | undefined
 
   private skillPointCount: number
+  /** Skill Points the action in progress may use without paying (`waiveSkillPointCost`). */
+  private waivedSkillPoints = 0
   private skillPointLimit = MAX_SKILL_POINTS
   private actionSerial = 0
   private current: ActionInProgress | undefined
@@ -705,8 +707,26 @@ export class Battle {
 
   // ---------------------------------------------------------------- what kits use
 
+  /** The team's Skill Points, plus any that `waiveSkillPointCost` lets the action in progress use without paying. */
   get skillPoints(): number {
-    return this.skillPointCount
+    return this.skillPointCount + this.waivedSkillPoints
+  }
+
+  /**
+   * Runs `body` (a kit action's `use`) with up to `points` Skill Points of its cost waived (local fork, 2026-12-10, for Cerydra's
+   * Coup de Main: of the Skill and its copy, one costs none; the data's `BPNeed` 0): while it runs, `skillPoints` counts them as
+   * available and `spendSkillPoints` takes them first. A waived point is not consumed: it changes nothing and emits no
+   * `skillPointsChanged`, so effects that count consumed Skill Points do not count it. Whatever `body` leaves unused is dropped.
+   */
+  waiveSkillPointCost<T>(points: number, body: () => T): T {
+    if (!(points >= 0)) throw new Error(`waiveSkillPointCost needs a non-negative amount, got ${points}`)
+    const outer = this.waivedSkillPoints
+    this.waivedSkillPoints = points
+    try {
+      return body()
+    } finally {
+      this.waivedSkillPoints = outer
+    }
   }
 
   /** The current skill point limit: MAX_SKILL_POINTS plus every `raiseSkillPointCap` (Archer, Rin Tohsaka, Sparkle). */
@@ -748,6 +768,11 @@ export class Battle {
 
   /** `by` as for `gainSkillPoints`. Emits `skillPointsChanged` with a negative delta. */
   spendSkillPoints(n: number, by?: UnitId): void {
+    // Points waived for the action in progress (`waiveSkillPointCost`) go first, and are not consumed.
+    const waived = Math.min(n, this.waivedSkillPoints)
+    this.waivedSkillPoints -= waived
+    n -= waived
+    if (n <= 1e-9) return
     if (n > this.skillPointCount + 1e-9) throw new Error(`Tried to spend ${n} skill points with ${this.skillPointCount}`)
     const before = this.skillPointCount
     this.skillPointCount = Math.max(0, this.skillPointCount - n)
@@ -1075,12 +1100,12 @@ export class Battle {
   }
 
   /**
-   * Where the extra hit `id` (an `ExtraHit` a teammate's `teammateState` gives `attacker`, K23) stands in the kernel's
-   * 'EXTRA' hit list for `attacker`, for a part's `hit`. Stops with an error when no teammate gives that hit now.
+   * Where the extra hit `id` (an `ExtraHit` that `attacker`'s own `attackerState` or a teammate's `teammateState` gives, K23) stands
+   * in the kernel's 'EXTRA' hit list for `attacker`, for a part's `hit`. Stops with an error when nothing gives that hit now.
    */
   extraHitIndex(attacker: string, id: string, enemy: UnitId = this.primary): number {
     const index = this.collectExtraHits(this.member(attacker), enemy).findIndex((hit) => hit.id === id)
-    if (index < 0) throw new Error(`No extra hit "${id}" for ${attacker}: no teammate's teammateState gives it in the current state`)
+    if (index < 0) throw new Error(`No extra hit "${id}" for ${attacker}: neither its attackerState nor a teammate's teammateState gives it in the current state`)
     return index
   }
 
@@ -2400,6 +2425,8 @@ export class Battle {
     let teammates: KernelTeammate[]
     try {
       state = attacker.instance.attackerState(enemy)
+      // The attacker's own extra hits first (local fork, 2026-12-10: Cerydra's Additional DMG), then the teammates' (K23).
+      extraHits.push(...(state.extraHits ?? []))
       gear = attackerEquipmentState(attacker.equipmentInstances, enemy, attacker.key)
       // Injected buffs (K15a): the attacker's own, then each teammate's that are aimed at the team. A teammate's
       // 'self' buff changes only that teammate, so it does not reach the attacker's damage. Extra hits (K23) are the
@@ -2522,14 +2549,18 @@ export class Battle {
     return result
   }
 
-  /** The extra hits the teammates give `attacker` against `enemy` now, in the order a request lists them (K23). */
+  /**
+   * The extra hits `attacker` deals against `enemy` now, in the order a request lists them: its own (`AttackerState.extraHits`), then
+   * the ones the teammates give it (K23).
+   */
   private collectExtraHits(attacker: Member, enemy: UnitId): ExtraHit[] {
     if (this.collectingState) {
-      throw new Error("Battle.extraHitIndex was called while the battle was collecting a kit's teammateState: ask it from an action instead")
+      throw new Error("Battle.extraHitIndex was called while the battle was collecting a kit's attackerState / teammateState: ask it from an action instead")
     }
     this.collectingState = true
     const extraHits: ExtraHit[] = []
     try {
+      extraHits.push(...(attacker.instance.attackerState(enemy).extraHits ?? []))
       for (const m of this.members) if (m !== attacker) extraHits.push(...(m.instance.teammateState(attacker, enemy).extraHits ?? []))
     } finally {
       this.collectingState = false
@@ -2541,7 +2572,7 @@ export class Battle {
   private checkExtraHits(attacker: Member, extraHits: readonly ExtraHit[]): void {
     const seen = new Set<string>()
     for (const hit of extraHits) {
-      if (seen.has(hit.id)) throw new Error(`Two teammates give ${attacker.key} an extra hit with the id "${hit.id}": ids must be unique`)
+      if (seen.has(hit.id)) throw new Error(`${attacker.key} has more than one extra hit with the id "${hit.id}" (its own or its teammates'): ids must be unique`)
       seen.add(hit.id)
     }
   }

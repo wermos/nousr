@@ -92,6 +92,8 @@ const BUILDS: Record<string, BenchmarkBuild> = {
   1506: build(Sets.EverGloriousMagicalGirl, Sets.PunklordeStageZero, S.CR, S.SPD, S.ATK_P, S.ATK_P, { [S.CR]: 10, [S.CD]: 12, [S.SPD]: 2 }),
   1508: build(Sets.GeniusOfBrilliantStars, Sets.TengokuLivestream, S.CD, S.SPD, S.ATK_P, S.ATK_P, { [S.CD]: 10, [S.CR]: 10, [S.SPD]: 4 }),
   8008: build(Sets.HeroOfTriumphantSong, Sets.BrokenKeel, S.CD, S.SPD, S.ATK_P, S.ERR, { [S.CD]: 12, [S.SPD]: 10, [S.CR]: 2 }),
+  // Cerydra (local fork, 2026-12-10): no standard build file; a support build of her usual sets.
+  1412: build(Sets.SacerdosRelivedOrdeal, Sets.LushakaTheSunkenSeas, S.ATK_P, S.SPD, S.ATK_P, S.ERR, { [S.ATK_P]: 10, [S.SPD]: 12, [S.CR]: 2 }),
   8010: build(Sets.DivinerOfDistantReach, Sets.LushakaTheSunkenSeas, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 10, [S.SPD]: 12, [S.HP_P]: 2 }),
 }
 
@@ -291,6 +293,30 @@ const TEAMS: TeamDef[] = [
       { unit: 'sunday', use: 'skill', target: 'phainon', when: [sp(1)] }, basic('sunday'),
       { unit: 'sparkle', use: 'skill', target: 'phainon', when: [{ what: 'sparkle.free_skill', is: true }] },
       { unit: 'sparkle', use: 'skill', target: 'phainon', when: [sp(3)] }, basic('sparkle'),
+    ],
+  },
+  {
+    id: 'phainon_cerydra_sunday_dhpt', // Cerydra (local fork, 2026-12-10) in Sparkle's slot; Phainon first: her Ultimate's Merit goes to him
+    members: [
+      m('phainon', '1408', '23044', 1, { eidolon: 1 }),
+      m('cerydra', '1412', '22005', 5),
+      m('sunday', '1313', '21025', 5),
+      m('dhpt', '1414', '24002', 5),
+    ],
+    policy: [
+      ult('phainon'),
+      ult('cerydra', { when: [{ what: 'phainon.transformed', is: false }] }),
+      ult('sunday', { target: 'phainon', when: [{ what: 'phainon.transformed', is: false }] }),
+      ult('dhpt', { when: [{ what: 'phainon.transformed', is: false }] }),
+      { unit: 'phainon', use: 'stardeath_verdict', when: [{ what: 'phainon.scourge', min: 4 }] },
+      { unit: 'phainon', use: 'stardeath_verdict', when: [{ what: 'phainon.khaslana_turns_left', max: 0 }, { what: 'phainon.scourge', min: 1 }] },
+      { unit: 'phainon', use: 'soulscorch_edict', when: [{ what: 'phainon.enemy_count', min: 3 }] },
+      { unit: 'phainon', use: 'bloodthorn_ferry' },
+      { unit: 'phainon', use: 'skill', when: [sp(1)] }, basic('phainon'),
+      { unit: 'cerydra', use: 'skill', target: 'phainon', when: [{ what: 'cerydra.merit_phainon', is: false }, sp(1)] },
+      { unit: 'cerydra', use: 'skill', target: 'phainon', when: [sp(3)] }, basic('cerydra'),
+      { unit: 'sunday', use: 'skill', target: 'phainon', when: [sp(1)] }, basic('sunday'),
+      { unit: 'dhpt', use: 'skill', target: 'phainon', when: [{ what: 'dhpt.has_bondmate', is: false }, sp(1)] }, basic('dhpt'),
     ],
   },
 ]

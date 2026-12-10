@@ -839,6 +839,48 @@ describe('extra hits for teammates (K23)', () => {
     expect(() => b.attack({ attacker: 'a', ability: 'EXTRA', parts: [{ shape: 'single', scaling: 1, hit: 0 }] })).toThrow(/no ability "EXTRA"/)
   })
 
+  describe('the attacker\'s own extra hits (AttackerState.extraHits, local fork 2026-12-10: Cerydra)', () => {
+    const owning = (hits: ExtraHit[]): Kit => ({
+      ...Striker,
+      create: (bt, self) => ({ ...Striker.create(bt, self), attackerState: () => ({ extraHits: hits }) }),
+    })
+
+    it('come first in its own request, before the teammates\' ones, and are priced on its stats', () => {
+      const requests: DamageRequest[] = []
+      const { b, dealt } = battle({
+        members: [{ ...striker('a'), kit: owning([hit('a.own', 1)]) }, { ...striker('b', 90), kit: giving([hit('b.one')]) }],
+        kernel: extraKernel(requests),
+      })
+      b.member('a').instance.actions.basic!.use()
+      expect(requests[0]!.extraHits!.map((h) => h.id)).toEqual(['a.own', 'b.one'])
+      expect(b.extraHitIndex('a', 'a.own')).toBe(0)
+      expect(b.extraHitIndex('a', 'b.one')).toBe(1)
+      const total = b.attack({ attacker: 'a', ability: 'EXTRA', parts: [{ shape: 'single', scaling: 0.6, hit: b.extraHitIndex('a', 'a.own'), additional: true }] })
+      expect(total).toBeCloseTo(420, 9)
+      expect(dealt.at(-1)).toMatchObject({ attacker: 'a', ability: 'EXTRA' })
+    })
+
+    it('are not a teammate\'s: another attacker\'s request leaves them out', () => {
+      const requests: DamageRequest[] = []
+      const { b } = battle({
+        members: [{ ...striker('a'), kit: owning([hit('a.own')]) }, striker('b', 90)],
+        kernel: extraKernel(requests),
+      })
+      requests.length = 0
+      b.member('b').instance.actions.basic!.use()
+      expect(requests[0]).not.toHaveProperty('extraHits')
+      expect(() => b.extraHitIndex('b', 'a.own')).toThrow(/No extra hit "a.own" for b/)
+    })
+
+    it('the same id as a teammate\'s is an error', () => {
+      const { b } = battle({
+        members: [{ ...striker('a'), kit: owning([hit('x')]) }, { ...striker('b', 90), kit: giving([hit('x')]) }],
+        kernel: extraKernel(),
+      })
+      expect(() => b.member('a').instance.actions.basic!.use()).toThrow(/extra hit with the id "x"/)
+    })
+  })
+
   describe('an extra hit of another element than the attacker\'s is priced against the weakness to ITS element', () => {
     /** EXTRA per 100%: 700, +300 when the request's enemy is weak. Records each request. */
     const weakKernel = (requests: DamageRequest[]): DamageKernel => ({
@@ -1036,6 +1078,39 @@ describe('skill point cap and skillPointsChanged (Archer / Rin Tohsaka / Sparkle
     expect(seen.at(-1)).toMatchObject({ by: 'a', delta: -1, after: 0 })
     b.gainSkillPoints(1)
     expect(seen.at(-1)?.by).toBeUndefined()
+  })
+
+  it('waiveSkillPointCost (local fork 2026-12-10, Coup de Main): the waived points count as available, are spent first and consumed never', () => {
+    const { b } = battle({ start: { energy: 0, skillPoints: 0, techniques: true } })
+    const seen: EngineEvents['skillPointsChanged'][] = []
+    b.timeline.bus.on('skillPointsChanged', (e) => seen.push(e))
+    const skill = b.member('a').instance.actions.skill!
+    expect(skill.canUse()).toBe(false)
+    b.waiveSkillPointCost(1, () => {
+      expect(b.skillPoints).toBe(1)
+      expect(skill.canUse()).toBe(true)
+      skill.use()
+      expect(b.skillPoints).toBe(0)
+    })
+    expect(b.skillPoints).toBe(0)
+    expect(seen).toEqual([])
+    // With points in the pool: the waiver goes first, the rest is paid (one event, for the paid part only).
+    b.gainSkillPoints(3)
+    seen.length = 0
+    b.waiveSkillPointCost(1, () => b.spendSkillPoints(2))
+    expect(b.skillPoints).toBe(2)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toMatchObject({ requested: -1, delta: -1, before: 3, after: 2 })
+    // Unused waived points are dropped at the end; nesting restores the outer amount.
+    b.waiveSkillPointCost(2, () => {
+      b.waiveSkillPointCost(1, () => expect(b.skillPoints).toBe(3))
+      expect(b.skillPoints).toBe(4)
+    })
+    expect(b.skillPoints).toBe(2)
+    expect(() => b.waiveSkillPointCost(-1, () => {})).toThrow(/non-negative/)
+    // An error in the body still ends the waiver.
+    expect(() => b.waiveSkillPointCost(1, () => { throw new Error('boom') })).toThrow('boom')
+    expect(b.skillPoints).toBe(2)
   })
 })
 
