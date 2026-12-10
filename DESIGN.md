@@ -934,6 +934,32 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   Ultimate bar, the landing rate with Effect Hit Rate, Effect RES, rolls and bounce hits, no stacking, the runner, a downed ally,
   the drawn list), `src/stage/stage.test.ts` (the field and bad values), `src/cli/args.test.ts` (the flag).
 
+## Character aliases: Caelus runs as Stelle (local fork, 2026-12-10; the user's rule)
+
+- **Why.** The user (2026-12-10): Caelus, the male Trailblazer, needs no code of his own; he runs as Stelle internally and is named
+  as the account has him. The game keeps one id per Trailblazer and Path: Caelus 8001 / 8003 / 8005 / 8007 / 8009, Stelle 8002 /
+  8004 / 8006 / 8008 / 8010; the kits exist for 8008 (Remembrance) and 8010 (Elation).
+- **Data, not code (B2 / B3).** `tools/gamedata/character-aliases.mjs` pairs the ids from AvatarConfig (`AvatarVOTag` playerboy<N> /
+  playergirl<N>) and compares, once both ids and the PlayerBoy / PlayerGirl names are written as one token: AvatarConfig,
+  AvatarPromotionConfig, AvatarSkillConfig (every skill the character or its trace tree names, per level), AvatarSkillTreeConfig,
+  AvatarRankConfig, the memosprite's AvatarServantConfig / AvatarServantSkillConfig rows, AvatarConfigEnhanced, AvatarExRankConfig,
+  the character config, its ElationConfig and every ability and modifier it loads. Text hashes compare by their English text (listed,
+  not blocking); an animation's normalised time (`WaitAnimState`, moving ranges: time on screen, not action value) is listed, not
+  blocking; paths and icons are skipped. It writes `data/character-aliases.json` (`--check` like the other generators); only a pair
+  with `same: true` is an alias. At 957e082: 8007 -> 8008 (one Basic ATK animation time, 0.464 vs 0.459) and 8009 -> 8010 are the
+  same; 8001 / 8003 / 8005 differ in their ability configs (and SkillComboValueDelta) and are not aliases.
+- **What follows the alias** (`src/kits/characterAliases.ts`, `kitCharacter`): the kit (`kitFor`), the kit-options schema and the
+  standard build. **What keeps the member's own id:** the account entry (eidolon, ability and trace levels, light cone, relics),
+  the kernel unit (Fribbels has both ids with one conditionals function and equal data, its trace ids being each id's own), the
+  equipment that names wearers (Fly Into a Pink Tomorrow, the memosprite lists and Cyrene's Chrysos heirs list both ids), and the
+  result's `character`. Level tables are not aliased: a table holds the character's own skill and trace ids, which go to Fribbels
+  as the unit's locked traces, so a Caelus member needs its own generated table; a test keeps the two ids' tables in step. A team
+  may not field both ids of one pair.
+- **Tests.** `src/kits/characterAliases.test.ts` (the committed file, the lookups, kit options, the account entry, the one-Trailblazer
+  rule, the loader's refusals), `src/kits/characterAliases.generator.test.ts` (the generator on a made-up datamine: what blocks, what
+  is listed, `--check`), `src/kernel/fribbels/characterAlias.integration.test.ts` (Fribbels' data per pair; 8007 and 8009 teams
+  from an account give the same battle as 8008 / 8010, the kernel sees the Caelus id, the result names him; a standard build).
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an

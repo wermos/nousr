@@ -10,6 +10,7 @@ import { EQUIPMENT, type EquipmentRegistry, resolveEquipment } from '../equipmen
 import { ENEMY_PROFILE_DIR, type EnemyProfile, loadEnemyProfile } from '../enemy/profile'
 import type { KernelBuild, KernelUnit, ScannedRelic, ScenarioKernel } from '../kernel/types'
 import { KITS, kitFor, type RegisteredKit } from '../kits/index'
+import { kitCharacter } from '../kits/characterAliases'
 import { PERIODS, type PeriodModule, type PeriodRegistry, resolvePeriod } from '../periods/index'
 import type { Kit } from '../kits/kit'
 import { type AbilityKey, describeBelowMax, LevelView, loadLevelTable, lockedMinorPoints, maxLevels } from '../levels/levels'
@@ -441,7 +442,7 @@ function buildSetup(
 
 function kitOptionsEcho(member: Member): MemberKitOptions {
   const given = new Set(member.kitOptionsGiven ?? [])
-  const names = Object.keys(KIT_OPTION_SCHEMAS.get(member.character)?.properties ?? {}).filter((k) => k !== 'notes')
+  const names = Object.keys(KIT_OPTION_SCHEMAS.get(kitCharacter(member.character))?.properties ?? {}).filter((k) => k !== 'notes')
   return { member: member.key, options: { ...member.kitOptions }, defaulted: names.filter((k) => !given.has(k)) }
 }
 
@@ -459,7 +460,8 @@ function memberSetup(
   const before = problems.length
 
   const kit = attempt(() => kitFor(member.character, options.kits ?? KITS, member.kitOptions), at, problems)
-  if (kit && kit.characterId !== member.character) {
+  // A Caelus member runs Stelle's kit (characterAliases.ts); every other lookup below keeps the member's own id.
+  if (kit && kit.characterId !== kitCharacter(member.character)) {
     problems.push(`${at}: the kit registered for ${member.character} is for character ${kit.characterId}`)
   }
   const characterId = attempt(() => options.kernel.characterId(member.character, member.abilityVersion), at, problems)
@@ -618,7 +620,7 @@ function standardBuildFor(
   standardBuilds: MemberStandardBuild[],
 ): KernelBuild | undefined {
   try {
-    const file = loadStandardBuild(member.character, abilityVersion, { ...(options.standardBuildDir !== undefined && { dir: options.standardBuildDir }) })
+    const file = loadStandardBuild(kitCharacter(member.character), abilityVersion,{ ...(options.standardBuildDir !== undefined && { dir: options.standardBuildDir }) })
     const { build, report } = resolveStandardBuild(file, {
       ...(member.standardBuild !== undefined && { override: member.standardBuild }),
       spd: (candidate) => options.kernel.basicStats(unit, candidate).SPD,

@@ -6,7 +6,8 @@ import { levelsOf } from '../levels/levels'
 import type { Kit, KitInstance, TeammateState } from './kit'
 
 /**
- * Trailblazer (Elation), "EMC" (game id 8010, Stelle; 8009 Caelus is not registered), on the Elation core (src/battle/elation.ts,
+ * Trailblazer (Elation), "EMC" (game id 8010, Stelle; Caelus 8009 runs this kit through data/character-aliases.json, characterAliases.ts),
+ * on the Elation core (src/battle/elation.ts,
  * docs/elation.md). Elation, Lightning, 160 energy. Sources:
  * - the 4.7.0 in-game text: `node tools/gamedata/kit-text.mjs 8010` (data dir .gamedata-merged);
  * - the ability parameters in ExcelOutput/AvatarSkillConfig.json (801001-801029), AvatarSkillTreeConfig.json (PointB1 [1000, 200, 0.1,
