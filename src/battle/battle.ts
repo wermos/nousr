@@ -6,7 +6,7 @@ import { attackerEquipmentState, createEquipment, teammateEquipmentState } from 
 import type { Modifier, ModifierSpec } from '../engine/modifiers'
 import { CHANCE_EPSILON } from '../engine/modifiers'
 import { Timeline } from '../engine/timeline'
-import type { EnemyProfile } from '../enemy/profile'
+import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
 import type { CombatStats, DamageKernel, DamageRequest, DamageResult, ExtraHit, HitResult, InjectedBuff, KernelBuild, KernelTeammate, KernelUnit } from '../kernel/types'
 import { EXTRA_ABILITY } from '../kernel/types'
 import type { Kit, KitInstance } from '../kits/kit'
@@ -348,6 +348,11 @@ export interface BattleSetup {
     crits?: boolean
     /** Also draw which ally an enemy's attack lands on, by aggro (`Enemies.drawAllyTargets`). Off: every ally takes its share. */
     allyTargets?: boolean
+    /**
+     * Also draw enemy crowd control on allies (local fork 2026-12-10, framework ledger 162; DESIGN.md "Ally Imprisonment"): an
+     * attack's `allyImprison` rolls per hit on the ally; a landed one delays it, bars its Ultimate and costs its next turn. Off: none.
+     */
+    allyCc?: boolean
   }
 }
 
@@ -621,6 +626,8 @@ export class Battle {
       ? new Enemies(this.timeline, this.party, setup.profile, setup.enemyCount)
       : new Enemies(this.timeline, this.party, setup.profile, setup.enemyCount, { waves: setup.stage.waves, targeting: setup.stage.targeting })
     if (this.random !== undefined && setup.random?.allyTargets === true) this.enemies.drawAllyTargets(this.random)
+    if (this.random !== undefined && setup.random?.allyCc === true) this.enemies.setImprisonSink((ally, _enemy, imprison, hits) => this.imprisonAlly(ally, imprison, hits))
+    this.timeline.bus.on('unitDowned', ({ unit }) => this.imprisonedAllies.delete(unit))
     // `<member>.ultimates_this_wave` (policy quantity): counted per actor, restarted at each new wave.
     this.timeline.bus.on('actionUsed', (e) => {
       if (e.kind === 'ultimate') this.ultimatesThisWave.set(e.actor, (this.ultimatesThisWave.get(e.actor) ?? 0) + 1)
@@ -1475,6 +1482,35 @@ export class Battle {
   private attackSpecInProgress: AttackSpec | undefined
   /** Per actor: Ultimates used since the current wave began (`<member>.ultimates_this_wave`). */
   private readonly ultimatesThisWave = new Map<UnitId, number>()
+  /** Allies Imprisoned now (`imprisonAlly`): their next turn is lost and they cannot use an Ultimate until it passes. */
+  private readonly imprisonedAllies = new Set<UnitId>()
+  /** How many Imprisonments landed on allies in this battle (the Monte Carlo option with `random.allyCc`). */
+  allyImprisonments = 0
+
+  /** True while `unit` (a character or a memosprite) is Imprisoned by an enemy (`imprisonAlly`). */
+  isImprisoned(unit: UnitId): boolean {
+    return this.imprisonedAllies.has(unit)
+  }
+
+  /**
+   * An enemy attack's Imprisonment roll on an ally it hit `hits` times (`EnemyAttack.allyImprison`, the game's MCommon_Confine; framework
+   * ledger 162). Each roll lands at min(1, chance x (1 + the enemy's Effect Hit Rate) x (1 - the ally's Effect RES)); a memosprite counts
+   * Effect RES 0 (its own is not priced). The game adds it only to a target not already holding one from that caster: here, not to an ally
+   * Imprisoned by anyone. A landed one delays the ally by `delay` of a full gauge at once (ModifyActionDelay AddNormalizedValue), bars its
+   * Ultimate (AttachSkillTypeDisable Ultra) and takes its next turn (DisableAction until ModifierPhase1End of that turn). Not modelled: a
+   * dispel before that turn (the Elation Instant's STAT_CTRL dispel; IN-GAME CHECK FV2), after which only the delay would stay.
+   */
+  private imprisonAlly(ally: UnitId, imprison: NonNullable<EnemyAttack['allyImprison']>, hits: number): void {
+    if (this.random === undefined || !(hits > 0) || this.imprisonedAllies.has(ally)) return
+    const res = this.members.some((m) => m.key === ally) ? this.combatStats(ally).RES : 0
+    const p = Math.min(1, imprison.chance * (1 + imprison.effectHitRate) * Math.max(0, 1 - res))
+    if (!(p > 0)) return
+    const landed = 1 - (1 - p) ** (hits * imprison.rolls)
+    if (!(this.random.uniform() < landed)) return
+    this.imprisonedAllies.add(ally)
+    this.allyImprisonments++
+    if (imprison.delay > 0) this.timeline.delay(ally, imprison.delay)
+  }
 
   /**
    * The `Battle.attack` call being resolved (its attacker, ability and parts, read-only), undefined outside one. For an equipment module
@@ -2132,6 +2168,13 @@ export class Battle {
       this.ultimateWindow()
       return
     }
+    // An Imprisoned ally (`imprisonAlly`) loses this turn: the Imprisonment ends with it (ModifierPhase1End); Ultimates may still come.
+    if (this.imprisonedAllies.delete(turn.unit)) {
+      this.ultimateWindow()
+      this.timeline.bus.emit('turnActionsDone', turn)
+      this.ultimateWindow()
+      return
+    }
     const memosprite = this.memospriteMap.get(turn.unit)
     if (memosprite) {
       // Run by the owner's kit, like a summon; a regular turn (it has SPD) or an extra one.
@@ -2194,6 +2237,8 @@ export class Battle {
 
   private applies(rule: Rule): boolean {
     if (this.party.get(rule.unit).downed) return false
+    // An Imprisoned ally cannot use its Ultimate until its lost turn has passed (`imprisonAlly`).
+    if (rule.use === 'ultimate' && this.imprisonedAllies.has(rule.unit)) return false
     // K36: a rule whose target is downed (or not on the field) does not apply, like an unmet condition.
     if (rule.target !== undefined && !this.onField(rule.target)) return false
     const action = this.member(rule.unit).instance.actions[rule.use]!

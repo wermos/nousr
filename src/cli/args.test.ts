@@ -65,6 +65,8 @@ describe('command line parsing', () => {
     expect(parseCommandLine(['run', 's.json', '--random', '5'])).not.toHaveProperty('monteCarlo.crits')
     expect(parseCommandLine(['run', 's.json', '--random', '5', '--random-draw', 'crits,dice']).command).toBe('error')
     expect(parseCommandLine(['run', 's.json', '--random-draw', 'crits']).command).toBe('error')
+    expect(parseCommandLine(['run', 's.json', '--random', '5', '--random-draw', 'ally-cc'])).toMatchObject({ monteCarlo: { allyCc: true } })
+    expect((crits as { monteCarlo: object }).monteCarlo).not.toHaveProperty('allyCc')
   })
 
   it('validate takes a scenario, --no-color and --strict', () => {

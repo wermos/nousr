@@ -101,7 +101,7 @@ export interface RunOptions {
    * run `seeds` more times with random enemy targets drawn (seeds `baseSeed` ...) and report the spread. The battle's own numbers do
    * not change.
    */
-  monteCarlo?: { seeds: number, baseSeed: number, crits?: boolean, allyTargets?: boolean }
+  monteCarlo?: { seeds: number, baseSeed: number, crits?: boolean, allyTargets?: boolean, allyCc?: boolean }
 }
 
 /** What a run says about its own numbers (K19). */

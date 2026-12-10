@@ -526,6 +526,16 @@ export class Enemies {
     this.punchlineSink = sink
   }
 
+  /**
+   * Where an attack's Imprisonment of an ally goes (`EnemyAttack.allyImprison`): `hits` is how many of its hits landed on that ally
+   * (a whole number when the enemy targets are drawn, its expected share otherwise). The battle sets it only in the Monte Carlo option
+   * with `random.allyCc`; unset, nothing happens (the expected-value run leaves the Imprisonment out).
+   */
+  private imprisonSink: ((ally: UnitId, enemy: UnitId, imprison: NonNullable<EnemyAttack['allyImprison']>, hits: number) => void) | undefined
+  setImprisonSink(sink: (ally: UnitId, enemy: UnitId, imprison: NonNullable<EnemyAttack['allyImprison']>, hits: number) => void): void {
+    this.imprisonSink = sink
+  }
+
   /** Asked at each enemy turn's start: true = it leaves the field now (forced) instead of acting (`LeavesOnTurn`). */
   private leaveProbe: ((enemy: UnitId) => boolean) | undefined
   /** Rules that keep an enemy from acting outside its own turn (`addActionBlock`). */
@@ -1875,6 +1885,7 @@ export class Enemies {
       this.timeline.bus.emit('allyHit', { unit: ally, enemy, attack: attack.id, hits, damage, targeted })
       if (attack.dot !== undefined && this.party.has(ally) && !this.party.get(ally).downed) this.addDot(ally, enemy, attack.dot, chance)
       if (attack.allyDelay !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.timeline.delay(ally, attack.allyDelay * chance)
+      if (attack.allyImprison !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.imprisonSink?.(ally, enemy, attack.allyImprison, hits)
     }
     this.timeline.bus.emit('enemyAttackDone', { enemy, attack: attack.id })
   }

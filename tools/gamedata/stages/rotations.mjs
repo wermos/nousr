@@ -25,6 +25,9 @@
 //   with branch steps, so a hand rotation that only writes out the walk cannot drift from the data.
 // `per_turn`: an extra action every turn after its own. Values here and in `attack_overrides` may be P(key, i): a skill parameter of
 //   the monster, resolved by the generator (build-stages.mjs), so every number stays a data value.
+// `ally_imprison` {chance, delay, effect_hit_rate: 'level', rolls?} in `attack_overrides`: each hit may Imprison the ally it lands on
+//   (the game's AddModifier MCommon_Confine with a Chance; `rolls` chances per engine hit when the game splits one hit into several);
+//   'level' is the monster's HardLevelGroup StatusProbability (build-stages.mjs). Drawn only in the Monte Carlo option (DESIGN.md).
 
 const P = (key, i) => ({ param: [key, i] })
 
@@ -131,7 +134,18 @@ export const ROTATIONS = {
     confidence: 'decoded',
     opening: ['skill01'],
     pattern: ['skill02', 'skill03', 'skill05', 'skill04', 'skill03'],
-    attack_overrides: { skill04: { hits: 9, note: 'hits = Gauge Recollection stacks left: 9 minus the times it was attacked while Charging (9 is the upper bound)' } },
+    // Fleeting Veil's Imprisonment (Monster_XP_Elite02_01_Ability.json): Skill02_Phase02 (1 hit), Skill03_Phase02 (2 hits) and each
+    // Skill04 projectile hit AddModifier MCommon_Confine on the target it hits unless it already holds one from this caster, Chance
+    // PassiveSkill01[1], LifeTime 1, MDF_ActionDelayRatio PassiveSkill01[2] (framework ledger 162, NouSR in-game check FV2).
+    attack_overrides: {
+      skill02: { ally_imprison: { chance: P('PassiveSkill01', 1), delay: P('PassiveSkill01', 2), effect_hit_rate: 'level' } },
+      skill03: { ally_imprison: { chance: P('PassiveSkill01', 1), delay: P('PassiveSkill01', 2), effect_hit_rate: 'level', rolls: 2 } },
+      skill04: {
+        hits: 9,
+        note: 'hits = Gauge Recollection stacks left: 9 minus the times it was attacked while Charging (9 is the upper bound)',
+        ally_imprison: { chance: P('PassiveSkill01', 1), delay: P('PassiveSkill01', 2), effect_hit_rate: 'level' },
+      },
+    },
     notes:
       'Monster_XP_Elite02_01_AI: flag 0 Skill01 (Enhance, opening only) -> 1 Skill02 (300%) -> 3 Skill03 (500%) -> 4 Skill05 (Binding: Charging, 9 Gauge Recollection) -> 5 Skill04 (Liberation, bounce 225% per stack left; Skill06 = fails if 0 stacks) -> 6 Skill03 -> 1. Talent Fleeting Veil: takes slightly less Basic/Skill/Ult/FuA DMG (params [0.1, 0.2, 0.5]) and may Imprison.',
     mechanics: ['charge:gauge-recollection-9', 'dmg-reduction:basic-skill-ult-fua'],

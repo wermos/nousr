@@ -272,6 +272,12 @@ function profile(monsterId, scale, ctx) {
   const skills = enemySkills(d, e.monster)
   const rot = rotationOf(e)
   const attacks = attacksOf(skills, rot)
+  // An Imprisonment's effect hit rate 'level' (rotations.mjs `ally_imprison`): the monster's HardLevelGroup StatusProbability.
+  for (const a of attacks) {
+    if (a.ally_imprison?.effect_hit_rate !== 'level') continue
+    if (typeof e.effectHitLevel !== 'number') throw new Error(`${monsterId} ${a.id}: ally_imprison needs the level's StatusProbability`)
+    a.ally_imprison = { ...a.ally_imprison, effect_hit_rate: e.effectHitLevel }
+  }
   // Skills that give the player's team Punchline (punchline.mjs, decoded for any monster).
   const punchline = decodePunchline(e.template.JsonConfig, skills)
   for (const a of attacks) {

@@ -1022,8 +1022,14 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    Memosprite skill / talent hits are AttackType Servant in their configs (Mem's Skill01, framework review EA-8), so they are not reduced;
    Mem's part of the Enhanced Basic ATK is Normal and her Ultimate part Ultra (reduced). Hits of a kind no AttackType names (UNIQUE) are
    reduced (DR-T1, open). J1 per-hit values match x0.9 (Archer, Rin, Robin). Check: Mem's skill on the Decaying Shadow vs another enemy.
-10. **Imprisonment (FV2), not modelled.** Its attacks may Imprison the target (`MCommon_Confine`, chance PassiveSkill01[1] = 20%, action
-    delay PassiveSkill01[2] = 50%): ally crowd control.
+10. **Imprisonment (FV2): modelled as a Monte Carlo draw (2026-12-10, `--random-draw ally-cc`; DESIGN.md "Ally Imprisonment").** Its
+    attacks may Imprison the target (`MCommon_Confine`, chance PassiveSkill01[1] = 20% x (1 + 36% Effect Hit Rate) x (1 - Effect RES),
+    action delay PassiveSkill01[2] = 50%, no Ultimate, the next turn lost). Seen: the J1 attempt 3 recording (Mem Imprisoned 1:21,
+    no wave-1 Mem turn); the user (2026-12-10, no recording): Archer Imprisoned, then freed by an effect the user tied to Silver Wolf
+    LV.999 (read as the Elation Instant's STAT_CTRL dispel), and still delayed: Sparkle's Skill could not bring his turn back into the
+    cycle. Open: which effect freed him and when (the dispel is not modelled: the sim loses the turn), and whether the dispel reaches
+    non-Elation characters (the alias is `Elation_Character_AllLightTeamWithAllLightTeamUnselectable`). Check: in a recording, the
+    action order right after an Imprisonment and at the next Aha turn.
 
 ## Shared states: Hemotort Resonance (local fork, 2026-12-08; framework ledger 122; check PS1)
 

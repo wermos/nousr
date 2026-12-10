@@ -308,7 +308,12 @@
           "params": [
             3
           ],
-          "text": "Deals Imaginary DMG to a single target."
+          "text": "Deals Imaginary DMG to a single target.",
+          "ally_imprison": {
+            "chance": 0.2,
+            "delay": 0.5,
+            "effect_hit_rate": 0.36
+          }
         },
         {
           "id": "skill03",
@@ -322,7 +327,13 @@
           "params": [
             5
           ],
-          "text": "Deals massive Imaginary DMG to a single target."
+          "text": "Deals massive Imaginary DMG to a single target.",
+          "ally_imprison": {
+            "chance": 0.2,
+            "delay": 0.5,
+            "effect_hit_rate": 0.36,
+            "rolls": 2
+          }
         },
         {
           "id": "skill05",
@@ -351,7 +362,12 @@
           ],
           "text": "Deals successive minor Imaginary DMG to a random target. The number of attacks is equal to the \"Gauge Recollection\" stacks remaining. If there is no \"Gauge Recollection,\" this ability will fail.",
           "hits": 9,
-          "note": "hits = Gauge Recollection stacks left: 9 minus the times it was attacked while Charging (9 is the upper bound)"
+          "note": "hits = Gauge Recollection stacks left: 9 minus the times it was attacked while Charging (9 is the upper bound)",
+          "ally_imprison": {
+            "chance": 0.2,
+            "delay": 0.5,
+            "effect_hit_rate": 0.36
+          }
         },
         {
           "id": "skill06",

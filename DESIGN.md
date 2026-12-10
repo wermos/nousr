@@ -129,8 +129,9 @@ Consequence of S6 to keep in mind: with an enemy profile, effects that trigger o
   those are whole or alike); a renewal of an implant does not extend its 3 turns.
 - **Acheron's Ultimate waits for an expected 9 Slashed Dream** (a threshold on an expected value: an action cannot
   be scaled by a chance). Exact whenever her stacks are whole, which is every case in the repo today.
-- **Allies are never crowd-controlled,** so "Lightning-Lord cannot act while Jing Yuan is under Crowd Control" is
-  not modelled. The generic enemy applies no crowd control.
+- **Allies are never crowd-controlled in the expected-value run,** so "Lightning-Lord cannot act while Jing Yuan is under Crowd
+  Control" is not modelled. The generic enemy applies no crowd control. The one exception is drawn, not priced: a stage attack's
+  Imprisonment in the Monte Carlo option with `--random-draw ally-cc` ("Ally Imprisonment" below).
 - **Ability and trace levels (K15, K15a, K18): read from the scan and followed by 12 of the 14 kits; the rest warn.**
   Built 2026-11-16. A member's `levels` (scan by default with an account, else max) reaches `Member.levels`
   and the kits (`LevelView`, `src/levels`); locked minor traces go to Fribbels through its trace override;
@@ -529,7 +530,7 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   *`dmg-taken-reduction`* (damage-reduce.mjs, any monster): a standing reduction on the AttackTypes listed, a separate multiplier gated by
   the hit's kernel kind (`InjectedBuff.exceptAbilityKinds` / `exceptElation`, applied in `Battle.priceWorld`). *Out-of-turn actions:*
   `Enemies.addActionBlock` / `canActOutOfTurn` (Anaxa's Sublimation with Control RES 0 blocks counters and inserted skills). Not modelled:
-  Strong Reverberation and Imprisonment (ally crowd control). Tests: `src/battle/enemyGaps.test.ts`, `tallyState.test.ts`; IN-GAME CHECKs:
+  Strong Reverberation (ally crowd control); Imprisonment only as a Monte Carlo draw ("Ally Imprisonment"). Tests: `src/battle/enemyGaps.test.ts`, `tallyState.test.ts`; IN-GAME CHECKs:
   docs/in-game-checks.md "Enemy gaps from the J3 / K3 / J1 recordings".
 - **Shared states (local fork 2026-12-08, framework ledger 122).** A stage enemy's `shared_state` {key: {name, entered_by, ends_on_break,
   assist?}} (`EnemySpec.sharedStates`, src/battle/enemies.ts `SharedState`) is a state its kind shares: using `entered_by` puts every enemy
@@ -851,6 +852,36 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
 - **Tests.** `src/battle/drawnCritsAndAllies.test.ts` (the factor's two values and mean, k of n hits, the ally draw per shape and its
   frequencies, an enemy's single hit landing whole, a battle's mean over seeds, both flags off, `ultimates_this_wave`),
   `src/kernel/fribbels/acheron.integration.test.ts` (the crit inputs are Fribbels' own), `src/cli/args.test.ts` (the flag).
+
+## Ally Imprisonment (local fork, 2026-12-10; framework ledger 162, in-game check FV2)
+
+- **Why.** MoC 1036 Node 1's Decaying Shadow may Imprison the ally it hits (talent Fleeting Veil). One Imprisoned Archer in wave 1
+  can push the wave past the cycle (the user, 2026-12-10), so the framework's chance of a 0-cycle attempt must count it.
+- **Game data.** `Monster_XP_Elite02_01_Ability.json`: Skill02_Phase02 (1 hit), Skill03_Phase02 (2 hits) and each Skill04
+  projectile hit `AddModifier MCommon_Confine` on the target it hit unless it already holds one from this caster; Chance
+  `PassiveSkill01[1]` (20%), LifeTime 1, `MDF_ActionDelayRatio` `PassiveSkill01[2]` (50%) (the config's DynamicValues name both
+  indexes). `MCommon_Confine` (GlobalModifier_Common_Specific.json): flags STAT_CTRL, DisableAction, SpeedDown; OnStack
+  `AttachSkillTypeDisable Ultra`, `SpeedAddedRatio -MDF_SpeedDownRatio` (not passed here: 0), `ModifyActionDelay AddNormalizedValue
+  MDF_ActionDelayRatio`; it ends at ModifierPhase1End. The chance follows the usual debuff rule: base x (1 + the monster's Effect
+  Hit Rate, HardLevelGroup StatusProbability: 36% at MoC Lv95) x (1 - the ally's Effect RES).
+- **Stage field.** `ally_imprison` {chance, effect_hit_rate, delay, rolls?} on an attack (`EnemyAttack.allyImprison`; rotations.mjs
+  `attack_overrides` with `P('PassiveSkill01', i)` and `effect_hit_rate: 'level'`, resolved by build-stages.mjs). `rolls`: chances per
+  engine hit where the game splits one hit into several (Skill03's two).
+- **Model.** Only with `BattleSetup.random.allyCc` (`--random-draw ally-cc`): for each ally an attack hit `h` times (whole when the
+  enemy targets are drawn, else the aggro share), one draw lands it with 1 - (1 - p)^(h x rolls), p = min(1, chance x (1 + effect
+  hit rate) x (1 - Effect RES)); a memosprite counts Effect RES 0. A landed one: the ally's action is delayed by `delay` of a full
+  gauge at once, no Ultimate (policy rules for it do not apply), and its next turn is lost (no action; Ultimates of others may come
+  in that turn's windows); the state ends with that turn. Not added again while the ally holds one (from any enemy; the game checks
+  the same caster). Downed: cleared. `Battle.allyImprisonments` counts them.
+- **Expected value.** Left out of the expected-value run (a lost turn cannot be scaled by a chance; a chance-weighted delay would
+  move every price for an effect that mostly does not happen). The framework prices with the expected-value run and reads attempt
+  odds from the Monte Carlo draws.
+- **Not modelled.** A dispel before the lost turn (the Elation Instant's STAT_CTRL dispel, `StageAbility_Elation.json`
+  `BattleEventAbility_Elation_00_Skill04_01`; the user saw Archer freed and still delayed, IN-GAME CHECK FV2): after it only the delay
+  would stay. Mem's actions that its owner triggers (Mem's Support from RMC's Ultimate) are not blocked while Mem is Imprisoned.
+- **Tests.** `src/battle/allyImprisonment.test.ts` (delay and lost turn, expected-value and other draws unchanged, delay 0, the
+  Ultimate bar, the landing rate with Effect Hit Rate, Effect RES, rolls and bounce hits, no stacking, the runner, a downed ally,
+  the drawn list), `src/stage/stage.test.ts` (the field and bad values), `src/cli/args.test.ts` (the flag).
 
 ## Enemy profiles
 

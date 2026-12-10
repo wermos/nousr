@@ -247,7 +247,7 @@ const FALLBACK_PATTERN = ['strike', 'strike', 'sweep']
 /** Attack fields that only inform people (raw skill numbers, text, ids). */
 const INFORMATIONAL_ATTACK_FIELDS = ['id', 'name', 'target', 'multiplier', 'adjacent_multiplier', 'hits', 'energy', 'notes', 'note', 'tag',
   'damage_type', 'skill_id', 'params', 'text', 'kind', 'nousr_fallback', 'targets', 'summon_count', 'main_target_multiplier', 'random_targets',
-  'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source', 'ally_delay']
+  'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source', 'ally_delay', 'ally_imprison']
 
 /** Enemy fields read here or only informative; anything else is reported once as not read. */
 const KNOWN_ENEMY_FIELDS = ['id', 'monster_id', 'name', 'rank', 'level', 'hp', 'atk', 'def', 'spd', 'toughness', 'weaknesses', 'res',
@@ -484,6 +484,18 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
   const punchline = opt('punchline')
   const allyDelay = opt('ally_delay')
   if ((mainMultiplier !== undefined || randomTargets !== undefined) && target !== 'aoe') problems.push(`${where}: main_target_multiplier and random_targets need an AoE`)
+  let allyImprison: EnemyAttack['allyImprison']
+  if (a.ally_imprison !== undefined) {
+    const d = isRecord(a.ally_imprison) ? a.ally_imprison : {}
+    const chance = num(d.chance)
+    const effectHitRate = num(d.effect_hit_rate)
+    const delay = num(d.delay)
+    const rolls = d.rolls === undefined ? 1 : num(d.rolls)
+    if (chance === undefined || chance < 0 || chance > 1 || effectHitRate === undefined || effectHitRate < 0 || delay === undefined || delay < 0 ||
+      rolls === undefined || !Number.isInteger(rolls) || rolls < 1) {
+      problems.push(`${where}.ally_imprison must be { chance (0 to 1), effect_hit_rate (0 or more), delay (0 or more), rolls? (a whole number, 1 or more) }`)
+    } else allyImprison = { chance, effectHitRate, delay, rolls }
+  }
   let dot: EnemyAttack['dot']
   if (a.dot !== undefined) {
     const d = isRecord(a.dot) ? a.dot : {}
@@ -509,6 +521,7 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     ...(dot !== undefined && { dot }),
     ...(punchline !== undefined && punchline > 0 && { punchline }),
     ...(allyDelay !== undefined && allyDelay > 0 && { allyDelay }),
+    ...(allyImprison !== undefined && { allyImprison }),
     ...(sweep !== undefined && { sweep }),
   }
 }

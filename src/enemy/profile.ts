@@ -49,6 +49,13 @@ export interface EnemyAttack {
    */
   allyDelay?: number
   /**
+   * Stages only (2026-12-10, framework ledger 162): each hit may Imprison the ally it lands on (the game's MCommon_Confine: its action
+   * delayed by `delay` of a full gauge, no Ultimate, its next turn lost), at the chance min(1, `chance` x (1 + `effectHitRate`) x
+   * (1 - the ally's Effect RES)) per roll, `rolls` rolls per hit (default 1). Drawn only in the Monte Carlo option with
+   * `BattleSetup.random.allyCc`; the expected-value run leaves it out (DESIGN.md "Ally Imprisonment").
+   */
+  allyImprison?: { chance: number, effectHitRate: number, delay: number, rolls: number }
+  /**
    * Stages only (2026-12-06): the team gains this much Punchline when the enemy uses it ("grants the target team Punchline", the
    * game's Punchline-gain task in the skill's ability, decoded by tools/gamedata/stages/punchline.mjs).
    */

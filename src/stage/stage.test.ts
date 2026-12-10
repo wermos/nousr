@@ -691,6 +691,18 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
     expect(byBranch.extraTurns).toEqual({ lock: { first: 2, other: 1, holdsAfter: { first: 1, other: 0 } }, saw: { first: 1, other: 0 } })
   })
 
+  it('reads ally_imprison (chance, effect hit rate, delay, rolls default 1) and reports bad ones', () => {
+    const withImprison = (imp: unknown) => boss({ attacks: [{ id: 'saw', target: 'single', multiplier: 6, energy: 15, ally_imprison: imp }], pattern: ['saw'], opening: [], extra_actions: {}, conditional: {} })
+    const saw = (imp: unknown) => withImprison(imp).profile.attacks.find((a) => a.id === 'saw')!
+    expect(saw({ chance: 0.2, effect_hit_rate: 0.36, delay: 0.5 }).allyImprison).toEqual({ chance: 0.2, effectHitRate: 0.36, delay: 0.5, rolls: 1 })
+    expect(saw({ chance: 0.2, effect_hit_rate: 0.36, delay: 0.5, rolls: 2 }).allyImprison).toEqual({ chance: 0.2, effectHitRate: 0.36, delay: 0.5, rolls: 2 })
+    expect(saw(undefined)).not.toHaveProperty('allyImprison')
+    for (const bad of [{ chance: 1.2, effect_hit_rate: 0, delay: 0.5 }, { chance: 0.2, effect_hit_rate: -1, delay: 0.5 }, { chance: 0.2, effect_hit_rate: 0, delay: -0.1 },
+      { chance: 0.2, effect_hit_rate: 0, delay: 0.5, rolls: 0 }, { chance: 0.2, effect_hit_rate: 0, delay: 0.5, rolls: 1.5 }, { chance: 0.2, delay: 0.5 }, 'x']) {
+      expect(() => withImprison(bad)).toThrow(/ally_imprison must be/)
+    }
+  })
+
   it('reports bad values', () => {
     expect(() => boss({ extra_turns: { lock: 0 } })).toThrow(/extra_turns.lock must be a whole number/)
     expect(() => boss({ extra_turns: { lock: { first: 2 } } })).toThrow(/extra_turns.lock must be a whole number from 1 to 4, or \{ first, other/)

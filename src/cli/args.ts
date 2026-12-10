@@ -29,9 +29,9 @@ export interface RunArgs {
   deathRisk?: { trials: number, seed: number, bounce: 'aggro' | 'uniform' }
   /**
    * `--random <seeds>` (with `--random-seed`, `--random-draw`): the Monte Carlo option, random enemy targets drawn (src/run/monteCarlo.ts);
-   * `--random-draw crits,ally-targets` also draws crits and which ally an enemy hits.
+   * `--random-draw crits,ally-targets,ally-cc` also draws crits, which ally an enemy hits and enemy crowd control on allies.
    */
-  monteCarlo?: { seeds: number, baseSeed: number, crits?: boolean, allyTargets?: boolean }
+  monteCarlo?: { seeds: number, baseSeed: number, crits?: boolean, allyTargets?: boolean, allyCc?: boolean }
 }
 
 export interface ValidateArgs {
@@ -70,7 +70,8 @@ Options for run:
       --random <n>          also play each run <n> times with random enemy targets drawn (bounces, random hits): the spread
       --random-seed <s>     the first seed of --random (default 1; the seeds are s, s+1, ...)
       --random-draw <list>  --random also draws these (comma-separated): crits (each hit from its CRIT Rate), ally-targets
-                            (which ally an enemy's attack lands on, by aggro)
+                            (which ally an enemy's attack lands on, by aggro), ally-cc (enemy crowd control on allies:
+                            Imprisonment rolls, a landed one delays the ally and costs its next turn)
 Options for validate: --no-color, --strict.
   -h, --help                this text
 
@@ -173,9 +174,12 @@ function parseRun(args: readonly string[]): Parsed {
     const baseSeed = values['random-seed'] === undefined ? 1 : Number(values['random-seed'])
     if (!Number.isInteger(baseSeed)) return error(`--random-seed takes a whole number, got "${values['random-seed']}"`)
     const draw = values['random-draw'] === undefined ? [] : values['random-draw'].split(',').map((x) => x.trim()).filter(Boolean)
-    const unknown = draw.filter((x) => x !== 'crits' && x !== 'ally-targets')
-    if (unknown.length > 0) return error(`--random-draw takes crits and / or ally-targets, got "${unknown.join(', ')}"`)
-    monteCarlo = { seeds, baseSeed, ...(draw.includes('crits') && { crits: true }), ...(draw.includes('ally-targets') && { allyTargets: true }) }
+    const unknown = draw.filter((x) => x !== 'crits' && x !== 'ally-targets' && x !== 'ally-cc')
+    if (unknown.length > 0) return error(`--random-draw takes crits, ally-targets and / or ally-cc, got "${unknown.join(', ')}"`)
+    monteCarlo = {
+      seeds, baseSeed, ...(draw.includes('crits') && { crits: true }), ...(draw.includes('ally-targets') && { allyTargets: true }),
+      ...(draw.includes('ally-cc') && { allyCc: true }),
+    }
   } else if (values['random-seed'] !== undefined || values['random-draw'] !== undefined) {
     return error('--random-seed and --random-draw go with --random')
   }

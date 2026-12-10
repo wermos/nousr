@@ -22,16 +22,25 @@ export const MONTE_CARLO_NOT_DRAWN = [
   'crits (decision 3)',
   'enemy targeting of allies (by aggro; see --death-risk)',
   "kit-side effects computed from a hit's chance (Welt's Slow at the chance his hit landed)",
+  'enemy crowd control on allies (Imprisonment: left out)',
 ] as const
 /** Drawn only when asked (`--random-draw`; DESIGN.md "Crits and enemy targets drawn"), else expected value. */
 export const MONTE_CARLO_CRITS = "crits, each damage hit from the CRIT Rate it was priced with (Break, Super Break and DoT never crit)"
 export const MONTE_CARLO_ALLY_TARGETS = "enemy targets of allies, by aggro (single, bounce hit by hit, blast's main target, an AoE's N random targets and main target)"
+export const MONTE_CARLO_ALLY_CC =
+  "enemy crowd control on allies: each hit's Imprisonment roll (chance x (1 + the enemy's Effect Hit Rate) x (1 - Effect RES)); a landed one delays the ally, bars its Ultimate and costs its next turn"
 
 /** What a seeded battle draws (`MONTE_CARLO_DRAWS` plus the asked extras) and what stays expected value. */
-export function drawnAndNot(o: { crits?: boolean, allyTargets?: boolean } = {}): { drawn: string[], notDrawn: string[] } {
+export function drawnAndNot(o: { crits?: boolean, allyTargets?: boolean, allyCc?: boolean } = {}): { drawn: string[], notDrawn: string[] } {
   return {
-    drawn: [...MONTE_CARLO_DRAWS, ...(o.crits === true ? [MONTE_CARLO_CRITS] : []), ...(o.allyTargets === true ? [MONTE_CARLO_ALLY_TARGETS] : [])],
-    notDrawn: MONTE_CARLO_NOT_DRAWN.filter((x) => !(o.crits === true && x.startsWith('crits')) && !(o.allyTargets === true && x.startsWith('enemy targeting of allies'))),
+    drawn: [
+      ...MONTE_CARLO_DRAWS, ...(o.crits === true ? [MONTE_CARLO_CRITS] : []), ...(o.allyTargets === true ? [MONTE_CARLO_ALLY_TARGETS] : []),
+      ...(o.allyCc === true ? [MONTE_CARLO_ALLY_CC] : []),
+    ],
+    notDrawn: MONTE_CARLO_NOT_DRAWN.filter((x) =>
+      !(o.crits === true && x.startsWith('crits')) && !(o.allyTargets === true && x.startsWith('enemy targeting of allies')) &&
+      !(o.allyCc === true && x.startsWith('enemy crowd control on allies'))
+    ),
   }
 }
 
@@ -90,7 +99,7 @@ export interface MonteCarloReport {
 }
 
 /** Plays `setup` once per seed `baseSeed`, ..., `baseSeed + seeds - 1` and aggregates. */
-export function runMonteCarlo(setup: BattleSetup, options: { seeds: number, baseSeed: number, crits?: boolean, allyTargets?: boolean }): MonteCarloReport {
+export function runMonteCarlo(setup: BattleSetup, options: { seeds: number, baseSeed: number, crits?: boolean, allyTargets?: boolean, allyCc?: boolean }): MonteCarloReport {
   const { seeds, baseSeed } = options
   if (!(Number.isInteger(seeds) && seeds >= 1)) throw new Error(`The Monte Carlo option needs a whole number of seeds, 1 or more; got ${seeds}`)
   if (!Number.isInteger(baseSeed)) throw new Error(`The Monte Carlo option needs a whole-number base seed, got ${baseSeed}`)
@@ -100,8 +109,8 @@ export function runMonteCarlo(setup: BattleSetup, options: { seeds: number, base
 }
 
 /** One seeded battle, with every boss's HP fraction recorded at each cycle end. */
-export function runSeed(setup: BattleSetup, seed: number, draw: { crits?: boolean, allyTargets?: boolean } = {}): SeedRun {
-  const battle = new Battle({ ...setup, random: { seed, ...(draw.crits === true && { crits: true }), ...(draw.allyTargets === true && { allyTargets: true }) } })
+export function runSeed(setup: BattleSetup, seed: number, draw: { crits?: boolean, allyTargets?: boolean, allyCc?: boolean } = {}): SeedRun {
+  const battle = new Battle({ ...setup, random: { seed, ...(draw.crits === true && { crits: true }), ...(draw.allyTargets === true && { allyTargets: true }), ...(draw.allyCc === true && { allyCc: true }) } })
   const bossHp = watchBosses(battle)
   const result = battle.run()
   return seedRun(seed, result, bossHp, battle.random?.count ?? 0, battle.random?.keptExpected ?? 0)
