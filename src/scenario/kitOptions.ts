@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import type { ErrorObject, ValidateFunction } from 'ajv'
 import { repoPath } from '../paths'
+import { kitCharacter } from '../kits/characterAliases'
 
 /**
  * Per-member kit options (DESIGN.md K25, K26; docs/proposals/scenario-kit-options.md).
@@ -44,13 +45,15 @@ export const KIT_OPTION_SCHEMAS: ReadonlyMap<string, Schema> = new Map(
 )
 
 const validators = new Map<string, ValidateFunction>()
+/** The schema for a character's kit options: its alias target's for a Caelus id (characterAliases.ts, local fork 2026-12-10). */
+const schemaFor = (character: string): Schema | undefined => KIT_OPTION_SCHEMAS.get(kitCharacter(character))
 function validatorFor(character: string): ValidateFunction | undefined {
-  const schema = KIT_OPTION_SCHEMAS.get(character)
+  const schema = schemaFor(character)
   if (!schema) return undefined
-  let validate = validators.get(character)
+  let validate = validators.get(kitCharacter(character))
   if (!validate) {
     validate = ajv.compile(schema)
-    validators.set(character, validate)
+    validators.set(kitCharacter(character), validate)
   }
   return validate
 }
@@ -70,7 +73,7 @@ export function resolveKitOptions(
 ): KitOptions | undefined {
   const validate = validatorFor(character)
   if (!validate) {
-    problems.push(`${at}: kit_options given, but character ${character} takes none (no schema/kit-options/${character}.schema.json)`)
+    problems.push(`${at}: kit_options given, but character ${character} takes none (no schema/kit-options/${kitCharacter(character)}.schema.json)`)
     return undefined
   }
   const options = structuredClone(given)
@@ -79,7 +82,7 @@ export function resolveKitOptions(
     return undefined
   }
   const before = problems.length
-  checkDomains(KIT_OPTION_SCHEMAS.get(character)!, options, '', teamKeys, selfKey, at, problems)
+  checkDomains(schemaFor(character)!, options, '', teamKeys, selfKey, at, problems)
   return problems.length > before ? undefined : options
 }
 

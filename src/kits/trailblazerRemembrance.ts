@@ -4,7 +4,8 @@ import type { InjectedBuff } from '../kernel/types'
 import type { Kit, KitInstance, TeammateState } from './kit'
 
 /**
- * Trailblazer (Remembrance) (8008, Stelle; Caelus is 8007 with the same kit), from the 4.7.0 in-game text
+ * Trailblazer (Remembrance) (8008, Stelle; Caelus 8007 runs this kit through data/character-aliases.json, characterAliases.ts), from
+ * the 4.7.0 in-game text
  * (`node tools/gamedata/kit-text.mjs 8008`) and the ability configs of the datamine at 957e082 (`.gamedata-full/Config/`:
  * ConfigAbility/Avatar/Avatar_PlayerBoy_30_Ability.json, ConfigAbility/Servant/Servant_PlayerBoyServant_30_Ability.json, their
  * parameters through ConfigCharacter/Avatar/Avatar_PlayerBoy_30_Config.json and ConfigCharacter/Servant/
