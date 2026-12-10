@@ -4,6 +4,7 @@ import type { ScenarioStage } from '../scenario/types'
 import { AHA_BIG_HELP_LV3 } from '../stage/mechanics'
 import { MODES } from '../modes/index'
 import { Battle } from '../battle/battle'
+import { globalPassiveData, type GlobalPassiveSpec, resolveGlobalPassives } from '../battle/globalPassives'
 import { DeathRiskRecorder, type DeathRiskOptions, type DeathRiskReport, simulateDeathRisk } from '../battle/deathRisk'
 import { type MonteCarloReport, runMonteCarlo, seedRun, watchBosses } from './monteCarlo'
 import { EQUIPMENT, type EquipmentRegistry, resolveEquipment } from '../equipment/index'
@@ -85,6 +86,8 @@ export interface RunOptions {
   periods?: PeriodRegistry
   /** Where enemy profiles are read from. Defaults to data/enemies. */
   profileDir?: string
+  /** The characters' account-wide passives (DESIGN.md "Global passives"). Defaults to data/global-passives.json. */
+  globalPassives?: readonly GlobalPassiveSpec[]
   /**
    * Overrides the account scan's `source` ('HSR-Scanner', 'reliquary_archiver'), which the loaded
    * scenario carries when it has an account. With neither (relic objects given inline, no account),
@@ -417,6 +420,17 @@ function buildSetup(
   if (problems.length > 0) throw new RunError(problems)
   const stage = scenario.enemies.stage
   if (stage) warnings.push(...stageWarnings(stage, team.id))
+  // Global passives (DESIGN.md "Global passives"): owned characters (the account export) and the team, in the stage's mode.
+  const passives = resolveGlobalPassives(options.globalPassives ?? globalPassiveData(), {
+    owned: new Set(scenario.ownedCharacters ?? []),
+    team: team.members.map((m) => m.character),
+    mode: stage?.stage.mode ?? scenario.battle.mode,
+    ...(scenario.battle.globalPassives !== undefined && { override: scenario.battle.globalPassives }),
+  })
+  // Said only when one is active: no line (and no `BattleResult.globalPassives`) means the battle has none.
+  if (passives.active.length > 0) {
+    warnings.push({ severity: 'info', code: 'global-passive', message: `Global passives: ${passives.lines.join('; ')}.`, team: team.id })
+  }
 
   return {
     setup: {
@@ -430,6 +444,7 @@ function buildSetup(
       kernel: options.kernel,
       ...(period !== undefined && { period }),
       ...(stage !== undefined && { stage: stageBattleSetup(stage) }),
+      ...(passives.active.length > 0 && { globalPassives: passives.active }),
     },
     warnings,
     standardBuilds,

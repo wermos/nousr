@@ -19,6 +19,7 @@ import { type BigHelp, bigHelpInjectedBuffs } from '../stage/mechanics'
 import { AHA_ID, Elation } from './elation'
 import { drawBounces, drawCritFactor, drawEvenly, RandomDraws, realizeRandomGroups } from './randomDraws'
 import { EnemyMechanics } from './enemyMechanics'
+import { GlobalPassives, type ActiveGlobalPassive, type GlobalPassiveRecord } from './globalPassives'
 import { BASE_AGGRO, Party, removeDownedFromTimeline } from './party'
 
 /**
@@ -354,6 +355,11 @@ export interface BattleSetup {
      */
     allyCc?: boolean
   }
+  /**
+   * The characters' account-wide passives this battle has (src/battle/globalPassives.ts, `resolveGlobalPassives`; local fork
+   * 2026-12-10, DESIGN.md "Global passives"): attached after the kits, the period, the mode and the enemy mechanics. Left out: none.
+   */
+  globalPassives?: ActiveGlobalPassive[]
 }
 
 /**
@@ -496,6 +502,10 @@ export interface BattleResult {
    * runner in src/run adds them.
    */
   warnings: RunWarning[]
+  /** What each global passive did (`BattleSetup.globalPassives`), in setup order; absent when the battle has none. */
+  globalPassives?: GlobalPassiveRecord[]
+  /** Enemy Crowd Control that landed on allies (the Monte Carlo option `random.allyCc`) and that Firewall blocked; absent when it is off. */
+  allyCrowdControl?: { landed: number, blocked: number }
 }
 
 /** An undecided "highest HP" tie that priced differently, kept once per (attacker, ability, hit, tied set). */
@@ -545,6 +555,13 @@ export class Battle {
   private mode: StageModeInstance | undefined
   /** A stage's enemy-side mechanics (src/stage/interactions.ts) outside `Enemies`; none without any. */
   private enemyMechanics: EnemyMechanics | undefined
+  /** The battle's global passives at work (`BattleSetup.globalPassives`). */
+  private readonly globalPassives: GlobalPassives | undefined
+
+  /** The global passives this battle has (`BattleSetup.globalPassives`; empty: none). */
+  get activeGlobalPassives(): readonly ActiveGlobalPassive[] {
+    return this.setup.globalPassives ?? []
+  }
 
   private skillPointCount: number
   private skillPointLimit = MAX_SKILL_POINTS
@@ -692,6 +709,7 @@ export class Battle {
     this.mode = setup.stage?.mode?.create(this)
     // Enemy-side mechanics from the stage data (summon timers, super armor, ...), after the mode.
     this.enemyMechanics = setup.stage !== undefined && EnemyMechanics.needed(this) ? new EnemyMechanics(this) : undefined
+    this.globalPassives = setup.globalPassives !== undefined && setup.globalPassives.length > 0 ? new GlobalPassives(this, setup.globalPassives) : undefined
     this.checkPolicy()
   }
 
@@ -1486,6 +1504,21 @@ export class Battle {
   private readonly imprisonedAllies = new Set<UnitId>()
   /** How many Imprisonments landed on allies in this battle (the Monte Carlo option with `random.allyCc`). */
   allyImprisonments = 0
+  /** How many enemy Crowd Controls on allies a global passive blocked (Firewall). */
+  allyCrowdControlBlocked = 0
+
+  /** Allies holding an enemy Crowd Control now (today the drawn Imprisonment, `imprisonAlly`). */
+  enemyCrowdControlled(): UnitId[] {
+    return [...this.imprisonedAllies].filter((u) => this.party.has(u) && !this.party.get(u).downed)
+  }
+
+  /**
+   * Removes the enemy Crowd Control `ally` holds (a cleanse; Firewall under READING FW-C). An Imprisoned ally keeps the action delay
+   * it took and gets back its next turn and its Ultimate. Returns whether there was one.
+   */
+  removeEnemyCrowdControl(ally: UnitId): boolean {
+    return this.imprisonedAllies.delete(ally)
+  }
 
   /** True while `unit` (a character or a memosprite) is Imprisoned by an enemy (`imprisonAlly`). */
   isImprisoned(unit: UnitId): boolean {
@@ -1507,9 +1540,15 @@ export class Battle {
     if (!(p > 0)) return
     const landed = 1 - (1 - p) ** (hits * imprison.rolls)
     if (!(this.random.uniform() < landed)) return
+    // Drawn first and then blocked, so a blocked one moves no other draw of the seed (Firewall, src/battle/globalPassives.ts).
+    if (this.globalPassives?.blocks(ally) === true) {
+      this.allyCrowdControlBlocked++
+      return
+    }
     this.imprisonedAllies.add(ally)
     this.allyImprisonments++
     if (imprison.delay > 0) this.timeline.delay(ally, imprison.delay)
+    this.globalPassives?.crowdControlLanded(ally)
   }
 
   /**
@@ -2107,6 +2146,8 @@ export class Battle {
       kernelCalls: this.kernelCalls,
       ...(stage !== undefined && { stage: this.stageResult(stage) }),
       warnings: [...this.tieWarnings(), ...this.kitWarnings.values()],
+      ...(this.globalPassives === undefined ? {} : { globalPassives: this.globalPassives.records.map((r) => ({ ...r, events: r.events.map((e) => ({ ...e, units: [...e.units] })) })) }),
+      ...(this.setup.random?.allyCc === true && this.random !== undefined ? { allyCrowdControl: { landed: this.allyImprisonments, blocked: this.allyCrowdControlBlocked } } : {}),
     }
   }
 

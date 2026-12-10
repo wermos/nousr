@@ -28,6 +28,8 @@ export type WarningCode =
   | 'stage-not-modelled'
   /** A stage mechanic that is modelled from a community reading rather than game text (Voracity Corrosion, Aha's Big Help). */
   | 'stage-mechanic-reading'
+  /** Which characters' account-wide passives a run has and why, and what they did in the battle (DESIGN.md "Global passives"). */
+  | 'global-passive'
 
 export interface RunWarning {
   /** `'warning'`: the numbers may be off or a choice is undecided. `'info'`: for the reader only. */

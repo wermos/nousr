@@ -128,10 +128,11 @@ export function parseScenario(input: unknown, options: ParseOptions = {}): Scena
         skillPoints: file.battle.start?.skill_points ?? DEFAULT_START.skillPoints,
         techniques: file.battle.start?.techniques ?? DEFAULT_START.techniques,
       },
+      ...(file.battle.global_passives !== undefined && { globalPassives: { ...file.battle.global_passives } }),
     },
     enemies: enemies!,
     teams,
-    ...(account !== undefined && { scanSource: account.source }),
+    ...(account !== undefined && { scanSource: account.source, ownedCharacters: account.characters.map((c) => String(c.id)) }),
   }
 }
 

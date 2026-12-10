@@ -8,6 +8,7 @@ import { createPeriodRegistry, type PeriodModule } from '../periods/index'
 import { parseScenario } from '../scenario/load'
 import type { AccountScan, MemberFile, ScanRelic, ScenarioFile } from '../scenario/types'
 import { isScannedBuild } from '../kernel/types'
+import { globalPassiveData } from '../battle/globalPassives'
 import { buildBattleSetup, planTeam, RunError, runScenario, runTeam, type StandardBuildRequest } from './run'
 
 /** A made-up character: Basic 100% single (+1 skill point), Skill 200% to all (-1 skill point). */
@@ -603,5 +604,57 @@ describe('technique per member (K31)', () => {
   it('with no member setting, battle.start.techniques applies to everyone, and the echo says it was not given', () => {
     const { scenario, options } = setup()
     expect(planTeam(scenario, 'solo', 1, options).techniques).toEqual([{ member: 'striker', used: true, given: false }])
+  })
+})
+
+describe('global passives (DESIGN.md "Global passives")', () => {
+  const account = (...ids: string[]): AccountScan => ({ source: 'reliquary_archiver', version: 4, characters: ids.map((id) => ({ id })), light_cones: [], relics: [] })
+
+  it('an owned Silver Wolf LV.999 (the account export) gives the battle Firewall and says so; the setup carries it', () => {
+    const { scenario, options } = setup(scenarioFile({ account: account('1506', '9001') }))
+    expect(scenario.ownedCharacters).toEqual(['1506', '9001'])
+    const plan = planTeam(scenario, 'solo', 1, options)
+    expect(plan.setup.globalPassives?.map((p) => [p.character, p.why, p.effect])).toEqual([['1506', 'owned', 'firewall']])
+    const info = plan.warnings.filter((w) => w.code === 'global-passive')
+    expect(info).toHaveLength(1)
+    expect(info[0]).toMatchObject({ severity: 'info', team: 'solo' })
+    expect(info[0]!.message).toMatch(/McAwolfee 999 \(Silver Wolf LV.999, 1506\): active \(owned \(account export\)\), effect firewall/)
+    expect(info[0]!.message).toMatch(/Sanctuary of Mooncocoon \(Castorice, 1407\): off \(not owned, not in the team\)/)
+  })
+
+  it('no account and no such character in the team: no passive, no line, no result field', () => {
+    const { scenario, options } = setup()
+    const plan = planTeam(scenario, 'solo', 1, options)
+    expect(plan.setup.globalPassives).toBeUndefined()
+    expect(plan.warnings.filter((w) => w.code === 'global-passive')).toEqual([])
+    const [run] = runScenario(scenario, { ...options })
+    expect(run!.result.globalPassives).toBeUndefined()
+  })
+
+  it('battle.global_passives turns one on or off by character id (schema-checked)', () => {
+    const file = scenarioFile({ account: account('1506') })
+    file.battle.global_passives = { 1506: false, 1407: true }
+    const { scenario, options } = setup(file)
+    expect(scenario.battle.globalPassives).toEqual({ 1506: false, 1407: true })
+    expect(planTeam(scenario, 'solo', 1, options).setup.globalPassives?.map((p) => [p.character, p.why])).toEqual([['1407', 'scenario']])
+    const bad = scenarioFile()
+    ;(bad.battle as Record<string, unknown>).global_passives = { castorice: true }
+    expect(() => setup(bad)).toThrow(/global_passives/)
+  })
+
+  it('a stage mode the data leaves out excludes it (options.globalPassives replaces the data file)', () => {
+    const { scenario, options } = setup(scenarioFile({ account: account('1506') }))
+    const pfOnly = globalPassiveData().map((s) => ({ ...s, modes: ['pf'] }))
+    const plan = planTeam(scenario, 'solo', 1, { ...options, globalPassives: pfOnly })
+    expect(plan.setup.globalPassives).toBeUndefined()
+  })
+
+  it('a run with Mooncocoon records it for the death-risk replay (trace and turn steps)', () => {
+    const file = scenarioFile()
+    file.battle.global_passives = { 1407: true }
+    const { scenario, options } = setup(file)
+    const [run] = runScenario(scenario, { ...options, deathRisk: { trials: 10, seed: 1 } })
+    expect(run!.result.globalPassives?.map((r) => [r.name, r.why])).toEqual([['Sanctuary of Mooncocoon', 'scenario']])
+    expect(run!.deathRisk?.notes.some((n) => /knockdown guard/.test(n))).toBe(false)
   })
 })
