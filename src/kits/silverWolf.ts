@@ -2,6 +2,8 @@ import { certain, expectedCapped } from '../battle/battle'
 import type { Battle, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
 import { levelBuff, levelsOf } from '../levels/levels'
+import type { Element } from '../scenario/types'
+import { ELEMENTS } from '../stage/stage'
 import type { Kit, KitInstance } from './kit'
 
 /**
@@ -10,8 +12,8 @@ import type { Kit, KitInstance } from './kit'
  *
  * - Energy 110. Basic ATK: +20 energy, +1 Skill Point. Skill: +30 energy, -1 Skill Point. Ultimate: costs 110, then +5.
  *   Trace Inject: +20 energy at the start of battle, +5 energy at the start of each of her turns.
- * - Skill (single target, on the primary enemy): All-Type RES -13% for 2 turns (13.5% at E3), then damage. It also
- *   implants a Weakness (see NOT MODELLED).
+ * - Skill (single target, on the primary enemy): All-Type RES -13% for 2 turns (13.5% at E3), a Weakness implant (WEAKNESS
+ *   IMPLANT below), then damage.
  * - Ultimate (AoE): DEF -45% for 3 turns on every enemy (46.8% at E5), then damage.
  * - Talent (Bugs): after each attack of hers, 1 random Bug on each enemy it attacked: ATK -10%, DEF -12% or SPD -6%
  *   (11%, 13.2%, 6.6% at E3). Trace Generate: a Bug lasts 4 turns (3 + 1), and every Weakness Break (anyone's) puts a
@@ -63,19 +65,68 @@ import type { Kit, KitInstance } from './kit'
  * IN-GAME CHECK: a Bug that an Ultimate or Skill implants lands on the enemy it attacked even if the Bug of the same
  * type is already there; it then refreshes its duration, which counts as inflicting a debuff for Acheron's talent.
  *
+ * WEAKNESS IMPLANT (local fork, 2026-12-10, branch sw-implant; until then the Skill refused any scenario whose weaknesses lacked a
+ * team element, so she could not run on a real stage). Text (Skill, v1): "add 1 Weakness of an on-field ally target's Type to one
+ * designated enemy target (prioritizing the implant of a Weakness that matches the first character in the team lineup). This also
+ * reduces the enemy target's RES to that Weakness Type by 20% for 3 turn(s). If the enemy target already has that Type of Weakness,
+ * the RES reduction effect to that Type will not be triggered. Each enemy target can only have 1 Weakness implanted by Silver Wolf
+ * ... only the most recent implanted Weakness will be retained." Talent: "When the enemy target gets defeated, the Weakness Silver
+ * Wolf implanted on it will be transferred to another surviving enemy on the field that hasn't been implanted with Weakness by Silver
+ * Wolf, prioritizing targets at Elite-level and above." Data (Config/ConfigAbility/Avatar/Advanced/Avatar_Advanced_Silwolf_00_Ability.json):
+ * - The Skill adds `MAvatar_Advanced_Silwolf_00_BPSkill_WeakType` to its target after the All-Type RES debuff and before the damage
+ *   (so her own Skill hit already sees it), with the Skill's LifeTime (3) and `MDF_PropertyValue` (0.2 at every level).
+ * - Its `OnStack` runs `AddWeakByTeamAttackType` on its owner: `AddWeakCountMax` 1, `PreferWeak` the first character's Type
+ *   (`_TheFirstAvatarWeakType`, set at wave 1 from `LightTeamLeftWithoutServant`), `ResistanceDeltaValue` = 0 - MDF_PropertyValue
+ *   (RES -20% of the Type it adds), and `OnNoNewWeak: RemoveSelfModifier` (no Type could be added: the modifier, its RES cut with
+ *   it, is gone). `Stacking: ReplaceByCaster`: her next implant on the same enemy replaces it.
+ * - `AvatarStatusConfig` row 100100619: StatusType Debuff, CanDispel true ("Additionally implanted Weakness. Corresponding RES is
+ *   lowered by #1%"). So it counts as one more debuff on the enemy (Bugs' E1 / E4 / E6, Good Night and Sleep Well, Pioneer Diver,
+ *   Acheron) and a dispel removes it.
+ * - `OnBeforeDying` (enemy team only): `Avatar_Advanced_Silwolf_00_PassiveSkill01_WeakTypeTransfer` re-adds the modifier, with a
+ *   fresh LifeTime and the Type it held as `_WeakType` (its `OnStack` then prefers that Type), on ONE enemy: all enemies alive and on
+ *   stage, sorted by rank highest first with ranks above Elite counted as Elite (`TargetSortMonsterRank` MaxRank Elite), without her
+ *   implant; only while Silver Wolf is alive.
+ * As the kit plays it: one modifier per Type, `silver_wolf.implant_<Type>`, a debuff for 3 of the enemy's turns (ticking at its turn
+ * end, as her other debuffs), registered as a source of applied Weaknesses (`Battle.addWeaknessSource`, DESIGN.md "Applied
+ * Weaknesses": every attacker's toughness of that Type counts on it). RES: the kernel's weakness flag keeps the enemy's own list
+ * (`Battle.isWeakTo`, as for Anaxa's implants) and the 20% is Fribbels' own switch `skillWeaknessResShredDebuff` (RES_PEN 0.20),
+ * which the kit turns on only for an attacker of the implanted Type (Fribbels applies it to every attacker), in each debuff state.
+ * So an attacker of that Type hits at the stage's RES for it minus 20% (20% - 20% = 0 on a typical enemy), every other attacker at
+ * the enemy's RES.
+ * Which Type (`AddWeakByTeamAttackType` is engine code; the reading follows its fields and the text): the on-field allies' Types (members
+ * not downed) that the enemy lacks now, its own Weaknesses and other applied ones (`Battle.weaknessChance`; her own old implant is
+ * replaced first, so it does not count); the first lineup member's Type when it is one of them; else one of the others, each alike;
+ * none when it lacks none (no implant, no debuff, no RES: the "already has" case of the text). As expected values (K22): with
+ * applied Weaknesses held at a chance (Anaxa's implants) the preferred Type is taken with the chance it is lacking, the rest spread
+ * over the other lacking Types by their chances (exact when those are whole, as on every enemy without Anaxa).
+ * IN-GAME CHECK SW-I1: when the first lineup member's Type is already a Weakness of the enemy (and another team Type is not), the
+ *   Skill implants another team Type (read so: "prioritizing" an implant) rather than nothing. Look: Silver Wolf's Skill on an enemy
+ *   weak to the first character's Type, with a teammate of a Type it lacks: an "Additional <Type> Weakness" status or none.
+ * IN-GAME CHECK SW-I2: among several lacking non-preferred team Types, which one: read as each alike (the original version's random
+ *   pick); the data does not say (engine code). Look: repeat the case above with two such teammates over a few battles.
+ * IN-GAME CHECK SW-I3: the first lineup member is the leftmost slot (`LightTeamLeftWithoutServant`), the scenario's first member.
+ * IN-GAME CHECK SW-I4: a second implant on the same enemy replaces the first before choosing, so it takes the preferred Type again
+ *   and lasts 3 turns from then (`ReplaceByCaster`, the text's "only the most recent ... retained").
+ * IN-GAME CHECK SW-I5: the transfer goes to the first such enemy in standing order among those of the highest rank (the data sorts by
+ *   rank only; ties read as standing order), with a fresh 3 turns, at the moment the carrier is defeated.
+ *
  * Approximations:
  * - E2's Bug on another ally's attack lands when the attack call that hit the enemy ends (`attackResolved`), not at the end
  *   of the whole action. An ability made of several attack calls (Acheron's Ultimate) lets the Bug affect its later
  *   parts. Each enemy gets it at the chance the attack hit it (`damageDealt.chance`), once per action.
+ * - An implant whose Type is uncertain (only with applied Weaknesses held at a chance, or with several lacking non-preferred Types) is
+ *   one modifier per possible Type at its chance, independent as the Bugs are (K22): each Type's chance and the expected debuff count
+ *   are exact, the chance of "two implants at once" is not zero as in the game.
  *
  * NOT MODELLED:
- * - The Weakness implant of the Skill, and its 20% RES reduction to that element. The battle has no per-enemy
- *   weaknesses (they are the scenario's list, read by the toughness and kernel code), so an implant cannot be added to one enemy.
- *   With `weaknesses: 'all'`, or a list that already holds every element on the team, the implant changes nothing, and
- *   the Skill runs. With a list that lacks a team member's element it would change toughness and RES, so her first use of the
- *   Skill stops with an error rather than quietly leaving it out (a scenario whose policy never uses the Skill runs). Engine change needed: weaknesses per enemy, with a `Battle` method to add
- *   one (and the kernel's `elementalWeak` and the toughness rules reading it).
- * - The Weakness implant moving to another enemy when its carrier is defeated (enemies never die, S6).
+ * - The implant for Weakness-count effects that keep their own count (Anaxa's Qualitative Disclosure, The Great Cosmic Enterprise:
+ *   `weaknessTypes.ts`): they do not see her implant. For a Weakness-count stage trait (`EnemyMechanics.weaknessCount`) see DESIGN.md
+ *   "Applied Weaknesses" (the enemy's own list).
+ * - Her implant's RES cut and her other debuffs for hits no character makes (Aha's "Let There Be Laughter", `registerEnemyDebuffs`):
+ *   the kit registers none of them (as before this change).
+ * - An attacker's extra hit of another element than its own (K23) reads the switch for the attacker's own element.
+ * - `KeepOnDeathrattle` / `OnBeforeDeathrattle`: an enemy with a death rattle keeps the implant through it (a sub-modifier); the
+ *   transfer runs at the defeat.
  * - The ATK Bug's -10% on the enemy's ATK: the enemy deals damage from the profile's fixed ATK, so damage taken is not reduced.
  * - The technique (80% ATK to all enemies, 60 toughness to every enemy whatever its weaknesses): technique damage stays
  *   out (decision of 2026-11-12), and so does its toughness, as for the other kits. Whether it triggers a Bug is unknown.
@@ -101,6 +152,10 @@ const TOUGHNESS_SKILL = 60
 const TOUGHNESS_ULT = 60
 
 const SKILL_RES_TURNS = 2
+/** The Skill's Weakness implant and its RES cut: one modifier, 3 turns (text and the Skill's LifeTime). */
+const IMPLANT_TURNS = 3
+/** A chance this small is none (float noise of the expected-value sums). */
+const EPSILON = 1e-12
 const ULT_DEF_TURNS = 3
 /** 3 turns, plus 1 from the Generate trace. */
 const BUG_TURNS = 4
@@ -165,26 +220,12 @@ export const SilverWolf: Kit = {
     const bugDefDelta = lv.delta('talent', '1100604', 1)
     const bugTurns = BUG_TURNS - (lv.major(1) ? 0 : 1)
 
-    // The Skill's Weakness implant cannot be modelled (see NOT MODELLED). It changes nothing when every element on the
-    // team is already a weakness; otherwise refuse on the first use of the Skill, so that a result is never quietly missing it.
-    const refuseWeaknessImplant = () => {
-      const weaknesses = battle.weaknesses
-      if (weaknesses === 'all') return
-      const missing = [...new Set(battle.members.map((m) => m.kit.element))].filter((element) => !weaknesses.includes(element))
-      if (missing.length > 0) {
-        throw new Error(
-          `NOT MODELLED: Silver Wolf's Skill implants a Weakness of an ally's element on one enemy, which changes toughness and ` +
-            `RES when the scenario's weaknesses (${weaknesses.join(', ') || 'none'}) lack a team element (${missing.join(', ')}). ` +
-            `The battle has no per-enemy weaknesses. Use weaknesses "all", or a list holding every element on the team.`,
-        )
-      }
-    }
-
     const id = {
       skillRes: `silver_wolf.skill_res:${me}`,
       ultDef: `silver_wolf.ult_def:${me}`,
       bug: (type: BugType) => `silver_wolf.bug_${type}:${me}`,
       e2Vulnerability: `silver_wolf.e2_vulnerability:${me}`,
+      implant: (type: Element) => `silver_wolf.implant_${type}:${me}`,
     }
 
     /** A kernel switch: whether the modifier is on the enemy in the debuff state being priced (K21, `Battle.kernelResult`). */
@@ -206,6 +247,74 @@ export const SilverWolf: Kit = {
         typeChance,
       )
     }
+
+    // ---------------------------------------------------------------- the Skill's Weakness implant (header: WEAKNESS IMPLANT)
+
+    /** The Type the implant prefers: the first lineup member's (`_TheFirstAvatarWeakType`, read once, at wave 1). */
+    const preferredType = battle.members[0]!.kit.element
+    /** The chance her implant on `enemy` is of Type `type` (raw presence, not a priced debuff state). */
+    const implanted = (enemy: UnitId, type: Element) => timeline.modifiers.presence(enemy, id.implant(type))
+    /** The chance `enemy` holds her implant at all (its Types exclude each other). */
+    const implantChance = (enemy: UnitId) => ELEMENTS.reduce((sum, type) => sum + implanted(enemy, type), 0)
+    // Her implant is a Weakness for every attacker's toughness (DESIGN.md "Applied Weaknesses").
+    battle.addWeaknessSource(me, (enemy, element) => Math.min(1, implanted(enemy, element)))
+
+    /**
+     * Per Type, the chance an implant on `enemy` that prefers `prefer` takes it (`AddWeakByTeamAttackType`): the on-field allies'
+     * Types the enemy lacks; `prefer` when it is one of them; else the other lacking ones alike. Sums to the chance any is lacking.
+     */
+    const implantTypes = (enemy: UnitId, prefer: Element): Map<Element, number> => {
+      const team = [...new Set(battle.members.filter((m) => !battle.party.get(m.key).downed).map((m) => m.kit.element))]
+      const lacking = (type: Element) => 1 - battle.weaknessChance(enemy, type)
+      const out = new Map<Element, number>()
+      let rest = 1
+      if (team.includes(prefer)) {
+        const p = lacking(prefer)
+        if (p > EPSILON) out.set(prefer, p)
+        rest = 1 - p
+      }
+      const others = team.filter((type) => type !== prefer)
+      const total = others.reduce((sum, type) => sum + lacking(type), 0)
+      if (rest > EPSILON && total > EPSILON) {
+        for (const type of others) {
+          const mass = (rest * Math.min(1, total) * lacking(type)) / total
+          if (mass > EPSILON) out.set(type, mass)
+        }
+      }
+      return out
+    }
+
+    /**
+     * Her implant on `enemy`, replacing hers there (`ReplaceByCaster`: the old one goes first, so the choice does not see it). `pieces`:
+     * the Type each part prefers and the chance it lands (the Skill: the first member's Type, 1; a transfer: each Type the carrier
+     * held, at its chance). `inflicted`: the Skill's, a debuff inflicted in the action; a transfer is not an ability's.
+     */
+    const implant = (enemy: UnitId, pieces: ReadonlyArray<{ prefer: Element, landing: number }>, inflicted: boolean) => {
+      for (const type of ELEMENTS) timeline.modifiers.remove(enemy, id.implant(type))
+      const masses = new Map<Element, number>()
+      for (const { prefer, landing } of pieces) {
+        for (const [type, mass] of implantTypes(enemy, prefer)) masses.set(type, (masses.get(type) ?? 0) + landing * mass)
+      }
+      for (const [type, mass] of masses) {
+        if (!(mass > EPSILON)) continue
+        const spec = { id: id.implant(type), target: enemy, source: me, chance: Math.min(1, mass), duration: { turns: IMPLANT_TURNS, tick: 'turnEnd' as const } }
+        if (inflicted) battle.applyDebuff(spec)
+        else timeline.modifiers.apply({ ...spec, debuff: true })
+      }
+    }
+
+    // The Talent: a defeated carrier's implant moves to an enemy on the field without one, the highest rank first (boss and elite
+    // alike: MaxRank Elite), then standing order; a fresh 3 turns, preferring the Type it held. Only while she is alive.
+    timeline.bus.on('enemyDefeated', ({ enemy }) => {
+      const pieces = ELEMENTS.map((type) => ({ prefer: type, landing: implanted(enemy, type) })).filter((p) => p.landing > EPSILON)
+      if (pieces.length === 0) return
+      for (const type of ELEMENTS) timeline.modifiers.remove(enemy, id.implant(type))
+      if (!alive()) return
+      const rank = (x: UnitId) => ((battle.enemies.specOf(x).rank ?? 'elite') === 'minion' ? 0 : 1)
+      const free = battle.enemies.ids.filter((x) => x !== enemy && battle.enemies.has(x) && implantChance(x) <= EPSILON)
+      const to = [...free].sort((a, b) => rank(b) - rank(a))[0]
+      if (to !== undefined) implant(to, pieces, false)
+    })
 
     // Inject: +5 energy when her turn starts.
     timeline.bus.on('turnStart', (turn) => {
@@ -260,11 +369,11 @@ export const SilverWolf: Kit = {
       ...(has(enemy, id.bug('def')) ? levelBuff('DEF_PEN', bugDefDelta, 'team', 'Silver Wolf DEF Bug') : []),
     ]
 
-    /** The debuff switches Fribbels reads about an enemy, for her damage and her teammates' alike. */
-    const debuffState = (enemy: UnitId) => ({
+    /** The debuff switches Fribbels reads about an enemy, for her damage and her teammates' alike; `element`: the attacker's. */
+    const debuffState = (enemy: UnitId, element: Element) => ({
       skillResShredDebuff: has(enemy, id.skillRes),
-      // NOT MODELLED: the Weakness implant is never on (see the header), so neither is its RES reduction.
-      skillWeaknessResShredDebuff: false,
+      // The implant's RES -20% is for its own Type only: on for an attacker of that Type (Fribbels gives it to every attacker).
+      skillWeaknessResShredDebuff: has(enemy, id.implant(element)),
       talentDefShredDebuff: has(enemy, id.bug('def')),
       ultDefShredDebuff: has(enemy, id.ultDef),
       targetDebuffs: targetDebuffs(enemy),
@@ -290,11 +399,12 @@ export const SilverWolf: Kit = {
           canUse: () => battle.skillPoints >= 1,
           use: () =>
             battle.performAction(me, 'skill', 'skill', () => {
-              refuseWeaknessImplant()
               battle.spendSkillPoints(1)
               battle.party.gainEnergy(me, SKILL_ENERGY)
               const target = battle.primary
               battle.applyDebuff({ id: id.skillRes, target, source: me, duration: { turns: SKILL_RES_TURNS, tick: 'turnEnd' } })
+              // The implant after the RES debuff and before the damage (data order), so her own hit already sees it.
+              implant(target, [{ prefer: preferredType, landing: 1 }], true)
               battle.attack({ attacker: me, ability: 'SKILL', parts: [{ shape: 'single', scaling: s.skill, target, hit: 0, toughness: TOUGHNESS_SKILL }] })
               implantBug(target)
             }),
@@ -345,16 +455,18 @@ export const SilverWolf: Kit = {
       quantities: {
         /** Debuffs on the primary target, from any source. */
         target_debuffs: () => battle.debuffCount(battle.primary),
+        /** The chance the primary target holds her Weakness implant (any Type): 0 where none could be added. */
+        target_implant: () => implantChance(battle.primary),
       },
 
       attackerState: (enemy) => ({
         // Side Note (major trace 3) is the EHR to ATK conversion.
-        characterConditionals: { ehrToAtkConversion: lv.major(3), ...debuffState(enemy) },
+        characterConditionals: { ehrToAtkConversion: lv.major(3), ...debuffState(enemy, self.kit.element) },
         injectedBuffs: levelBuffs(enemy),
       }),
 
       // The debuffs are on the enemy, so a teammate's damage to this enemy is priced with exactly the ones it has (K1).
-      teammateState: (_attacker, enemy) => ({ characterConditionals: debuffState(enemy), injectedBuffs: levelBuffs(enemy) }),
+      teammateState: (attacker, enemy) => ({ characterConditionals: debuffState(enemy, attacker.kit.element), injectedBuffs: levelBuffs(enemy) }),
 
       onBattleStart: () => {
         if (lv.major(2)) battle.party.gainEnergy(me, BATTLE_START_ENERGY)

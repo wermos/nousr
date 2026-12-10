@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { Sets, Stats } from '../../../vendor/hsr-optimizer/src/lib/constants/constants'
 import { Battle } from '../../battle/battle'
-import type { MemberSetup } from '../../battle/battle'
+import type { BattleSetup, MemberSetup } from '../../battle/battle'
 import type { EngineEvents } from '../../engine'
 import { loadEnemyProfile } from '../../enemy/profile'
 import { GoodNightAndSleepWell } from '../../equipment/goodNightAndSleepWell'
@@ -53,23 +53,27 @@ interface Debuffs {
   /** Every debuff on the enemy, from any source (before the cap at 5 and, for the light cone, 3). */
   count: number
   e2?: boolean
+  /** Her Weakness implant of the attacker's Type is on (the Skill's RES -20% to that Type). */
+  implantRes?: boolean
+  /** The enemy is weak to the attacker's element by its own list (default true; an implant does not change it). */
+  weak?: boolean
 }
 
 const flags = (d: Debuffs) => ({
   skillResShredDebuff: d.skillRes ?? false,
-  skillWeaknessResShredDebuff: false,
+  skillWeaknessResShredDebuff: d.implantRes ?? false,
   talentDefShredDebuff: d.bugDef ?? false,
   ultDefShredDebuff: d.ultDef ?? false,
   targetDebuffs: Math.min(5, d.count),
   e2Vulnerability: d.e2 ?? false,
 })
 
-const enemyOf = (count: number) => ({
+const enemyOf = (count: number, weak = true) => ({
   count,
   level: profile.level,
   maxToughness: profile.toughness,
   resistance: profile.res,
-  elementalWeak: true,
+  elementalWeak: weak,
   weaknessBroken: false,
 })
 
@@ -82,7 +86,7 @@ const swRequest = (eidolon: number, d: Debuffs, enemies = 1, superimposition = 5
   },
   teammates: [],
   build,
-  enemy: enemyOf(enemies),
+  enemy: enemyOf(enemies, d.weak),
 })
 
 /** Acheron's Basic ATK on an enemy with these debuffs, with Silver Wolf next to her. */
@@ -90,7 +94,7 @@ const allyRequest = (eidolon: number, d: Debuffs, enemies = 1): DamageRequest =>
   attacker: acheronUnit,
   teammates: [{ ...swUnit(eidolon), characterConditionals: flags(d) } as KernelTeammate],
   build: acheronBuild,
-  enemy: enemyOf(enemies),
+  enemy: enemyOf(enemies, d.weak),
 })
 
 let kernel: FribbelsKernel
@@ -172,13 +176,13 @@ const strikerMember: MemberSetup = {
   kernel: { unit: acheronUnit, build: acheronBuild },
 }
 
-function battleOf(members: MemberSetup[], enemyCount = 1) {
+function battleOf(members: MemberSetup[], enemyCount = 1, weaknesses: BattleSetup['weaknesses'] = 'all') {
   const battle = new Battle({
     members,
     policy: members.map((m) => ({ unit: m.key, use: 'basic' as const, when: [] })),
     profile,
     enemyCount,
-    weaknesses: 'all',
+    weaknesses,
     cycles: 1,
     start: { energy: 0, skillPoints: 3, techniques: false },
     kernel,
@@ -323,6 +327,34 @@ describe('Silver Wolf through the real kernel: a teammate\'s hits carry her debu
     use('striker', 'basic')
     const states = bugStates({ count: 1, e2: true }, bugsAfter(1))
     expect(calls('BASIC', 'enemy1')[1]!.damage).toBeCloseTo(expected(states, (d) => hitsOf(allyRequest(2, d), 'BASIC')[0]!.damage), 6)
+  })
+})
+
+describe('Silver Wolf through the real kernel: the Weakness implant (enemy weak to Physical only, header WEAKNESS IMPLANT)', () => {
+  it('the RES -20% to the implanted Type is Fribbels\' switch: on an enemy at RES 20%, 1 - (0.2 - 0.2) over 1 - 0.2 = x1.25', () => {
+    const at = (implantRes: boolean) => hitsOf(swRequest(0, { implantRes, count: 1, weak: false }), 'BASIC')[0]!.damage
+    expect(profile.res).toBe(0.2)
+    expect(at(true) / at(false)).toBeCloseTo(1.25, 9)
+  })
+
+  it('her Skill implants Quantum (she is first, the enemy lacks it) before its hit; her next hits get the RES cut, the Lightning ally\'s do not', () => {
+    // Silver Wolf alone first (the hand requests carry no teammate), then with the ally for its hit.
+    const alone = battleOf([silverWolfMember(0)], 1, ['Physical'])
+    alone.use('sw', 'skill')
+    alone.use('sw', 'basic')
+    const pair = battleOf([silverWolfMember(0), strikerMember], 1, ['Physical'])
+    pair.use('sw', 'skill')
+    pair.use('sw', 'basic')
+    pair.use('striker', 'basic')
+    const hit = (attacker: string, ability: string) => (attacker === 'sw' ? alone : pair).dealt.filter((d) => d.attacker === attacker && d.ability === ability)[0]!.damage
+    // The Skill's hit: its All-Type RES and the implant are on, both debuffs (count 2), nothing random yet; not weak by its own list.
+    expect(hit('sw', 'SKILL')).toBeCloseTo(hitsOf(swRequest(0, { skillRes: true, implantRes: true, count: 2, weak: false }), 'SKILL')[0]!.damage, 6)
+    // Her Basic ATK: the same two plus the Skill's random Bug (each type at 1/3).
+    const basic = bugStates({ skillRes: true, implantRes: true, count: 2, weak: false }, bugsAfter(1))
+    expect(hit('sw', 'BASIC')).toBeCloseTo(expected(basic, (d) => hitsOf(swRequest(0, d), 'BASIC')[0]!.damage), 6)
+    // The ally (Lightning): Silver Wolf's entry has the implant switch off (not its Type); two Bug applications by now.
+    const ally = bugStates({ skillRes: true, count: 2, weak: false }, bugsAfter(2))
+    expect(hit('striker', 'BASIC')).toBeCloseTo(expected(ally, (d) => hitsOf(allyRequest(0, d), 'BASIC')[0]!.damage), 6)
   })
 })
 

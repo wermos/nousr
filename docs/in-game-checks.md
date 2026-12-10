@@ -1094,6 +1094,23 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    in her own turn with no buff added to Archer (his buff row unchanged); at his next turn's Skill 2 two CRIT DMG buffs land together, as
    in the MoC recording where this buff is known to land at Skill 2. Changed in the sim: only the wearer's own consumption counts.
 
+## Silver Wolf's Weakness implant (local fork, 2026-12-10; `src/kits/silverWolf.ts` "WEAKNESS IMPLANT"; checks SW-I1 to SW-I5)
+
+The implant's Type comes from the engine task `AddWeakByTeamAttackType` (Avatar_Advanced_Silwolf_00_Ability.json), whose rule is engine
+code; the kit reads its fields and the text. Each check: what to set up, what to look at, and the reading implemented.
+
+1. **The preferred Type already a Weakness (SW-I1).** Lineup: a character whose Type the enemy is weak to in slot 1, Silver Wolf and a
+   teammate of a Type the enemy lacks. Use her Skill on that enemy and read its status list: an "Additional <Type> Weakness" of the
+   teammate's (or Silver Wolf's) Type, or none. Implemented: another lacking team Type ("prioritizing").
+2. **Several lacking non-preferred Types (SW-I2).** As 1 with two teammates of two lacking Types; repeat over a few battles. Implemented:
+   each alike (the original version's random pick); always the same one would mean lineup order.
+3. **"The first character in the team lineup" (SW-I3).** Implemented: the leftmost slot (`LightTeamLeftWithoutServant`), the
+   scenario's first member, read at wave 1. Look: move Silver Wolf from slot 1 to slot 2 and see the implanted Type change.
+4. **A second Skill on the same enemy (SW-I4).** Implemented: it replaces the first before choosing, so the same preferred Type again,
+   3 turns from then. Look: the status's turns left after the second Skill (3).
+5. **The transfer (SW-I5).** Defeat the carrier while two enemies without her implant stand (one elite, one minion; then two elites).
+   Implemented: the elite (bosses count as elite), ties by standing order (left first), a fresh 3 turns, the carried Type preferred.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,

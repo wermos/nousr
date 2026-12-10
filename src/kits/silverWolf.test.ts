@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { Battle } from '../battle/battle'
 import type { BattleSetup, MemberSetup } from '../battle/battle'
@@ -5,7 +7,9 @@ import type { EngineEvents } from '../engine'
 import { loadEnemyProfile } from '../enemy/profile'
 import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest } from '../kernel/types'
+import { stageBattleSetup } from '../run/run'
 import type { Element } from '../scenario/types'
+import { loadStage, parseStage, STAGE_DIR } from '../stage/stage'
 import { Acheron } from './acheron'
 import type { Kit } from './kit'
 import { SilverWolf, silverWolfScalings } from './silverWolf'
@@ -313,8 +317,8 @@ describe('Silver Wolf: Bugs', () => {
 
 describe('Silver Wolf: debuff durations, in the enemy\'s own turns', () => {
   /** How many of the enemy's turns have ended when each debuff of Silver Wolf's expires. */
-  function expiries(action: string, energy = 0, eidolon = 0) {
-    const { battle, use } = setup({ cycles: 6, eidolon })
+  function expiries(action: string, energy = 0, eidolon = 0, weaknesses: BattleSetup['weaknesses'] = 'all') {
+    const { battle, use } = setup({ cycles: 6, eidolon, weaknesses })
     battle.party.setEnergy('sw', energy)
     use(action)
     let enemyTurns = 0
@@ -331,6 +335,10 @@ describe('Silver Wolf: debuff durations, in the enemy\'s own turns', () => {
 
   it('Skill RES lasts 2 enemy turns, and the Bug after it 4 (3, plus 1 from the Generate trace)', () => {
     expect(expiries('skill')).toEqual({ skill_res: 2, bug_atk: 4, bug_def: 4, bug_spd: 4 })
+  })
+
+  it('the Weakness implant lasts 3 enemy turns (text: "RES ... by 20% for 3 turn(s)"; one modifier, the Skill\'s LifeTime)', () => {
+    expect(expiries('skill', 0, 0, ['Physical'])).toEqual({ skill_res: 2, implant_Quantum: 3, bug_atk: 4, bug_def: 4, bug_spd: 4 })
   })
 
   it('Ultimate DEF lasts 3 enemy turns, one fewer than a Bug', () => {
@@ -682,55 +690,270 @@ describe('Silver Wolf: E6 and the debuff count', () => {
   })
 })
 
-describe('Silver Wolf: the Skill\'s Weakness implant is not modelled, and refuses on the first Skill when it would matter', () => {
-  const make = (weaknesses: BattleSetup['weaknesses'], allyElement: Element = 'Lightning') =>
-    new Battle({
-      members: [silverWolf(), ally(Ally, 1, allyElement)],
-      policy: [{ unit: 'sw', use: 'basic', when: [] }, { unit: 'ally', use: 'basic', when: [] }],
+describe('Silver Wolf: the Skill\'s Weakness implant on the generic profile (header: WEAKNESS IMPLANT)', () => {
+  /** Silver Wolf and a Lightning ally (or more allies), in lineup order, against one enemy. */
+  const make = (weaknesses: BattleSetup['weaknesses'], o: { first?: 'sw' | 'ally', more?: Element[] } = {}) => {
+    const requests: DamageRequest[] = []
+    const allies = [ally(Ally, 1, 'Lightning'), ...(o.more ?? []).map((element, i) => ({ ...ally(Ally, 1, element), key: `ally${i + 2}` }))]
+    const members = o.first === 'ally' ? [...allies, silverWolf()] : [silverWolf(), ...allies]
+    const battle = new Battle({
+      members,
+      policy: members.map((m) => ({ unit: m.key, use: 'basic' as const, when: [] })),
       profile,
       enemyCount: 1,
       weaknesses,
       cycles: 1,
       start: { energy: 0, skillPoints: 3, techniques: false },
-      kernel: makeKernel(),
+      kernel: makeKernel(requests),
     })
-  const skill = (battle: Battle) => () => battle.member('sw').instance.actions.skill!.use()
+    const skill = () => battle.member('sw').instance.actions.skill!.use()
+    const implants = (enemy = 'enemy1') => Object.fromEntries(
+      battle.timeline.modifiers.on(enemy).filter((m) => m.id.startsWith('silver_wolf.implant_')).map((m) => [m.id.slice('silver_wolf.implant_'.length, -':sw'.length), m.chance]),
+    )
+    /** The implant RES switch values Fribbels was given for `attacker`'s next hit on `enemy`, over the priced debuff states (sorted, distinct). */
+    const switchFor = (attacker: 'sw' | 'ally', enemy = 'enemy1') => {
+      requests.length = 0
+      if (attacker === 'sw') battle.member('sw').instance.actions.basic!.use()
+      else battle.attack({ attacker: 'ally', ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0, target: enemy }] })
+      return [...new Set(requests.map((r) => (attacker === 'sw' ? r.attacker.characterConditionals : r.teammates.find((t) => t.characterId === '1006b1')!.characterConditionals)?.skillWeaknessResShredDebuff))].sort()
+    }
+    return { battle, requests, skill, implants, switchFor, quantity: () => battle.member('sw').instance.quantities!.target_implant!() as number }
+  }
 
-  it('"all" weaknesses: the implant changes nothing, so the Skill runs', () => {
-    expect(skill(make('all'))).not.toThrow()
+  it('"all" weaknesses: no Type can be added, so there is no implant, no extra debuff and no RES switch (as before the implant was built)', () => {
+    const s = make('all')
+    s.skill()
+    expect(s.implants()).toEqual({})
+    expect(s.battle.debuffCount('enemy1')).toBeCloseTo(2, 12) // the Skill's RES and one random Bug
+    expect(s.quantity()).toBe(0)
+    expect(s.switchFor('sw')).toEqual([false])
   })
 
-  it('a list that holds every element on the team: the Skill runs', () => {
-    expect(skill(make(['Quantum', 'Lightning']))).not.toThrow()
-    expect(skill(make(['Quantum', 'Lightning', 'Fire']))).not.toThrow()
+  it('a list that holds every element on the team: no implant either', () => {
+    for (const list of [['Quantum', 'Lightning'], ['Quantum', 'Lightning', 'Fire']] as Element[][]) {
+      const s = make(list)
+      s.skill()
+      expect(s.implants(), list.join()).toEqual({})
+    }
   })
 
-  it('a list that lacks a team member\'s element: creating the battle is fine, her Skill stops with NOT MODELLED, naming it', () => {
-    expect(skill(make(['Lightning']))).toThrow(/NOT MODELLED.*Quantum/)
-    expect(skill(make(['Quantum']))).toThrow(/NOT MODELLED.*Lightning/)
-    expect(skill(make([]))).toThrow(/NOT MODELLED/)
+  it('Silver Wolf first, enemy weak to Lightning only: her own Quantum is implanted, a debuff, and her Skill already removes its 60 Toughness', () => {
+    const s = make(['Lightning'])
+    const full = s.battle.enemies.maxToughness('enemy1')
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(0)
+    s.skill()
+    expect(s.implants()).toEqual({ Quantum: 1 })
+    // Text: the implant comes with the Skill, data: before its damage. Skill toughness 60 (kit-text 60/0/0) on a Quantum Weakness.
+    expect(s.battle.enemies.toughness('enemy1')).toBe(full - 60)
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(1)
+    // RES keeps the enemy's own list (the 20% is the switch below), as for Anaxa's implants.
+    expect(s.battle.isWeakTo('enemy1', 'Quantum')).toBe(false)
+    // AvatarStatusConfig 100100619: a Debuff. RES, one random Bug and the implant.
+    expect(s.battle.debuffCount('enemy1')).toBeCloseTo(3, 12)
+    expect(s.quantity()).toBe(1)
+    // Her Quantum hit gets RES -20%; the Lightning ally's does not (not its Type).
+    expect(s.switchFor('sw')).toEqual([true])
+    expect(s.switchFor('ally')).toEqual([false])
   })
 
-  it('the refusal fires on the first use of the Skill, not before: a battle whose policy never uses it runs', () => {
+  it('the first member\'s Type already a Weakness: the other team Type (IN-GAME CHECK SW-I1), and the RES switch follows the attacker\'s Type', () => {
+    const s = make(['Quantum'])
+    s.skill()
+    expect(s.implants()).toEqual({ Lightning: 1 })
+    expect(s.switchFor('sw')).toEqual([false])
+    expect(s.switchFor('ally')).toEqual([true])
+  })
+
+  it('the ally first in the lineup: its Type is preferred over Silver Wolf\'s own', () => {
+    const s = make([], { first: 'ally' })
+    s.skill()
+    expect(s.implants()).toEqual({ Lightning: 1 })
+  })
+
+  it('two lacking non-preferred Types: each alike (IN-GAME CHECK SW-I2), the expected debuff count still one implant, the switch priced per state', () => {
+    const s = make(['Quantum'], { more: ['Fire'] })
+    s.skill()
+    expect(s.implants()).toEqual({ Lightning: 0.5, Fire: 0.5 })
+    expect(s.battle.weaknessChance('enemy1', 'Lightning')).toBe(0.5)
+    expect(s.battle.debuffCount('enemy1')).toBeCloseTo(3, 12)
+    // The Lightning ally's hit is priced in the state with the Lightning implant and the one without (K22).
+    expect(s.switchFor('ally')).toEqual([false, true])
+  })
+
+  it('one implant per enemy: a second Skill on it replaces the first, the same Type, 3 turns again (IN-GAME CHECK SW-I4)', () => {
+    const s = make(['Physical'])
+    s.skill()
+    s.battle.timeline.modifiers.get('enemy1', 'silver_wolf.implant_Quantum:sw')!.turnsLeft = 1
+    s.skill()
+    expect(s.implants('enemy1')).toEqual({ Quantum: 1 })
+    expect(s.battle.timeline.modifiers.get('enemy1', 'silver_wolf.implant_Quantum:sw')!.turnsLeft).toBe(3)
+  })
+
+  it('a downed ally\'s Type is not an on-field Type: with the Lightning ally first but down, Silver Wolf\'s Quantum is implanted', () => {
+    const s = make(['Physical'], { first: 'ally' })
+    s.battle.party.takeDamage('ally', 1e12, 'enemy1')
+    expect(s.battle.party.get('ally').downed).toBe(true)
+    s.skill()
+    expect(s.implants()).toEqual({ Quantum: 1 })
+  })
+})
+
+describe('Silver Wolf on a real stage: MoC 1036 node 3 (two waves, deaths, a reviving enemy, the Judge\'s dispelling phase change)', () => {
+  // data/stages/moc-1036-12-node3.json. Wave 1: enemy1 Ichor Memosprite: Winged Serpent (elite; Weaknesses Physical, Fire, Ice;
+  // Toughness 480 internal; it revives twice before it is defeated) and enemy2 Aurumaton Spectral Envoy (elite; Physical, Lightning,
+  // Imaginary; Toughness 300). Wave 2: enemy3 Ichor Memosprite: Judge of Oblivion (boss; Physical, Ice, Imaginary), whose phase 2
+  // dispels. The team: Silver Wolf (Quantum) and a Lightning ally; the lineup order decides the preferred Type.
+  const node3 = loadStage('moc-1036-12-node3')
+  function onStage(first: 'sw' | 'ally', stageData = node3) {
+    const requests: DamageRequest[] = []
+    const members = first === 'sw' ? [silverWolf(), ally()] : [ally(), silverWolf()]
+    const stage = stageBattleSetup({ stage: stageData, targeting: 'highest-hp', bigHelp: false })
     const battle = new Battle({
-      members: [silverWolf(0, 140), ally(Ally, 1, 'Lightning')],
-      policy: [{ unit: 'sw', use: 'basic', when: [] }, { unit: 'ally', use: 'basic', when: [] }],
+      members,
+      policy: members.map((m) => ({ unit: m.key, use: 'basic' as const, when: [] })),
       profile,
-      enemyCount: 1,
-      weaknesses: ['Lightning'],
-      cycles: 1,
-      start: { energy: 0, skillPoints: 3, techniques: false },
-      kernel: makeKernel(),
+      enemyCount: 3,
+      weaknesses: ['Physical'],
+      cycles: 5,
+      start: { energy: 0, skillPoints: 9, techniques: false },
+      kernel: makeKernel(requests),
+      stage,
     })
-    const result = battle.run()
-    expect(result.actions.length).toBeGreaterThan(0)
-    expect(result.actions.every((a) => a.action !== 'skill')).toBe(true)
+    const skillOn = (enemy: string) => {
+      battle.enemies.setPrimaryOverride(enemy)
+      battle.member('sw').instance.actions.skill!.use()
+      battle.enemies.setPrimaryOverride(undefined)
+    }
+    const implants = (enemy: string) => Object.fromEntries(
+      battle.timeline.modifiers.on(enemy).filter((m) => m.id.startsWith('silver_wolf.implant_')).map((m) => [m.id.slice('silver_wolf.implant_'.length, -':sw'.length), m.chance]),
+    )
+    /** The ally's Lightning hit with 30 Toughness on `enemy`; returns the Toughness it removed and Silver Wolf's RES switch for it. */
+    const allyHit = (enemy: string) => {
+      requests.length = 0
+      const before = battle.enemies.toughness(enemy)
+      battle.attack({ attacker: 'ally', ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0, target: enemy, toughness: 30 }] })
+      const sw = requests.map((r) => r.teammates.find((t) => t.characterId === '1006b1')!.characterConditionals?.skillWeaknessResShredDebuff)
+      return { removed: before - battle.enemies.toughness(enemy), resSwitch: [...new Set(sw)] }
+    }
+    /** HP to 0 and the death resolved, until it is off the field (the Serpent revives twice) or, with `once`, one time. */
+    const kill = (enemy: string, once = false) => {
+      do {
+        battle.enemies.takeDamage(enemy, 1e12)
+        battle.enemies.settle()
+      } while (!once && battle.enemies.has(enemy))
+    }
+    const log: string[] = []
+    battle.timeline.bus.on('enemyDefeated', (e) => log.push(`defeated ${e.enemy}`))
+    battle.timeline.bus.on('enemyRevived', (e) => log.push(`revived ${e.enemy}`))
+    battle.timeline.bus.on('waveStarted', (e) => log.push(`wave ${e.wave}: ${e.enemies.join(',')}`))
+    battle.timeline.bus.on('enemyDebuffsDispelled', (e) => log.push(`dispelled ${e.enemy}`))
+    battle.timeline.bus.on('enemyPhaseChanged', (e) => log.push(`phase ${e.enemy} ${e.phase}`))
+    return { battle, skillOn, implants, allyHit, kill, log }
+  }
+
+  it('the Lightning ally first: the Serpent gets a Lightning Weakness, so the ally\'s 30 Toughness now counts (0 before) and its hit gets RES -20%', () => {
+    const s = onStage('ally')
+    expect(s.battle.weaknessesOf('enemy1')).toEqual(['Physical', 'Fire', 'Ice'])
+    expect(s.allyHit('enemy1')).toEqual({ removed: 0, resSwitch: [false] })
+    const full = s.battle.enemies.toughness('enemy1')
+    s.skillOn('enemy1')
+    expect(s.implants('enemy1')).toEqual({ Lightning: 1 })
+    // Her own Quantum Skill (60) is not on a Weakness of the Serpent: no Toughness from it.
+    expect(s.battle.enemies.toughness('enemy1')).toBe(full)
+    expect(s.allyHit('enemy1')).toEqual({ removed: 30, resSwitch: [true] })
+    expect(s.implants('enemy2')).toEqual({})
   })
 
-  it('the RES switch of the implant is never on', () => {
-    const { use, requests } = setup()
-    use('skill')
-    expect(requests.find((r) => r.attacker.characterId === '1006b1')!.attacker.characterConditionals?.skillWeaknessResShredDebuff).toBe(false)
+  it('the Envoy holds Lightning already: the preferred Type is skipped and Silver Wolf\'s Quantum goes in, so her Skill removes its 60 (300 -> 240)', () => {
+    const s = onStage('ally')
+    expect(s.battle.enemies.toughness('enemy2')).toBe(300)
+    s.skillOn('enemy2')
+    expect(s.implants('enemy2')).toEqual({ Quantum: 1 })
+    expect(s.battle.enemies.toughness('enemy2')).toBe(240)
+    // The ally's Lightning is the Envoy's own Weakness: its toughness counted anyway, and no RES switch (the implant is Quantum).
+    expect(s.allyHit('enemy2')).toEqual({ removed: 30, resSwitch: [false] })
+  })
+
+  it('Silver Wolf first: Quantum on both wave-1 enemies (neither is weak to it)', () => {
+    const s = onStage('sw')
+    s.skillOn('enemy1')
+    s.skillOn('enemy2')
+    expect([s.implants('enemy1'), s.implants('enemy2')]).toEqual([{ Quantum: 1 }, { Quantum: 1 }])
+  })
+
+  it('the carrier defeated: its implant moves to the enemy without one, with its own Type preferred and 3 turns again (IN-GAME CHECK SW-I5)', () => {
+    const s = onStage('ally')
+    s.skillOn('enemy2') // Quantum (the Envoy holds Lightning)
+    s.battle.timeline.modifiers.get('enemy2', 'silver_wolf.implant_Quantum:sw')!.turnsLeft = 1
+    const debuffsBefore = s.battle.debuffCount('enemy1')
+    s.kill('enemy2')
+    // The moved implant is a debuff on its new carrier (AvatarStatusConfig 100100619: StatusType Debuff): one more.
+    expect(s.battle.debuffCount('enemy1')).toBeCloseTo(debuffsBefore + 1, 12)
+    expect(s.log).toEqual(['defeated enemy2'])
+    // The Serpent lacks Lightning (the first member's Type) too, but the transfer prefers the Type the implant held: Quantum.
+    expect(s.implants('enemy1')).toEqual({ Quantum: 1 })
+    expect(s.battle.timeline.modifiers.get('enemy1', 'silver_wolf.implant_Quantum:sw')!.turnsLeft).toBe(3)
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(1)
+    expect(s.implants('enemy2')).toEqual({})
+  })
+
+  it('no transfer onto an enemy that already has her implant, and none once she is down', () => {
+    const both = onStage('ally')
+    both.skillOn('enemy1')
+    both.skillOn('enemy2')
+    both.kill('enemy2')
+    expect(both.implants('enemy1')).toEqual({ Lightning: 1 })
+
+    const down = onStage('ally')
+    down.skillOn('enemy2')
+    down.battle.party.takeDamage('sw', 1e12, 'enemy2')
+    expect(down.battle.party.get('sw').downed).toBe(true)
+    down.kill('enemy2')
+    expect(down.implants('enemy1')).toEqual({})
+  })
+
+  it('the transfer goes to the highest rank first, then standing order: two minions and an elite (IN-GAME CHECK SW-I5)', () => {
+    // A field built for the test from MoC 1036 node 1's own enemies (the stage never starts a wave with both ranks: Hoolay's wolves
+    // are summoned): enemy1 Sableclaw and enemy2 Eclipse Wolftrooper (MinionLv2), enemy3 Rocking Rebel (Elite).
+    const mixed = parseStage({ ...JSON.parse(readFileSync(join(STAGE_DIR, 'moc-1036-12-node1.json'), 'utf8')), id: 'sw-mixed-ranks',
+      waves: [{ enemies: ['sableclaw-wolftrooper-203201003', 'eclipse-wolftrooper-203202004', 'rocking-rebel-5013010'] }] })
+    const s = onStage('sw', mixed)
+    expect(s.battle.enemies.ids.map((x) => s.battle.enemies.specOf(x).rank)).toEqual(['minion', 'minion', 'elite'])
+    s.skillOn('enemy1')
+    expect(s.implants('enemy1')).toEqual({ Quantum: 1 })
+    s.kill('enemy1')
+    // Standing order alone would give enemy2, the other minion.
+    expect([s.implants('enemy2'), s.implants('enemy3')]).toEqual([{}, { Quantum: 1 }])
+  })
+
+  it('the Serpent\'s revive is not a defeat: nothing moves to the Envoy', () => {
+    const s = onStage('ally')
+    s.skillOn('enemy1')
+    s.kill('enemy1', true)
+    expect(s.log).toEqual(['revived enemy1'])
+    expect(s.implants('enemy2')).toEqual({})
+  })
+
+  it('the last enemy of a wave carries it away (no survivor); wave 2\'s Judge starts without one; its dispelling phase change removes it', () => {
+    const s = onStage('ally')
+    s.skillOn('enemy1')
+    s.kill('enemy2')
+    s.kill('enemy1')
+    expect(s.log).toEqual(['defeated enemy2', 'revived enemy1', 'revived enemy1', 'defeated enemy1', 'wave 2: enemy3'])
+    expect(s.implants('enemy3')).toEqual({})
+    expect(s.battle.weaknessChance('enemy3', 'Lightning')).toBe(0)
+    // The Judge (Physical, Ice, Imaginary) lacks Lightning: implanted.
+    s.skillOn('enemy3')
+    expect(s.implants('enemy3')).toEqual({ Lightning: 1 })
+    expect(s.battle.weaknessChance('enemy3', 'Lightning')).toBe(1)
+    // Phase 1 to 0 HP: phase 2 dispels its debuffs (AvatarStatusConfig: CanDispel), the implant with them; not a defeat, so no transfer.
+    s.kill('enemy3', true)
+    expect(s.log.slice(5)).toEqual(['dispelled enemy3', 'phase enemy3 2'])
+    for (const enemy of s.battle.enemies.ids) expect(s.implants(enemy), enemy).toEqual({})
+    expect(s.battle.weaknessChance('enemy3', 'Lightning')).toBe(0)
+    // A new Skill in phase 2 implants it again.
+    s.skillOn('enemy3')
+    expect(s.implants('enemy3')).toEqual({ Lightning: 1 })
   })
 })
 
