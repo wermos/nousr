@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:nousr:kit-options:1304",
+  "title": "NouSR kit options: Aventurine (1304)",
+  "description": "A scenario member's kit_options for Aventurine (DESIGN.md K25). Every option has a finite domain, so an optimizer can enumerate it from this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "technique_def": {
+      "type": "string",
+      "enum": ["def_24", "def_36", "def_60"],
+      "default": "def_24",
+      "description": "With his technique used: the DEF bonus (all allies, 3 turns from battle start) the overworld roll kept: 24%, 36% or 60%. Using the Technique again keeps the highest, so a player can roll until 60%; the default is 24%, the least one use gives. Ignored with his technique off."
+    },
+    "notes": { "type": "string" }
+  }
+}

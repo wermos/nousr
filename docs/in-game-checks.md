@@ -1094,6 +1094,36 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    in her own turn with no buff added to Archer (his buff row unchanged); at his next turn's Skill 2 two CRIT DMG buffs land together, as
    in the MoC recording where this buff is known to land at Skill 2. Changed in the sim: only the wearer's own consumption counts.
 
+## Aventurine (1304) and Knight of Purity Palace (local fork, 2026-12-10; framework job kit-aventurine; checks AV-1 to AV-9)
+
+Decoded from `Avatar_Aventurine_00_Ability.json` (game data 957e082); the readings below are what the data does not settle
+(`src/kits/aventurine.ts`). Each check names what to look at in a recording.
+
+1. **Blind Bet per attack (AV-1).** Read: an ally holding Fortified Wager gives 1 point per enemy attack that targets it (2 on him),
+   whatever the hits; none without Fortified Wager, also for him. Check: a multi-hit single-target attack on a shielded ally moves the
+   counter by 1 (by 2 on him); an attack on an ally whose Wager broke earlier moves it by 0.
+2. **Energy of the Follow-Up (AV-2).** Read: 1 per hit (7, 10 at E4), ERR-scaled. Check: his energy before and after a Follow-Up that no
+   other effect touches.
+3. **When the Follow-Up comes (AV-3).** Read: after the enemy's whole turn (both attacks of a two-attack turn first), and right after
+   the ally action that filled Blind Bet; between waves it waits for the next action. Check: an enemy with two actions in one turn
+   that takes the counter past 7 with its first.
+4. **Fortified Wager's duration (AV-4).** Read: 3 of the holder's turns, ending at the end of the third; a new Wager restarts the whole
+   stack's 3 turns. Check: the turn counter on an ally's Wager after a second Skill.
+5. **Bingo!'s extra Shield and its size (AV-5).** Read: the ally with the lowest HP among those without any Shield, else the lowest
+   Shield; 7.2% DEF + 96 per Shield (the text; Fribbels uses 7%). Check: the Shield numbers on each ally after a Follow-Up, his DEF
+   known.
+6. **The crowd-control resistance (AV-6).** Read: spent only on a debuff that would have landed; back at the start of his second turn
+   after. Check: the Decaying Shadow's Imprisonment on him while he holds a Wager, twice within 2 of his turns.
+7. **Hot Hand and the Technique's DEF (AV-7).** Read: Hot Hand's Shields at battle start do not include the Technique's DEF (data
+   priorities -79 then -80). Check: an ally's first Shield with and without the Technique's 60%.
+8. **Bingo!'s count (AV-8).** Read: a teammate's Follow-Up that hit an enemy while the teammate holds a Wager, at most 3 between two of
+   his turn starts. Check: the counter after a teammate's Follow-Up.
+9. **The Technique's roll (AV-9).** Default 24% (kit option `technique_def`); a player re-rolls to keep the highest. Check: which value
+   the user's runs start with.
+10. **Knight of Purity Palace 4-piece (KP-1).** Read: +20% on the wearer's own Shields only (Fribbels: BOOST on SHIELD output). Reaches
+    Aventurine's Shields (his kit reads the kernel's Shield hit), not Dan Heng PT's (computed in his kit). Check: an ally's Wager with and
+    without the 4-piece.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,

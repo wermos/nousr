@@ -28,6 +28,7 @@ import { RuanMei } from './ruanMei'
 import { Bronya } from './bronya'
 import { makeTrailblazerRemembrance, TrailblazerRemembrance } from './trailblazerRemembrance'
 import { makeTrailblazerElation, type TechniqueRoll, TrailblazerElation } from './trailblazerElation'
+import { Aventurine, makeAventurine, type TechniqueDef } from './aventurine'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -143,6 +144,14 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
       kit: TrailblazerElation,
       configure: (o: KitOptions) =>
         makeTrailblazerElation({ ...(o.technique_roll !== undefined && { techniqueRoll: o.technique_roll as TechniqueRoll }) }),
+    },
+    // Aventurine (1304): local fork 2026-12-10 (framework job kit-aventurine), decoded from the ability config. Not yet independently
+    // reviewed. IN-GAME CHECKs AV-1 ... AV-9 in the kit header and docs/in-game-checks.md.
+    {
+      name: 'Aventurine',
+      kit: Aventurine,
+      configure: (o: KitOptions) =>
+        makeAventurine({ ...(o.technique_def !== undefined && { techniqueDef: o.technique_def as TechniqueDef }) }),
     },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )

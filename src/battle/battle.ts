@@ -1487,6 +1487,36 @@ export class Battle {
   /** How many Imprisonments landed on allies in this battle (the Monte Carlo option with `random.allyCc`). */
   allyImprisonments = 0
 
+  /** Crowd-control guards by ally, in the order they were added (`addCrowdControlGuard`). */
+  private readonly crowdControlGuards = new Map<UnitId, Map<string, () => boolean>>()
+
+  /**
+   * A kit's resistance to enemies' crowd control on `ally` (local fork, 2026-12-10: Aventurine's "When Aventurine has 'Fortified
+   * Wager,' he can resist Crowd Control debuffs. This effect can trigger again after 2 turn(s)."). Consulted only where an enemy's
+   * crowd control lands on an ally, which today is the Monte Carlo's Imprisonment (`imprisonAlly`, `--random-draw ally-cc`; the
+   * expected-value run draws none): after the roll has landed, the ally's guards are asked in the order they were added, and the
+   * first that returns true resists it (the guard keeps its own cooldown). A guard that returns false lets it land. Adding a guard
+   * under an id the ally already has replaces it.
+   */
+  addCrowdControlGuard(ally: UnitId, id: string, resists: () => boolean): void {
+    let guards = this.crowdControlGuards.get(ally)
+    if (guards === undefined) this.crowdControlGuards.set(ally, (guards = new Map()))
+    guards.set(id, resists)
+  }
+
+  /** How many enemy crowd-control debuffs a guard resisted in this battle (`addCrowdControlGuard`). */
+  allyCrowdControlResisted = 0
+
+  private resistsCrowdControl(ally: UnitId): boolean {
+    for (const resists of this.crowdControlGuards.get(ally)?.values() ?? []) {
+      if (resists()) {
+        this.allyCrowdControlResisted++
+        return true
+      }
+    }
+    return false
+  }
+
   /** True while `unit` (a character or a memosprite) is Imprisoned by an enemy (`imprisonAlly`). */
   isImprisoned(unit: UnitId): boolean {
     return this.imprisonedAllies.has(unit)
@@ -1507,6 +1537,8 @@ export class Battle {
     if (!(p > 0)) return
     const landed = 1 - (1 - p) ** (hits * imprison.rolls)
     if (!(this.random.uniform() < landed)) return
+    // A landed one is resisted by a crowd-control guard of the ally (`addCrowdControlGuard`: Aventurine's Fortified Wager).
+    if (this.resistsCrowdControl(ally)) return
     this.imprisonedAllies.add(ally)
     this.allyImprisonments++
     if (imprison.delay > 0) this.timeline.delay(ally, imprison.delay)

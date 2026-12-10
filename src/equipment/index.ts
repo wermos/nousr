@@ -21,6 +21,7 @@ import { WarriorGoddessOfSunAndThunder } from './warriorGoddessOfSunAndThunder'
 import { BrokenKeel } from './brokenKeel'
 import { SacerdosRelivedOrdeal } from './sacerdosRelivedOrdeal'
 import { SelfEnshroudedRecluse } from './selfEnshroudedRecluse'
+import { KnightOfPurityPalace } from './knightOfPurityPalace'
 import { LushakaTheSunkenSeas } from './lushakaTheSunkenSeas'
 import { BoneCollectionsSereneDemesne } from './boneCollectionsSereneDemesne'
 import { PoetOfMourningCollapse } from './poetOfMourningCollapse'
@@ -126,6 +127,7 @@ export { AsNavigatorIseeSeesIt }
 export { TheFinaleOfALie, TheHellWhereIdealsBurn, FlickeringStars, TengokuLivestream, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, MushyShroomysAdventures, EverGloriousMagicalGirl }
 
 export { TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation }
+export { KnightOfPurityPalace }
 
 export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsntOver, TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation, WhenSheDecidedToSee, DivinerOfDistantReach, ColorsForTomorrow, DreamlitActor, WelcomeToTheCosmicCity, PunklordeStageZero, ThusBurnsTheDawn, AGroundedAscent, WavestriderCaptain, ArcadiaOfWovenDreams, MushyShroomysAdventures, ElationBrimmingWithBlessings, TomorrowTogether, EverGloriousMagicalGirl, TheFinaleOfALie, TheHellWhereIdealsBurn, FlickeringStars, TengokuLivestream, AsNavigatorIseeSeesIt, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
   GoodNightAndSleepWell, InTheNameOfTheWorld, TextureOfMemories,
@@ -134,4 +136,5 @@ export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsnt
   TheAshblazingGrandDuke, RutilantArena, TheWondrousBananAmusementPark, ScholarLostInErudition, GeniusOfBrilliantStars, WarriorGoddessOfSunAndThunder, BrokenKeel, SacerdosRelivedOrdeal, SelfEnshroudedRecluse, LushakaTheSunkenSeas, BoneCollectionsSereneDemesne, PoetOfMourningCollapse, GiantTreeOfRaptBrooding, WorldRemakingDeliverer, AmphoreusTheEternalLand,
   GuardOfWutheringSnow, EagleOfTwilightLine, LongevousDisciple, MessengerTraversingHackerspace, WatchmakerMasterOfDreamMachinations, FleetOfTheAgeless, PanCosmicCommercialEnterprise,
   FlyIntoAPinkTomorrow, HeroOfTriumphantSong,
+  KnightOfPurityPalace,
 ])
