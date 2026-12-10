@@ -6,6 +6,7 @@ import { ACTION_GAUGE } from '../engine/timeline'
 import type { Barrier, EnemyInteraction } from '../stage/interactions'
 import type { Corrosion, EnemyPhase, EnemyRank } from '../stage/stage'
 import type { Party } from './party'
+import { drawAllyHits, type RandomDraws } from './randomDraws'
 
 /**
  * The enemy side: N copies of one profile, each with its own turns, each working through the
@@ -510,6 +511,17 @@ export class Enemies {
 
   /** Where an enemy attack's Punchline for the team goes (`EnemyAttack.punchline`; the battle sets it to the Elation pool). */
   private punchlineSink: ((n: number, enemy: UnitId) => void) | undefined
+  /** The Monte Carlo option's generator when enemy targets of allies are drawn (`drawAllyTargets`); undefined: expected value. */
+  private allyDraws: RandomDraws | undefined
+
+  /**
+   * Draw which ally each enemy attack lands on (by aggro, `drawAllyHits`) instead of giving every ally its share (local fork 2026-12-10,
+   * `BattleSetup.random.allyTargets`; DESIGN.md "Crits and enemy targets drawn"). Downs, energy from hits and on-hit triggers then
+   * follow the drawn ally. Set once, by the battle, before it runs.
+   */
+  drawAllyTargets(draws: RandomDraws): void {
+    this.allyDraws = draws
+  }
   setPunchlineSink(sink: (n: number, enemy: UnitId) => void): void {
     this.punchlineSink = sink
   }
@@ -1792,6 +1804,10 @@ export class Enemies {
 
     const shares = this.shares(enemy)
     const atk = this.profileOf(enemy).atk
+    // Drawn targets (`drawAllyTargets`, the Monte Carlo option): the hits each ally takes in this attack, drawn by aggro.
+    const drawn = this.allyDraws === undefined ? undefined : drawAllyHits(attack.target, allies.map((a) => shares.get(a) ?? 0), this.allyDraws, {
+      hits: attack.hits, ...(attack.randomTargets !== undefined && { randomTargets: attack.randomTargets }), withMain: attack.target === 'aoe' && attack.mainMultiplier !== undefined,
+    })
     // Holders of a shared state that join the attack (`SharedState.assist`): each one more hit on the same target.
     const assist = this.assistsFor(enemy, attack)
     const extraMain = assist.count * assist.multiplier
@@ -1801,7 +1817,10 @@ export class Enemies {
       const share = shares.get(ally) ?? 0
       let mainHits = 0
       let adjacentHits = 0
-      switch (attack.target) {
+      if (drawn !== undefined) {
+        mainHits = drawn[i]!.main
+        adjacentHits = drawn[i]!.adjacent
+      } else switch (attack.target) {
         case 'single':
           mainHits = share
           break
@@ -1824,14 +1843,14 @@ export class Enemies {
       }
       const mitigation = this.defMultiplier(ally, enemy) * this.party.damageTakenMultiplier(ally) * (this.outgoing?.(enemy) ?? 1)
       // An AoE with a main target (`mainMultiplier`): this ally is the main one with its aggro share.
-      const main = attack.target === 'aoe' && attack.mainMultiplier !== undefined ? share * (attack.mainMultiplier - attack.multiplier) : 0
+      const main = attack.target === 'aoe' && attack.mainMultiplier !== undefined ? (drawn !== undefined ? (drawn[i]!.isMain ? 1 : 0) : share) * (attack.mainMultiplier - attack.multiplier) : 0
       const maxHp = this.party.get(ally).maxHp
       const byMaxHp = (attack.maxHpRatio ?? 0) + (attack.maxHpRatioInState !== undefined && this.inState(enemy) ? attack.maxHpRatioInState : 0)
       const damage = atk * mitigation * (mainHits * (attack.multiplier + extraMain) + adjacentHits * attack.adjacentMultiplier + main) +
         maxHp * mitigation * (mainHits * byMaxHp + adjacentHits * (attack.adjacentMaxHpRatio ?? 0))
       const shielded = this.party.shield(ally) > 0
       // At least one hit: the bounce's hits each pick a target by aggro (independent); every other shape hits an ally at most once.
-      const targeted = attack.target === 'bounce' ? 1 - (1 - share) ** attack.hits : Math.min(1, mainHits + adjacentHits)
+      const targeted = drawn !== undefined ? Math.min(1, mainHits + adjacentHits) : attack.target === 'bounce' ? 1 - (1 - share) ** attack.hits : Math.min(1, mainHits + adjacentHits)
       return { ally, hits: mainHits + adjacentHits, mainHits, damage, shielded, chance: Math.min(1, mainHits + adjacentHits), targeted }
     })
 

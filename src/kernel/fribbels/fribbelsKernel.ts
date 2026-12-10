@@ -28,7 +28,7 @@ import { useScoringStore } from '../../../vendor/hsr-optimizer/src/lib/stores/sc
 import { getGameMetadata } from '../../../vendor/hsr-optimizer/src/lib/state/gameMetadata'
 import { Metadata } from '../../../vendor/hsr-optimizer/src/lib/state/metadataInitializer'
 import type { CharacterId } from '../../../vendor/hsr-optimizer/src/types/character'
-import type { CritHit, ElationHit, HealTallyHit, Hit } from '../../../vendor/hsr-optimizer/src/types/hitConditionalTypes'
+import type { AdditionalHit, CritHit, ElationHit, HealTallyHit, Hit } from '../../../vendor/hsr-optimizer/src/types/hitConditionalTypes'
 import type { Form, Teammate } from '../../../vendor/hsr-optimizer/src/types/form'
 import type { LightConeId } from '../../../vendor/hsr-optimizer/src/types/lightCone'
 import type { ContentItem } from '../../../vendor/hsr-optimizer/src/types/conditionals'
@@ -153,7 +153,8 @@ export class FribbelsKernel implements ScenarioKernel {
     if (enemy.weaknessBroken !== undefined) form.enemyWeaknessBroken = enemy.weaknessBroken
 
     const elationProbe: ElationProbe = new Map()
-    const { x, actionDamage, context, extra } = withElationProbe(elationProbe, () => simulate(
+    const critProbe: CritProbe = new Map()
+    const { x, actionDamage, context, extra } = withElationProbe(elationProbe, critProbe, () => simulate(
       form, request.build, request.injectedBuffs, request.extraHits, request.attacker.characterId, [request.attacker, ...request.teammates],
     ))
 
@@ -193,18 +194,21 @@ export class FribbelsKernel implements ScenarioKernel {
         if (extraHitObjects.has(hit)) continue
         const scaling = hitScaling(hit, elationProbe)
         const output = hitOutput(hit)
+        const crit = output === undefined ? critProbe.get(hit) : undefined
         list.push({
           damage: x.getHitRegisterValue(hit.registerIndex),
           ...(output !== undefined && { output }),
           ...(scaling !== undefined && { scaling }),
           ...(isElationDamage(hit) && { elation: true as const }),
+          ...(crit !== undefined && { crit }),
         })
       }
     }
     if (extra.hits.length > 0) {
       hits[EXTRA_ABILITY] = extra.hits.map((hit) => {
         const scaling = hitScaling(hit, elationProbe)
-        return { damage: x.getHitRegisterValue(hit.registerIndex), ...(scaling !== undefined && { scaling }), ...(isElationDamage(hit) && { elation: true as const }) }
+        const crit = hit.outputTag === OutputTag.DAMAGE ? critProbe.get(hit) : undefined
+        return { damage: x.getHitRegisterValue(hit.registerIndex), ...(scaling !== undefined && { scaling }), ...(isElationDamage(hit) && { elation: true as const }), ...(crit !== undefined && { crit }) }
       })
       damage[EXTRA_ABILITY] = hits[EXTRA_ABILITY].reduce((sum, hit) => sum + hit.damage, 0)
     }
@@ -285,21 +289,41 @@ type ElationProbe = Map<Hit, number>
  * while that hit is being priced: the Crit damage function's `apply` is wrapped for the duration of one synchronous simulation and
  * restored in `finally`, as `withExtraHits` and `withTraceOverrides` do. It only reads; no number changes.
  */
-function withElationProbe<T>(probe: ElationProbe, run: () => T): T {
-  const crit = getDamageFunction(DamageFunctionType.Crit)
-  const original = crit.apply
-  crit.apply = (x, action, hitIndex, context) => {
-    const hit = action.hits![hitIndex] as CritHit
-    if (hit.elationAtkScaling != null) {
-      probe.set(hit, x.getValue(StatKey.ELATION, hitIndex, hit.scalingEntityIndex ?? hit.sourceEntityIndex ?? 0))
+function withElationProbe<T>(probe: ElationProbe, crits: CritProbe, run: () => T): T {
+  // The damage functions whose price has a crit multiplier (damageCalculator.ts: `getCritMultiplier` in Crit, HealTally and Elation,
+  // `getAdditionalCritMultiplier` in Additional). The same wrap records each hit's CRIT Rate and CRIT DMG (`HitResult.crit`).
+  const wrapped = [DamageFunctionType.Crit, DamageFunctionType.Additional, DamageFunctionType.HealTally, DamageFunctionType.Elation]
+    .map((type) => ({ type, fn: getDamageFunction(type), original: getDamageFunction(type).apply }))
+  for (const { type, fn, original } of wrapped) {
+    fn.apply = (x, action, hitIndex, context) => {
+      const hit = action.hits![hitIndex]!
+      if (type === DamageFunctionType.Crit && (hit as CritHit).elationAtkScaling != null) {
+        probe.set(hit, x.getValue(StatKey.ELATION, hitIndex, hit.scalingEntityIndex ?? hit.sourceEntityIndex ?? 0))
+      }
+      crits.set(hit, critOf(x, hit, hitIndex, type))
+      return original(x, action, hitIndex, context)
     }
-    return original(x, action, hitIndex, context)
   }
   try {
     return run()
   } finally {
-    crit.apply = original
+    for (const { fn, original } of wrapped) fn.apply = original
   }
+}
+
+/** Per hit that can crit, the CRIT Rate and CRIT DMG Fribbels priced it with (`HitResult.crit`). */
+type CritProbe = Map<Hit, { rate: number, dmg: number }>
+
+/**
+ * A hit's CRIT Rate (capped at 1) and CRIT DMG exactly as Fribbels reads them while pricing it (damageCalculator.ts
+ * `getCritMultiplier` / `getAdditionalCritMultiplier`: the attacker's CR + CR_BOOST and CD + CD_BOOST at this hit, or an Additional
+ * hit's own `crOverride` / `cdOverride`).
+ */
+function critOf(x: Parameters<ReturnType<typeof getDamageFunction>['apply']>[0], hit: Hit, hitIndex: number, type: DamageFunctionType): { rate: number, dmg: number } {
+  const add = type === DamageFunctionType.Additional ? hit as AdditionalHit : undefined
+  const rate = add?.crOverride != null ? add.crOverride : Math.min(1, x.getValue(StatKey.CR, hitIndex) + x.getValue(StatKey.CR_BOOST, hitIndex))
+  const dmg = add?.cdOverride != null ? add.cdOverride : x.getValue(StatKey.CD, hitIndex) + x.getValue(StatKey.CD_BOOST, hitIndex)
+  return { rate, dmg }
 }
 
 /**

@@ -362,6 +362,11 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   after her action" as a player does; naming a teammate (`pearl.acted_this_turn`) casts right after that teammate's action. It only
   restricts when a rule may fire: the default play (an Ultimate as soon as it is ready) is unchanged. Local fork 2026-12-09, for
   recorded play orders (framework recording I1: Silver Wolf LV.999's Ultimate after her Skill at 51.0 AV, Pearl's after her Basic ATK).
+  The member quantity `<key>.ultimates_this_wave` counts the Ultimates that member used since the current wave began (0 at each
+  wave's start), so "one Ultimate in wave 1, the next held for wave 2" can be said even when energy comes early. Local fork
+  2026-12-10: in expected value Sparkle never had a second Ultimate ready in wave 1 of the framework's `n1_video` play, so its rule
+  (cycle 1, wave 1, in Archer's chain) never had to say "once"; with drawn enemy targets she often does (framework
+  `optimizer/setting-choice-design-2026-12.md`).
 - **Enemies** have their own profile, weaknesses (toughness and the kernel's weakness flag per enemy), RES per element, effect RES,
   level and ATK. The kernel's enemy count is the number standing in the wave. `Battle.weaknesses` is the stage's common list (every
   enemy weak to it); `Battle.weaknessesOf(enemy)` / `isWeakTo` are per enemy.
@@ -798,8 +803,8 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
      expected-value roll (test).
 - **Not drawn (expected value inside each seeded battle, listed in the result):** whether a proc happens (`AttackSpec.chance`, Silver
   Wolf LV.999's box trigger odds: kits do arithmetic on the expected damage), other kit-side random choices (Sparxie's
-  gifts), debuff chances (K22 states), crits (decision 3), enemy targeting of allies (by aggro; see "Death risk"),
-  and kit-side consequences that a kit computes itself from the chance (Welt's Slow on each enemy at the chance his hit landed there).
+  gifts), debuff chances (K22 states), crits (decision 3), enemy targeting of allies (by aggro; see "Death risk"); these two are
+  drawn when asked (`--random-draw`, next section), and kit-side consequences that a kit computes itself from the chance (Welt's Slow on each enemy at the chance his hit landed there).
   Each can be moved to the generator later through `Battle.random` (undefined without the option), one kit at a time.
 - **Aggregation.** Per run: `runs[].monte_carlo` with the seeds, the draw list above, and for each quantity the mean, standard
   deviation, 5th / 50th / 95th percentiles, min, max and how many seeds have it: total damage, cleared share, clear AV (cleared seeds
@@ -815,6 +820,37 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
 - **Tests.** `src/battle/randomDraws.test.ts` (seed determinism, mean of many seeds of a bounce on a profile = expected value within
   noise, a stage bounce never hits an enemy past its fatal damage, groups and riders), `src/run/monteCarlo.test.ts` (aggregation),
   `src/cli/args.test.ts` (the flags). Measured results: framework `.work/reports/crowd-random.md` and ledger row for the job.
+
+## Crits and enemy targets drawn (local fork, 2026-12-10; framework setting check)
+
+- **Why.** The framework's Starward optimizer adopts a non-default play only when its chance of beating the default play in game is
+  high enough (framework `optimizer/setting-choice-design-2026-12.md`). A play that clears "just in time" in expected value can fail
+  most attempts once crits and the enemies' choice of target vary; random enemy targets alone (previous section) understate that
+  spread. Both draws are opt-in extras of the Monte Carlo option; the expected-value battle is unchanged (no code path draws without
+  `BattleSetup.random`).
+- **The option.** `nousr run --random <n> --random-draw crits,ally-targets` (either or both; `BattleSetup.random = { seed, crits?,
+  allyTargets? }`). `--random-draw` without `--random` is an error, as is an unknown name. The report's `drawn` / `not_drawn` lists name
+  what was drawn.
+- **Crits.** The kernel reports, for each damage hit, the CRIT Rate (capped at 100%) and CRIT DMG it was priced with (`HitResult.crit`,
+  read where Fribbels' damage functions read them: Crit, Additional with its own `crOverride` / `cdOverride`, Heal Tally and Elation;
+  test: changing only CRIT Rate moves a hit's damage by the ratio of `rate (1 + dmg) + 1 - rate`). Break, Super Break, DoT and other
+  non-crit hits carry none and never draw. In a seeded battle each enemy's price for a kernel hit is multiplied by
+  `(n + k dmg) / (n (rate (1 + dmg) + 1 - rate))` with k crits drawn over its n in-game hits (a bounce's hits that landed on that enemy,
+  else 1), so the mean over seeds is the expected value. Approximations: the room an enemy has left and bounce sharing on a stage are
+  worked out on expected prices before the draw (a hit's crit does not change where later bounce hits go within one action); a kernel
+  hit that stands for several in-game hits on one enemy other than a bounce (a multi-hit Skill priced as one hit) draws once; states
+  mixed by weight (`mixResults`) draw from the weighted mean of their crit inputs.
+- **Enemy targets of allies.** Where the expected-value engine gives every ally its aggro share of an enemy attack (`Enemies.act`),
+  the draw picks real targets by the same shares (`drawAllyHits`): single, one ally; bounce, hit by hit; blast, the main target and
+  its neighbours in line; AoE, every ally, or N distinct allies drawn evenly for `randomTargets`, and the main target of an AoE with
+  `mainMultiplier` by share. A forced target (taunt) has share 1 and is always hit. Damage, energy from hits, downs, DoTs and delays
+  then follow the drawn ally (`allyHit.hits` whole, `targeted` 1); the death-risk replay (`--death-risk`) is a separate reader and is
+  not changed.
+- **Fail fast.** A crit draw with a non-finite rate, CRIT DMG at or below -100% or a hit count that is not positive, an ally draw whose
+  shares sum to 0, or a drawn bounce with a fractional hit count is an error.
+- **Tests.** `src/battle/drawnCritsAndAllies.test.ts` (the factor's two values and mean, k of n hits, the ally draw per shape and its
+  frequencies, an enemy's single hit landing whole, a battle's mean over seeds, both flags off, `ultimates_this_wave`),
+  `src/kernel/fribbels/acheron.integration.test.ts` (the crit inputs are Fribbels' own), `src/cli/args.test.ts` (the flag).
 
 ## Enemy profiles
 

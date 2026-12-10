@@ -331,6 +331,14 @@ export interface HitResult {
    * (Voracity Corrosion's 400%). Left out otherwise.
    */
   elation?: true
+  /**
+   * The CRIT Rate (capped at 1) and CRIT DMG the kernel priced this damage hit with, for a hit that can crit (Fribbels' Crit,
+   * Additional, HealTally and Elation damage functions, with an Additional hit's own `crOverride` / `cdOverride`). Its `damage` is
+   * the expected value `noCrit x (rate x (1 + dmg) + (1 - rate))`. The Monte Carlo option draws the crit from it
+   * (`BattleSetup.random.crits`; DESIGN.md "Crits and enemy targets drawn"). Left out for Break, Super Break, DoT, heals, shields
+   * and buffs, which never crit.
+   */
+  crit?: { rate: number, dmg: number }
 }
 
 export interface DamageResult {
