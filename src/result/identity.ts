@@ -5,9 +5,10 @@ import { repoPath, REPO_ROOT } from '../paths'
 
 /**
  * The damage kernel and the commit of it NouSR is pinned to (CLAUDE.md, build order step 1). New Fribbels math changes numbers with no
- * NouSR change. Local fork (2026-12-06): 07459b8 is upstream 31644d9 plus our speed-only patches (PATCHES.md), same numbers.
+ * NouSR change. Local fork (2026-12-06): d782c9b is upstream 31644d9 plus our speed-only patches (PATCHES.md), same numbers
+ * (07459b8 until the fork's commits were re-signed on 2026-12-10: same tree).
  */
-export const KERNEL_ID = 'fribbels/hsr-optimizer@07459b8'
+export const KERNEL_ID = 'fribbels/hsr-optimizer@d782c9b'
 
 /** SHA-256 of some bytes, as lowercase hex. */
 export function sha256(bytes: Uint8Array | string): string {
