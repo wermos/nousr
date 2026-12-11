@@ -1094,6 +1094,25 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    in her own turn with no buff added to Archer (his buff row unchanged); at his next turn's Skill 2 two CRIT DMG buffs land together, as
    in the MoC recording where this buff is known to land at Skill 2. Changed in the sim: only the wearer's own consumption counts.
 
+## Global passives (local fork, 2026-12-10; DESIGN.md "Global passives"; checks GP1-GP5)
+
+1. **GP1: are the passives on in MoC, PF and AS? Settled (2026-12-11): on in every game mode.** The user: "The point of a global
+   passive is to be global. All of the passives are used and available in all game modes." Seen in MoC: the 2026-12-09 07.55.55
+   recording (MoC 1036 Node 1, attempt 3) shows the "McAwolfee 999" insert. The rows' blacklists stay in the data, never applied.
+2. **GP2: when does an un-healed Mooncocoon down its holder?** The text: "after the action and before the start of the next turn";
+   the data (DeathTime: MDF_LifeTime + 1 at each ModifierPhase1End, ForceKill at 2): at the holder's 2nd own turn start, so it plays
+   one turn. Built: the data. Check: an ally in Mooncocoon (no heal, no Shield) takes its next turn or is downed first.
+3. **GP3: does Firewall free the allies already Crowd Controlled? Seen (2026-12-11): yes, and the delay stays.** MoC 1036 Node 1,
+   recording 2026-12-09 07.55.55, attempt 3: Imprisonment on Mem at 1:21, SW LV.999's insert queued; at ~1:23.5 "McAwolfee 999",
+   "Firewall" on all four characters, "Debuff dispelled" and "Recovered from Imprisonment" on Mem, who stays behind the cycle marker.
+   A Crowd Control on a memosprite triggers it. The user said the same. Built: always frees (flag 501), no switch.
+4. **GP4: how long does Firewall last, and does a memosprite hold it?** "1 turn": built as each holder's own next turn, ending at its end
+   (ImmuneCTRL LifeTime 1, default LifeStepMoment); memosprites get it (AllLightTeam). The recording shows "Firewall" labels on the four
+   characters (two stacked at the Trailblazer / Mem position): Mem's own not settled. Check: an enemy Crowd Control on an ally after its
+   own turn ended but in the same wave (lands) vs before; a Firewall icon on Mem.
+5. **GP5: Mooncocoon's HP.** Built: 1 HP absolute (the insert's `SetHP FixedValue 1`; ParamList 0.1 is read and unused). Check: the HP
+   bar of a cocooned ally.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,

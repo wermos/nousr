@@ -106,7 +106,8 @@ export function scenarioFile(overrides: Partial<ScenarioFile> = {}): ScenarioFil
     version: 1,
     game_version: '4.7',
     name: 'Fake scenario',
-    battle: { mode: 'moc', cycles: 3, start: { energy: 0.5, skill_points: 3, techniques: true } },
+    // The pair fields Castorice (1407) as a stand-in kit: her account-wide Mooncocoon is turned off so the made-up fight stays plain.
+    battle: { mode: 'moc', cycles: 3, start: { energy: 0.5, skill_points: 3, techniques: true }, global_passives: { 1407: false } },
     enemies: { profile: 'generic-moc', counts: [1, 3], weaknesses: 'all' },
     teams: [
       {

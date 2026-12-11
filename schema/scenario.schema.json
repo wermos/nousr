@@ -136,6 +136,12 @@
             }
           }
         },
+        "global_passives": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[0-9]+$" },
+          "additionalProperties": { "type": "boolean" },
+          "description": "Local fork (2026-12-10): characters' account-wide passives (data/global-passives.json) forced on (true) or off (false), by character id, e.g. {\"1506\": false}. Left out: a passive is on when the account owns its character or the team has it, in every game mode (DESIGN.md \"Global passives\")."
+        },
         "notes": { "$ref": "#/$defs/notes" }
       }
     },

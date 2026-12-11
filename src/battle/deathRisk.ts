@@ -1,6 +1,7 @@
 import type { EngineEvents, EventBus, PlannedTarget, UnitId } from '../engine/events'
 import type { AttackTarget, EnemyAttack } from '../enemy/profile'
 import type { CombatantKind, Party } from './party'
+import type { ActiveGlobalPassive } from './globalPassives'
 
 /**
  * Death risk: the chance that the real, random enemy targeting downs an ally, on top of an expected-value run (framework ledger 68).
@@ -32,6 +33,11 @@ import type { CombatantKind, Party } from './party'
  * - Redirects (Fu Xuan's Matrix) are replayed as the run had them at each attack (`PlannedTarget.redirects`: the share moves to the
  *   receiver, if it stands in that trial, before shields). Backups (Netherwing) and knockdown guards (Fu Xuan E2) are not: a run that
  *   used them says so.
+ * - Global passives (local fork 2026-12-10, src/battle/globalPassives.ts): Mooncocoon is replayed (`DeathRiskTrace.mooncocoon`): in a
+ *   trial the first ally character whose HP reaches 0 is held at the reading's HP, and so is every other one reaching 0 in the same step
+ *   (one attack, or one HP loss outside an attack: "this action"); at the step's end each held one enters Mooncocoon, which a later heal
+ *   or a new / larger Shield removes, and which downs it at its `downAtTurn`-th turn start (`turn` steps, recorded only with Mooncocoon
+ *   on). Once per trial. Firewall does nothing here: the replay has no Crowd Control.
  *
  * Bounce targets: the datamine aims some enemy bounces at `TauntOrRandomEnemy` where single-target skills use `TauntOrAggroEnemy`
  * (e.g. Decaying Shadow's Liberation of the Golden Age), which reads as "uniform unless taunted". The engine spreads bounces by aggro;
@@ -76,12 +82,16 @@ export type TraceStep =
   | { type: 'heal', at: number, unit: UnitId, amount: number, maxHp: number }
   /** The value now under `key` (0: removed). */
   | { type: 'shield', at: number, unit: UnitId, key: string, amount: number }
+  /** A character's turn starts (recorded only with `DeathRiskTrace.mooncocoon`: Mooncocoon counts them). */
+  | { type: 'turn', at: number, unit: UnitId }
 
 export interface DeathRiskTrace {
   units: TraceUnit[]
   steps: TraceStep[]
   /** Things the run did that the replay does not reproduce. */
   notes: string[]
+  /** The run's Mooncocoon (a global passive), replayed per trial; absent when the run had none. */
+  mooncocoon?: { hp: number, downAtTurn: number, memosprites: boolean, guard: string }
 }
 
 /** What the recorder needs from a battle (a `Battle` fits). */
@@ -89,6 +99,8 @@ export interface DeathRiskSource {
   timeline: { bus: EventBus<EngineEvents>, readonly now: number, readonly cycle: number }
   party: Party
   enemies: { readonly wave: number, known(id: UnitId): boolean, specOf(id: UnitId): { name: string } }
+  /** The battle's global passives (`BattleSetup.globalPassives`); absent or empty: none. */
+  readonly activeGlobalPassives?: readonly ActiveGlobalPassive[]
 }
 
 /** Attach before the battle runs (after it is built), read `trace()` after. */
@@ -97,11 +109,19 @@ export class DeathRiskRecorder {
   private readonly steps: TraceStep[] = []
   private readonly notes = new Set<string>()
   private inAttack = 0
+  private readonly mooncocoon: DeathRiskTrace['mooncocoon']
 
   constructor(private readonly src: DeathRiskSource) {
     const { party, timeline } = src
     this.units = party.alive().map((id) => unitOf(party, id))
     const bus = timeline.bus
+    const cocoon = src.activeGlobalPassives?.find((p) => p.effect === 'mooncocoon')
+    if (cocoon !== undefined) {
+      this.mooncocoon = { hp: cocoon.reading.hp!, downAtTurn: cocoon.reading.down_at_turn!, memosprites: cocoon.reading.memosprites === true, guard: `global.${cocoon.mazeBuff}.mooncocoon` }
+      bus.on('turnStart', ({ unit }) => {
+        if (party.has(unit)) this.steps.push({ type: 'turn', at: timeline.now, unit })
+      }, { priority: 2000 })
+    }
     const floor = (): { negativeHpFloor: number } | undefined => {
       const f = party.negativeHpAllowed()
       if (f === undefined) return undefined
@@ -145,11 +165,19 @@ export class DeathRiskRecorder {
       this.steps.push({ type: 'unit', at: timeline.now, ...unitOf(party, e.unit) })
     })
     bus.on('hpBorne', () => this.notes.add('a backup (Netherwing) bore HP loss: not replayed'))
-    bus.on('knockdownPrevented', () => this.notes.add('a knockdown guard (Fu Xuan E2) fired: not replayed, so a trial downs that ally'))
+    bus.on('knockdownPrevented', (e) => {
+      // Mooncocoon is replayed in each trial (the trace's `mooncocoon`); every other guard is not.
+      if (e.by !== this.mooncocoon?.guard) this.notes.add('a knockdown guard (Fu Xuan E2) fired: not replayed, so a trial downs that ally')
+    })
   }
 
   trace(): DeathRiskTrace {
-    return { units: this.units.map((u) => ({ ...u })), steps: [...this.steps], notes: [...this.notes] }
+    return {
+      units: this.units.map((u) => ({ ...u })),
+      steps: [...this.steps],
+      notes: [...this.notes],
+      ...(this.mooncocoon !== undefined && { mooncocoon: { ...this.mooncocoon } }),
+    }
   }
 }
 
@@ -226,7 +254,7 @@ export function simulateDeathRisk(trace: DeathRiskTrace, options: DeathRiskOptio
   let clean = 0
 
   for (let t = 0; t < options.trials; t++) {
-    const trial = new Trial(trace.units, rng, bounce)
+    const trial = new Trial(trace.units, rng, bounce, trace.mooncocoon)
     trace.steps.forEach((step, index) => trial.apply(step, index))
     let anyCharacter = false
     for (const u of kinds.keys()) {
@@ -244,7 +272,7 @@ export function simulateDeathRisk(trace: DeathRiskTrace, options: DeathRiskOptio
   const downs = [...downsAt].map(([key, count]) => {
     const [stepText, unit] = key.split('|') as [string, UnitId]
     const step = Number(stepText)
-    const s = trace.steps[step] as TraceAttack | Extract<TraceStep, { type: 'loss' }>
+    const s = trace.steps[step] as TraceAttack | Extract<TraceStep, { type: 'loss' | 'turn' }>
     const attack = s.type === 'attack' ? s : undefined
     return {
       unit,
@@ -252,8 +280,8 @@ export function simulateDeathRisk(trace: DeathRiskTrace, options: DeathRiskOptio
       at: s.at,
       cycle: attack?.cycle ?? 0,
       wave: attack?.wave ?? 0,
-      enemyName: attack?.enemyName ?? '(HP loss outside an attack)',
-      attack: attack?.attack ?? s.type,
+      enemyName: attack?.enemyName ?? (s.type === 'turn' ? '(Mooncocoon ran out at its turn)' : '(HP loss outside an attack)'),
+      attack: attack?.attack ?? (s.type === 'turn' ? 'mooncocoon' : s.type),
       p: count / n,
     }
   }).sort((a, b) => b.p - a.p || a.step - b.step)
@@ -303,11 +331,24 @@ class Trial {
   /** Each downed unit and the step that downed it. */
   readonly downedBy = new Map<UnitId, number>()
 
-  constructor(units: readonly TraceUnit[], private readonly rng: () => number, private readonly bounce: 'aggro' | 'uniform') {
+  readonly kinds = new Map<UnitId, CombatantKind>()
+  /** Mooncocoon (`DeathRiskTrace.mooncocoon`): not spent yet; the units held in the step in progress; the units in it, with turns counted. */
+  private cocoonArmed: boolean
+  private readonly held = new Set<UnitId>()
+  private readonly cocooned = new Map<UnitId, number>()
+
+  constructor(
+    units: readonly TraceUnit[],
+    private readonly rng: () => number,
+    private readonly bounce: 'aggro' | 'uniform',
+    private readonly mooncocoon?: DeathRiskTrace['mooncocoon'],
+  ) {
+    this.cocoonArmed = mooncocoon !== undefined
     for (const u of units) this.join(u)
   }
 
   private join(u: TraceUnit): void {
+    this.kinds.set(u.unit, u.kind)
     this.hp.set(u.unit, u.hp)
     this.maxHp.set(u.unit, u.maxHp)
     this.lowest.set(u.unit, Math.min(this.lowest.get(u.unit) ?? Infinity, u.hp))
@@ -321,20 +362,44 @@ class Trial {
   }
 
   apply(step: TraceStep, index: number): void {
+    this.step(step, index)
+    // The step was one action: the allies held in it enter Mooncocoon now ("after the action").
+    for (const u of this.held) if (this.up(u)) this.cocooned.set(u, 0)
+    this.held.clear()
+  }
+
+  private step(step: TraceStep, index: number): void {
     switch (step.type) {
       case 'unit':
         this.join(step)
         return
-      case 'heal':
+      case 'heal': {
         if (!this.up(step.unit)) return
         this.maxHp.set(step.unit, step.maxHp)
-        this.hp.set(step.unit, Math.min(step.maxHp, this.hp.get(step.unit)! + step.amount))
+        const before = this.hp.get(step.unit)!
+        this.hp.set(step.unit, Math.min(step.maxHp, before + step.amount))
+        if (this.hp.get(step.unit)! > before) this.cocooned.delete(step.unit)
         return
-      case 'shield':
+      }
+      case 'shield': {
         if (!this.up(step.unit)) return
+        const before = this.shields.get(step.unit)!.get(step.key) ?? 0
         if (step.amount > EPSILON) this.shields.get(step.unit)!.set(step.key, step.amount)
         else this.shields.get(step.unit)!.delete(step.key)
+        // A new or larger Shield (`shieldGranted`) removes Mooncocoon.
+        if (step.amount > before + EPSILON) this.cocooned.delete(step.unit)
         return
+      }
+      case 'turn': {
+        const seen = this.cocooned.get(step.unit)
+        if (seen === undefined || !this.up(step.unit)) return
+        if (seen + 1 < this.mooncocoon!.downAtTurn) this.cocooned.set(step.unit, seen + 1)
+        else {
+          this.cocooned.delete(step.unit)
+          this.setHp(step.unit, 0, index, undefined, false)
+        }
+        return
+      }
       case 'loss':
         if (!this.up(step.unit)) return
         if (step.cause === 'consume') {
@@ -419,14 +484,21 @@ class Trial {
   }
 
   /** `negativeHpFloor`: negative HP allowed (to -that x Max HP), so no down (the engine's `Party.takeDamage` under `allowNegativeHp`). */
-  private setHp(unit: UnitId, hp: number, index: number, negativeHpFloor?: number): void {
+  private setHp(unit: UnitId, hp: number, index: number, negativeHpFloor?: number, guarded = true): void {
     if (negativeHpFloor !== undefined) {
       const next = Math.max(hp, -negativeHpFloor * this.maxHp.get(unit)!)
       this.hp.set(unit, next)
       this.lowest.set(unit, Math.min(this.lowest.get(unit) ?? Infinity, next))
       return
     }
-    const next = hp <= EPSILON ? 0 : hp
+    let next = hp <= EPSILON ? 0 : hp
+    // Mooncocoon's hold (src/battle/globalPassives.ts): the first ally to reach 0 HP, and every other one in the same step.
+    const m = this.mooncocoon
+    if (next === 0 && guarded && m !== undefined && !this.down.has(unit) && (this.kinds.get(unit) === 'character' || m.memosprites) && (this.cocoonArmed || this.held.size > 0)) {
+      this.cocoonArmed = false
+      this.held.add(unit)
+      next = m.hp
+    }
     this.hp.set(unit, next)
     this.lowest.set(unit, Math.min(this.lowest.get(unit) ?? Infinity, next))
     if (next === 0 && !this.down.has(unit)) {

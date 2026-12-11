@@ -927,6 +927,69 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   Ultimate bar, the landing rate with Effect Hit Rate, Effect RES, rolls and bounce hits, no stacking, the runner, a downed ally,
   the drawn list), `src/stage/stage.test.ts` (the field and bad values), `src/cli/args.test.ts` (the flag).
 
+## Global passives (local fork, 2026-12-10, rulings 2026-12-11; framework brief B-global-buffs; checks GP1-GP5)
+
+- **What.** Some characters give an effect in battle when the account OWNS them or they are in the current team, fielded or not:
+  `ExcelOutput/AvatarGlobalBuffConfig.json` (3 rows: Castorice 1407 "Sanctuary of Mooncocoon", Silver Wolf LV.999 1506 "McAwolfee
+  999", Aeon Aha 1511 "Aha Instant Incoming"), each run by a battle event of `Config/ConfigAbility/Avatar/GlobalSkill/`.
+- **Data.** `data/global-passives.json`, written by `node tools/gamedata/global-passives.mjs <datamine> [--check]`: every row's text,
+  params, blacklists, the engine effect it maps to (`effect`, null = not modelled) and the effect's numbers (`reading`). The readings are hand-read in the generator (`READINGS`), which re-checks each against the ability file and
+  fails if one moves. No character id is in engine code.
+- **Which battles: all (user, 2026-12-11; GP1 closed).** "The point of a global passive is to be global. All of the passives are used
+  and available in all game modes." Seen in MoC: the 2026-12-09 07.55.55 recording (MoC 1036 Node 1, attempt 3) shows the "McAwolfee
+  999" insert. Every row's `GameModeBlackList [14, 15]`, `StageTypeBlackList` / `TeamStageTypeBlackList [17, 19, 37]`,
+  `TeamBlackList [15]` is kept in the data as raw data and never applied (no table names those numbers; GameMode 14 / 15 read as
+  TrialActivity / AetherDivide from `LittleWheelSelectConfig`'s row order, inferred).
+- **On or off.** `resolveGlobalPassives` (the run, `buildSetup`): on when the scenario's account export has the character
+  (`Scenario.ownedCharacters`) or the team has it, in every mode.
+  `battle.global_passives` (`{ "<character id>": true | false }`) forces one on or off. The run's info line `global-passive` says
+  which are active and why; the battle's own `global-passive` line and `BattleResult.globalPassives` say what each did. No line: none.
+- **Primitive.** `GlobalPassives` (src/battle/globalPassives.ts), attached after the kits, the period, the mode and the enemy
+  mechanics: one effect per active row, from the registry `GLOBAL_PASSIVE_EFFECTS` keyed by `effect` (each entry attaches its listeners
+  and returns optional hooks: `crowdControlLanded`, `blocks`). Aeon Aha (1511) has a stub in the generator's READINGS (her ability file,
+  effect null) and a note at the registry for the kit-aha job, which adds her effect there. Both effects are inserted abilities in the game, so they
+  share one "after the action" queue: after an enemy attack (`enemyAttackDone`), after the outermost ally action, else at turn end;
+  at once outside any turn and action.
+- **Mooncocoon** (`effect: mooncocoon`; reading hp 1, down_at_turn 2). A knockdown guard after every kit guard (so Fu Xuan's E2 or
+  Pearl's E1 saves first and leaves it unspent): a character reaching 0 HP is held at 1 HP; the first opens the action's window and
+  spends the passive (once per battle); every character reaching 0 HP before the insert is held too. At the insert each one still held
+  and not healed or shielded meanwhile enters Mooncocoon; a heal that restores HP or a new / larger Shield removes it; otherwise the
+  holder is downed as its 2nd turn start after the insert begins (it plays one turn). Memosprites are not held (the data gives
+  `Listen` to characters only). READING MC-T (IN-GAME CHECK GP2): the text's "after the action and before the start of the next turn"
+  vs the data's DeathTime counter (MDF_LifeTime >= 2 at ModifierPhase1End); built: the data.
+- **The expected-value run's "killing blow".** The hit that takes an ally's expected HP (its aggro-weighted share of each enemy
+  attack) to 0 in `Party.loseHp`, after shields, redirects, a backup (Netherwing) and the kits' guards. With expected-value spreading an
+  ally is rarely taken to 0 at all, so Mooncocoon mostly acts in the death-risk replay and the Monte Carlo draws.
+- **Firewall** (`effect: firewall`; reading turns 1). Every enemy Crowd Control on an ally that the engine models (today
+  the drawn Imprisonment, `--random-draw ally-cc`, `Battle.imprisonAlly`) calls `GlobalPassives.crowdControlLanded`, which queues the insert unless the passive is spent this wave or one is queued. At the insert, if no ally is still Crowd Controlled
+  (the data's ActivePredicate) nothing happens and it stays unspent; otherwise it is spent until the next wave and every ally standing,
+  memosprites included, gets `global.firewall.<MazeBuff>` for 1 of its own turns (ends at that turn's end), and every ally under enemy
+  Crowd Control is freed (below). While it holds it, an
+  enemy Crowd Control on it is drawn and then blocked (the seed's later draws do not move); `BattleResult.allyCrowdControl` counts
+  landed and blocked. A second hit of the same enemy action still lands (the insert comes after the action). A Crowd Control on a
+  memosprite triggers it like one on a character.
+- **Firewall frees the allies already Crowd Controlled; the delay stays (SEEN, GP3 closed 2026-12-11).** MoC 1036 Node 1, recording
+  2026-12-09 07.55.55, attempt 3: at 1:21 the Decaying Shadow's Imprisonment lands on Mem and SW LV.999's insert is queued in the
+  action order; at ~1:23.5 the "McAwolfee 999" banner, "Firewall" on all four characters, "Debuff dispelled" and "Recovered from
+  Imprisonment" on Mem; Mem stays behind the cycle marker afterwards. The user said the same. In the data: `ImmuneCTRL`'s behaviour
+  flag 501 `IncludeTemplate_RemoveCTRLOnAddEnemyOnly` (the file itself has no DispelStatus on allies, which is why the framework's
+  2026-12-10 audit read "not removed"). Built, with no switch: an Imprisoned ally keeps the delay already taken and gets its next turn
+  and its Ultimate back.
+- **Paths.** Expected value: Firewall never triggers (the expected-value run has no enemy Crowd Control on allies); Mooncocoon as
+  above. Death-risk replay (`--death-risk`): Mooncocoon is replayed per trial (`DeathRiskTrace.mooncocoon` and `turn` steps; one step =
+  one action); Firewall has nothing to act on. Monte Carlo (`--random`, `--random-draw ally-cc`): both, per seed.
+- **Not modelled.** Aeon Aha's row (effect null: an active one says so in the info line; read: the Aha Instant's base SPD 80 becomes
+  Aeon Aha's 94 and her Elation Skills can be fast-forwarded; owned by a framework account, so the kit-aha job adds it). Crowd Control other than the drawn Imprisonment (Strong Reverberation,
+  Terrified, Freeze, Happiness Puppet, Phantom Illusion are not engine states yet: each, when built, checks `GlobalPassives.blocks`
+  and calls `crowdControlLanded` as `imprisonAlly` does, and `Battle.enemyCrowdControlled` / `removeEnemyCrowdControl` cover it).
+  HP gained without a heal (`Party.gainHp`); a negative-HP fall (`Party.knockDown`); Mooncocoon's limbo (here the held ally is at 1 HP
+  from the blow on).
+- **Tests.** `src/battle/globalPassives.test.ts` (the data rows, the resolver, Mooncocoon: turn-2 down, heal / Shield / nothing / a
+  heal of 0, two allies in one AoE, once per battle, kit guard first, memosprites; Firewall: free and no lost turn, blocked for every
+  ally, a memosprite's Crowd Control triggers it, a second hit of the same action, once per wave and a new wave, the ActivePredicate,
+  memosprites get it, expected value, common random numbers; the blacklists never read; the death-risk recorder and replay),
+  `src/run/run.test.ts` (owned / none / override / death-risk run).
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an

@@ -140,6 +140,11 @@ export interface ScenarioFile {
     cycles: number
     period?: string | null
     start?: { energy?: number, skill_points?: number, techniques?: boolean }
+    /**
+     * Characters' account-wide passives forced on (true) or off (false), by character id (local fork, 2026-12-10; DESIGN.md "Global
+     * passives"). Left out: on for a character the account owns or the team has.
+     */
+    global_passives?: Record<string, boolean>
     notes?: string
   }
   enemies: {
@@ -237,6 +242,8 @@ export interface Scenario {
     /** Period module id, or null for none. */
     period: string | null
     start: { energy: number, skillPoints: number, techniques: boolean }
+    /** `battle.global_passives` as given (character id -> on / off); absent when left out. */
+    globalPassives?: Record<string, boolean>
   }
   enemies: {
     /** The enemy profile id; for a stage, the stage's id (for display only). */
@@ -251,4 +258,6 @@ export interface Scenario {
   teams: Team[]
   /** The account scan's `source` ('HSR-Scanner', 'reliquary_archiver'), when the scenario has an account. */
   scanSource?: string
+  /** The character ids the account scan has (owned), when the scenario has an account: which global passives are on (DESIGN.md "Global passives"). */
+  ownedCharacters?: string[]
 }
