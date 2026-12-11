@@ -1384,6 +1384,24 @@ advance to the front (`SetActionDelay 0`), again after each Dream; A6 counts Rem
 10. **A4 on her own Ultimate (EV-10).** The +5 comes after the 240 are paid: 10 x (1 + ERR) energy right after the Ultimate, not
     5 x (1 + ERR). Check: her energy right after the Ultimate.
 
+## Pela (1106) and Resolution Shines As Pearls of Sweat (local fork, 2026-12-11, branch kit-pela; `src/kits/pela.ts`; checks PE-C1 to PE-C5)
+
+1. **Energy Regeneration Rate on her extra energy (PE-C1).** The Talent's 10 energy and E1's 5 (`ModifySPNew`, no fixed-energy flag) are
+   read as scaled by Energy Regeneration Rate, as Silver Wolf's and Gallagher's. Check: with an ERR Rope, an attack on a debuffed enemy
+   gives 10 x (1 + ERR) on top of the action's own energy.
+2. **Bash against the light cone's own Ensnare (PE-C2).** With Resolution Shines As Pearls of Sweat, a Basic ATK on an enemy with no debuff
+   yet: the light cone adds Ensnare `OnBeforeHit`, Bash checks `OnBeforeHitAll`. Read as Bash NOT seeing that hit's own Ensnare (+20% only
+   from the next hit). Check: her first Basic ATK on a clean enemy vs the second one (Ensnare still on): about +20% DMG bonus on the
+   second if this reading holds, the same if Bash already counts the first hit's Ensnare.
+3. **E6 per enemy (PE-C3).** E6's 40% Ice Additional DMG is read as once per attacked enemy holding a debuff, per ability (an Ultimate on 5
+   Exposed enemies: 5 hits). Check: count the Additional DMG numbers after an E6 Ultimate on 3 enemies.
+4. **The Technique and Acheron (PE-C4).** The Technique's DEF -20% at battle entry is read as not "a debuff inflicted during an ability"
+   (no Slashed Dream stack for Acheron). Check: Acheron's stacks at the start of the fight with and without Pela's Technique.
+5. **E1 and forced removals (PE-C5).** E1's +5 energy is read as for every enemy an ally defeats (a memosprite's kill included), not an
+   enemy removed by a wave sweep or a phase change. Check: Pela's energy when a boss phase change removes its adds.
+6. **Not modelled: the Skill's dispel (design question PE-D1).** The engine holds no enemy buff it knows to be dispellable, so the Skill
+   removes nothing, Wipe Out (B3) and E2 never fire, and the first Skill on a stage run warns `stage-not-modelled`.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,

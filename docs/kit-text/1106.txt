@@ -1,0 +1,54 @@
+# Pela (1106)  path Warlock  element Ice  max energy 110
+
+## Abilities
+
+### Frost Shot [Basic ATK | Single Target] id 110601
+  Lv6 (energy +20, skill points +1, toughness 30/0/0): Deals Ice DMG equal to 100% of Pela's ATK to one designated enemy target.
+  Lv7 (energy +20, skill points +1, toughness 30/0/0): Deals Ice DMG equal to 110% of Pela's ATK to one designated enemy target.
+
+### Frostbite [Skill | Single Target] id 110602
+  Lv10 (energy +30, skill points -1, toughness 60/0/0): Removes 1 buff(s) and deals Ice DMG equal to 210% of Pela's ATK to one designated target enemy.
+  Lv12 (energy +30, skill points -1, toughness 60/0/0): Removes 1 buff(s) and deals Ice DMG equal to 231% of Pela's ATK to one designated target enemy.
+
+### Zone Suppression [Ultimate | AoE] id 110603
+  Lv10 (energy +5, costs 110 energy, toughness 0/60/0): Deals Ice DMG equal to 100% of Pela's ATK to all enemies, with a 100% base chance to inflict Exposed on all enemies. / When Exposed, enemies' DEF is reduced by 40% for 2 turn(s).
+  Lv12 (energy +5, costs 110 energy, toughness 0/60/0): Deals Ice DMG equal to 108% of Pela's ATK to all enemies, with a 100% base chance to inflict Exposed on all enemies. / When Exposed, enemies' DEF is reduced by 42% for 2 turn(s).
+
+### Data Collecting [Talent | Support] id 110604
+  Lv10 (energy +0, toughness 0/0/0): If the enemy is debuffed after Pela's attack, Pela will restore 10 additional Energy. This effect can only be triggered 1 time per attack.
+  Lv12 (energy +0, toughness 0/0/0): If the enemy is debuffed after Pela's attack, Pela will restore 11 additional Energy. This effect can only be triggered 1 time per attack.
+
+### Attack [ | ] id 110606
+  Lv1 (energy +0, toughness 30/0/0): Attacks an enemy, and after entering combat, reduces their Toughness of the corresponding Type.
+
+### Preemptive Strike [Technique | ] id 110607
+  Lv1 (energy +0, toughness 60/0/0): Immediately attacks the enemy. Upon entering battle, Pela deals Ice DMG equal to 80% of her ATK to a random enemy, with a 100% base chance of lowering the DEF of all enemies by 20% for 2 turn(s).
+
+## Memosprite
+(none)
+
+## Traces
+- Bash: Deals 20% more DMG to debuffed enemy targets.
+- The Secret Strategy: When Pela is on the battlefield, all allies' Effect Hit Rate increases by 10%.
+- Wipe Out: When using Skill to dispel buff(s), increases the DMG dealt by the next attack by 20%.
+- stat: IceAddedRatio +0.032
+- stat: AttackAddedRatio +0.04
+- stat: IceAddedRatio +0.032
+- stat: StatusProbabilityBase +0.04
+- stat: IceAddedRatio +0.048
+- stat: AttackAddedRatio +0.06
+- stat: IceAddedRatio +0.048
+- stat: StatusProbabilityBase +0.06
+- stat: AttackAddedRatio +0.08
+- stat: IceAddedRatio +0.064
+
+## Eidolons
+- E1 Victory Report: When an enemy is defeated, Pela regenerates 5 Energy.
+- E2 Adamant Charge: Using Skill to dispel buff(s) increases SPD by 10% for 2 turn(s).
+- E3 Suppressive Force: Skill Lv. +2, up to a maximum of Lv. 15. / Basic ATK Lv. +1, up to a maximum of Lv. 10.
+- E4 Full Analysis: When using Skill, there is a 100% base chance to reduce the target enemy's Ice RES by 12% for 2 turn(s).
+- E5 Absolute Jeopardy: Ultimate Lv. +2, up to a maximum of Lv. 15. / Talent Lv. +2, up to a maximum of Lv. 15.
+- E6 Feeble Pursuit: After Pela attacks, if the enemy target is debuffed, deals Ice Additional DMG equal to 40% of Pela's ATK to the enemy.
+
+## Affinitive Eidolon
+(none)

@@ -36,6 +36,7 @@ import { Cerydra } from './cerydra'
 import { Luocha } from './luocha'
 import { Jiaoqiu } from './jiaoqiu'
 import { Evernight } from './evernight'
+import { Pela } from './pela'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -177,6 +178,9 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     // Evernight (1413): local fork 2026-12-11, decoded from the ability configs; not yet independently reviewed (K5). Readings awaiting an
     // in-game check are marked IN-GAME CHECK (EV-1 to EV-10).
     { name: 'Evernight', kit: Evernight },
+    // Pela (1106, E0-E6): local fork 2026-12-11 (branch kit-pela), from the game text and her decoded ability config; tested and
+    // mutation-checked, independent review (K5) pending. IN-GAME CHECKs in the kit header and docs/in-game-checks.md.
+    { name: 'Pela', kit: Pela },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
 

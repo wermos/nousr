@@ -27,6 +27,7 @@ export const ROSTER = [
   [1203, 0], // Luocha (local fork, 2026-12-11)
   [1218, 0], // Jiaoqiu (local fork, 2026-12-11)
   [1413, 0], // Evernight (local fork)
+  [1106, 0], // Pela (local fork, 2026-12-11, kit-pela)
 ]
 
 // The tree's anchor slot says which ability a node levels. Basic/Skill/Ult/Talent are the 4 leveled

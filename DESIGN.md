@@ -1147,6 +1147,18 @@ Two engine additions for Cerydra (1412, `src/kits/cerydra.ts`; IN-GAME CHECKs CE
 - **Tests.** `src/kits/jiaoqiu.test.ts` ("Battle.dealDot", the DoT ticks), `src/kernel/fribbels/jiaoqiu.integration.test.ts` (each tick
   at Fribbels' DOT price).
 
+## Pela and enemy buffs (local fork, 2026-12-11, branch kit-pela)
+
+- **Kit.** `src/kits/pela.ts` (1106, original version only) with Resolution Shines As Pearls of Sweat (`src/equipment/
+  resolutionShinesAsPearlsOfSweat.ts`) and Belobog of the Architects (304, a set without behaviour: its one conditional is an Effect Hit
+  Rate threshold Fribbels evaluates). Readings and checks PE-C1 to PE-C5: the kit's header and docs/in-game-checks.md.
+- **No dispellable enemy buffs.** Her Skill removes 1 buff from its target. The engine holds no enemy buff it knows to be dispellable
+  (the only non-debuff modifiers on enemies are stage SPD states, which the stage data does not mark as dispellable; DMG reductions,
+  Toughness Protection and stage buffs are not modifiers), so the Skill removes nothing, Wipe Out (B3) and E2 never fire, and the first
+  Skill of a stage run warns `stage-not-modelled`. Exact on the enemy profile (no buffs); open design question for stages.
+- **Behaviour flags.** Her three DEF reductions carry the game's `STAT_DefenceDown` flag; `ModifierSpec.flags` is on branch friend-gear,
+  so the merge adds `flags: ['STAT_DefenceDown']` to Exposed, the Technique's reduction and the light cone's Ensnare.
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an
