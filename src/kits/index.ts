@@ -12,6 +12,7 @@ import { Sunday } from './sunday'
 import { makeTheHerta, TheHerta } from './theHerta'
 import { Welt } from './welt'
 import type { Kit } from './kit'
+import { CHARACTER_ALIASES, kitCharacter } from './characterAliases'
 import type { KitOptions } from '../scenario/kitOptions'
 import { Tribbie } from './tribbie'
 import { Sparkle } from './sparkle'
@@ -149,13 +150,20 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
 
 /**
  * The kit for a game character id, or an error that lists the kits that exist. With `options` (a member's resolved kit options),
- * the kit configured for them; a kit that takes no options must not be given any.
+ * the kit configured for them; a kit that takes no options must not be given any. A character with an alias (Caelus, 8007 / 8009:
+ * `characterAliases.ts`, local fork 2026-12-10) gets the kit of the id it is an alias of.
  */
-export function kitFor(characterId: string, kits: ReadonlyMap<string, RegisteredKit> = KITS, options?: KitOptions): Kit {
-  const entry = kits.get(characterId)
-  if (!entry) throw new Error(`No kit for character ${characterId}. Kits that exist: ${describeKits(kits)}`)
+export function kitFor(
+  characterId: string,
+  kits: ReadonlyMap<string, RegisteredKit> = KITS,
+  options?: KitOptions,
+  aliases: ReadonlyMap<string, string> = CHARACTER_ALIASES,
+): Kit {
+  const id = kitCharacter(characterId, aliases)
+  const entry = kits.get(id)
+  if (!entry) throw new Error(`No kit for character ${characterId}${id !== characterId ? ` (an alias of ${id})` : ''}. Kits that exist: ${describeKits(kits)}`)
   if (options === undefined) return entry.kit
-  if (!entry.configure) throw new Error(`The kit for ${characterId} (${entry.name}) takes no kit options, but the scenario has a schema for them`)
+  if (!entry.configure) throw new Error(`The kit for ${id} (${entry.name}) takes no kit options, but the scenario has a schema for them`)
   return entry.configure(options)
 }
 

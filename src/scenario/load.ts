@@ -7,6 +7,7 @@ import schema from '../../schema/scenario.schema.json' with { type: 'json' }
 import { loadLevelTable } from '../levels/levels'
 import { resolveLevels } from '../levels/resolve'
 import { defaultKitOptions, resolveKitOptions } from './kitOptions'
+import { kitCharacter } from '../kits/characterAliases'
 import { ELEMENTS, loadStage, StageError, stageEnemyCount, STAGE_DIR } from '../stage/stage'
 import type { Stage } from '../stage/stage'
 import { PERIODS } from '../periods/index'
@@ -227,7 +228,8 @@ function resolveAccount(
 function resolveTeam(team: TeamFile, account: AccountScan | undefined, defaultTechnique: boolean, problems: string[]): Team {
   const at = `team "${team.id}"`
   const keys = new Set<string>()
-  const characters = new Set<string>()
+  /** Kit character (an alias's target) -> the member character that holds it. */
+  const characters = new Map<string, string>()
   const members: Member[] = []
   const teamKeys: ReadonlySet<string> = new Set(team.members.map((m) => m.key))
 
@@ -237,10 +239,14 @@ function resolveTeam(team: TeamFile, account: AccountScan | undefined, defaultTe
     }
     if (keys.has(member.key)) problems.push(`${at}: member key "${member.key}" is used more than once`)
     keys.add(member.key)
-    if (characters.has(member.character)) {
+    // An alias and its target (Caelus and Stelle of one Path, characterAliases.ts) are one character: the game fields one Trailblazer.
+    const same = characters.get(kitCharacter(member.character))
+    if (same === member.character) {
       problems.push(`${at}: character ${member.character} is in the team more than once`)
+    } else if (same !== undefined) {
+      problems.push(`${at}: characters ${same} and ${member.character} are the same Trailblazer (data/character-aliases.json); a team fields one`)
     }
-    characters.add(member.character)
+    characters.set(kitCharacter(member.character), member.character)
 
     const resolved = resolveMember(member, account, teamKeys, defaultTechnique, `${at}, member "${member.key}"`, problems)
     if (resolved) members.push(resolved)
