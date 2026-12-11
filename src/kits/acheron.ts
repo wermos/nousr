@@ -67,6 +67,17 @@ const TOUGHNESS_RAINBLADE_ALL = 15
 const TOUGHNESS_STYGIAN_RESURGE = 15
 const TOUGHNESS_FOLLOW_UP_AOE = 30
 
+/**
+ * In-game hits of the multi-hit parts (`HitPart.hitSplit`: the opt-in Monte Carlo crit draw only; local fork 2026-12-11, NouSR DESIGN.md
+ * "One crit per in-game hit"), from `Avatar_Acheron_00_Ability.json` HitSplitRatio (the BySkillPointActivated Success / Failed branches
+ * hold the same hits): Skill 4 hits on the target and on each adjacent enemy (Skill02_Phase02); Rainblades 1, 2 and 3 are Skill31,
+ * Skill32 and Skill33_Phase02 (2 hits, 3 hits, 1 hit); Stygian Resurge 2 hits (Skill34_Phase02). Every other part is one hit (the
+ * knot detonation `Acheron_TiggerFlower`, each Thunder Core and Affinitive bounce, the Affinitive AoE, Basic ATK).
+ */
+const SKILL_SPLIT: readonly number[] = [0.1, 0.1, 0.1, 0.7]
+const RAINBLADE_SPLITS: readonly (readonly number[] | undefined)[] = [[0.5, 0.5], [0.3, 0.3, 0.4], undefined]
+const STYGIAN_RESURGE_SPLIT: readonly number[] = [0.1, 0.9]
+
 const KNOT = 'acheron.crimson_knot'
 const THUNDER_CORE = 'acheron.thunder_core'
 const E4_VULNERABILITY = 'acheron.e4_ultimate_vulnerability'
@@ -215,6 +226,7 @@ export const Acheron: Kit = {
                   toughness: TOUGHNESS_SKILL,
                   adjacentToughness: TOUGHNESS_SKILL_ADJACENT,
                   ignoresWeakness: e >= 6,
+                  hitSplit: SKILL_SPLIT,
                 }],
               })
             }),
@@ -228,10 +240,14 @@ export const Acheron: Kit = {
               for (let blade = 0; blade < 3; blade++) {
                 const target = mostKnotted()
                 const held = knots(target)
+                const bladeSplit = RAINBLADE_SPLITS[blade]
                 battle.attack({
                   attacker: me,
                   ability: 'ULT',
-                  parts: [{ shape: 'single', scaling: s.rainblade, target, hit: 0, toughness: TOUGHNESS_RAINBLADE, ignoresWeakness: true }],
+                  parts: [{
+                    shape: 'single', scaling: s.rainblade, target, hit: 0, toughness: TOUGHNESS_RAINBLADE, ignoresWeakness: true,
+                    ...(bladeSplit !== undefined && { hitSplit: bladeSplit }),
+                  }],
                 })
                 if (held <= EPSILON) continue
                 // Thunder Core: a Rainblade that hits a knotted enemy (min(1, knots) of one, see the header). 3 turns, refreshed each time.
@@ -260,7 +276,7 @@ export const Acheron: Kit = {
               battle.attack({
                 attacker: me,
                 ability: 'ULT',
-                parts: [{ shape: 'aoe', scaling: s.stygianResurge, hit: 0, toughness: TOUGHNESS_STYGIAN_RESURGE, ignoresWeakness: true }],
+                parts: [{ shape: 'aoe', scaling: s.stygianResurge, hit: 0, toughness: TOUGHNESS_STYGIAN_RESURGE, ignoresWeakness: true, hitSplit: STYGIAN_RESURGE_SPLIT }],
               })
               for (const enemy of battle.enemies.ids) setKnots(enemy, 0)
               battle.attack({

@@ -97,6 +97,8 @@ const E2_SPD = 0.16
 const E6_TRIGGERS = 8
 
 const TOUGHNESS_BASIC = 30
+/** Basic ATK: 3 in-game hits (Avatar_Robin_00_Ability.json Skill01_Phase02 HitSplitRatio 0.33, 0.33, 0.34) (`HitPart.hitSplit`, the opt-in Monte Carlo crit draw only; NouSR DESIGN.md "One crit per in-game hit"). */
+const BASIC_SPLIT: readonly number[] = [0.33, 0.33, 0.34]
 
 /** Fribbels' ability kind and hit for the Concerto Additional DMG. */
 export const CONCERTO_ABILITY = 'UNIQUE'
@@ -240,7 +242,7 @@ export const Robin: Kit = {
               battle.attack({
                 attacker: me,
                 ability: 'BASIC',
-                parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC }],
+                parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC, hitSplit: BASIC_SPLIT }],
               })
             }),
         },

@@ -149,6 +149,8 @@ const E4_REDUCTION = 0.2
 const E6_VULNERABILITY = 0.2
 
 const TOUGHNESS_BASIC = 30
+/** Basic ATK: 2 in-game hits (Avatar_DanHengPT_00_Ability.json Skill01_Phase02 HitSplitRatio 0.3, 0.7) (`HitPart.hitSplit`, the opt-in Monte Carlo crit draw only; NouSR DESIGN.md "One crit per in-game hit"). */
+const BASIC_SPLIT: readonly number[] = [0.3, 0.7]
 const TOUGHNESS_ULT = 60
 /** The text and the data say 60 (review DH-5); Fribbels' `toughnessDmg(10)` would be 30. */
 export const TOUGHNESS_FOLLOW_UP = 60
@@ -452,7 +454,7 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
                 battle.attack({
                   attacker: me,
                   ability: 'BASIC',
-                  parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC }],
+                  parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC, hitSplit: BASIC_SPLIT }],
                 })
               }),
           },

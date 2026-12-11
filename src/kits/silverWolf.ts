@@ -97,6 +97,8 @@ const MAX_TARGET_DEBUFFS = 5
 
 /** Toughness per part, internal units (see the header). */
 const TOUGHNESS_BASIC = 30
+/** Basic ATK: 3 in-game hits (Avatar_Advanced_Silwolf_00_Ability.json Skill01_Phase02 HitSplitRatio 0.25, 0.25, 0.5) (`HitPart.hitSplit`, the opt-in Monte Carlo crit draw only; NouSR DESIGN.md "One crit per in-game hit"). */
+const BASIC_SPLIT: readonly number[] = [0.25, 0.25, 0.5]
 const TOUGHNESS_SKILL = 60
 const TOUGHNESS_ULT = 60
 
@@ -281,7 +283,7 @@ export const SilverWolf: Kit = {
               battle.gainSkillPoints(1)
               battle.party.gainEnergy(me, BASIC_ENERGY)
               const target = battle.primary
-              battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: s.basic, target, hit: 0, toughness: TOUGHNESS_BASIC }] })
+              battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: s.basic, target, hit: 0, toughness: TOUGHNESS_BASIC, hitSplit: BASIC_SPLIT }] })
               implantBug(target)
             }),
         },

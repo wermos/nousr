@@ -140,6 +140,8 @@ const TECHNIQUE_IRREPRESSIBLE = 0.2
 export const TECHNIQUE_HEARTY_CHANCE = 0.4
 
 const TOUGHNESS_BASIC = 30
+/** Basic ATK: 2 in-game hits (Avatar_PlayerGirl_40 / PlayerBoy_40 Skill01_Phase02 HitSplitRatio 0.5, 0.5) (`HitPart.hitSplit`, the opt-in Monte Carlo crit draw only; NouSR DESIGN.md "One crit per in-game hit"). */
+const BASIC_SPLIT: readonly number[] = [0.5, 0.5]
 const TOUGHNESS_SKILL = 60
 const TOUGHNESS_ELATION_BOUNCE = 0
 const TOUGHNESS_ELATION_FINAL = 60
@@ -283,7 +285,7 @@ export function makeTrailblazerElation(options: TrailblazerElationOptions = {}):
               battle.performAction(me, 'basic', 'basic', () => {
                 battle.gainSkillPoints(1)
                 party.gainEnergy(me, BASIC_ENERGY)
-                battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC }] })
+                battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC, hitSplit: BASIC_SPLIT }] })
                 afterAttack()
               }),
           },

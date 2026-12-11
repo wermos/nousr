@@ -147,6 +147,11 @@ const EGO_BOUNCES_MAX = 6
 const TOUGHNESS_BASIC = 30
 const TOUGHNESS_ENHANCED_TARGET = 30
 const TOUGHNESS_ENHANCED_ALL = 15
+/**
+ * Enhanced Basic ATK, the part on every enemy: 2 in-game hits (Avatar_Cyrene_00_Ability.json Skill11_Phase02: a loop over the enemies
+ * of a 0.3 hit on each, then an AllEnemy 0.7 hit; the target's own hit is its separate part) (`HitPart.hitSplit`, the opt-in Monte Carlo crit draw only; NouSR DESIGN.md "One crit per in-game hit").
+ */
+const ENHANCED_AOE_SPLIT: readonly number[] = [0.3, 0.7]
 const TOUGHNESS_MINUET = 30
 const TOUGHNESS_BOUNCE = 5
 
@@ -607,7 +612,7 @@ export function makeCyrene(options: CyreneOptions = {}): Kit {
                   ability: 'BASIC',
                   parts: [
                     { shape: 'single', scaling: s.enhanced, hit: 0, toughness: TOUGHNESS_ENHANCED_TARGET },
-                    { shape: 'aoe', scaling: s.enhanced, hit: 0, toughness: TOUGHNESS_ENHANCED_ALL },
+                    { shape: 'aoe', scaling: s.enhanced, hit: 0, toughness: TOUGHNESS_ENHANCED_ALL, hitSplit: ENHANCED_AOE_SPLIT },
                   ],
                 })
               }),

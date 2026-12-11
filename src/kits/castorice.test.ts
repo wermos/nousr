@@ -917,3 +917,63 @@ describe('kit', () => {
     expect(Castorice.path).toBe('Remembrance')
   })
 })
+
+describe('In-game hits for the Monte Carlo crit draw (HitPart.hitSplit; mc-hit-count, 2026-12-11)', () => {
+  // Data: Avatar_Castorice_00_Ability.json Skill01_Phase02 deals the Basic ATK as 2 damage tasks, HitSplitRatio 0.2 and 0.8;
+  // Servant_CastoriceServant_00_Ability.json Skill02 / 21 / 22_Phase02 set CastoriceBPLoopMax to 10 and loop 10 times over a task of
+  // HitSplitRatio 1 / CastoriceBPLoopMax: each Breath is 10 hits of 10% on every enemy. Skill, Boneclaw, Claw and Wings Sweep: one hit.
+  const partsOf = (t: Setup, ability: string) => {
+    const out: EngineEvents['attackResolved']['parts'][] = []
+    t.battle.timeline.bus.on('attackResolved', (a) => { if (a.ability === ability) out.push(a.parts) })
+    return out
+  }
+
+  it('Basic ATK: one part of 2 in-game hits, 20% then 80%', () => {
+    const t = setup()
+    const basic = partsOf(t, 'BASIC')
+    use(t, 'cas', 'basic')
+    expect(basic).toHaveLength(1)
+    expect(basic[0]!.map((p) => p.hitSplit)).toEqual([[0.2, 0.8]])
+  })
+
+  it('every Breath: 10 in-game hits of 10% on each enemy; the Skill, Boneclaw and Wings Sweep parts are one hit', () => {
+    const t = setup()
+    const breath = partsOf(t, 'MEMO_SKILL')
+    const skill = partsOf(t, 'SKILL')
+    const sweep = partsOf(t, 'MEMO_TALENT')
+    use(t, 'cas', 'skill')
+    fillNewbud(t)
+    use(t, 'cas', 'ultimate')
+    use(t, 'cas', 'skill')
+    t.battle.run()
+    expect(breath.length).toBeGreaterThanOrEqual(4)
+    for (const parts of breath) {
+      expect(parts).toHaveLength(3) // one part per enemy (3 on the profile)
+      for (const p of parts) {
+        expect(p.hitSplit).toHaveLength(10)
+        for (const share of p.hitSplit!) expect(share).toBe(0.1)
+      }
+    }
+    expect(skill.length).toBe(2) // the plain Skill, then Boneclaw
+    for (const parts of [...skill, ...sweep]) for (const p of parts) expect(p.hitSplit).toBeUndefined()
+    expect(sweep.length).toBe(1)
+  })
+
+  it('the hit split changes no expected-value number: the same battle with every hitSplit removed deals the same damage', () => {
+    const run = (strip: boolean) => {
+      const t = setup()
+      if (strip) {
+        const attack = t.battle.attack.bind(t.battle)
+        t.battle.attack = (spec) => attack({ ...spec, parts: spec.parts.map(({ hitSplit: _h, ...p }) => p as typeof p) })
+      }
+      use(t, 'cas', 'basic')
+      fillNewbud(t)
+      use(t, 'cas', 'ultimate')
+      t.battle.run()
+      return t.dealt.map((d) => [d.attacker, d.enemy, d.ability, d.damage, d.scaling])
+    }
+    const withSplit = run(false)
+    expect(withSplit.length).toBeGreaterThan(10)
+    expect(withSplit).toEqual(run(true))
+  })
+})

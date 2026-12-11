@@ -283,21 +283,21 @@ export function makePearl(options: PearlOptions = {}): Kit {
        * Deals Elation DMG as `unit`'s (priced on its stats): while it is dealt, `teammateState` gives `unit` the extra hit, so a
        * request that is not this one never carries it. A part of 1.0 x the hit's price per 100%, scaled by `multiple`, on `shape`.
        */
-      const dealElation = (unit: string, hit: ExtraElationHit, multiple: number, shape: 'single' | 'aoe') => {
+      const dealElation = (unit: string, hit: ExtraElationHit, multiple: number, shape: 'single' | 'aoe', hitSplit?: readonly number[]) => {
         if (!(multiple > 0)) return
         dealing = { unit, hit }
         try {
           const index = battle.extraHitIndex(unit, hit.id)
-          battle.attack({ attacker: unit, ability: EXTRA_ABILITY, parts: [{ shape, scaling: multiple, hit: index, additional: true }] })
+          battle.attack({ attacker: unit, ability: EXTRA_ABILITY, parts: [{ shape, scaling: multiple, hit: index, additional: true, ...(hitSplit !== undefined && { hitSplit }) }] })
         } finally {
           dealing = undefined
         }
       }
       /** The Archetype's Ice Elation DMG (the Ultimate's 60%, E6's 240%), on every enemy. */
-      const archetypeElation = (multiple: number) => {
+      const archetypeElation = (multiple: number, hitSplit?: readonly number[]) => {
         if (archetype === undefined || !onField(archetype)) return
         const hit: ExtraElationHit = { id: archetypeHitId(me), damageType: 'ELATION', element: 'Ice', multiple: 1, punchline: elation.punchlineTakenIntoAccount() }
-        dealElation(archetype, hit, multiple, 'aoe')
+        dealElation(archetype, hit, multiple, 'aoe', hitSplit)
       }
 
       // ---------------------------------------------------------------- Deep Learning
@@ -345,8 +345,12 @@ export function makePearl(options: PearlOptions = {}): Kit {
           healAll(battle.healAmount(me, 'BASIC_HEAL') * enhancedHealRatio)
           // "After attacking, additionally deals 60% Ice Elation DMG ... based on the Aesthetic Archetype's stats" (Imagenate), and
           // E6's 240% on every Enhanced Basic ATK: one Elation extra hit of the Archetype, priced once per 100% and scaled.
-          const onArchetype = (imagenate ? archetypeMultiple : 0) + (e >= 6 ? s.e6Elation : 0)
-          archetypeElation(onArchetype)
+          const imagenateShare = imagenate ? archetypeMultiple : 0
+          const e6Share = e >= 6 ? s.e6Elation : 0
+          const onArchetype = imagenateShare + e6Share
+          // Two in-game hits when both apply (E6's 240% inside Skill11_Phase02, then the 60% from `MAvatar_Pearl_00_Skill03_Caster_BuffA`
+          // OnAfterAttack): their shares, for the Monte Carlo crit draw only (`HitPart.hitSplit`, NouSR DESIGN.md "One crit per in-game hit").
+          archetypeElation(onArchetype, imagenateShare > 0 && e6Share > 0 ? [e6Share / onArchetype, imagenateShare / onArchetype] : undefined)
           charge -= 1
         })
         if (charge <= 0) endDeepLearning()

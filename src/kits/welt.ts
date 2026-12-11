@@ -436,7 +436,8 @@ export const Welt: Kit = {
               for (const id of ids) {
                 const slow = wasSlowed.get(id)!
                 if (slow > 0) {
-                  extras.push(talentPart(id, s.talent * ULT_HIT_SPLIT.length, WELT_HITS.ULT.talent))
+                  // One Talent hit per Ultimate hit (`Avatar_Welt_Passive01Modifier` OnAfterHit): equal in-game hits for the crit draw.
+                  extras.push({ ...talentPart(id, s.talent * ULT_HIT_SPLIT.length, WELT_HITS.ULT.talent), hitSplit: ULT_HIT_SPLIT.map(() => 1 / ULT_HIT_SPLIT.length) })
                   triggers += slow * ULT_HIT_SPLIT.length
                 }
                 const w = wasWeightless.get(id)!

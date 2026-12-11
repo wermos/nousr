@@ -90,6 +90,10 @@ const E2_TURNS = 2
 const E6_SKILL_POINTS = 1
 
 const TOUGHNESS_BASIC = 30
+/** Basic ATK: 3 in-game hits (Avatar_Archer_00_Ability.json Skill01_Phase02 HitSplitRatio 0.3, 0.35, 0.35) (`HitPart.hitSplit`, the opt-in Monte Carlo crit draw only; NouSR DESIGN.md "One crit per in-game hit"). */
+const BASIC_SPLIT: readonly number[] = [0.3, 0.35, 0.35]
+/** Ultimate: 15 in-game hits, 14 of 0.04 then 0.44 (Skill03_Phase02, 15 damage tasks in a row) (`HitPart.hitSplit`, the opt-in Monte Carlo crit draw only; NouSR DESIGN.md "One crit per in-game hit"). */
+const ULT_SPLIT: readonly number[] = [...Array.from({ length: 14 }, () => 0.04), 0.44]
 const TOUGHNESS_SKILL = 60
 const TOUGHNESS_ULT = 90
 const TOUGHNESS_FUA = 30
@@ -221,7 +225,9 @@ export const Archer: Kit = {
       followUp()
     })
 
-    const single = (scaling: number, toughness: number): HitPart[] => [{ shape: 'single', scaling, hit: 0, toughness }]
+    const single = (scaling: number, toughness: number, hitSplit?: readonly number[]): HitPart[] => [
+        { shape: 'single', scaling, hit: 0, toughness, ...(hitSplit !== undefined && { hitSplit }) },
+      ]
 
     return {
       actions: {
@@ -232,7 +238,7 @@ export const Archer: Kit = {
             battle.performAction(me, 'basic', 'basic', () => {
               battle.gainSkillPoints(1)
               party.gainEnergy(me, BASIC_ENERGY)
-              battle.attack({ attacker: me, ability: 'BASIC', parts: single(s.basic, TOUGHNESS_BASIC) })
+              battle.attack({ attacker: me, ability: 'BASIC', parts: single(s.basic, TOUGHNESS_BASIC, BASIC_SPLIT) })
             }),
         },
         skill: {
@@ -278,7 +284,7 @@ export const Archer: Kit = {
               if (e >= 2) {
                 battle.applyDebuff({ id: E2_MODIFIER, target: battle.primary, source: me, duration: { turns: E2_TURNS, tick: 'turnEnd' } })
               }
-              battle.attack({ attacker: me, ability: 'ULT', parts: single(s.ult, TOUGHNESS_ULT) })
+              battle.attack({ attacker: me, ability: 'ULT', parts: single(s.ult, TOUGHNESS_ULT, ULT_SPLIT) })
               charge = Math.min(MAX_CHARGE, charge + ULT_CHARGE)
             }),
         },

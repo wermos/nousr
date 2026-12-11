@@ -137,12 +137,17 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Hold mode (IG-4 above): the kit ends a held turn after its last Breath that is not the finisher, and uses Claw Splits the Veil on a
  *   held turn that starts with only the finisher left.
  *
+ * In-game hits (`HitPart.hitSplit`, read only by the opt-in Monte Carlo crit draw; local fork 2026-12-11, review row 12, NouSR DESIGN.md
+ * "One crit per in-game hit"): Basic ATK 2 hits of 20% / 80% (Avatar Skill01_Phase02, HitSplitRatio 0.2 and 0.8); each Breath 10 hits
+ * of 10% on every enemy (Servant Skill02 / 21 / 22_Phase02: `LoopExecuteTaskListWithInterval` MaxLoopCount `CastoriceBPLoopMax`, set
+ * to 10 just before, HitSplitRatio 1 / CastoriceBPLoopMax). One hit each: Skill (main and adjacent), both Boneclaw parts (Avatar
+ * Skill21_Phase02, Servant Together_Phase01), Claw (Servant Skill01_Phase02) and each Wings Sweep bounce (Skill23_Phase02 /
+ * PassiveInsertAbility_Phase02: one `Bounce_SelectTarget` per loop, no split).
+ *
  * NOT MODELLED:
  * - E4 +20% healing received for heals other kits give (`Party.heal` has no incoming-healing hook).
  * - The Netherveil state (overworld).
  * - The Quantum Weakness Break effect at E6 beyond what `Battle.attack` does for any Quantum break.
- * - Each Breath is 10 hits in the data (`CastoriceBPLoopMax` 10, `HitSplitRatio` 1/10); the kit gives one part per enemy, so the opt-in
- *   Monte Carlo draws one crit per Breath instead of 10 (expected value unchanged; a part has no in-game hit count, review row 12).
  * - An enemy held at an HP floor while staying on the field (a barrier's floor) does not end the Breath loop as "HP cannot be reduced
  *   further"; only enemies off the field (fatal damage, an HP lock at a phase change) do.
  * - The account-wide passive "Sanctuary of Mooncocoon" (an engine primitive elsewhere); the backup runs first: it holds a covered ally
@@ -184,6 +189,11 @@ const TOUGHNESS_SKILL_ADJACENT = 30
 const TOUGHNESS_BONECLAW_PART = 30
 const TOUGHNESS_BREATH = 30
 const TOUGHNESS_BOUNCE = 15
+
+/** The Basic ATK's 2 in-game hits (Avatar Skill01_Phase02 HitSplitRatio 0.2, 0.8): the crit draw only (header "In-game hits"). */
+export const BASIC_SPLIT: readonly number[] = [0.2, 0.8]
+/** A Breath's 10 in-game hits on each enemy (Servant Skill02 / 21 / 22_Phase02, 1 / CastoriceBPLoopMax = 1 / 10 each). */
+export const BREATH_SPLIT: readonly number[] = Array.from({ length: 10 }, () => 0.1)
 
 export const TALENT_MODIFIER = 'castorice.talent_dmg'
 export const TEAM_DMG_MODIFIER = 'castorice.team_dmg'
@@ -350,7 +360,7 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
         hit: number,
         base: number,
         netherwingHit: boolean,
-        options: { toughness?: number } = {},
+        options: { toughness?: number, hitSplit?: readonly number[] } = {},
       ): HitPart[] =>
         battle.enemies.ids.map((id) => ({
           shape: 'single' as const,
@@ -359,13 +369,14 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
           hit,
           ...(options.toughness !== undefined && { toughness: options.toughness }),
           ...(e >= 6 && netherwingHit && options.toughness !== undefined && { ignoresWeakness: true }),
+          ...(options.hitSplit !== undefined && { hitSplit: options.hitSplit }),
         }))
 
       const launchBreath = () => {
         launches += 1
         westWind = Math.min(WEST_WIND_MAX, westWind + 1)
         const base = s.breath[tier() - 1]!
-        battle.attack({ attacker: me, ability: 'MEMO_SKILL', parts: perEnemy(0, base, true, { toughness: TOUGHNESS_BREATH }) })
+        battle.attack({ attacker: me, ability: 'MEMO_SKILL', parts: perEnemy(0, base, true, { toughness: TOUGHNESS_BREATH, hitSplit: BREATH_SPLIT }) })
       }
 
       /**
@@ -574,7 +585,7 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
                 battle.attack({
                   attacker: me,
                   ability: 'BASIC',
-                  parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC }],
+                  parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC, hitSplit: BASIC_SPLIT }],
                 })
               }),
           },

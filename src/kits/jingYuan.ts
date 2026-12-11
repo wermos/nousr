@@ -76,6 +76,13 @@ const E6_MAX_STACKS = 3
 export const E6_VULNERABILITY_RAMP = true
 
 const TOUGHNESS_BASIC = 30
+/** Basic ATK: 2 in-game hits (Avatar_JingYuan_00_Ability.json Skill01_Phase02 HitSplitRatio 0.45, 0.55) (`HitPart.hitSplit`, the opt-in Monte Carlo crit draw only; NouSR DESIGN.md "One crit per in-game hit"). */
+const BASIC_SPLIT: readonly number[] = [0.45, 0.55]
+/**
+ * Skill: 3 in-game hits on every enemy (Skill02_Phase02: an AllEnemy hit of 0.4, then two Retarget-AllEnemy-ByRandom blocks of 0.3
+ * that each reach every enemy once) (`HitPart.hitSplit`, the opt-in Monte Carlo crit draw only; NouSR DESIGN.md "One crit per in-game hit").
+ */
+const SKILL_SPLIT: readonly number[] = [0.4, 0.3, 0.3]
 const TOUGHNESS_SKILL = 30
 const TOUGHNESS_ULT = 60
 const TOUGHNESS_LORD_HIT = 15
@@ -241,7 +248,7 @@ export const JingYuan: Kit = {
               battle.attack({
                 attacker: me,
                 ability: 'BASIC',
-                parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC }],
+                parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC, hitSplit: BASIC_SPLIT }],
               })
             }),
         },
@@ -255,7 +262,7 @@ export const JingYuan: Kit = {
               battle.attack({
                 attacker: me,
                 ability: 'SKILL',
-                parts: [{ shape: 'aoe', scaling: s.skill, hit: 0, toughness: TOUGHNESS_SKILL }],
+                parts: [{ shape: 'aoe', scaling: s.skill, hit: 0, toughness: TOUGHNESS_SKILL, hitSplit: SKILL_SPLIT }],
               })
               setHits(hits + SKILL_HITS + (affinitive ? AFFINITIVE_SKILL_HITS : 0))
               // "After the Skill is used": the Skill itself is not buffed.
