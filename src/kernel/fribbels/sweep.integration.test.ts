@@ -39,9 +39,10 @@ import { FribbelsKernel } from './fribbelsKernel'
  *
  * Budget: the matrix is sampled by a FIXED rotation (no randomness): team i runs, for each of the four stage groups (MoC 1036,
  * MoC 1037, PF, AS; files sorted by name), the node (i + group) mod 3, so each team meets every mode and each stage file gets three
- * teams; plus the generic profile at 2 and 4 enemies: 10 teams, 60 battles, each run twice. Every run is capped at CYCLES cycles,
+ * teams; plus the generic profile at 2 and 4 enemies: 11 teams, 66 battles, each run twice. Every run is capped at CYCLES cycles,
  * which reaches (measured 2026-12-08) wave changes in most stage runs, a stage clear, downed allies (all four on some MoC / AS
- * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits (Gallagher, added 2026-12-10, not measured). One kernel serves every battle: its memo
+ * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits then (Gallagher's and Aventurine's teams added
+ * 2026-12-10, not measured). One kernel serves every battle: its memo
  * (DESIGN.md "Kernel memo across battles") makes the determinism rerun cheap, and an engine that is not deterministic still gives
  * a different result file (a random tie-break or state kept across battles fails here). About 40 s on one worker, plus Fribbels'
  * import.
@@ -81,6 +82,7 @@ const BUILDS: Record<string, BenchmarkBuild> = {
   // No standard-build file: the sets the kit's own integration test uses.
   1013: build(Sets.TheAshblazingGrandDuke, Sets.SigoniaTheUnclaimedDesolation, S.CR, S.ATK_P, S.ATK_P, S.ATK_P, { [S.ATK_P]: 8, [S.CR]: 10, [S.CD]: 10 }),
   1015: build(Sets.GeniusOfBrilliantStars, Sets.TengokuLivestream, S.CR, S.SPD, S.Quantum_DMG, S.ATK_P, { [S.CR]: 10, [S.CD]: 12, [S.ATK_P]: 2 }),
+  1304: build(Sets.KnightOfPurityPalace, Sets.InertSalsotto, S.DEF_P, S.SPD, S.DEF_P, S.DEF_P, { [S.DEF_P]: 10, [S.DEF]: 4, [S.SPD]: 6, [S.CD]: 4 }),
   1101: build(Sets.SacerdosRelivedOrdeal, Sets.LushakaTheSunkenSeas, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 12, [S.SPD]: 10, [S.HP_P]: 2 }),
   1301: build(Sets.ThiefOfShootingMeteor, Sets.BrokenKeel, S.OHB, S.SPD, S.HP_P, S.BE, { [S.BE]: 12, [S.SPD]: 10, [S.RES]: 2 }),
   1303: build(Sets.ThiefOfShootingMeteor, Sets.SprightlyVonwacq, S.HP_P, S.SPD, S.HP_P, S.BE, { [S.BE]: 12, [S.SPD]: 12 }),
@@ -289,6 +291,22 @@ const TEAMS: TeamDef[] = [
       { unit: 'bronya', use: 'skill', target: 'herta', when: [sp(3)] }, basic('bronya'),
       { unit: 'gallagher', use: 'basic', when: [{ what: 'gallagher.nectar_blitz', is: true }] },
       { unit: 'gallagher', use: 'skill', when: [{ what: 'gallagher.lowest_ally_hp_share', max: 0.5 }, sp(1)] }, basic('gallagher'),
+    ],
+  },
+  {
+    id: 'archer_sparkle_robin_aventurine', // Aventurine (1304) in Fu Xuan's slot of the framework's archer teams
+    members: [
+      m('archer', '1015', '23056', 1, { eidolon: 1 }),
+      m('sparkle', '1306', '21018', 5, { ability_version: 1 }),
+      m('robin', '1309', '23026', 1),
+      m('aventurine', '1304', '24002', 5, { kit_options: { technique_def: 'def_60' } }),
+    ],
+    policy: [
+      ult('archer'), ult('sparkle'), ult('robin'), ult('aventurine'),
+      { unit: 'archer', use: 'skill' }, basic('archer'),
+      { unit: 'sparkle', use: 'skill', target: 'archer', when: [sp(3)] }, basic('sparkle'),
+      { unit: 'robin', use: 'skill', when: [{ what: 'robin.skill_turns', max: 0 }, sp(3)] }, basic('robin'),
+      { unit: 'aventurine', use: 'skill', when: [{ what: 'aventurine.fw_missing', min: 1 }, sp(1)] }, basic('aventurine'),
     ],
   },
 ]

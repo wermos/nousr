@@ -1530,6 +1530,36 @@ export class Battle {
     return this.imprisonedAllies.delete(ally)
   }
 
+  /** Crowd-control guards by ally, in the order they were added (`addCrowdControlGuard`). */
+  private readonly crowdControlGuards = new Map<UnitId, Map<string, () => boolean>>()
+
+  /**
+   * A kit's resistance to enemies' crowd control on `ally` (local fork, 2026-12-10: Aventurine's "When Aventurine has 'Fortified
+   * Wager,' he can resist Crowd Control debuffs. This effect can trigger again after 2 turn(s)."). Consulted only where an enemy's
+   * crowd control lands on an ally, which today is the Monte Carlo's Imprisonment (`imprisonAlly`, `--random-draw ally-cc`; the
+   * expected-value run draws none): after the roll has landed, the ally's guards are asked in the order they were added, and the
+   * first that returns true resists it (the guard keeps its own cooldown). A guard that returns false lets it land. Adding a guard
+   * under an id the ally already has replaces it.
+   */
+  addCrowdControlGuard(ally: UnitId, id: string, resists: () => boolean): void {
+    let guards = this.crowdControlGuards.get(ally)
+    if (guards === undefined) this.crowdControlGuards.set(ally, (guards = new Map()))
+    guards.set(id, resists)
+  }
+
+  /** How many enemy crowd-control debuffs a guard resisted in this battle (`addCrowdControlGuard`). */
+  allyCrowdControlResisted = 0
+
+  private resistsCrowdControl(ally: UnitId): boolean {
+    for (const resists of this.crowdControlGuards.get(ally)?.values() ?? []) {
+      if (resists()) {
+        this.allyCrowdControlResisted++
+        return true
+      }
+    }
+    return false
+  }
+
   /** True while `unit` (a character or a memosprite) is Imprisoned by an enemy (`imprisonAlly`). */
   isImprisoned(unit: UnitId): boolean {
     return this.imprisonedAllies.has(unit)
@@ -1551,10 +1581,15 @@ export class Battle {
     const landed = 1 - (1 - p) ** (hits * imprison.rolls)
     if (!(this.random.uniform() < landed)) return
     // Drawn first and then blocked, so a blocked one moves no other draw of the seed (Firewall, src/battle/globalPassives.ts).
+    // Firewall's immunity is asked before a kit's guard, so an ally already immune does not spend the guard's cooldown (integration
+    // acct-integration, 2026-12-11; the game's order of the two is not seen: Aventurine's IN-GAME CHECK list).
     if (this.globalPassives?.blocks(ally) === true) {
       this.allyCrowdControlBlocked++
       return
     }
+    // A landed one is resisted by a crowd-control guard of the ally (`addCrowdControlGuard`: Aventurine's Fortified Wager). A resisted
+    // one never lands, so it does not trigger Firewall (`crowdControlLanded` below).
+    if (this.resistsCrowdControl(ally)) return
     this.imprisonedAllies.add(ally)
     this.allyImprisonments++
     if (imprison.delay > 0) this.timeline.delay(ally, imprison.delay)

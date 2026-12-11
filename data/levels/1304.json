@@ -1,0 +1,134 @@
+{
+  "format": "nousr-level-table",
+  "version": 1,
+  "game_version": "4.7",
+  "game_data_commit": "957e082a26122ad5a9f41d7b7746a363c7fcef25",
+  "character": "1304",
+  "ability_version": 0,
+  "abilities": {
+    "basic": {
+      "point": 1304001,
+      "tree_max_level": 6,
+      "eidolon_levels": [
+        { "eidolon": 3, "levels": 1 }
+      ],
+      "skills": {
+        "130401": {
+          "levels": [
+            [0.5],
+            [0.6],
+            [0.7],
+            [0.8],
+            [0.9],
+            [1],
+            [1.1],
+            [1.2],
+            [1.3],
+            [1.4]
+          ]
+        }
+      }
+    },
+    "skill": {
+      "point": 1304002,
+      "tree_max_level": 10,
+      "eidolon_levels": [
+        { "eidolon": 5, "levels": 2 }
+      ],
+      "skills": {
+        "130402": {
+          "levels": [
+            [0.16, 80, 3, 2],
+            [0.17, 128, 3, 2],
+            [0.18, 164, 3, 2],
+            [0.19, 200, 3, 2],
+            [0.2, 224, 3, 2],
+            [0.208, 248, 3, 2],
+            [0.216, 266, 3, 2],
+            [0.224, 284, 3, 2],
+            [0.232, 302, 3, 2],
+            [0.24, 320, 3, 2],
+            [0.248, 338, 3, 2],
+            [0.256, 356, 3, 2],
+            [0.264, 374, 3, 2],
+            [0.272, 392, 3, 2],
+            [0.28, 410, 3, 2]
+          ]
+        }
+      }
+    },
+    "ult": {
+      "point": 1304003,
+      "tree_max_level": 10,
+      "eidolon_levels": [
+        { "eidolon": 3, "levels": 2 }
+      ],
+      "skills": {
+        "130403": {
+          "levels": [
+            [7, 1.62, 0.09, 3],
+            [7, 1.728, 0.096, 3],
+            [7, 1.836, 0.102, 3],
+            [7, 1.944, 0.108, 3],
+            [7, 2.052, 0.114, 3],
+            [7, 2.16, 0.12, 3],
+            [7, 2.295, 0.1275, 3],
+            [7, 2.43, 0.135, 3],
+            [7, 2.565, 0.1425, 3],
+            [7, 2.7, 0.15, 3],
+            [7, 2.808, 0.156, 3],
+            [7, 2.916, 0.162, 3],
+            [7, 3.024, 0.168, 3],
+            [7, 3.132, 0.174, 3],
+            [7, 3.24, 0.18, 3]
+          ]
+        }
+      }
+    },
+    "talent": {
+      "point": 1304004,
+      "tree_max_level": 10,
+      "eidolon_levels": [
+        { "eidolon": 5, "levels": 2 }
+      ],
+      "skills": {
+        "130404": {
+          "levels": [
+            [1, 7, 0.125, 0.25, 2],
+            [1, 7, 0.1375, 0.275, 2],
+            [1, 7, 0.15, 0.3, 2],
+            [1, 7, 0.1625, 0.325, 2],
+            [1, 7, 0.175, 0.35, 2],
+            [1, 7, 0.1875, 0.375, 2],
+            [1, 7, 0.203125, 0.40625, 2],
+            [1, 7, 0.21875, 0.4375, 2],
+            [1, 7, 0.234375, 0.46875, 2],
+            [1, 7, 0.25, 0.5, 2],
+            [1, 7, 0.2625, 0.525, 2],
+            [1, 7, 0.275, 0.55, 2],
+            [1, 7, 0.2875, 0.575, 2],
+            [1, 7, 0.3, 0.6, 2],
+            [1, 7, 0.3125, 0.625, 2]
+          ]
+        }
+      }
+    }
+  },
+  "major_traces": [
+    { "key": "B1", "point": 1304101, "requires": [1304201] },
+    { "key": "B2", "point": 1304102, "requires": [1304201] },
+    { "key": "B3", "point": 1304103, "requires": [] }
+  ],
+  "minor_traces": [
+    { "key": "S1", "point": 1304201, "requires": [], "stat": "DefenceAddedRatio", "value": 0.05 },
+    { "key": "S2", "point": 1304202, "requires": [1304101], "stat": "ImaginaryAddedRatio", "value": 0.032 },
+    { "key": "S3", "point": 1304203, "requires": [1304202], "stat": "DefenceAddedRatio", "value": 0.05 },
+    { "key": "S4", "point": 1304204, "requires": [], "stat": "StatusResistanceBase", "value": 0.04 },
+    { "key": "S5", "point": 1304205, "requires": [1304102], "stat": "DefenceAddedRatio", "value": 0.075 },
+    { "key": "S6", "point": 1304206, "requires": [1304205], "stat": "ImaginaryAddedRatio", "value": 0.048 },
+    { "key": "S7", "point": 1304207, "requires": [], "stat": "DefenceAddedRatio", "value": 0.075 },
+    { "key": "S8", "point": 1304208, "requires": [1304103], "stat": "StatusResistanceBase", "value": 0.06 },
+    { "key": "S9", "point": 1304209, "requires": [1304208], "stat": "ImaginaryAddedRatio", "value": 0.064 },
+    { "key": "S10", "point": 1304210, "requires": [1304208], "stat": "DefenceAddedRatio", "value": 0.1 }
+  ]
+}

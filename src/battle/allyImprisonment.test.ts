@@ -166,6 +166,37 @@ describe('enemy Imprisonment of allies (random.allyCc)', () => {
     expect(seen.slice(0, 2)).toEqual([true, false])
   })
 
+  it('a crowd-control guard resists a landed one after the roll (the draw count is unchanged); a guard returning false lets it land', () => {
+    // Battle.addCrowdControlGuard (Aventurine's Fortified Wager). Without a guard: the 250 of the first test.
+    const s = setup([once(atk('veil', { allyImprison: imprison(1) }))], { policy: policyA, random: { seed: 1, allyCc: true } })
+    const run = (resists: boolean) => {
+      const b = new Battle(s)
+      const asked: number[] = []
+      b.addCrowdControlGuard('a', 'test', () => {
+        asked.push(b.timeline.now)
+        return resists
+      })
+      const out: string[] = []
+      b.timeline.bus.on('actionUsed', (e) => { if (e.actor === 'a') out.push(`${Math.round(b.timeline.now * 10) / 10}`) })
+      b.run()
+      return { b, asked, out }
+    }
+    const resisted = run(true)
+    expect(resisted.out.slice(0, 2)).toEqual(['100', '200'])
+    expect(resisted.asked).toEqual([80])
+    expect([resisted.b.allyImprisonments, resisted.b.allyCrowdControlResisted]).toEqual([0, 1])
+    expect(resisted.b.random!.count).toBe(1)
+    const landed = run(false)
+    expect(landed.out[0]).toBe('250')
+    expect([landed.b.allyImprisonments, landed.b.allyCrowdControlResisted]).toEqual([1, 0])
+    // A missed roll never asks the guard (chance 0 never lands).
+    const missed = new Battle(setup([once(atk('veil', { allyImprison: imprison(0) }))], { policy: policyA, random: { seed: 1, allyCc: true } }))
+    let askedOnMiss = 0
+    missed.addCrowdControlGuard('a', 'test', () => { askedOnMiss++; return true })
+    missed.run()
+    expect(askedOnMiss).toBe(0)
+  })
+
   it('lists ally-cc as drawn only when asked', () => {
     expect(drawnAndNot({ allyCc: true }).drawn).toContain(MONTE_CARLO_ALLY_CC)
     expect(drawnAndNot({ allyCc: true }).notDrawn.some((x) => x.startsWith('enemy crowd control on allies'))).toBe(false)

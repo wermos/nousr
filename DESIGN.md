@@ -861,6 +861,8 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
      weighted by their probabilities), the whole effect at the box's chance p. Whether the box triggered stays expected value (the
      Zone's odds), so the kit keeps "unchanged with 1 - p, rolled with p" for the weights; averaged over the draws it is the
      expected-value roll (test).
+  6. Aventurine's Ultimate Blind Bet (local fork 2026-12-10, framework job kit-aventurine): "Randomly gains 1 to 7 points" (data
+     `SetDynamicValueByRandom`, Min 1, Max 8 exclusive: uniform) drawn as 1 + `RandomDraws.index(7)`; expected value 4 without the option.
 - **Not drawn (expected value inside each seeded battle, listed in the result):** whether a proc happens (`AttackSpec.chance`, Silver
   Wolf LV.999's box trigger odds: kits do arithmetic on the expected damage), other kit-side random choices (Sparxie's
   gifts), debuff chances (K22 states), crits (decision 3), enemy targeting of allies (by aggro; see "Death risk"); these two are
@@ -938,9 +940,15 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
 - **Not modelled.** A dispel before the lost turn (the Elation Instant's STAT_CTRL dispel, `StageAbility_Elation.json`
   `BattleEventAbility_Elation_00_Skill04_01`; the user saw Archer freed and still delayed, IN-GAME CHECK FV2): after it only the delay
   would stay. Mem's actions that its owner triggers (Mem's Support from RMC's Ultimate) are not blocked while Mem is Imprisoned.
+- **Crowd-control guards** (2026-12-10, framework job kit-aventurine). `Battle.addCrowdControlGuard(ally, id, resists)`: a kit's
+  resistance to enemy crowd control on an ally (Aventurine: "When Aventurine has 'Fortified Wager,' he can resist Crowd Control debuffs.
+  This effect can trigger again after 2 turn(s)"; data `MAvatar_Aventurine_ResistCtrl`, immune to STAT_CTRL, then
+  `MAvatar_Aventurine_ResistCtrlCD`). Asked only after the roll landed (the draw sequence is the same with or without a guard), in the
+  order the guards were added; the first that returns true resists it and keeps its own cooldown. `Battle.allyCrowdControlResisted`
+  counts them. Reading: a debuff that would have missed does not spend the guard (IN-GAME CHECK AV-6).
 - **Tests.** `src/battle/allyImprisonment.test.ts` (delay and lost turn, expected-value and other draws unchanged, delay 0, the
   Ultimate bar, the landing rate with Effect Hit Rate, Effect RES, rolls and bounce hits, no stacking, the runner, a downed ally,
-  the drawn list), `src/stage/stage.test.ts` (the field and bad values), `src/cli/args.test.ts` (the flag).
+  the drawn list, a crowd-control guard), `src/stage/stage.test.ts` (the field and bad values), `src/cli/args.test.ts` (the flag).
 
 ## Global passives (local fork, 2026-12-10, rulings 2026-12-11; framework brief B-global-buffs; checks GP1-GP5)
 

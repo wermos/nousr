@@ -21,6 +21,7 @@ import { WarriorGoddessOfSunAndThunder } from './warriorGoddessOfSunAndThunder'
 import { BrokenKeel } from './brokenKeel'
 import { SacerdosRelivedOrdeal } from './sacerdosRelivedOrdeal'
 import { SelfEnshroudedRecluse } from './selfEnshroudedRecluse'
+import { KnightOfPurityPalace } from './knightOfPurityPalace'
 import { LushakaTheSunkenSeas } from './lushakaTheSunkenSeas'
 import { BoneCollectionsSereneDemesne } from './boneCollectionsSereneDemesne'
 import { PoetOfMourningCollapse } from './poetOfMourningCollapse'
@@ -141,6 +142,7 @@ export { TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTh
 export { BeforeTheTutorialMissionStarts, ThoughWorldsApart, CruisingInTheStellarSea, ForTomorrowsJourney, VictoryInABlink }
 export { SpaceSealingStation, WastelanderOfBanditryDesert, PrisonerInDeepConfinement, HunterOfGlacialForest }
 export { WhatIsReal }
+export { KnightOfPurityPalace }
 
 export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsntOver, TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation, WhenSheDecidedToSee, DivinerOfDistantReach, ColorsForTomorrow, DreamlitActor, WelcomeToTheCosmicCity, PunklordeStageZero, ThusBurnsTheDawn, AGroundedAscent, WavestriderCaptain, ArcadiaOfWovenDreams, MushyShroomysAdventures, ElationBrimmingWithBlessings, TomorrowTogether, EverGloriousMagicalGirl, TheFinaleOfALie, TheHellWhereIdealsBurn, FlickeringStars, TengokuLivestream, AsNavigatorIseeSeesIt, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
   GoodNightAndSleepWell, InTheNameOfTheWorld, TextureOfMemories,
@@ -152,4 +154,5 @@ export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsnt
   BeforeTheTutorialMissionStarts, ThoughWorldsApart, CruisingInTheStellarSea, ForTomorrowsJourney, VictoryInABlink,
   SpaceSealingStation, WastelanderOfBanditryDesert, PrisonerInDeepConfinement, HunterOfGlacialForest,
   WhatIsReal,
+  KnightOfPurityPalace,
 ])
