@@ -86,6 +86,16 @@ import { FribbelsKernel } from './fribbelsKernel'
  *   +632.08, +395.05, +632.08] (her Skill 9000.89 -> 9632.97 each cycle; cycle 1 also the Technique hit), E6 [+6270.14, +463.59,
  *   +3863.82, +1379.93, +593.55], E2 + Tribbie [+95059.33, +84186.48, +10609.44, +76658.38, +49323.15], E6 + Tribbie [+22934.04,
  *   +28660.83, +886.61, +21928.42, +20774.29].
+ *
+ * Re-pinned 2026-12-11 for debuffs inflicted outside an ally action (DESIGN.md "Debuffs inflicted and ability uses"; acheron.ts header):
+ * her Technique's battle entry is now an ability use (`Battle.techniqueEntry`), and Along the Passing Shore's Mirage Fizzle on its 200%
+ * hit counts for her Talent (the data's `OnEnterBattleFlag` branch): +1 Slashed Dream and +1 knot (on the enemy with the most, the
+ * primary) at battle start. That is the only cause here (taking the `techniqueEntry` wrap out of her Technique alone gives back every
+ * old pin; no Welt, no enemy-turn debuff in these cases). Her first Ultimate comes one Skill sooner where 5 + 1 and the per-action gains
+ * reach 9 a turn earlier, which re-times the later Ultimates: E6 alone [309436.91, 51323.75, 51323.75, 259483.98, 59209.32] (first
+ * Ultimate in cycle 1, was cycle 2); E2 + Tribbie and E6 + Tribbie move from cycle 1 on. E0 alone against 1 enemy does not move: 6 -> 8
+ * -> 9 (+1 Quadrivalent Ascendance) reaches the Ultimate on the same turn as 5 -> 7 -> 9, the extra Quadrivalent stack pays out after it
+ * (2 instead of 1) and the next Ultimate still needs the same 4 turns; the extra knot is past the 9 the Ultimate can detonate.
  */
 
 const acheronBuild: KernelBuild = {
@@ -179,7 +189,8 @@ describe('Acheron per cycle is unchanged by per-hit pricing', () => {
       // so every hit is priced with it; was [25398.92774981611, 266791.2389769713, 39786.53780486456, 245039.99289891825, 47672.11447928316].
       // Re-pinned 2026-12-10, was [33072.31977917528, 271376.14054173435, 47459.92983422372, 251601.24135623002, 55345.50650864233].
       // #15 (Fizzle before the hit), was [77017.16069502379, 277009.76413112174, 47459.92983422372, 16949.97494079419, 299769.84802844335].
-      expected: [83287.29730171822, 277473.3580878934, 51323.74720582338, 18329.909716365495, 300363.39543994295],
+      // Technique entry (2026-12-11, see the header), was [83287.29730171822, 277473.3580878934, 51323.74720582338, 18329.909716365495, 300363.39543994295].
+      expected: [309436.9081837881, 51323.74720582338, 51323.74720582338, 259483.98127606645, 59209.32388024199],
     },
     {
       name: 'E2 with the Affinitive Eidolon beside Tribbie E1 against 5 enemies',
@@ -205,7 +216,8 @@ describe('Acheron per cycle is unchanged by per-hit pricing', () => {
       // so every hit is priced with it; was [1149081.9975542831, 356614.9391330746, 990961.6572651827, 894334.9762539868, 1276192.8525157706].
       // Re-pinned 2026-12-10, was [1211623.3324326305, 408227.33367409447, 1002224.8034975916, 965674.1287234235, 1305768.1931466397].
       // #15 (Fizzle before the hit), was [1317701.7833807836, 408227.33367409447, 1076381.0791488923, 970200.6133614139, 315526.8954071506].
-      expected: [1412761.1166815115, 492413.8106382441, 1086990.5178282557, 1046858.9932988158, 364850.04547334707],
+      // Technique entry (2026-12-11, see the header), was [1412761.1166815115, 492413.8106382441, 1086990.5178282557, 1046858.9932988158, 364850.04547334707].
+      expected: [1432934.4514085285, 1026838.2863075229, 542108.9539152562, 1046858.9932988158, 371895.23739592027],
     },
     {
       name: 'E6 with the Affinitive Eidolon beside Tribbie E0 against 3 enemies',
@@ -225,7 +237,8 @@ describe('Acheron per cycle is unchanged by per-hit pricing', () => {
       // so every hit is priced with it; was [913328.7246385348, 295126.54774301045, 761531.7946724296, 762665.9727559718, 932103.6220911326].
       // Re-pinned 2026-12-10, was [966045.9244246517, 352045.84316425264, 768380.4465402955, 813299.0700102698, 973360.5610541806].
       // #15 (Fizzle before the hit), was [1026951.6883079157, 352045.84316425264, 412293.2299434866, 412307.21298424713, 598675.1710360899].
-      expected: [1049885.7281149635, 380706.6702908155, 413179.83558398177, 434235.6310542348, 619449.461839236],
+      // Technique entry (2026-12-11, see the header), was [1049885.7281149635, 380706.6702908155, 413179.83558398177, 434235.6310542348, 619449.461839236].
+      expected: [1073742.7649467122, 762657.7708024711, 31228.735072326395, 434235.6310542348, 518254.49124195083],
     },
   ]
 

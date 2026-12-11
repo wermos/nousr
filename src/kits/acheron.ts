@@ -11,7 +11,27 @@ import type { Kit, KitInstance } from './kit'
  *   (up to 3), each of which gives 1 Slashed Dream and 1 Crimson Knot back after an Ultimate.
  * - Crimson Knot is a mark on an enemy (not a debuff; `AvatarStatusConfig` StatusType Other), with no cap per enemy
  *   (`MAvatar_Acheron_00_PassiveFlag01` has no MaxLayer; framework review-acheron-1308-2026-12 #13).
- * - Talent: when any action puts a debuff on an enemy, +1 Slashed Dream and 1 Crimson Knot, once per action.
+ * - Talent: when any unit inflicts a debuff on an enemy while using an ability, +1 Slashed Dream and 1 Crimson Knot, once per ability use.
+ *
+ * Debuffs outside an ally action (local fork, 2026-12-11; DESIGN.md "Debuffs inflicted and ability uses"), decoded from
+ * `MAvatar_Acheron_00_PassiveUltra` and the enemy-side `MAvatar_Acheron_00_OnListenDeBuffAdd`:
+ * - The window: `CheckParamFlagCallBack` `CallBackBefore_OnListenBeforeSkillUse` and `CallBackBefore_OnListenInsertAbilityStart` (any
+ *   unit, either team) remove the once-per-use mark `MAvatar_Acheron_00_RuondDeBuffCD` and set `MDF_SkillUseFlag` 1;
+ *   `CallBack_SettleSkillOrInsertAbility`, `OnListenTurnEnd` and `OnListenTurnPhase2Begin` set it back to 0. The trigger
+ *   (`OnListenDeBuffAdd` `OnModifierOnStack`, a Debuff-type modifier on an enemy) needs the flag at 1, no mark and no
+ *   `Skill03_Special`; it adds 1 Slashed Dream (`ModifySpecialSP`) and the mark. So the limit is keyed per skill use or inserted
+ *   ability, of anyone: each ally action, and each ENEMY action, is one use. The engine: `actionUsed` for ally actions (unchanged),
+ *   `abilityUseEnded` for an enemy's action (`Enemies` opens one use per action) and for a Technique's battle entry.
+ * - Technique entries: `OnListenModifierOnStack` (on her) also triggers on a debuff on a `TeamDark` unit while `OnEnterBattleFlag` is 1,
+ *   set between `CallBackBefore_MazeSkillEnterBattle` and `CallBackAfter_MazeSkillEnterBattle` (each removes the mark): debuffs a
+ *   Technique inflicts on entering combat count, once per Technique (`Battle.techniqueEntry`: Jiaoqiu's Ashen Roast, Welt's
+ *   Imprisonment, Anaxa's Wind Weakness, Pela's DEF cut, Along the Passing Shore's Mirage Fizzle on her own Technique hit).
+ * - Knots: inside the window the knot waits for the settle and goes to `AcheronPassiveSkillTarget`: for an enemy's action that is the
+ *   acting enemy (its union with its skill targets, the allies, sorted by knots, rank and debuff count); outside it (a Technique
+ *   entry) `Acheron_CheckCurrentSpecialSPChange` places it at once on `AcheronPassiveModifierTarget`, the enemy with the most knots.
+ * - Outside every window nothing counts: Seared Scent's stacks on a new wave's enemies, a respawn's (created by the level:
+ *   `OnCharacterCreateFlag` clears the flag), her own E4 vulnerability at battle start. Seared Scent on an enemy summoned during an
+ *   enemy's action counts for that action (once).
  *
  * Decoded from the ability config (`Config/ConfigAbility/Avatar/Avatar_Acheron_00_Ability.json`; framework review
  * review-acheron-1308-2026-12, fixes 2026-12-10):
@@ -77,6 +97,19 @@ import type { Kit, KitInstance } from './kit'
  * - Where the talent's knot goes when several enemies are debuffed: the debuffed enemy with the most knots (text). The data's target
  *   alias (`AcheronPassiveSkillTarget`) draws from the ability's targets, not only the debuffed ones (review #14: the same enemy in
  *   the usual case).
+ * - AC-DT1 (reading, implemented): the window is open when the acting enemy's own `OnBeforeSkillUse` runs (Jiaoqiu's Zone stack),
+ *   reading "CallBackBefore" as before the whole skill-use event. Otherwise the Zone's stacks give nothing.
+ * - AC-DT2 (reading, implemented): a Technique entry's debuffs count at every wave the Technique acts on, and each Technique is its own
+ *   entry (two debuffing Techniques: 2 Slashed Dream). The data shows the flag, not how often the battle opens the window.
+ * - AC-DT3 (reading, implemented): Trend of the Universal Market's Burn on an attacking enemy, inside that enemy's action, counts.
+ * - AC-DT4 (data reading, implemented): an enemy action's knot goes to the acting enemy, not to the enemy with the most knots.
+ * - Downed (data, 2026-12-11 user decision): no Slashed Dream from any use while she is downed, an ally's action included
+ *   (`MAvatar_Acheron_00_PassiveUltra`, the enemies' `OnListenDeBuffAdd`: `RemoveWhenCasterDead`). E2's stack is in the same
+ *   PassiveUltra (`OnPhase1`, her own turn), which a downed unit never reaches. Her knots go from every enemy when she is downed
+ *   (`MAvatar_Acheron_00_PassiveFlag01`: `RemoveWhenCasterDead`), waiting ones too (`Acheron_LimboTransfer` is in PassiveUltra), and
+ *   do not come back (no callback re-adds them; the engine has no ally revive). Held at 1 HP or below 0 (guards, a backup, negative
+ *   HP) she is not dead and keeps them. Open review item: the Affinitive Eidolon listener (`ExRank01_Listener`, not
+ *   `RemoveWhenCasterDead`) has no downed check of its own; it reads the knots, so with them gone it no longer fires.
  *
  * Toughness (K7), internal units from `node tools/gamedata/kit-text.mjs 1308` ("toughness a/b/c": the
  * designated target / every enemy / adjacent): Basic 30/0/0, Skill 60/0/30, each Rainblade 15/15/0, Stygian
@@ -215,35 +248,60 @@ export const Acheron: Kit = {
     const techniqueHit = (wave: number) => {
       techniqueHitting = true
       try {
-        battle.techniqueAttack({
-          attacker: me,
-          ability: 'BASIC',
-          parts: [{ shape: 'aoe', scaling: TECHNIQUE_ATK, hit: 0, ...(wave > 1 && { toughness: TOUGHNESS_TECHNIQUE, ignoresWeakness: true }) }],
-        }, wave)
+        // One Technique entry: a debuff its hit inflicts (Along the Passing Shore's Mirage Fizzle) feeds the Talent (see the header).
+        battle.techniqueEntry(me, () => {
+          battle.techniqueAttack({
+            attacker: me,
+            ability: 'BASIC',
+            parts: [{ shape: 'aoe', scaling: TECHNIQUE_ATK, hit: 0, ...(wave > 1 && { toughness: TOUGHNESS_TECHNIQUE, ignoresWeakness: true }) }],
+          }, wave)
+        })
       } finally {
         techniqueHitting = false
       }
     }
 
-    // Talent: a debuff landing during any action. Once per action, on the debuffed enemy with the most knots, at the chance
-    // that a debuff landed (K22, see the header). Not during her own Ultimate (`Skill03_Special` gate, #3).
-    timeline.bus.on('actionUsed', (action) => {
-      if (action.debuffed.length === 0) return
-      if (action.actor === me && action.kind === 'ultimate') return
+    /**
+     * The Talent for one ability use that inflicted debuffs on `debuffed` (K22 chances): 1 Slashed Dream at the chance that at least one
+     * landed, and its knot (for the points actually gained, #5) on `knotOn` when given, else shared over the debuffed enemies as the
+     * landing chances say, the one with the most knots first.
+     */
+    const talent = (debuffed: readonly UnitId[], debuffChance: Record<UnitId, number>, knotOn?: UnitId) => {
+      if (debuffed.length === 0) return
       let none = 1
-      for (const enemy of action.debuffed) none *= 1 - (action.debuffChance[enemy] ?? 0)
+      for (const enemy of debuffed) none *= 1 - (debuffChance[enemy] ?? 0)
       const landed = 1 - none
       if (landed <= EPSILON) return
       const gained = gainSlashedDream(landed)
       if (gained <= EPSILON) return
-      // Knots for the points actually gained (#5), shared out as the landing chances say.
+      if (knotOn !== undefined) {
+        setKnots(knotOn, knots(knotOn) + gained)
+        return
+      }
       const share = gained / landed
       let nobodyAhead = 1
-      for (const enemy of rankByKnots(action.debuffed)) {
-        const chance = action.debuffChance[enemy] ?? 0
+      for (const enemy of rankByKnots(debuffed)) {
+        const chance = debuffChance[enemy] ?? 0
         setKnots(enemy, knots(enemy) + share * nobodyAhead * chance)
         nobodyAhead *= 1 - chance
       }
+    }
+
+    // Talent: a debuff landing during any ally action. Once per action, on the debuffed enemy with the most knots, at the chance
+    // that a debuff landed (K22, see the header). Not during her own Ultimate (`Skill03_Special` gate, #3). None while she is downed:
+    // `MAvatar_Acheron_00_PassiveUltra` and the enemies' `OnListenDeBuffAdd` are `RemoveWhenCasterDead` (2026-12-11, user decision).
+    timeline.bus.on('actionUsed', (action) => {
+      if (battle.party.get(me).downed) return
+      if (action.actor === me && action.kind === 'ultimate') return
+      talent(action.debuffed, action.debuffChance)
+    })
+    // The same for the ability uses that are not ally actions (see the header, "Debuffs outside an ally action"): an enemy's action
+    // (once per action; the knot on the acting enemy, `AcheronPassiveSkillTarget`) and a Technique's battle entry (once per Technique;
+    // the knot at once on the enemy with the most, `AcheronPassiveModifierTarget`). None while she is downed (`RemoveWhenCasterDead`).
+    timeline.bus.on('abilityUseEnded', ({ use, debuffed, debuffChance }) => {
+      if (battle.party.get(me).downed || battle.enemies.ids.length === 0) return
+      if (use.kind === 'enemyAction') talent(debuffed, debuffChance, battle.enemies.has(use.actor) ? use.actor : undefined)
+      else if (use.kind === 'technique') talent(debuffed, debuffChance, mostKnotted())
     })
 
     timeline.bus.on('turnStart', (turn) => {
@@ -262,6 +320,16 @@ export const Acheron: Kit = {
       if (battle.party.get(me).downed) return
       limboKnots += held
       placeLimboKnots()
+    })
+
+    // Downed: every Crimson Knot goes (`MAvatar_Acheron_00_PassiveFlag01` is `RemoveWhenCasterDead`), and so do knots waiting
+    // for new enemies (`Acheron_LimboTransfer` runs only from `MAvatar_Acheron_00_PassiveUltra`, also `RemoveWhenCasterDead`).
+    // Nothing brings them back: the modifier has no callback that re-adds them. A unit held up by a knockdown guard, a backup or
+    // negative HP is not dead and keeps them (2026-12-11, user decision).
+    timeline.bus.on('unitDowned', ({ unit }) => {
+      if (unit !== me) return
+      for (const enemy of battle.enemies.ids) setKnots(enemy, 0)
+      limboKnots = 0
     })
 
     timeline.bus.on('waveStarted', ({ wave }) => {

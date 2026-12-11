@@ -337,25 +337,29 @@ export const Anaxa: Kit = {
       return Math.abs(mean - Math.round(mean)) < EPSILON ? Math.round(mean) : mean
     }
     /**
-     * An enemy entering the battlefield: E2's implant and All-Type RES -20%, and (first wave only) the Technique's Wind Weakness. At
-     * battle start for the first wave; in a stage also for each later wave's enemies, E2 only.
+     * An enemy entering the battlefield: E2's implant and All-Type RES -20%. At battle start for the first wave; in a stage also for
+     * each later wave's enemies.
      */
-    const entering = (enemy: UnitId, techniques: boolean) => {
+    const entering = (enemy: UnitId) => {
       // E2: enemies entering the battlefield get 1 implant and All-Type RES -20% (a debuff, for as long as the enemy is there).
       if (e >= 2) {
         implant(enemy, 1)
         battle.applyDebuff({ id: E2_RES, target: enemy, source: me })
       }
-      // Technique: 1 Weakness of the attacker's Type (Anaxa's, Wind) for 3 turns. It adds a Type only if Wind is not already
-      // one, and with E2's random implant first, only if that implant did not take Wind.
+    }
+    /**
+     * The Technique (first wave only): 1 Weakness of the attacker's Type (Anaxa's, Wind) for 3 turns. It adds a Type only if Wind is
+     * not already one, and with E2's random implant first (`entering` runs before it), only if that implant did not take Wind.
+     */
+    const techniqueWeakness = (enemy: UnitId) => {
       const base = baseTypes(enemy)
-      if (techniques && !scenarioHasWind(enemy) && base < MAX_WEAKNESS_TYPES) implant(enemy, 1, 'Wind')
+      if (!scenarioHasWind(enemy) && base < MAX_WEAKNESS_TYPES) implant(enemy, 1, 'Wind')
     }
     // Later waves: E2 only. The Technique's Weakness is for the first wave (data `StageAbility_Maze_Anaxa_00_Modifier`: `OnEnterBattle`
     // with `ByCompareWaveCount` Equal 1; review-anaxa-implant #10, 2026-12-09; until then every wave got it).
     battle.timeline.bus.on('waveStarted', ({ enemies }) => {
       if (battle.party.get(me).downed) return
-      for (const enemy of enemies) entering(enemy, false)
+      for (const enemy of enemies) entering(enemy)
     })
 
     /** The chance the enemy is in Qualitative Disclosure: 5 or more Types, while Anaxa is on the field. */
@@ -706,7 +710,10 @@ export const Anaxa: Kit = {
       }),
 
       onBattleStart: ({ techniques }) => {
-        for (const enemy of battle.enemies.ids) entering(enemy, techniques)
+        for (const enemy of battle.enemies.ids) entering(enemy)
+        // One Technique entry (`StageAbility_Maze_Anaxa_00_Modifier` `OnEnterBattle`): its Weakness implants are inflicted during it
+        // (Acheron's Talent; DESIGN.md "Debuffs inflicted and ability uses"). Per enemy still after E2's implant.
+        if (techniques) battle.techniqueEntry(me, () => { for (const enemy of battle.enemies.ids) techniqueWeakness(enemy) })
       },
     }
   },

@@ -249,9 +249,12 @@ export const Jiaoqiu: Kit = {
       e6ResShred: true,
     })
 
+    // One Technique entry (`StageAbility_Maze_Jiaoqiu_00_Modifier` `OnEnterBattle`): its Ashen Roast is inflicted during it (Acheron).
     const techniqueHit = (wave: number) => {
-      battle.techniqueAttack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'aoe', scaling: TECHNIQUE_ATK, hit: 0, toughness: 0 }] }, wave)
-      for (const enemy of battle.enemies.ids) addRoast(enemy, 1)
+      battle.techniqueEntry(me, () => {
+        battle.techniqueAttack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'aoe', scaling: TECHNIQUE_ATK, hit: 0, toughness: 0 }] }, wave)
+        for (const enemy of battle.enemies.ids) addRoast(enemy, 1)
+      })
     }
 
     return {

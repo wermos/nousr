@@ -500,7 +500,8 @@ export const Welt: Kit = {
       onBattleStart: ({ techniques }) => {
         if (lv.major(1)) battle.party.gainEnergy(me, START_ENERGY)
         // Technique: every enemy in the Special Dimension is Imprisoned on entering combat (delay 20%).
-        if (techniques) for (const id of battle.enemies.ids) imprison(id, TECHNIQUE_DELAY)
+        // One Technique entry (`StageAbility_Maze_Welt_Modifier` `OnEnterBattle`): the Imprisonment is inflicted during it (Acheron).
+        if (techniques) battle.techniqueEntry(me, () => { for (const id of battle.enemies.ids) imprison(id, TECHNIQUE_DELAY) })
       },
     }
   },
