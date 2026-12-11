@@ -19,8 +19,9 @@ import type { LightConeModule } from './equipment'
  * IN-GAME CHECK: a wearer other than Anaxa reads the scenario's count and not the implants Anaxa put on the enemy (the lead's reading,
  *   K28: the engine has no per-enemy weaknesses yet). Look: any character wearing it, on an enemy after Anaxa's Skill; the DMG
  *   bonus the tooltip shows against the enemy's weakness icons.
- * NOT MODELLED: the weakness Types a teammate's own effects add (Silver Wolf's implant) do not raise the count: the engine has one
- *   weakness list for the whole scenario.
+ * NOT MODELLED: the weakness Types a teammate's own effects add (Silver Wolf's implant) do not raise the count: the count reads the
+ *   scenario's list and Anaxa's implants only (Silver Wolf's implant is a per-enemy applied Weakness since 2026-12-10, local fork,
+ *   but nothing counts it).
  */
 
 export const TheGreatCosmicEnterprise: LightConeModule = {

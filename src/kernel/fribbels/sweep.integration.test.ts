@@ -99,8 +99,6 @@ interface TeamDef {
   id: string
   members: MemberFile[]
   policy: RuleFile[]
-  /** The team that runs the stage files instead, when a member refuses a stage (see the Acheron team). */
-  onStages?: TeamDef
 }
 
 const m = (key: string, character: string, lc: string, s: number, more: Partial<MemberFile> = {}): MemberFile =>
@@ -111,30 +109,11 @@ const sp = (min: number) => ({ what: 'team.skill_points', min })
 
 // Eidolons: the account's where CLAUDE.md states them (Archer E1, Phainon E1, The Herta E2), else 0 (Acheron E1 with her
 // Affinitive Eidolon, as in examples/acheron-welt-vs-tribbie).
-const ACHERON_ON_STAGES: TeamDef = {
-  id: 'acheron_tribbie_welt_dhpt', // examples/acheron-welt-vs-tribbie.scenario.json, Tribbie's rules from its second team
-  members: [
-    m('acheron', '1308', '23024', 1, { eidolon: 1, affinitive_eidolon: true }),
-    m('tribbie', '1403', '21018', 3, { eidolon: 1 }),
-    m('welt', '1004', '23004', 1, { ability_version: 1 }),
-    m('dan_heng', '1414', '24002', 5),
-  ],
-  policy: [
-    ult('tribbie'), ult('acheron'), ult('welt'), ult('dan_heng'),
-    { unit: 'acheron', use: 'skill', when: [sp(1)] }, basic('acheron'),
-    { unit: 'tribbie', use: 'skill', when: [{ what: 'tribbie.numinosity', is: false }] }, basic('tribbie'),
-    { unit: 'welt', use: 'skill', when: [sp(2)] }, basic('welt'),
-    { unit: 'dan_heng', use: 'skill', target: 'acheron', when: [{ what: 'dan_heng.has_bondmate', is: false }] }, basic('dan_heng'),
-  ],
-}
-
 const TEAMS: TeamDef[] = [
   {
-    // examples/acheron-welt-vs-tribbie.scenario.json. Silver Wolf (1006) refuses a battle whose weaknesses lack a team element
-    // (silverWolf.ts: "NOT MODELLED: Silver Wolf's Skill implants a Weakness ..."): every stage file does, so on stages Tribbie
-    // takes her slot and she runs the generic profile only.
+    // examples/acheron-welt-vs-tribbie.scenario.json. Silver Wolf (1006) runs the stage files too since her Skill's Weakness implant is
+    // per enemy (silverWolf.ts, WEAKNESS IMPLANT; until 2026-12-10 Tribbie took her slot on stages).
     id: 'acheron_sw_welt_dhpt',
-    onStages: ACHERON_ON_STAGES,
     members: [
       m('acheron', '1308', '23024', 1, { eidolon: 1, affinitive_eidolon: true }),
       m('silver_wolf', '1006', '21001', 5, { ability_version: 1 }),
@@ -311,7 +290,7 @@ interface Case {
 }
 
 const CASES: Case[] = TEAMS.flatMap((team, i) => [
-  ...STAGE_GROUPS.map((group, g): Case => ({ team: team.onStages ?? team, stage: group[(i + g) % group.length]!, buffRotation: i + g })),
+  ...STAGE_GROUPS.map((group, g): Case => ({ team, stage: group[(i + g) % group.length]!, buffRotation: i + g })),
   { team, enemies: 2, buffRotation: 0 },
   { team, enemies: 4, buffRotation: 0 },
 ])

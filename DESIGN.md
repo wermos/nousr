@@ -811,11 +811,19 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   Weaknesses; its `ByHasStanceWeak` has no filter, whose default is not decoded).
 - **Anaxa.** His kit keeps each implant's Type as a chance per Type (`TAvatar_Anaxa_00_AddWeakness`: a uniformly random lacking
   Type; with all seven held, a uniformly random non-innate one) and registers implants and Sublimation as a source (kit header
-  "APPLIED WEAKNESSES FOR TOUGHNESS"). Silver Wolf's Skill implant is not ported to it yet (its kit still refuses a list missing a
+  "APPLIED WEAKNESSES FOR TOUGHNESS"). Silver Wolf's Skill implant was not ported to it then (her kit refused a list missing a
   team element).
+- **Silver Wolf (1006, v1; local fork, 2026-12-10, branch sw-implant).** Her Skill's implant registers as a source too: one debuff
+  modifier per Type (`silver_wolf.implant_<Type>`, 3 enemy turns, dispellable), the first lineup member's Type when the enemy lacks it,
+  else another on-field ally Type it lacks, none when it lacks none; one per enemy, moved to an enemy without one when its carrier is
+  defeated. Unlike Anaxa's, it lowers that Type's RES by 20% (`ResistanceDeltaValue` in `AddWeakByTeamAttackType`): Fribbels'
+  `skillWeaknessResShredDebuff`, which the kit turns on only for an attacker of that Type; the weakness flag still keeps the own list
+  (stage RES 20% - 20% = 0, the same as a Weakness). Readings and checks SW-I1 to SW-I5: kit header "WEAKNESS IMPLANT",
+  `docs/in-game-checks.md`. The kit no longer refuses any weakness list.
 - **Monte Carlo.** Not a draw site: under `--random` the implant Type stays expected value inside each seeded battle.
 - **Tests.** `src/battle/toughness.test.ts` ("applied Weaknesses"), `src/kits/anaxa.test.ts` ("applied Weaknesses for toughness",
-  including the J3 93.5 s break).
+  including the J3 93.5 s break), `src/kits/silverWolf.test.ts` (generic profile, and MoC 1036 node 3: waves, deaths, the Serpent's
+  revive, the Judge's dispelling phase change), `src/kernel/fribbels/silverWolf.integration.test.ts` (the RES switch, x1.25).
 
 ## Random targets on crowds: the Monte Carlo option (local fork, 2026-12-09; framework job crowd-random)
 
