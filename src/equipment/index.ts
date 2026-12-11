@@ -85,6 +85,8 @@ import { PrisonerInDeepConfinement } from './prisonerInDeepConfinement'
 import { HunterOfGlacialForest } from './hunterOfGlacialForest'
 // Gallagher's light cone (local fork, 2026-12-10, kit-gallagher).
 import { WhatIsReal } from './whatIsReal'
+// Cerydra's light cone (local fork, 2026-12-10).
+import { TheForeverVictual } from './theForeverVictual'
 
 export * from './equipment'
 export { AlongThePassingShore, DanceDanceDance, EternalCalculus, PioneerDiverOfDeadWaters, TodayIsAnotherPeacefulDay }
@@ -143,6 +145,7 @@ export { BeforeTheTutorialMissionStarts, ThoughWorldsApart, CruisingInTheStellar
 export { SpaceSealingStation, WastelanderOfBanditryDesert, PrisonerInDeepConfinement, HunterOfGlacialForest }
 export { WhatIsReal }
 export { KnightOfPurityPalace }
+export { TheForeverVictual }
 
 export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsntOver, TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation, WhenSheDecidedToSee, DivinerOfDistantReach, ColorsForTomorrow, DreamlitActor, WelcomeToTheCosmicCity, PunklordeStageZero, ThusBurnsTheDawn, AGroundedAscent, WavestriderCaptain, ArcadiaOfWovenDreams, MushyShroomysAdventures, ElationBrimmingWithBlessings, TomorrowTogether, EverGloriousMagicalGirl, TheFinaleOfALie, TheHellWhereIdealsBurn, FlickeringStars, TengokuLivestream, AsNavigatorIseeSeesIt, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
   GoodNightAndSleepWell, InTheNameOfTheWorld, TextureOfMemories,
@@ -155,4 +158,5 @@ export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsnt
   SpaceSealingStation, WastelanderOfBanditryDesert, PrisonerInDeepConfinement, HunterOfGlacialForest,
   WhatIsReal,
   KnightOfPurityPalace,
+  TheForeverVictual,
 ])

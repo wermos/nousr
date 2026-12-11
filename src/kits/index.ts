@@ -31,6 +31,7 @@ import { makeTrailblazerRemembrance, TrailblazerRemembrance } from './trailblaze
 import { makeTrailblazerElation, type TechniqueRoll, TrailblazerElation } from './trailblazerElation'
 import { Gallagher } from './gallagher'
 import { Aventurine, makeAventurine, type TechniqueDef } from './aventurine'
+import { Cerydra } from './cerydra'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -158,6 +159,9 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
       configure: (o: KitOptions) =>
         makeAventurine({ ...(o.technique_def !== undefined && { techniqueDef: o.technique_def as TechniqueDef }) }),
     },
+    // Cerydra (1412): local fork 2026-12-10, decoded from the ability config (Coup de Main, Charge, the Merit Additional DMG as her own
+    // extra hit). Not yet independently reviewed (AGENTS K5). IN-GAME CHECKs CE-IG1 ... in the kit header and docs/in-game-checks.md.
+    { name: 'Cerydra', kit: Cerydra },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
 

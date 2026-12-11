@@ -1,0 +1,6 @@
+# The Forever Victual (light cone 22005)  path Shaman  rarity CombatPowerLightconeRarity4
+  S1 [So Good!]: Increases the wearer's ATK by 16%. After the wearer uses Skill, increases ATK by 8%, stacking up to 3 times.
+  S2 [So Good!]: Increases the wearer's ATK by 20%. After the wearer uses Skill, increases ATK by 10%, stacking up to 3 times.
+  S3 [So Good!]: Increases the wearer's ATK by 24%. After the wearer uses Skill, increases ATK by 12%, stacking up to 3 times.
+  S4 [So Good!]: Increases the wearer's ATK by 28%. After the wearer uses Skill, increases ATK by 14%, stacking up to 3 times.
+  S5 [So Good!]: Increases the wearer's ATK by 32%. After the wearer uses Skill, increases ATK by 16%, stacking up to 3 times.

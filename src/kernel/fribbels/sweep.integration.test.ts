@@ -38,11 +38,11 @@ import { FribbelsKernel } from './fribbelsKernel'
  * pieces of it here.
  *
  * Budget: the matrix is sampled by a FIXED rotation (no randomness): team i runs, for each of the four stage groups (MoC 1036,
- * MoC 1037, PF, AS; files sorted by name), the node (i + group) mod 3, so each team meets every mode and each stage file gets three
- * teams; plus the generic profile at 2 and 4 enemies: 11 teams, 66 battles, each run twice. Every run is capped at CYCLES cycles,
+ * MoC 1037, PF, AS; files sorted by name), the node (i + group) mod 3, so each team meets every mode and each stage file gets four
+ * teams; plus the generic profile at 2 and 4 enemies: 12 teams, 72 battles, each run twice. Every run is capped at CYCLES cycles,
  * which reaches (measured 2026-12-08) wave changes in most stage runs, a stage clear, downed allies (all four on some MoC / AS
- * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits then (Gallagher's and Aventurine's teams added
- * 2026-12-10, not measured). One kernel serves every battle: its memo
+ * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits then (Gallagher's, Aventurine's and Cerydra's
+ * teams added 2026-12-10, not measured). One kernel serves every battle: its memo
  * (DESIGN.md "Kernel memo across battles") makes the determinism rerun cheap, and an engine that is not deterministic still gives
  * a different result file (a random tie-break or state kept across battles fails here). About 40 s on one worker, plus Fribbels'
  * import.
@@ -95,6 +95,8 @@ const BUILDS: Record<string, BenchmarkBuild> = {
   1506: build(Sets.EverGloriousMagicalGirl, Sets.PunklordeStageZero, S.CR, S.SPD, S.ATK_P, S.ATK_P, { [S.CR]: 10, [S.CD]: 12, [S.SPD]: 2 }),
   1508: build(Sets.GeniusOfBrilliantStars, Sets.TengokuLivestream, S.CD, S.SPD, S.ATK_P, S.ATK_P, { [S.CD]: 10, [S.CR]: 10, [S.SPD]: 4 }),
   8008: build(Sets.HeroOfTriumphantSong, Sets.BrokenKeel, S.CD, S.SPD, S.ATK_P, S.ERR, { [S.CD]: 12, [S.SPD]: 10, [S.CR]: 2 }),
+  // Cerydra (local fork, 2026-12-10): no standard build file; a support build of her usual sets.
+  1412: build(Sets.SacerdosRelivedOrdeal, Sets.LushakaTheSunkenSeas, S.ATK_P, S.SPD, S.ATK_P, S.ERR, { [S.ATK_P]: 10, [S.SPD]: 12, [S.CR]: 2 }),
   8010: build(Sets.DivinerOfDistantReach, Sets.LushakaTheSunkenSeas, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 10, [S.SPD]: 12, [S.HP_P]: 2 }),
 }
 
@@ -307,6 +309,30 @@ const TEAMS: TeamDef[] = [
       { unit: 'sparkle', use: 'skill', target: 'archer', when: [sp(3)] }, basic('sparkle'),
       { unit: 'robin', use: 'skill', when: [{ what: 'robin.skill_turns', max: 0 }, sp(3)] }, basic('robin'),
       { unit: 'aventurine', use: 'skill', when: [{ what: 'aventurine.fw_missing', min: 1 }, sp(1)] }, basic('aventurine'),
+    ],
+  },
+  {
+    id: 'phainon_cerydra_sunday_dhpt', // Cerydra (local fork, 2026-12-10) in Sparkle's slot; Phainon first: her Ultimate's Merit goes to him
+    members: [
+      m('phainon', '1408', '23044', 1, { eidolon: 1 }),
+      m('cerydra', '1412', '22005', 5),
+      m('sunday', '1313', '21025', 5),
+      m('dhpt', '1414', '24002', 5),
+    ],
+    policy: [
+      ult('phainon'),
+      ult('cerydra', { when: [{ what: 'phainon.transformed', is: false }] }),
+      ult('sunday', { target: 'phainon', when: [{ what: 'phainon.transformed', is: false }] }),
+      ult('dhpt', { when: [{ what: 'phainon.transformed', is: false }] }),
+      { unit: 'phainon', use: 'stardeath_verdict', when: [{ what: 'phainon.scourge', min: 4 }] },
+      { unit: 'phainon', use: 'stardeath_verdict', when: [{ what: 'phainon.khaslana_turns_left', max: 0 }, { what: 'phainon.scourge', min: 1 }] },
+      { unit: 'phainon', use: 'soulscorch_edict', when: [{ what: 'phainon.enemy_count', min: 3 }] },
+      { unit: 'phainon', use: 'bloodthorn_ferry' },
+      { unit: 'phainon', use: 'skill', when: [sp(1)] }, basic('phainon'),
+      { unit: 'cerydra', use: 'skill', target: 'phainon', when: [{ what: 'cerydra.merit_phainon', is: false }, sp(1)] },
+      { unit: 'cerydra', use: 'skill', target: 'phainon', when: [sp(3)] }, basic('cerydra'),
+      { unit: 'sunday', use: 'skill', target: 'phainon', when: [sp(1)] }, basic('sunday'),
+      { unit: 'dhpt', use: 'skill', target: 'phainon', when: [{ what: 'dhpt.has_bondmate', is: false }, sp(1)] }, basic('dhpt'),
     ],
   },
 ]

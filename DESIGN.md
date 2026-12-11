@@ -1039,6 +1039,24 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   is listed, `--check`), `src/kernel/fribbels/characterAlias.integration.test.ts` (Fribbels' data per pair; 8007 and 8009 teams
   from an account give the same battle as 8008 / 8010, the kernel sees the Caelus id, the result names him; a standard build).
 
+## Cerydra: her own extra hit and waived Skill Points (local fork, 2026-12-10)
+
+Two engine additions for Cerydra (1412, `src/kits/cerydra.ts`; IN-GAME CHECKs CE-IG1 to CE-IG6 in `docs/in-game-checks.md`):
+
+- **`AttackerState.extraHits`.** Her Merit Additional DMG ("Cerydra additionally deals 1 instance of Wind Additional DMG equal to 60%
+  of her ATK") is dealt by her on her own stats, and Fribbels has no hit for it (its `Cerydra.ts` has BASIC, ULT, BREAK, BUFF). It is the
+  K23 extra hit on the attacker's own stats: a kit's `attackerState` may list `extraHits` like a teammate's `teammateState`; the battle
+  puts them first in the attacker's request (`priceWorld`, `collectExtraHits`), so `Battle.extraHitIndex` finds them the same way. Ids
+  stay unique across the attacker's own and its teammates'. Tests: `battle.test.ts` ("the attacker's own extra hits"),
+  `cerydra.integration.test.ts` (her Additional DMG has her Basic ATK's price per 100%).
+- **`Battle.waiveSkillPointCost(points, body)`.** Coup de Main uses the holder's Skill twice and one of the two costs no Skill Point
+  (`BPNeed` 0 in the data): the copy runs inside the waiver, so the kit's own `canUse` and `spendSkillPoints` work unchanged. While
+  `body` runs, `skillPoints` counts the waived points as available and `spendSkillPoints` takes them first; a waived point is not
+  consumed (no `skillPointsChanged`), so Tengoku@Livestream and Sparkle's count do not see it. Unused points are dropped at the end.
+  Her Technique's free Skill uses it too. Tests: `battle.test.ts` ("waiveSkillPointCost ...").
+- **Coup de Main** is her `actionUsed` listener using the holder's action again (`instance.actions[action.action].use()`), not an
+  engine feature: an approximation of order for listeners registered after hers (they see the original's `actionUsed` after the copy).
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an
