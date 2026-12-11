@@ -320,8 +320,9 @@ export interface HitResult {
   /**
    * The multiple of the scaling stat (ATK, HP or DEF) the kernel used for this hit: 1.6 is 160%. A
    * hit that scales on more than one stat has the multiples added, and a part priced from it must use
-   * the same mix. Undefined when the hit is not plain damage on one of those stats (healing, a shield,
-   * Break, damage over time, or scaling on a stat such as Break Effect), so its damage cannot be
+   * the same mix. A damage-over-time hit has one too (local fork, 2026-12-11: Fribbels' DoT damage is linear in it;
+   * `Battle.dealDot`). Undefined when the hit is not plain damage on one of those stats (healing, a shield,
+   * Break, or scaling on a stat such as Break Effect), so its damage cannot be
    * turned into damage per 100%. The runner stops with an error if a part asks for such a hit. For an Elation DMG hit it is the
    * hit's Elation DMG multiple, and for an ATK hit with an Elation term the multiple with the Elation it was priced with (docs/elation.md).
    */

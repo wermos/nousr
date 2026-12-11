@@ -218,8 +218,10 @@ export interface EngineEvents {
     /**
      * Set only for a flat amount of damage (`Battle.dealFlatDamage`), which the kernel did not price: 'TRUE' for True DMG.
      * Absent for everything the kernel priced. A tally of "non-True DMG" skips `kind === 'TRUE'`.
+     * 'DOT' (local fork, 2026-12-11): a damage-over-time tick (`Battle.dealDot`), kernel-priced but not a hit, so what reacts to
+     * an enemy being hit (retaliation, counters, hit tallies: `kind === undefined`) skips it.
      */
-    kind?: 'TRUE' | 'FLAT'
+    kind?: 'TRUE' | 'FLAT' | 'DOT'
     /**
      * The probability that the enemy was hit at least once by the attack call this event belongs to (K17): 1 for a
      * single, blast or AoE part or for Break DMG, below 1 for an enemy only random-target parts reach, and 0 for an

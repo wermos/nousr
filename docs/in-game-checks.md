@@ -1094,6 +1094,26 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    in her own turn with no buff added to Archer (his buff row unchanged); at his next turn's Skill 2 two CRIT DMG buffs land together, as
    in the MoC recording where this buff is known to land at Skill 2. Changed in the sim: only the wearer's own consumption counts.
 
+## Jiaoqiu (1218) and Solitary Healing (24003) (local fork, 2026-12-11; checks JQ1-JQ8)
+
+Kit `src/kits/jiaoqiu.ts`, light cone `src/equipment/solitaryHealing.ts` (game text + the decoded ability configs
+`Avatar_Jiaoqiu_00_Ability.json`, `EquipmemtAbility.json` `Ability24003`). Settled by the data, not listed here: Ashen Roast is one debuff
+with a stack count that stays when he is downed; its DoT comes at the enemy's turn start, before its count drops; the Talent's stack lands
+before the hit, the Skill's own stack after it; the Ultimate raises enemies with no stack too; the Zone's halo on each enemy is a debuff;
+Seared Scent's count is the highest stack count reached since the last Ultimate.
+
+1. **Snapshot (JQ1).** NouSR prices each DoT tick with his stats when it ticks; the config's `UseSnapshotEntity` may mean his stats when
+   Ashen Roast was applied. Check: put Ashen Roast on, then raise his ATK (an ally's ATK buff) before the enemy's turn; does the tick grow?
+2. **Refresh (JQ2).** A new stack refreshes Ashen Roast to 2 turns. Check: the turn counter on the enemy's Ashen Roast after a second
+   Basic ATK.
+3. **Zone chance (JQ3).** The Zone's 60% base chance is read as always landing (debuffs always land). Check: with EHR around 100%, count
+   how often an enemy acting in the Zone gains a stack.
+4. **Pyre Cleanse energy (JQ4).** Its 15 energy is scaled by Energy Regeneration Rate. Check: his energy at battle start with an ERR rope.
+5. **Halo after a dispel (JQ5).** The Zone's halo comes back on an enemy whose debuffs were dispelled while the Zone exists.
+6. **Technique toughness (JQ6).** The Technique's 100% ATK hit removes no toughness.
+7. **E6 transfer (JQ7, E6 only).** A tie for the fewest stacks goes to the first enemy in standing order.
+8. **Solitary Healing energy (JQ8).** Its 4 energy (S1) on a kill is scaled by Energy Regeneration Rate.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,

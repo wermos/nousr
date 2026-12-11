@@ -37,6 +37,12 @@ export interface ModifierSpec {
   /** True for a debuff, which effects such as "against debuffed enemies" look for. Default false. */
   debuff?: boolean
   /**
+   * True for a damage-over-time status (the game's `STAT_DOT` behaviour flag: Burn, Bleed, Shock, Wind Shear, and a kit's own such
+   * as Jiaoqiu's Ashen Roast), which effects such as "an enemy suffering from DoT imposed by the wearer" look for (Solitary
+   * Healing). Default false. Local fork, 2026-12-11.
+   */
+  dot?: boolean
+  /**
    * Presence probability, in (0, 1] (DESIGN.md, K22). The engine is expected value, so a debuff a random-target hit
    * applies is present on each enemy with the chance it landed there. Default 1: deterministic. Applying the same id
    * again combines the two as independent applications, 1 - (1 - old)(1 - new), with the new application's other fields
@@ -59,6 +65,8 @@ export interface Modifier {
   readonly critDmgBase: number
   readonly stacks: number
   readonly debuff: boolean
+  /** A damage-over-time status (see `ModifierSpec.dot`). */
+  readonly dot: boolean
   /** Presence probability (see `ModifierSpec.chance`). 1 for a deterministic modifier. */
   readonly chance: number
   readonly duration: Required<TurnDuration> | undefined
@@ -111,6 +119,7 @@ export class ModifierStore {
       critDmgBase: spec.critDmgBase ?? 0,
       stacks: spec.stacks ?? 1,
       debuff: spec.debuff ?? false,
+      dot: spec.dot ?? false,
       chance,
       duration: d && {
         turns: d.turns,

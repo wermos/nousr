@@ -80,6 +80,7 @@ const BUILDS: Record<string, BenchmarkBuild> = {
   1512: build(Sets.WorldRemakingDeliverer, Sets.AmphoreusTheEternalLand, S.CD, S.SPD, S.Wind_DMG, S.HP_P, { [S.CD]: 10, [S.CR]: 12, [S.HP_P]: 2 }),
   // No standard-build file: the sets the kit's own integration test uses.
   1013: build(Sets.TheAshblazingGrandDuke, Sets.SigoniaTheUnclaimedDesolation, S.CR, S.ATK_P, S.ATK_P, S.ATK_P, { [S.ATK_P]: 8, [S.CR]: 10, [S.CD]: 10 }),
+  1218: build(Sets.EagleOfTwilightLine, Sets.SprightlyVonwacq, S.EHR, S.SPD, S.Fire_DMG, S.ERR, { [S.EHR]: 10, [S.SPD]: 10, [S.ATK_P]: 4 }),
   1015: build(Sets.GeniusOfBrilliantStars, Sets.TengokuLivestream, S.CR, S.SPD, S.Quantum_DMG, S.ATK_P, { [S.CR]: 10, [S.CD]: 12, [S.ATK_P]: 2 }),
   1101: build(Sets.SacerdosRelivedOrdeal, Sets.LushakaTheSunkenSeas, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 12, [S.SPD]: 10, [S.HP_P]: 2 }),
   1303: build(Sets.ThiefOfShootingMeteor, Sets.SprightlyVonwacq, S.HP_P, S.SPD, S.HP_P, S.BE, { [S.BE]: 12, [S.SPD]: 12 }),
@@ -291,6 +292,22 @@ const TEAMS: TeamDef[] = [
       { unit: 'sunday', use: 'skill', target: 'phainon', when: [sp(1)] }, basic('sunday'),
       { unit: 'sparkle', use: 'skill', target: 'phainon', when: [{ what: 'sparkle.free_skill', is: true }] },
       { unit: 'sparkle', use: 'skill', target: 'phainon', when: [sp(3)] }, basic('sparkle'),
+    ],
+  },
+  {
+    id: 'acheron_jiaoqiu_welt_fuxuan', // Jiaoqiu (local fork, 2026-12-11) with Solitary Healing; Welt in Pela's slot (no Pela kit)
+    members: [
+      m('acheron', '1308', '23024', 1, { eidolon: 1, affinitive_eidolon: true }),
+      m('jiaoqiu', '1218', '24003', 1),
+      m('welt', '1004', '23004', 1, { ability_version: 1 }),
+      m('fuxuan', '1208', '21016', 1),
+    ],
+    policy: [
+      ult('jiaoqiu', { when: [{ what: 'jiaoqiu.zone_active', is: false }] }), ult('acheron'), ult('welt'), ult('fuxuan'),
+      { unit: 'acheron', use: 'skill', when: [sp(1)] }, basic('acheron'),
+      { unit: 'jiaoqiu', use: 'skill', when: [sp(2)] }, basic('jiaoqiu'),
+      { unit: 'welt', use: 'skill', when: [sp(3)] }, basic('welt'),
+      { unit: 'fuxuan', use: 'skill', when: [{ what: 'fuxuan.matrix_turns_left', max: 2 }] }, basic('fuxuan'),
     ],
   },
 ]
