@@ -87,6 +87,8 @@ const E1_ENERGY = 5
 
 const TOUGHNESS_BASIC = 30
 const TOUGHNESS_SKILL = 60
+/** In-game hits (`HitPart.hitSplit`: the opt-in Monte Carlo crit draw only; review fixes 2026-12-11, from the ability data's HitSplitRatio in `Skill01_Phase02`): Basic ATK 0.5 / 0.5. */
+const BASIC_SPLIT = [0.5, 0.5] as const
 const TOUGHNESS_ULT = 60
 
 /** Exposed (110603 [2]) and E4's Ice RES reduction (Rank04 LifeTime) last 2 turns; the Technique's DEF reduction too. */
@@ -220,7 +222,7 @@ export const Pela: Kit = {
               battle.gainSkillPoints(1)
               party.gainEnergy(me, BASIC_ENERGY)
               const target = battle.primary
-              battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: basicMultiple, target, hit: 0, toughness: TOUGHNESS_BASIC }] })
+              battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: basicMultiple, target, hit: 0, toughness: TOUGHNESS_BASIC, hitSplit: BASIC_SPLIT }] })
               afterAttack('BASIC', [target])
             }),
         },

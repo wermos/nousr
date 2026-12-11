@@ -1002,7 +1002,10 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   in-game hit (no Follow-Up part has a `hitSplit` today).
 - **Tests.** `src/battle/hitSplit.test.ts` (the weights, the 4 outcomes of a 20 / 80 split, X6: a 10-hit part has 1/10 the variance of
   a 1-hit part, a bounce of 2-hit bounces, random-group landings, seeded determinism, fail fast, the expected value bit-identical),
-  `src/kits/castorice.test.ts` (Basic ATK and Breath splits; her battle's damage unchanged without them).
+  `src/kits/castorice.test.ts` (Basic ATK and Breath splits; her battle's damage unchanged without them); the review-fix kits' splits
+  (2026-12-11: Gallagher's Basic ATK and Nectar Blitz, Luocha's and Pela's Basic ATK, Evey's memosprite skill, Saber's Skill and
+  Enhanced Basic ATK) in each kit's test. Cerydra, Aventurine, Lynx, Jiaoqiu, Aeon Aha and Evernight's own abilities have one
+  damage task per target in the data (no split).
 
 ## Ally Imprisonment (local fork, 2026-12-10; framework ledger 162, in-game check FV2)
 

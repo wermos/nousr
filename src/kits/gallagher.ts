@@ -89,6 +89,10 @@ const E1_ENERGY = 20
 
 const TOUGHNESS_BASIC = 30
 const TOUGHNESS_NECTAR_BLITZ = 90
+/** In-game hits (`HitPart.hitSplit`: the opt-in Monte Carlo crit draw only; review fixes 2026-12-11, from the ability data's HitSplitRatio in `Skill01_Phase02`): Basic ATK 0.5 / 0.5. */
+const BASIC_SPLIT = [0.5, 0.5] as const
+/** In-game hits (`HitPart.hitSplit`: the opt-in Monte Carlo crit draw only; review fixes 2026-12-11, from the ability data's HitSplitRatio in `Skill11_Phase02`): Nectar Blitz 0.25 / 0.15 / 0.6. */
+const NECTAR_BLITZ_SPLIT = [0.25, 0.15, 0.6] as const
 const TOUGHNESS_ULT = 60
 
 /** Besotted from the Ultimate and the Technique (130103 [1]); E4 +1 (Rank04). Nectar Blitz's ATK reduction (130108 [2]). E2's buff. */
@@ -247,7 +251,7 @@ export const Gallagher: Kit = {
               battle.performAction(me, 'basic', 'basic', () => {
                 battle.gainSkillPoints(1)
                 party.gainEnergy(me, BASIC_ENERGY)
-                battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: basicMultiple, hit: 0, toughness: TOUGHNESS_BASIC }] })
+                battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: basicMultiple, hit: 0, toughness: TOUGHNESS_BASIC, hitSplit: BASIC_SPLIT }] })
               })
               return
             }
@@ -255,7 +259,7 @@ export const Gallagher: Kit = {
               battle.gainSkillPoints(1)
               party.gainEnergy(me, BASIC_ENERGY)
               const target = battle.primary
-              battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: nectarMultiple, hit: 0, toughness: TOUGHNESS_NECTAR_BLITZ }] })
+              battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: nectarMultiple, hit: 0, toughness: TOUGHNESS_NECTAR_BLITZ, hitSplit: NECTAR_BLITZ_SPLIT }] })
               battle.applyDebuff({ id: ATK_DOWN_MODIFIER, target, source: me, duration: { turns: ATK_DOWN_TURNS, tick: 'turnEnd' } })
               // OnAfterSkillUse of Skill11 removes the enhancement; the body's pricing above still saw it.
               enhanced = false

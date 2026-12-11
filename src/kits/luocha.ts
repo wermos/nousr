@@ -88,6 +88,8 @@ const SKILL_ENERGY = 30
 const ULT_ENERGY = 5
 
 const TOUGHNESS_BASIC = 30
+/** In-game hits (`HitPart.hitSplit`: the opt-in Monte Carlo crit draw only; review fixes 2026-12-11, from the ability data's HitSplitRatio in `Skill01_Phase02`): Basic ATK 0.3 / 0.3 / 0.4. */
+const BASIC_SPLIT = [0.3, 0.3, 0.4] as const
 const TOUGHNESS_ULT = 60
 
 /** `Skill02[2]`: the automatic Skill fires for an ally at this HP ratio or lower. */
@@ -341,7 +343,7 @@ export const Luocha: Kit = {
             battle.performAction(me, 'basic', 'basic', () => {
               battle.gainSkillPoints(1)
               party.gainEnergy(me, BASIC_ENERGY)
-              battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC }] })
+              battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC, hitSplit: BASIC_SPLIT }] })
             }),
         },
         skill: {

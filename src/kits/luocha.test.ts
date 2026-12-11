@@ -601,3 +601,13 @@ describe('Luocha: B1 dispel and B3 Crowd Control RES (the Monte Carlo\'s ally Cr
     expect(log).toEqual(['dispel:b', 'heal:b', 'lc:auto_skill'])
   })
 })
+
+describe('in-game hits (HitPart.hitSplit, from the ability data; the Monte Carlo crit draw only)', () => {
+  it('Basic ATK 0.3 / 0.3 / 0.4', () => {
+    const { battle, act } = setup()
+    const splits: unknown[] = []
+    battle.timeline.bus.on('attackResolved', (a) => { if (a.attacker === 'lc') splits.push(a.parts.map((p) => p.hitSplit)) })
+    act.basic!.use()
+    expect(splits).toEqual([[[0.3, 0.3, 0.4]]])
+  })
+})

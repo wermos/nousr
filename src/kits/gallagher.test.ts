@@ -596,3 +596,15 @@ describe('What Is Real? (21035)', () => {
     close(lc[0]!.amount + lc[0]!.overheal, 1000 * 1.5)
   })
 })
+
+describe('in-game hits (HitPart.hitSplit, from the ability data; the Monte Carlo crit draw only)', () => {
+  it('Basic ATK 0.5 / 0.5; Nectar Blitz 0.25 / 0.15 / 0.6; the Ultimate one hit', () => {
+    const { battle, act, ult } = setup()
+    const splits: unknown[] = []
+    battle.timeline.bus.on('attackResolved', (a) => { if (a.attacker === 'g') splits.push(a.parts.map((p) => p.hitSplit)) })
+    act.basic!.use()
+    ult()
+    act.basic!.use()
+    expect(splits).toEqual([[[0.5, 0.5]], [undefined], [[0.25, 0.15, 0.6]]])
+  })
+})

@@ -511,3 +511,15 @@ describe('Pela: the Skill\'s dispel', () => {
     expect(plain.battle.run().warnings.filter((w) => w.member === 'pela')).toEqual([])
   })
 })
+
+describe('in-game hits (HitPart.hitSplit, from the ability data; the Monte Carlo crit draw only)', () => {
+  it('Basic ATK 0.5 / 0.5; Skill and Ultimate one hit', () => {
+    const t = setup()
+    const splits: unknown[] = []
+    t.battle.timeline.bus.on('attackResolved', (a) => { if (a.attacker === 'pela') splits.push(a.parts.map((p) => p.hitSplit)) })
+    t.use('basic')
+    t.use('skill')
+    t.ult()
+    expect(splits).toEqual([[[0.5, 0.5]], [undefined], [undefined]])
+  })
+})

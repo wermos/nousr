@@ -243,7 +243,7 @@ describe('Evey', () => {
     stepUntil(t, EVEY)
     expect(hp(t, EVEY)).toBeCloseTo(2000 * 0.95, 9)
     expect(total(t, 'MEMO_SKILL')).toBeCloseTo(500 * 0.7, 9)
-    expect(t.attacks.at(-1)!.parts).toEqual([{ shape: 'single', scaling: 0.7, hit: 0, toughness: 30 }])
+    expect(t.attacks.at(-1)!.parts).toEqual([{ shape: 'single', scaling: 0.7, hit: 0, toughness: 30, hitSplit: [0.1, 0.1, 0.1, 0.1, 0.1, 0.5] }])
     expect(t.q('memoria')).toBe(11)
     expect(energy(t) - e0).toBe(25)
     // Its own hit: its own Talent and A2 buffs (both units got them from its cost).

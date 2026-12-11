@@ -169,6 +169,8 @@ const A6_CRIT_DMG = [0, 0.05, 0.15, 0.5, 0.65] as const
 
 const TOUGHNESS_BASIC = 30
 const TOUGHNESS_MEMO_SKILL = 30
+/** In-game hits (`HitPart.hitSplit`: the opt-in Monte Carlo crit draw only; review fixes 2026-12-11, from the ability data's HitSplitRatio in `Servant_EvernightServant_00_Skill01_Phase02`): Evey's memosprite skill 0.1 x 5 then 0.5. */
+const MEMO_SKILL_SPLIT = [0.1, 0.1, 0.1, 0.1, 0.1, 0.5] as const
 const TOUGHNESS_ULT = 90
 const TOUGHNESS_DREAM_PRIMARY = 90
 const TOUGHNESS_DREAM_OTHER = 60
@@ -353,7 +355,7 @@ export const Evernight: Kit = {
     const memoSkill = () => {
       battle.performAction(evey, 'remembrance_whirling', 'skill', () => {
         const scaling = s.memoBase + Math.floor(memoria / 4 + EPSILON) * s.memoPer4
-        eveyAttack('MEMO_SKILL', [{ shape: 'single', scaling, hit: 0, toughness: TOUGHNESS_MEMO_SKILL }])
+        eveyAttack('MEMO_SKILL', [{ shape: 'single', scaling, hit: 0, toughness: TOUGHNESS_MEMO_SKILL, hitSplit: MEMO_SKILL_SPLIT }])
         party.gainEnergy(me, MEMO_SKILL_ENERGY)
         gainMemoria(MEMO_SKILL_MEMORIA)
       })
