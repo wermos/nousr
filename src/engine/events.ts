@@ -23,6 +23,18 @@ export interface PlannedTarget {
   redirects?: { to: UnitId, share: number, factor: number }[]
 }
 
+/**
+ * One ability use in the game's sense (local fork, 2026-12-11; DESIGN.md "Debuffs inflicted and ability uses"): the span from a unit's
+ * skill use or inserted ability start to its settle, or one Technique's battle-entry effect. `kind`: 'action' an ally action
+ * (`Battle.performAction`; `serial` is its `actionUsed.serial`), 'enemyAction' one enemy action (`enemyAction`), 'technique' one
+ * Technique's effect on entering combat (`Battle.techniqueEntry`). `serial` is unique within a kind; the pair names the use.
+ */
+export interface AbilityUse {
+  kind: 'action' | 'enemyAction' | 'technique'
+  actor: UnitId
+  serial: number
+}
+
 /** One turn of one unit. The same object is passed to turnStart, the turn handler and turnEnd. */
 export interface TurnInfo {
   unit: UnitId
@@ -342,6 +354,21 @@ export interface EngineEvents {
    * whatever it is (Archer's Talent). `wave` counts from 1.
    */
   techniqueAttack: { attacker: UnitId, wave: number, at: number }
+
+  // ---- debuffs inflicted (src/battle/battle.ts; local fork, 2026-12-11, DESIGN.md "Debuffs inflicted and ability uses")
+  /**
+   * `Battle.applyDebuff` / `applyRandomDebuff` put a debuff on `enemy` (a modifier `id`, from `source`), inside or outside an action.
+   * `chance`: the probability it landed (K22; one draw of `applyRandomDebuff` counts once, at its landing chance). `use`: the innermost
+   * ability use in progress (an ally action, an enemy action, a Technique's battle entry); left out when the debuff came outside every
+   * one (a wave's entry, a turn start). A Weakness Break's Entanglement / Imprisonment / Freeze go through `applyDebuff` and are
+   * reported (`Battle.weaknessBreak`); modifiers a kit applies directly with `debuff: true` are not.
+   */
+  debuffInflicted: { enemy: UnitId, id: string, source: UnitId, chance: number, use?: AbilityUse, at: number }
+  /**
+   * An enemy action or a Technique's battle entry has ended (an ally action ends with `actionUsed`, which carries the same two fields).
+   * `debuffed` / `debuffChance`: as in `actionUsed`, the debuffs inflicted during this use (not inside an ally action nested in it).
+   */
+  abilityUseEnded: { use: AbilityUse, debuffed: UnitId[], debuffChance: Record<UnitId, number>, at: number }
 
   // ---- the Elation path (src/battle/elation.ts, docs/elation.md). Never emitted for a team that gains no Punchline.
   /**

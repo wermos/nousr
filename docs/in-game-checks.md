@@ -1130,6 +1130,27 @@ Seared Scent's count is the highest stack count reached since the last Ultimate.
 7. **E6 transfer (JQ7, E6 only).** A tie for the fewest stacks goes to the first enemy in standing order.
 8. **Solitary Healing energy (JQ8).** Its 4 energy (S1) on a kill is scaled by Energy Regeneration Rate.
 
+## Acheron's Talent outside an ally action (local fork, 2026-12-11; checks AC-DT1 to AC-DT4)
+
+Kit `src/kits/acheron.ts` header, DESIGN.md "Debuffs inflicted and ability uses". Settled by the data, not listed here: the Talent's window
+is any unit's skill use or inserted ability (enemies' too), once per use; debuffs outside every window count only during a Technique's
+battle entry; Seared Scent's stacks on a new wave's enemies and E4's vulnerability at battle start give nothing.
+
+1. **Jiaoqiu's Zone on an enemy's turn (AC-DT1).** The Zone adds Ashen Roast at the enemy's own `OnBeforeSkillUse`; Acheron's window opens
+   at `CallBackBefore_OnListenBeforeSkillUse`, read as before the whole skill-use event, so the stack counts (the sim). Check: Acheron +
+   Jiaoqiu, Jiaoqiu's Ultimate up, Acheron below 9; watch her Slashed Dream counter while each enemy acts: +1 per enemy that gets a stack
+   (the sim) or no change.
+2. **Technique entries (AC-DT2).** A Technique's debuff at battle entry counts once per Technique (`OnEnterBattleFlag`). Check A: Acheron +
+   Pela (or Jiaoqiu or Welt), enter with that Technique only: Slashed Dream 6 at the first turn (the sim; 5 from Red Oni) or 5. Check B:
+   two debuffing Techniques (Pela and Jiaoqiu): 7 (the sim, each its own entry) or 6. Check C: Acheron on Along the Passing Shore entering
+   with her own Technique: 6 (the sim: the Mirage Fizzle on her Technique hit) or 5. Check D (stages with waves): does the Technique's
+   effect at a later wave count again (the sim: yes, wherever the Technique acts on that wave)?
+3. **Trend of the Universal Market (AC-DT3).** Its Burn on an enemy that attacks the wearer is inflicted during that enemy's action, so it
+   counts (the sim). Check: Fu Xuan on Trend, an enemy hits her and gets Burned: Acheron +1 (the sim) or nothing.
+4. **Where the enemy-turn knot goes (AC-DT4, data reading).** The knot goes to the acting enemy (`AcheronPassiveSkillTarget`), not to the
+   enemy with the most knots. Check: with knots on one enemy only, another enemy acts in Jiaoqiu's Zone: the knot appears on the acting
+   enemy (the sim) or on the knotted one.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,

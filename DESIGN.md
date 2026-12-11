@@ -953,6 +953,39 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
 - **Tests.** `src/kits/jiaoqiu.test.ts` ("Battle.dealDot", the DoT ticks), `src/kernel/fribbels/jiaoqiu.integration.test.ts` (each tick
   at Fribbels' DOT price).
 
+## Debuffs inflicted and ability uses (local fork, 2026-12-11; Acheron's Talent outside an ally action)
+
+- **Why.** Acheron's Talent counts debuffs "inflicted ... while using their ability", once per ability use. The engine knew only ally
+  actions (`actionUsed.debuffed`), so a debuff put on outside one gave nothing: Jiaoqiu's Zone stack when an enemy acts, a Technique's
+  debuff at battle entry, Trend of the Universal Market's Burn on the attacking enemy.
+- **What the data says** (`Avatar_Acheron_00_Ability.json`, decoded in the `acheron.ts` header): the window opens at ANY unit's skill
+  use or inserted ability (`CallBackBefore_OnListenBeforeSkillUse` / `_OnListenInsertAbilityStart`: the once-per-use mark removed,
+  `MDF_SkillUseFlag` 1) and closes at its settle, a turn end or a turn's phase 2; debuffs outside it count only during a Technique's
+  battle entry (`OnEnterBattleFlag`, set between `CallBackBefore_` and `CallBackAfter_MazeSkillEnterBattle`). The limit is per use.
+- **Ability uses.** `AbilityUse { kind, actor, serial }` (src/engine/events.ts): 'action' (each `performAction`; `serial` is the
+  action's), 'enemyAction' (each enemy action: `Enemies.act` runs each non-chain action inside `Battle.abilityUse`), 'technique'
+  (`Battle.techniqueEntry(member, body)`: a kit wraps its Technique's battle-entry hit and debuffs in it; outside any action, so it
+  throws inside one). The innermost use takes the debuffs (`useFrame`): an ally counter inside an enemy's action is its own use, as in
+  the game (an inserted ability resets the mark). Enemy-use and Technique serials are their own count: action serials do not move.
+- **Events.** `debuffInflicted { enemy, id, source, chance, use?, at }` from `applyDebuff` / `applyRandomDebuff` (and so Imprisonment
+  and a Weakness Break's effects), inside or outside a use (`use` left out outside every one). `abilityUseEnded { use, debuffed,
+  debuffChance, at }` when an enemy action or a Technique entry ends (an ally action ends with `actionUsed`, unchanged), its debuffs'
+  landing chances combined as for actions (K22). `applyDebuff` now fails fast on a NaN, infinite or negative chance.
+- **Acheron.** `actionUsed` exactly as before (same order, same K22 shares). `abilityUseEnded`: 'enemyAction' gives the Talent once,
+  its knot on the acting enemy (`AcheronPassiveSkillTarget` for a TeamDark actor); 'technique' once per Technique, its knot at once on the
+  enemy with the most knots (`AcheronPassiveModifierTarget`). Nothing while she is downed (`RemoveWhenCasterDead`). Readings the data does
+  not settle (the Zone's order against the window, how often the battle opens a Technique window, Trend's Burn): `docs/in-game-checks.md`
+  "Acheron's Talent outside an ally action".
+- **Technique entries in kits.** Acheron (her hit: Along the Passing Shore's Mirage Fizzle), Jiaoqiu (Ashen Roast), Welt (Imprisonment),
+  Anaxa (the Wind Weakness; E2's passive implant stays outside). A new kit whose Technique inflicts a debuff wraps it the same way
+  (Pela's DEF cut: the same `StageAbility_Maze_*` `OnEnterBattle` form). Not a use: a wave's entry (Seared Scent's stacks, E2 / E4
+  debuffs on new enemies), a turn start.
+- **Effect on results.** None where no debuff comes outside an ally action (the example scenario with techniques off: identical
+  runs). With techniques on, Along the Passing Shore on Acheron gives +1 Slashed Dream at battle start, a debuffing Technique (Welt's) +1
+  more, and Trend on Fu Xuan +1 per enemy action that hits her; Ultimates re-time (acheronPerCycle.integration.test.ts re-pinned).
+- **Tests.** `src/kits/acheronDebuffTrigger.test.ts` (the events, the once-per-use limit, knots, K22, fail fast, Techniques in a run),
+  `src/kernel/fribbels/acheronJiaoqiu.integration.test.ts` (3 enemies: one Slashed Dream per enemy action in the Zone).
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an

@@ -1,6 +1,6 @@
 import type { PeriodModule } from '../periods/period'
 import type { ModeScore, StageModeInstance, StageModeSetup } from '../modes/mode'
-import type { EngineEvents, TurnInfo, UnitId } from '../engine/events'
+import type { AbilityUse, EngineEvents, TurnInfo, UnitId } from '../engine/events'
 import type { EquipmentInstance, MemberEquipment } from '../equipment/equipment'
 import { attackerEquipmentState, createEquipment, teammateEquipmentState } from '../equipment/equipment'
 import type { Modifier, ModifierSpec } from '../engine/modifiers'
@@ -509,7 +509,22 @@ interface TieRecord {
   count: number
 }
 
-interface ActionInProgress {
+/** Per debuffed enemy of a use, the probability that at least one debuff landed on it (K22). */
+function debuffChances(frame: UseFrame): Record<UnitId, number> {
+  const chances: Record<UnitId, number> = {}
+  for (const enemy of frame.debuffed) chances[enemy] = Math.min(1, Math.max(0, 1 - (frame.debuffMiss.get(enemy) ?? 1)))
+  return chances
+}
+
+/** An ability use the debuffs applied during it are recorded against (an action, an enemy action, a Technique entry). */
+interface UseFrame {
+  use: AbilityUse
+  debuffed: Set<UnitId>
+  /** Per enemy, the probability that NO debuff has landed on it so far in the use (K22). Absent: none applied. */
+  debuffMiss: Map<UnitId, number>
+}
+
+interface ActionInProgress extends UseFrame {
   serial: number
   /** Who is acting (the `performAction` actor): the default `by` of skill point changes made inside it. */
   actor: UnitId
@@ -519,11 +534,8 @@ interface ActionInProgress {
   /** Damage booked while this was the innermost action in progress. */
   damage: number
   enemiesHit: Set<UnitId>
-  debuffed: Set<UnitId>
   /** Per enemy, the probability that NO part of the action so far hit it (K17). Absent: not hit. */
   miss: Map<UnitId, number>
-  /** Per enemy, the probability that NO debuff has landed on it so far in the action (K22). Absent: none applied. */
-  debuffMiss: Map<UnitId, number>
 }
 
 export class Battle {
@@ -550,6 +562,13 @@ export class Battle {
   private skillPointLimit = MAX_SKILL_POINTS
   private actionSerial = 0
   private current: ActionInProgress | undefined
+  /**
+   * The innermost ability use in progress, which the debuffs applied now are recorded against (DESIGN.md "Debuffs inflicted and ability
+   * uses"): the action in progress, or an enemy action / Technique entry opened by `abilityUse` (which may sit inside an action).
+   */
+  private useFrame: UseFrame | undefined
+  /** Serials of the ability uses that are not ally actions (enemy actions, Technique entries), from 1. */
+  private useSerial = 0
   /**
    * The logged action whose `actionUsed` listeners are running: damage booked now, outside any action of its own, is a reaction
    * to it and is added to its `damage` (K35). Cleared inside a nested action's body, which books its own damage.
@@ -675,6 +694,8 @@ export class Battle {
     this.elation = new Elation(this)
     // An enemy attack that "grants the target team Punchline" (stage attack field `punchline`): the team's pool.
     this.enemies.setPunchlineSink((n, enemy) => this.elation.gainPunchline(n, enemy))
+    // Each enemy action is one ability use: debuffs inflicted in it (Jiaoqiu's Zone, a light cone's Burn on the attacker) count for it.
+    this.enemies.setAbilityUseFrame((enemy, body) => { this.abilityUse('enemyAction', enemy, body) })
     // Kits are created last: they may look at the whole field and subscribe to events.
     this.members = setup.members.map((m, index) => ({
       ...m,
@@ -1165,8 +1186,11 @@ export class Battle {
    */
   performAction(actor: string, action: string, kind: EngineEvents['actionUsed']['kind'], body: () => void): void {
     const outer = this.current
+    const outerFrame = this.useFrame
+    const serial = ++this.actionSerial
     const mine: ActionInProgress = {
-      serial: ++this.actionSerial,
+      use: { kind: 'action', actor, serial },
+      serial,
       actor,
       at: this.timeline.now,
       cycle: this.timeline.cycle,
@@ -1182,6 +1206,7 @@ export class Battle {
     // Every action is its own advance group: allies it makes ready keep their order (timeline tie rule).
     this.timeline.newAdvanceGroup()
     this.current = mine
+    this.useFrame = mine
     this.reactingTo = undefined
     try {
       const startOwner = this.memospriteMap.get(actor)?.owner
@@ -1194,6 +1219,7 @@ export class Battle {
       throw error
     } finally {
       this.current = outer
+      this.useFrame = outerFrame
       this.reactingTo = outerReaction
     }
     const hitChance: Record<UnitId, number> = {}
@@ -1203,8 +1229,7 @@ export class Battle {
       hitChance[enemy] = chance
       expectedEnemiesHit += chance
     }
-    const debuffChance: Record<UnitId, number> = {}
-    for (const enemy of mine.debuffed) debuffChance[enemy] = Math.min(1, Math.max(0, 1 - (mine.debuffMiss.get(enemy) ?? 1)))
+    const debuffChance = debuffChances(mine)
     const owner = this.memospriteMap.get(actor)?.owner
     const event = {
       actor,
@@ -1251,9 +1276,10 @@ export class Battle {
       throw new Error(`${spec.target} is not an enemy`)
     }
     const chance = spec.chance ?? 1
+    if (!(Number.isFinite(chance) && chance >= 0)) throw new Error(`applyDebuff: ${spec.id} on ${spec.target} has chance ${chance} (fail fast: a chance must be a finite number >= 0)`)
     if (chance <= CHANCE_EPSILON) return
     this.timeline.modifiers.apply({ ...spec, debuff: true })
-    this.recordDebuffLanding(spec.target, chance)
+    this.recordDebuffLanding(spec.target, spec.id, spec.source, chance)
   }
 
   /**
@@ -1280,13 +1306,55 @@ export class Battle {
     if (!(landing >= 0 && landing <= 1)) throw new Error(`applyRandomDebuff: landing must be in [0, 1], got ${landing}`)
     if (landing <= CHANCE_EPSILON) return
     for (const option of options) this.timeline.modifiers.apply({ ...option, debuff: true, chance: Math.min(1, optionChance) })
-    this.recordDebuffLanding(first.target, landing)
+    this.recordDebuffLanding(first.target, first.id, first.source, landing)
   }
 
-  private recordDebuffLanding(enemy: UnitId, chance: number): void {
-    if (!this.current) return
-    this.current.debuffed.add(enemy)
-    this.current.debuffMiss.set(enemy, (this.current.debuffMiss.get(enemy) ?? 1) * (1 - Math.min(1, chance)))
+  /** Records a debuff against the innermost ability use in progress (none outside every use) and emits `debuffInflicted`. */
+  private recordDebuffLanding(enemy: UnitId, id: string, source: UnitId, chance: number): void {
+    const frame = this.useFrame
+    if (frame !== undefined) {
+      frame.debuffed.add(enemy)
+      frame.debuffMiss.set(enemy, (frame.debuffMiss.get(enemy) ?? 1) * (1 - Math.min(1, chance)))
+    }
+    this.timeline.bus.emit('debuffInflicted', {
+      enemy,
+      id,
+      source,
+      chance: Math.min(1, chance),
+      ...(frame !== undefined && { use: frame.use }),
+      at: this.timeline.now,
+    })
+  }
+
+  /**
+   * Runs `body` as one ability use that is not an ally action (DESIGN.md "Debuffs inflicted and ability uses"): an enemy action
+   * ('enemyAction', opened by `Enemies` around each action) or a Technique's effect on entering combat ('technique', through
+   * `techniqueEntry`). Debuffs applied inside it (by listeners too) are recorded against it, unless an ally action nested in it takes
+   * them; when it ends, `abilityUseEnded` reports them. Returns the use.
+   */
+  abilityUse(kind: 'enemyAction' | 'technique', actor: UnitId, body: () => void): AbilityUse {
+    const frame: UseFrame = { use: { kind, actor, serial: ++this.useSerial }, debuffed: new Set(), debuffMiss: new Map() }
+    const outer = this.useFrame
+    this.useFrame = frame
+    try {
+      body()
+    } finally {
+      this.useFrame = outer
+    }
+    this.timeline.bus.emit('abilityUseEnded', { use: frame.use, debuffed: [...frame.debuffed], debuffChance: debuffChances(frame), at: this.timeline.now })
+    return frame.use
+  }
+
+  /**
+   * One Technique's effect on entering combat, as one ability use (the game: a `StageAbility_Maze_*` / `SkillMaze_*` modifier's
+   * `OnEnterBattle`, inside the battle's `MazeSkillEnterBattle` callbacks): wrap the Technique's hit (`techniqueAttack`) and every
+   * debuff it applies, so a debuff it inflicts counts as inflicted during an ability use (Acheron's Talent). Outside any action: at
+   * battle entry from `onBattleStart` / an `insertAtBattleStart` body, or from a `waveStarted` listener.
+   */
+  techniqueEntry(member: UnitId, body: () => void): AbilityUse {
+    if (this.current !== undefined) throw new Error(`techniqueEntry: ${member}'s Technique came inside an action`)
+    this.member(member)
+    return this.abilityUse('technique', member, body)
   }
 
   /**

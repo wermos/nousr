@@ -526,6 +526,12 @@ export class Enemies {
     this.punchlineSink = sink
   }
 
+  /** Runs one enemy action as an ability use (the battle sets it to `Battle.abilityUse`); undefined: the action runs bare. */
+  private abilityUseFrame: ((enemy: UnitId, body: () => void) => void) | undefined
+  setAbilityUseFrame(frame: (enemy: UnitId, body: () => void) => void): void {
+    this.abilityUseFrame = frame
+  }
+
   /**
    * Where an attack's Imprisonment of an ally goes (`EnemyAttack.allyImprison`): `hits` is how many of its hits landed on that ally
    * (a whole number when the enemy targets are drawn, its expected share otherwise). The battle sets it only in the Monte Carlo option
@@ -1794,6 +1800,13 @@ export class Enemies {
       for (const part of attack.chain) if (this.has(enemy)) this.act(enemy, this.swapped(enemy, part))
       return
     }
+    // Each action is one ability use of the enemy (the battle's `abilityUse`; DESIGN.md "Debuffs inflicted and ability uses").
+    if (this.abilityUseFrame !== undefined) this.abilityUseFrame(enemy, () => this.actOnce(enemy, attack))
+    else this.actOnce(enemy, attack)
+  }
+
+  /** One enemy action that is not a chain (`act`), inside its ability use. */
+  private actOnce(enemy: UnitId, attack: EnemyAttack): void {
     // Every action, with or without damage (a mechanic entered by one of its skills listens: `TallyState.enteredBy`).
     this.timeline.bus.emit('enemyAction', { enemy, attack: attack.id })
     this.enterSharedStates(enemy, attack.id)
