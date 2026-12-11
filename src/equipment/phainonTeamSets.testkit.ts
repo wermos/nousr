@@ -8,7 +8,8 @@ import { noBuild, noCone, profile } from './setTestKit'
 
 /**
  * Scaffolding for the Wavestrider Captain, Arcadia of Woven Dreams and A Grounded Ascent tests (not a test itself): a character whose
- * actions are aimed at a named ally (a buff, a Shield, energy), at every ally at once, or at nobody, and an Ultimate.
+ * actions are aimed at a named ally (a buff, a Shield, energy), at every ally at once, or at nobody, and an Ultimate (aimed, or one
+ * that hits the enemy).
  */
 export const Actor: Kit = {
   characterId: 'actor',
@@ -37,6 +38,12 @@ export const Actor: Kit = {
           for (const m of battle.members) buff(m.key)
         }),
         ultimate: aimed('ultimate', 'ultimate', buff),
+        // An Ultimate that hits, for effects that must be live during the Ultimate's own damage (Wavestrider Captain).
+        ultimate_hit: {
+          kind: 'ultimate',
+          canUse: () => true,
+          use: () => battle.performAction(me, 'ultimate_hit', 'ultimate', () => battle.attack({ attacker: me, ability: 'ULT', parts: [{ shape: 'single', scaling: 1, hit: 0 }] })),
+        },
       },
       attackerState: () => ({}),
       teammateState: () => ({}),
@@ -66,7 +73,7 @@ export function battleOf(members: MemberSetup[]) {
     weaknesses: 'all',
     cycles: 1,
     start: { energy: 0, skillPoints: 3, techniques: false },
-    kernel: { actionDamage: (r) => (requests.push(r), fakeResult({ BASIC: [{ damage: 1, scaling: 1 }] })) },
+    kernel: { actionDamage: (r) => (requests.push(r), fakeResult({ BASIC: [{ damage: 1, scaling: 1 }], ULT: [{ damage: 1, scaling: 1 }] })) },
   })
   const use = (who: string, action: string, target?: string) => battle.member(who).instance.actions[action]!.use(target)
   /** The last request priced with `who` as the attacker. */
