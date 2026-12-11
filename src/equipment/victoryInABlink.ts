@@ -20,13 +20,17 @@ import type { LightConeModule } from './equipment'
  *   (the engine's default). The switch is on for an attacker that holds it (`attackerState` for the wearer, `teammateState` for a
  *   teammate).
  *
- * What triggers it in NouSR today: nothing in the roster. Hyacine's Little Ica has one ability, "Rainclouds, Time to Go!", an AoE
- * attack on enemies (`ExcelOutput/AvatarServantSkillConfig.json` 1140901, `SkillEffect AoEAttack`); its heals (Take Sky in Hand) are a
- * passive's `HealHP` tasks, not a skill use, so `OnBeforeSkillUse` never sees an ally target: on Hyacine the light cone gives the CRIT
- * DMG only. IN-GAME CHECK (VB-1): with Hyacine wearing it, no "DMG dealt +8%" buff appears on allies at any point.
- * NOT MODELLED: Trailblazer (Remembrance)'s Mem uses "Lemme! Help You!" on an ally, which should trigger it, but that kit does not
- *   declare its target with `Battle.targetAlly` (`trailblazerRemembrance.ts`), so on her the buff never comes. Any other memosprite
- *   kit that aims an ability at an ally needs the same declaration.
+ * What triggers it in NouSR today:
+ * - Trailblazer (Remembrance) (8008, and Caelus 8007 through data/character-aliases.json): Mem's "Lemme! Help You!" is aimed at one ally
+ *   (`AvatarServantSkillConfig` 1800707, `SkillEffect Support`; `Servant_PlayerBoyServant_30_Config.json` Skill11: `UseType
+ *   SelectEntity`, `TargetInfo.TargetType FriendSelect`), and the kit declares it with `Battle.targetAlly(mem, target)` (local fork
+ *   2026-12-11). Her other memosprite abilities never trigger it: "Baddies! Trouble!" (Skill01) is aimed at `AllEnemy`, and Mem's half of
+ *   the Enhanced Basic ATK (`Skill11_Together`, in Friends! Together!) hits all enemies.
+ * - Hyacine: nothing. Little Ica has one ability, "Rainclouds, Time to Go!", an AoE attack on enemies
+ *   (`ExcelOutput/AvatarServantSkillConfig.json` 1140901, `SkillEffect AoEAttack`); its heals (Take Sky in Hand) are a passive's `HealHP`
+ *   tasks, not a skill use, so `OnBeforeSkillUse` never sees an ally target: on Hyacine the light cone gives the CRIT DMG only. IN-GAME
+ *   CHECK (VB-1): with Hyacine wearing it, no "DMG dealt +8%" buff appears on allies at any point.
+ * Any other memosprite kit that aims an ability at an ally needs the same declaration.
  * Memosprites hold the buff in the game too (`AllTeamMember`); their hits are priced as their owner's, so they use the owner's.
  */
 

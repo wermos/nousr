@@ -180,6 +180,42 @@ describe.each([
   }, 120_000)
 })
 
+// Below the maximum (data/levels/8007..8010.json, local fork 2026-12-11): each id reads its own table, so the kernel is told to drop the
+// member's own trace nodes (Fribbels' ids are per character: 8007208.., never 8008208..). Locked here: B3 and S8..S10 (S8 needs B3, S9
+// needs S8, S10 needs S9; nothing needs S10), Skill Lv9 of 10. Worked numbers from the tables (= Fribbels' trace tree): Remembrance S10
+// CRIT DMG 10.7%, S8 ATK 6%, S9 HP 8%; Elation S8 CRIT DMG 8%, S9 CRIT Rate 5.3%, S10 ATK 8%.
+describe.each([
+  { caelus: '8007', stelle: '8008', key: 'rmc', lc: '22006', drops: { CD: 0.107 }, warned: 'skill level 9 of 10; major trace B3 locked' },
+  { caelus: '8009', stelle: '8010', key: 'emc', lc: '24006', drops: { CD: 0.08, CR: 0.053 }, warned: 'skill level 9 of 10' },
+])('a Trailblazer $caelus / $stelle below the maximum', ({ caelus, stelle, key, lc, drops, warned }) => {
+  const below = { base: 'max' as const, abilities: { skill: 9 }, traces: { major: [true, true, false], minor: { locked: [8, 9, 10] } } }
+  const plan = (id: string, levels: MemberFile['levels']) => {
+    const s = scenario(id, lc, (tb) => ({ members: [tb], policy: [ult(key), basic(key)] }), m(key, id, lc, 1, { levels }))
+    delete s.account
+    return planTeam(parseScenario(s), 'team', 3, { kernel, standardBuild: () => BUILDS[1015]! })
+  }
+
+  it(`locks ${caelus}'s own trace ids, as ${stelle}'s are locked for ${stelle}; the same stats; warns for what the kit does not follow`, () => {
+    for (const id of [caelus, stelle]) {
+      const p = plan(id, below)
+      const unit = p.setup.members[0]!.kernel.unit
+      expect(unit.characterId).toBe(id)
+      expect(unit.deactivatedTraces).toEqual([`${id}208`, `${id}209`, `${id}210`])
+      const warnings = p.warnings.filter((w) => w.code === 'levels-not-modelled')
+      expect(warnings.map((w) => w.message.split('.')[0])).toEqual([warned])
+      const full = plan(id, 'max')
+      expect(full.setup.members[0]!.kernel.unit.deactivatedTraces).toBeUndefined()
+      expect(full.warnings.filter((w) => w.code.startsWith('levels-'))).toEqual([])
+      const lower = kernel.basicStats(unit, p.setup.members[0]!.kernel.build!)
+      const top = kernel.basicStats(full.setup.members[0]!.kernel.unit, full.setup.members[0]!.kernel.build!)
+      for (const [stat, value] of Object.entries(drops)) expect(top[stat as 'CD'] - lower[stat as 'CD']).toBeCloseTo(value, 6)
+    }
+    const a = plan(caelus, below).setup.members[0]!
+    const b = plan(stelle, below).setup.members[0]!
+    expect(kernel.basicStats(a.kernel.unit, a.kernel.build!)).toEqual(kernel.basicStats(b.kernel.unit, b.kernel.build!))
+  }, 60_000)
+})
+
 describe('a standard build', () => {
   it("for 8008 serves a member 8007 on standard relics (Stelle's file, the member's own unit)", () => {
     // A standard-build folder with one file, for 8008 (the sets and stats of data/standard-builds/1401.json: any valid file does).

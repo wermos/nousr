@@ -17,6 +17,7 @@ const ROSTER: [string, number][] = [
   ['1308', 0], ['1204', 0], ['1006', 1], ['1004', 1], ['1414', 0], ['1208', 0], ['1313', 0],
   ['1403', 0], ['1512', 0], ['1407', 0], ['1415', 0], ['1409', 0], ['1401', 0], ['1405', 0],
   ['1503', 0], // Pearl (Elation team, local fork)
+  ['8007', 0], ['8008', 0], ['8009', 0], ['8010', 0], // the Trailblazers, Caelus and Stelle (local fork)
 ]
 const fileFor = (id: string, version: number) => `${id}${version ? `_v${version}` : ''}.json`
 
@@ -89,7 +90,16 @@ describe('level tables: internal consistency', () => {
 
   it('memosprite abilities exist exactly for the Remembrance characters of the roster', () => {
     const memo = files.filter((f) => read(f).abilities.memo_skill).map((f) => read(f).character)
-    expect(memo).toEqual(['1407', '1409', '1415', '1512'])
+    expect(memo).toEqual(['1407', '1409', '1415', '1512', '8007', '8008'])
+  })
+
+  it.each([['8007', '8008'], ['8009', '8010']])('%s (Caelus) and %s (Stelle) are the same table apart from their own ids', (caelus, stelle) => {
+    const oneId = (name: string, id: string) =>
+      readFileSync(resolve(DIR, name), 'utf8').replace(/\r\n/g, '\n').replace(new RegExp(`"${id}(\\d*)"`, 'g'), '"T$1"').replace(new RegExp(`\\b${id}(\\d+)\\b`, 'g'), 'T$1')
+    expect(oneId(`${caelus}.json`, caelus)).toBe(oneId(`${stelle}.json`, stelle))
+    // The ids really are each one's own: Caelus' traces are 8007201.., Stelle's 8008201.. (what Fribbels' deactivated traces name).
+    expect(read(`${caelus}.json`).minor_traces[0]!.point).toBe(Number(`${caelus}201`))
+    expect(read(`${stelle}.json`).minor_traces[0]!.point).toBe(Number(`${stelle}201`))
   })
 })
 
@@ -118,6 +128,54 @@ describe('level tables: values against the in-game text', () => {
     expect(a.basic!.eidolon_levels).toEqual([{ eidolon: 5, levels: 1 }])
     expect(a.skill!.eidolon_levels).toEqual([{ eidolon: 5, levels: 2 }])
     expect(a.memo_talent!.eidolon_levels).toEqual([{ eidolon: 5, levels: 1 }])
+  })
+
+  // `kit-text.mjs 8008` / `8010` Lv lines, the numbers trailblazerRemembranceScalings / trailblazerElationScalings carry (E0 at the
+  // tree's maximum, E3 / E5 with the eidolon's levels). Caelus' table (own skill ids 8007xx / 8009xx) gives the same.
+  it.each([['8007', '8007'], ['8008', '8008']])('Remembrance Trailblazer %s: max level and the E3 / E5 levels', (file, id) => {
+    const a = read(`${file}.json`).abilities
+    const at = (kind: string, skill: string, level: number) => a[kind]!.skills[skill]!.levels[level - 1]!
+    expect(a.basic!.tree_max_level).toBe(6)
+    expect(a.basic!.eidolon_levels).toEqual([{ eidolon: 5, levels: 1 }])
+    expect(at('basic', `${id}01`, 6)[0]).toBeCloseTo(1.0, 9)
+    expect(at('basic', `${id}01`, 7)[0]).toBeCloseTo(1.1, 9)
+    // Enhanced Basic ATK: 120% / 132% each part.
+    expect(at('basic', `${id}08`, 6).slice(0, 2)).toEqual([1.2, 1.2])
+    expect(at('basic', `${id}08`, 7)[0]).toBeCloseTo(1.32, 9)
+    expect(a.skill!.eidolon_levels).toEqual([{ eidolon: 3, levels: 2 }])
+    expect(at('skill', `${id}02`, 10)[0]).toBeCloseTo(0.6, 9)
+    expect(at('skill', `${id}02`, 12)[0]).toBeCloseTo(0.66, 9)
+    expect(a.ult!.eidolon_levels).toEqual([{ eidolon: 5, levels: 2 }])
+    expect(at('ult', `${id}03`, 10)[0]).toBeCloseTo(2.4, 9)
+    expect(at('ult', `${id}03`, 12)[0]).toBeCloseTo(2.64, 9)
+    // Talent: Mem's Max HP 80% + 640, at Lv12 86% + 688.
+    expect([at('talent', `${id}04`, 10)[1], at('talent', `${id}04`, 10)[3]]).toEqual([0.8, 640])
+    expect(at('talent', `${id}04`, 12)[1]).toBeCloseTo(0.86, 9)
+    expect(at('talent', `${id}04`, 12)[3]).toBeCloseTo(688, 9)
+    // Mem: Baddies! Trouble! 36% x 4 + 90% (Lv7 39.6% / 99%); Lemme! Help You!'s Support 28% (Lv7 30%); Friends! Together! 12% + 24%
+    // (Lv7 13.2% + 26.4%). Mem's skill ids are shared (servant 18007).
+    expect(a.memo_skill!.eidolon_levels).toEqual([{ eidolon: 5, levels: 1 }])
+    expect(at('memo_skill', '1800701', 6)).toEqual([0.36, 4, 0.9])
+    expect(at('memo_skill', '1800701', 7)[0]).toBeCloseTo(0.396, 9)
+    expect(at('memo_skill', '1800701', 7)[2]).toBeCloseTo(0.99, 9)
+    expect(at('memo_skill', '1800707', 6)[0]).toBeCloseTo(0.28, 9)
+    expect(at('memo_skill', '1800707', 7)[0]).toBeCloseTo(0.3, 9)
+    expect(a.memo_talent!.eidolon_levels).toEqual([{ eidolon: 3, levels: 1 }])
+    expect(at('memo_talent', '1800703', 6)).toEqual([0.12, 0.24])
+    expect(at('memo_talent', '1800703', 7)[0]).toBeCloseTo(0.132, 9)
+    expect(at('memo_talent', '1800703', 7)[1]).toBeCloseTo(0.264, 9)
+  })
+
+  it.each([['8009', '8009'], ['8010', '8010']])('Elation Trailblazer %s: the Elation Skill 8 x 20% + 60% at Lv10, 21% / 63% at E3, 22% / 66% at E5', (file, id) => {
+    const elation = read(`${file}.json`).abilities.elation!
+    expect(elation.tree_max_level).toBe(10)
+    expect(elation.eidolon_levels).toEqual([{ eidolon: 3, levels: 1 }, { eidolon: 5, levels: 1 }])
+    const at = (level: number) => elation.skills[`${id}20`]!.levels[level - 1]!
+    expect(at(10)).toEqual([8, 0.2, 0.6])
+    expect(at(11)[1]).toBeCloseTo(0.21, 9)
+    expect(at(11)[2]).toBeCloseTo(0.63, 9)
+    expect(at(12)[1]).toBeCloseTo(0.22, 9)
+    expect(at(12)[2]).toBeCloseTo(0.66, 9)
   })
 
   it('a buffed kit has its own skill ids and trace ids', () => {

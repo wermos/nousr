@@ -954,7 +954,9 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   equipment that names wearers (Fly Into a Pink Tomorrow, the memosprite lists and Cyrene's Chrysos heirs list both ids), and the
   result's `character`. Level tables are not aliased: a table holds the character's own skill and trace ids, which go to Fribbels
   as the unit's locked traces, so a Caelus member needs its own generated table; a test keeps the two ids' tables in step. A team
-  may not field both ids of one pair.
+  may not field both ids of one pair. Tables for 8007 to 8010 exist (2026-12-11; each pair's the same apart from the ids): a
+  Trailblazer below the maximum locks their own minor traces; the Elation kit follows B1..B3, the Remembrance kit no major trace,
+  neither kit an ability level (`levels-not-modelled` warns).
 - **Tests.** `src/kits/characterAliases.test.ts` (the committed file, the lookups, kit options, the account entry, the one-Trailblazer
   rule, the loader's refusals), `src/kits/characterAliases.generator.test.ts` (the generator on a made-up datamine: what blocks, what
   is listed, `--check`), `src/kernel/fribbels/characterAlias.integration.test.ts` (Fribbels' data per pair; 8007 and 8009 teams

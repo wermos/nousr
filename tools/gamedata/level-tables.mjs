@@ -20,6 +20,9 @@ export const ROSTER = [
   [1308, 0], [1204, 0], [1006, 1], [1004, 1], [1414, 0], [1208, 0], [1313, 0],
   [1403, 0], [1512, 0], [1407, 0], [1415, 0], [1409, 0], [1401, 0], [1405, 0],
   [1503, 0], // Pearl (Elation team, local fork)
+  // The Trailblazers, Caelus and Stelle each (local fork 2026-12-11): a table carries the character's own skill and trace ids, so the
+  // alias (data/character-aliases.json) does not share tables; each pair's tables are the same apart from the ids.
+  [8007, 0], [8008, 0], [8009, 0], [8010, 0],
 ]
 
 // The tree's anchor slot says which ability a node levels. Basic/Skill/Ult/Talent are the 4 leveled

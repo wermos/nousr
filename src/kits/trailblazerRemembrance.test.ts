@@ -5,6 +5,8 @@ import type { EngineEvents, TurnInfo } from '../engine'
 import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
 import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest } from '../kernel/types'
+import type { LightConeModule } from '../equipment/equipment'
+import { BLINK_DMG, VictoryInABlink } from '../equipment/victoryInABlink'
 import type { StageModeSetup } from '../modes/mode'
 import { Archer } from './archer'
 import type { Kit } from './kit'
@@ -111,12 +113,17 @@ interface Options {
   techniques?: boolean
   battleStart?: boolean
   withOwner?: boolean
+  /** A light cone module she wears, at S5. */
+  lightCone?: LightConeModule
 }
 
 function setup(eidolon = 6, options: Options = {}) {
   const requests: DamageRequest[] = []
+  const rmc = member(RMC, options.kit ?? TrailblazerRemembrance, eidolon, 50, '8008', 1.5)
   const members = [
-    member(RMC, options.kit ?? TrailblazerRemembrance, eidolon, 50, '8008', 1.5),
+    options.lightCone
+      ? { ...rmc, equipment: { lightCone: options.lightCone, sets: [] }, kernel: { ...rmc.kernel, unit: { ...rmc.kernel.unit, lightConeId: options.lightCone.id, superimposition: 5 } } }
+      : rmc,
     member('a', ally(options.aEnergy ?? 220), 0, 10, 'ally'),
     member('b', ally(0), 0, 10, 'ally'),
     ...(options.withOwner ? [member('o', owner, 0, 10, 'owner')] : []),
@@ -503,6 +510,57 @@ describe('Mem\'s Support target (kit option support_target)', () => {
 
   it('an unknown member key stops the battle setup', () => {
     expect(() => setup(6, { kit: makeTrailblazerRemembrance({ supportTarget: 'nobody' }) })).toThrow(/support_target "nobody"/)
+  })
+})
+
+// Lemme! Help You! is aimed at one ally (config Skill11: UseType SelectEntity, TargetType FriendSelect); Baddies! Trouble! (Skill01) at
+// AllEnemy. Victory In a Blink (S5 text: "When the wearer's memosprite uses an ability on an ally target, increases the DMG dealt by all
+// ally targets by 16%, lasting for 3 turn(s)") reacts to the declaration.
+describe('Lemme! Help You! declares its ally target (Battle.targetAlly)', () => {
+  it('allyTargeted { actor: Mem, target }, in the same action, before the advance and the Support; Baddies! Trouble! declares none', () => {
+    for (const [option, target] of [[undefined, 'a'], ['b', 'b'], [RMC, RMC]] as const) {
+      const t = setup(6, option ? { kit: makeTrailblazerRemembrance({ supportTarget: option }) } : {})
+      const seen: { event: EngineEvents['allyTargeted'], gauge: number, support: boolean }[] = []
+      t.battle.timeline.bus.on('allyTargeted', (event) =>
+        seen.push({ event, gauge: t.battle.timeline.gauge(event.target), support: t.battle.timeline.modifiers.has(event.target, SUPPORT_MODIFIER) }))
+      use(t, RMC, 'skill')
+      stepUntil(t, MEM)
+      expect(t.actions.at(-1)!.action).toBe('baddies_trouble')
+      expect(seen).toEqual([])
+      stepUntil(t, MEM)
+      const action = t.actions.at(-1)!
+      expect(action.action).toBe('lemme_help_you')
+      expect(seen.map((s) => s.event)).toEqual([{ actor: MEM, target, serial: action.serial, at: action.at }])
+      // Declared before the 100% advance (the target still has gauge left) and before Mem's Support goes on.
+      expect(seen[0]!.gauge).toBeGreaterThan(0)
+      expect(seen[0]!.support).toBe(false)
+      expect(t.battle.timeline.modifiers.has(target, SUPPORT_MODIFIER)).toBe(true)
+    }
+  })
+
+  it('Victory In a Blink worn by her (S5): every standing ally holds the DMG buff for 3 of its turns after Lemme! Help You!, not after Baddies! Trouble!', () => {
+    const t = setup(6, { lightCone: VictoryInABlink })
+    const id = `${BLINK_DMG}:${RMC}`
+    const coneOf = (attacker: string, holder: string) => {
+      const r = [...t.requests].reverse().find((x) => x.attacker.characterId === attacker)!
+      return (holder === attacker ? r.attacker : r.teammates.find((m) => m.characterId === holder)!).lightConeConditionals
+    }
+    t.battle.party.knockDown('b')
+    use(t, RMC, 'skill')
+    stepUntil(t, MEM)
+    expect(t.actions.at(-1)!.action).toBe('baddies_trouble')
+    for (const k of [RMC, 'a', 'b']) expect(t.battle.timeline.modifiers.has(k, id)).toBe(false)
+    use(t, 'a', 'basic')
+    expect(coneOf('ally', '8008')).toEqual({ teamDmgBuff: false })
+
+    stepUntil(t, MEM)
+    expect(t.actions.at(-1)!.action).toBe('lemme_help_you')
+    for (const k of [RMC, 'a']) expect(t.battle.timeline.modifiers.get(k, id)?.duration).toMatchObject({ turns: 3, tick: 'turnEnd', clock: k })
+    expect(t.battle.timeline.modifiers.has('b', id)).toBe(false)
+    use(t, 'a', 'basic')
+    expect(coneOf('ally', '8008')).toEqual({ teamDmgBuff: true })
+    use(t, RMC, 'basic')
+    expect(coneOf('8008', '8008')).toEqual({ teamDmgBuff: true })
   })
 })
 

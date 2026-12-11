@@ -109,7 +109,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   `elation-not-modelled` warning. In practice it cannot happen: the next wave enters when each action settles, and Ultimates are never
  *   used inside an Aha Instant (review EMC-R2).
  * - Aeon Aha (1511): the Ultimate on Aha and the Innate Trace ("Faces of Elation" / "Plot Armor").
- * - Ability levels below the maximum (no level table for 8010): the kit runs at its eidolon's maximum levels and warns otherwise.
+ * - Ability levels below the maximum: the kit runs at its eidolon's maximum levels; with the level tables (data/levels/8010.json, and
+ *   8009.json for Caelus, local fork 2026-12-11) a member below them gets a `levels-not-modelled` warning. Followed: the major traces
+ *   B1..B3 (`levelsModelled`) and the minor traces (the kernel drops a locked one's stat).
  */
 
 const MAX_ENERGY = 160

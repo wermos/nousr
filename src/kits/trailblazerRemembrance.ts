@@ -13,8 +13,10 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * 160 energy, ability version 0. Fribbels: `vendor/hsr-optimizer/src/lib/conditionals/character/8000/TrailblazerRemembrance.ts`.
  * All traces are taken as unlocked (the project's max-traces rule; Fribbels does the same) and every ability is at the level the
  * eidolon gives (Fribbels' `SKILL_TALENT_MEMO_TALENT_3_ULT_BASIC_MEMO_SKILL_5`, the same eidolons as the text): Skill, Talent Lv12 and
- * the Memosprite Talent Lv7 from E3; Ultimate Lv12, Basic ATK Lv7 and the Memosprite Skill Lv7 from E5. No level table exists for her,
- * so lower ability levels are not followed (a run warns, K15).
+ * the Memosprite Talent Lv7 from E3; Ultimate Lv12, Basic ATK Lv7 and the Memosprite Skill Lv7 from E5. Level tables exist
+ * (data/levels/8008.json, and 8007.json for Caelus, local fork 2026-12-11), but the kit follows none of the abilities or major traces
+ * (no `levelsModelled`): a member below the maximum runs at it and the run warns (`levels-not-modelled`, K15a). Locked minor traces
+ * are followed (the kernel drops their stats).
  *
  * Abilities (numbers at E6; the E0 values are in `trailblazerRemembranceScalings`)
  * - Basic ATK (Leave It to Me!): +20 energy, +1 Skill Point, 110% ATK Ice to one enemy, toughness 30.
@@ -41,7 +43,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *     3 turns; +10 energy for her. The ally is the kit option `support_target` (default: the first other member in party order; the
  *     user plays it on Archer). In game the player picks the target at each cast (config `FriendSelect`), while its timing is forced
  *     (it comes the moment Charge reaches 100%); NouSR keeps one target for the run, so it can land on a turn with no Skill Points
- *     (framework review RMC-R4, a policy question, open).
+ *     (framework review RMC-R4, a policy question, open). The cast declares its target (`Battle.targetAlly(mem, target)`, first in
+ *     the action: the config's Skill11 is `UseType SelectEntity` / `TargetType FriendSelect`, an ability on one ally, which equipment
+ *     listening to `OnBeforeSkillUse` sees, e.g. Victory In a Blink worn by her).
  *   - Mem's Support: each DMG instance the holder deals adds True DMG of 30% of it (A6: +2% per 10 Max Energy above 100, at most
  *     +20%; E4: +6% for a holder with 0 Max Energy). Fribbels' teammate `memsSupport` / `energyTrueDmgValue` / `e4TrueDmgBoost`
  *     (TRUE_DMG_MODIFIER). The A6 bonus is the kit's, injected as TRUE_DMG: `min(floor((Max Energy - 100) / 10) x 2%, 20%)` in the
@@ -113,7 +117,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - The Enhanced Basic ATK's "dispel all Crowd Control debuffs on Mem" and the Skill's dispel (allies carry no debuffs here).
  * - Lemme! Help You! on Mem itself, or on a memosprite (the option names party members only).
  * - E2's trigger by "insert abilities" of memosprites that are not actions in this engine.
- * - Ability levels below the maximum (no level table for her).
+ * - Ability levels below the maximum and locked major traces (A2 Rhapsode's Scepter, A4 Petite Parable, A6 Magnets and Long Chains),
+ *   and the special trace Unfinished Epilogue (the scan's `special`, which no level table holds): all run as unlocked; the run warns
+ *   for the first two, not for the special trace.
  * - A target chosen per cast for Lemme! Help You! (the option is one member for the run; review RMC-R4).
  */
 
@@ -310,9 +316,12 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
 
       const lemmeHelpYou = () => {
         battle.performAction(mem, 'lemme_help_you', 'skill', () => {
+          const target = supportTarget()
+          // An ability aimed at one ally (Servant_PlayerBoyServant_30_Config Skill11: UseType SelectEntity, TargetType
+          // FriendSelect): declared first, as the game's OnBeforeSkillUse listeners see it (Victory In a Blink's MEquip_21050_Sub1).
+          battle.targetAlly(mem, target)
           charge = 0
           ready = false
-          const target = supportTarget()
           if (timeline.has(target)) timeline.advance(target, SUPPORT_ADVANCE)
           modifiers.apply({ id: SUPPORT_MODIFIER, target, source: me, duration: { turns: SUPPORT_TURNS, tick: 'turnEnd' } })
           party.gainEnergy(me, MEM_SKILL_ENERGY)
