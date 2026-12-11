@@ -135,7 +135,9 @@ Consequence of S6 to keep in mind: with an enemy profile, effects that trigger o
 - **Ability and trace levels (K15, K15a, K18): read from the scan and followed by 12 of the 14 kits; the rest warn.**
   Built 2026-11-16. A member's `levels` (scan by default with an account, else max) reaches `Member.levels`
   and the kits (`LevelView`, `src/levels`); locked minor traces go to Fribbels through its trace override;
-  the result echoes the levels. Level-aware kits (their `levelsModelled` lists what they follow): Cyrene,
+  the result echoes the levels. The scan's ability levels are read as base levels and the eidolon's bonus is added (reading
+  SCAN-BASE, local fork 2026-12-11, `src/levels/resolve.ts`: the user's export has E6 characters at Skill 1 and nobody above the
+  tree's maximum; the K18 proposal had read them as totals); a scenario's `levels` object stays in totals. Level-aware kits (their `levelsModelled` lists what they follow): Cyrene,
   Hyacine, Tribbie, Silver Wolf, Welt, Dan Heng PT, Robin Summeretto, The Herta (Basic ATK only), Anaxa,
   Sunday, Fu Xuan (Basic, Ultimate, Talent only). Multiples scale by the table's ratio; buffs Fribbels applies
   at the maximum level get the difference injected. Silver Wolf and Welt also switch locked major traces off.

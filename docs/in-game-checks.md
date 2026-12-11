@@ -1118,6 +1118,13 @@ Each is the reading the module builds (its header has the config it follows). No
 9. **Hunter of Glacial Forest, the Ultimate itself (HG-1).** Built: the Ultimate's own damage has the +25% CRIT DMG (the config applies it
    before the skill; the text says after). Check: a non-crit and a crit hit of the same Ultimate give the crit ratio with or without +25%.
 
+## The scan's ability levels are base levels (local fork, 2026-12-11; reading SCAN-BASE, src/levels/resolve.ts)
+
+1. **Base or total (SCAN-BASE).** Built: the account scan's `skills` and `memosprite` levels are base levels, and NouSR adds the bonus
+   the eidolon gives (E3 / E5: +1 or +2) to get the in-game level. Why: in the user's 2026-12-10 export no character is above its trace
+   tree's maximum, and E6 characters show Skill 1 (a total of 1 is impossible at E6). Check: one E3+ character whose Skill is not at
+   its maximum: the trace screen's Skill level (with the bonus) against the export's `skills.skill`. Base: they differ by the bonus.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,
