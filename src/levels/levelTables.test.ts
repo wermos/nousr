@@ -17,7 +17,11 @@ const ROSTER: [string, number][] = [
   ['1308', 0], ['1204', 0], ['1006', 1], ['1004', 1], ['1414', 0], ['1208', 0], ['1313', 0],
   ['1403', 0], ['1512', 0], ['1407', 0], ['1415', 0], ['1409', 0], ['1401', 0], ['1405', 0],
   ['1503', 0], // Pearl (Elation team, local fork)
+  ['1014', 0], // Saber (local fork, 2026-12-11): a collab character, only in the merged tables (.gamedata-merged; not in the generator's ROSTER)
 ]
+/** Characters the default .gamedata/ lacks: regenerated from .gamedata-merged/ (`node tools/gamedata/level-tables.mjs <id> --data .gamedata-merged`). */
+const MERGED_ONLY = new Set(['1014'])
+const GAMEDATA_MERGED = resolve(ROOT, '.gamedata-merged')
 const fileFor = (id: string, version: number) => `${id}${version ? `_v${version}` : ''}.json`
 
 interface Skill { levels: number[][] }
@@ -103,6 +107,16 @@ describe('level tables: values against the in-game text', () => {
     expect(skill.skills['130802']!.levels[11]![0]).toBeCloseTo(1.76, 9)
   })
 
+  it('Saber: Basic ATK 90% / 100% / 110% at levels 5 / 6 / 7 (E3 +1); Skill 150% + 14% per CR at 10; Ultimate 280% and 10 x 110% at 10', () => {
+    const t = read('1014.json')
+    expect(t.abilities.basic!.tree_max_level).toBe(6)
+    expect(t.abilities.basic!.eidolon_levels).toEqual([{ eidolon: 3, levels: 1 }])
+    expect(t.abilities.basic!.skills['101401']!.levels.slice(4, 7).map((r) => r[0])).toEqual([0.9, 1, 1.1])
+    expect(t.abilities.basic!.skills['101408']!.levels[5]).toEqual([1.5, 2, 1.5, 2.2])
+    expect(t.abilities.skill!.skills['101402']!.levels[9]).toEqual([1.5, 0.75, 3, 0.14])
+    expect(t.abilities.ult!.skills['101403']!.levels[9]).toEqual([2.8, 1.1, 10])
+  })
+
   it('Cyrene Skill: Zone 12% at level 1, 24% at level 10, 26.4% at level 12', () => {
     const levels = read('1415.json').abilities.skill!.skills['141502']!.levels
     expect(levels[0]![0]).toBeCloseTo(0.12, 9)
@@ -171,8 +185,11 @@ describe.skipIf(!existsSync(resolve(GAMEDATA, 'SOURCE.txt')))('level tables: reg
       stringify: (x: unknown) => string
     }
     const db = gen.loadDb(GAMEDATA)
+    const merged = existsSync(resolve(GAMEDATA_MERGED, 'SOURCE.txt')) ? gen.loadDb(GAMEDATA_MERGED) : undefined
     for (const [id, version] of ROSTER) {
-      const text = `${gen.stringify(gen.buildTable(db, Number(id), version))}\n`
+      const from = MERGED_ONLY.has(id) ? merged : db
+      if (from === undefined) continue
+      const text = `${gen.stringify(gen.buildTable(from, Number(id), version))}\n`
       const expected = readFileSync(resolve(DIR, fileFor(id, version)), 'utf8').replace(/\r\n/g, '\n')
       expect(text, fileFor(id, version)).toBe(expected)
     }

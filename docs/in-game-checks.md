@@ -1094,6 +1094,29 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    in her own turn with no buff added to Archer (his buff row unchanged); at his next turn's Skill 2 two CRIT DMG buffs land together, as
    in the MoC recording where this buff is known to land at Skill 2. Changed in the sim: only the wearer's own consumption counts.
 
+## Saber (1014) and A Thankless Coronation (local fork, 2026-12-11; checks SB-1 to SB-5, SB-E6; `src/kits/saber.ts`)
+
+1. **SB-1: her own action energy comes after the hits.** Built: Basic ATK +20, Skill +30 and Enhanced Basic ATK +30 are added after
+   the action's hits (the Skill's charged test adds the Skill's 30 itself, so it is not in her energy at the Skill's start). It matters
+   only for a Mana Burst check inside the action. Check: with Mana Burst held and the test just short, does her Skill Point +1 come in
+   the middle of a Skill (before its hits) or only after it?
+2. **SB-2: the Ultimate's 360 are paid before "when using Ultimate" effects.** Built: the cost first, then A Thankless Coronation's 36
+   fixed energy and the Ultimate's own +5, so she ends the Ultimate at 41 (plus any stored overflow). If the cone's 36 came before the
+   cost, they would hit the full bar: with Blessing of the Lake they are stored and come back after the Ultimate, so the result is
+   the same 41 unless the store is within 36 of its cap (120) or the trace is locked (then 5). Check: her energy right after an
+   Ultimate with A Thankless Coronation and the store near 120 (or read the store): 36 + 5 + store (41 at no ERR, 42 at 20%: the 5 is
+   scaled) or 5 + 120.
+3. **SB-3: the Talent counts her own Ultimate.** Built ("any ally target uses Ultimate"; config `OnListenBeforeSkillUse` with every
+   allied unit): her own Ultimate gives +3 Core Resonance and her DMG +60% before its hits. Check: the Core Resonance count before and
+   after her own Ultimate (+3, and +3 more for each teammate's Ultimate).
+4. **SB-4: 2-turn effects given in her own turn (Crown of the Star's CRIT DMG +50% from her Skill) count from her next turn.** The
+   engine's rule. Check: after a Skill, the buff's turn count on her next two turns.
+5. **SB-5: Mana Burst's "takes action immediately" as a 100% advance.** With other units also at 0 she goes after units already at 0
+   (the engine's tie rule). Check: a Mana Burst that fires during an enemy's turn when an ally is also due.
+6. **SB-E6: E6's "can trigger 1 time after every 3 Ultimate uses".** The config counts down a value set to 3 with an `Add` of no stated
+   value; read as -1, so her 1st, 4th, 7th ... Ultimates give 300 energy. Check at E6 only (the account is E0): energy after her 1st and
+   2nd Ultimate.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,

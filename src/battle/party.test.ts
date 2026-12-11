@@ -11,7 +11,7 @@ function setup() {
   bus.on('energyGained', (e) => log.push(`energy ${e.unit} ${e.amount}`))
   bus.on('unitDowned', (e) => log.push(`downed ${e.unit}`))
   const party = new Party(bus)
-  return { party, log }
+  return { party, log, bus }
 }
 
 const member = (id: string, position: number, baseAggro = 4) => ({ id, position, baseAggro, maxHp: 4000, def: 1000 })
@@ -222,6 +222,29 @@ describe('energy', () => {
     const { party } = setup()
     party.add({ ...member('a', 0), maxEnergy: 120, energyRegen: 0.194 })
     expect(party.gainEnergy('a', 10, { fixed: true })).toBe(10)
+  })
+
+  it('energyOverflow: what did not fit, after Energy Regeneration Rate, after energyGained; none for a gain that fits', () => {
+    const { party, log, bus } = setup()
+    const over: number[] = []
+    bus.on('energyOverflow', (e) => {
+      over.push(e.amount)
+      log.push(`overflow ${e.unit} ${e.amount}`)
+    })
+    party.add({ ...member('a', 0), maxEnergy: 120, energy: 100, energyRegen: 0.5 })
+    party.gainEnergy('a', 10) // 15 fits
+    expect(over).toEqual([])
+    party.gainEnergy('a', 10) // 15: 5 fit, 10 over
+    expect(over).toEqual([10])
+    expect(log.slice(-2)).toEqual(['energy a 5', 'overflow a 10'])
+    party.gainEnergy('a', 7, { fixed: true }) // full: all 7 over, no energyGained
+    expect(over).toEqual([10, 7])
+    expect(log.at(-1)).toBe('overflow a 7')
+    // A unit without energy, a downed unit or a zero gain: nothing.
+    party.add(member('b', 1))
+    party.gainEnergy('b', 10)
+    party.gainEnergy('a', 0)
+    expect(over).toEqual([10, 7])
   })
 
   it('a unit without energy gains none, and energy can be set directly', () => {

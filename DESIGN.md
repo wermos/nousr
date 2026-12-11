@@ -927,6 +927,24 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   Ultimate bar, the landing rate with Effect Hit Rate, Effect RES, rolls and bounce hits, no stacking, the runner, a downed ally,
   the drawn list), `src/stage/stage.test.ts` (the field and bad values), `src/cli/args.test.ts` (the flag).
 
+## Energy overflow (local fork, 2026-12-11; kit Saber 1014)
+
+- **Why.** Saber's trace Blessing of the Lake stores the energy a gain could not add because her bar was full ("overflow Energy",
+  at most 120, E6 200) and returns it after her Ultimate. Nothing in the engine reported what a gain wasted at the cap.
+- **Engine.** `Party.gainEnergy` emits `energyOverflow` {unit, amount} after `energyGained` (or alone when nothing fit): the gain after
+  Energy Regeneration Rate (or the fixed amount) minus what was added. A residue under 1e-9 is not an overflow; a unit without
+  energy, a downed unit or a gain of 0 emits nothing. No other kit listens, so no result moves (suite unchanged apart from the
+  new tests).
+- **Game data.** `Avatar_Saber_00_Ability.json` (the Blessing of the Lake modifier): the stored value is the raw change beyond Max
+  Energy, read after the regeneration scaling, capped by the trace parameter (120, E6 200), and given back with a fixed add
+  `OnAfterSkillUse` of her Ultimate.
+- **Saber.** `src/kits/saber.ts`: Core Resonance, Mana Burst (B1: +1 Skill Point and an immediate action, built as a 100% advance),
+  the charged Skill test (CR > 0 and 360 <= energy + 8 x CR + 30 x (1 + ERR)), the Enhanced Basic ATK after her Ultimate (Skill
+  disabled until used; 1 or 2 enemies standing add an extra AoE part that Fribbels prices only for 1). IN-GAME CHECKs SB-1 to SB-5,
+  SB-E6 (docs/in-game-checks.md). Light cone A Thankless Coronation (23045): `src/equipment/aThanklessCoronation.ts`.
+- **Tests.** `src/battle/party.test.ts` ("energyOverflow"), `src/kits/saber.test.ts`, `src/equipment/aThanklessCoronation.test.ts`,
+  `src/kernel/fribbels/saber.integration.test.ts`, the sweep team `saber_sparkle_robin_hyacine`.
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an

@@ -79,6 +79,8 @@ const BUILDS: Record<string, BenchmarkBuild> = {
   1415: build(Sets.WorldRemakingDeliverer, Sets.BoneCollectionsSereneDemesne, S.CR, S.SPD, S.Ice_DMG, S.HP_P, { [S.SPD]: 18, [S.CD]: 3, [S.CR]: 3 }),
   1512: build(Sets.WorldRemakingDeliverer, Sets.AmphoreusTheEternalLand, S.CD, S.SPD, S.Wind_DMG, S.HP_P, { [S.CD]: 10, [S.CR]: 12, [S.HP_P]: 2 }),
   // No standard-build file: the sets the kit's own integration test uses.
+  // Saber: the account's sets (Wavestrider Captain 4, Inert Salsotto 2), no standard-build file.
+  1014: build(Sets.WavestriderCaptain, Sets.InertSalsotto, S.CR, S.ATK_P, S.Wind_DMG, S.ERR, { [S.CR]: 10, [S.CD]: 12, [S.ATK_P]: 2 }),
   1013: build(Sets.TheAshblazingGrandDuke, Sets.SigoniaTheUnclaimedDesolation, S.CR, S.ATK_P, S.ATK_P, S.ATK_P, { [S.ATK_P]: 8, [S.CR]: 10, [S.CD]: 10 }),
   1015: build(Sets.GeniusOfBrilliantStars, Sets.TengokuLivestream, S.CR, S.SPD, S.Quantum_DMG, S.ATK_P, { [S.CR]: 10, [S.CD]: 12, [S.ATK_P]: 2 }),
   1101: build(Sets.SacerdosRelivedOrdeal, Sets.LushakaTheSunkenSeas, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 12, [S.SPD]: 10, [S.HP_P]: 2 }),
@@ -291,6 +293,22 @@ const TEAMS: TeamDef[] = [
       { unit: 'sunday', use: 'skill', target: 'phainon', when: [sp(1)] }, basic('sunday'),
       { unit: 'sparkle', use: 'skill', target: 'phainon', when: [{ what: 'sparkle.free_skill', is: true }] },
       { unit: 'sparkle', use: 'skill', target: 'phainon', when: [sp(3)] }, basic('sparkle'),
+    ],
+  },
+  {
+    id: 'saber_sparkle_robin_hyacine', // Saber (local fork, 2026-12-11): her Skill is refused while the Enhanced Basic ATK is due
+    members: [
+      m('saber', '1014', '23045', 1),
+      m('sparkle', '1306', '21018', 5, { ability_version: 1 }),
+      m('robin', '1309', '23026', 1),
+      m('hyacine', '1409', '21054', 1),
+    ],
+    policy: [
+      ult('robin'), ult('sparkle'), ult('hyacine'), ult('saber'),
+      { unit: 'saber', use: 'skill', when: [sp(1)] }, basic('saber'),
+      { unit: 'sparkle', use: 'skill', target: 'saber', when: [sp(3)] }, basic('sparkle'),
+      { unit: 'robin', use: 'skill', when: [{ what: 'robin.skill_turns', max: 0 }, sp(3)] }, basic('robin'),
+      { unit: 'hyacine', use: 'skill', when: [sp(2)] }, basic('hyacine'),
     ],
   },
 ]
