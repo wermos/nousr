@@ -22,7 +22,8 @@ import type { LightConeModule } from './equipment'
  *
  * What is DEF-reduced in the engine: every modifier tagged with `STAT_DefenceDown`, which is the game's flag on each DEF reduction. Tagged
  * now (their configs carry the flag): Silver Wolf's Ultimate DEF reduction (`MAvatar_Silwolf_00_Ultra_DefenceRatioDown`) and her DEF Bug
- * (`Normal_Bug2`), Anaxa's E1 (`MReference_DefenceRatioDown`).
+ * (`Normal_Bug2`), Anaxa's E1 (`MReference_DefenceRatioDown`), Pela's Exposed and Technique DEF reduction, and the Ensnare of
+ * Resolution Shines As Pearls of Sweat (21015).
  *
  * IN-GAME CHECK (BT-1): the energy is checked after the whole action, so a DEF Bug the wearer's own talent implants after this attack
  *   already counts (the light cone's and the talent's `OnAfterAttack` run in an order the data does not fix). With Silver Wolf's

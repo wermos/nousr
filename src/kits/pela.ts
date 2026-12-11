@@ -1,6 +1,7 @@
 import { certain } from '../battle/battle'
 import type { Battle, HitPart, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
+import type { BehaviorFlag } from '../engine/modifiers'
 import type { InjectedBuff } from '../kernel/types'
 import { levelBuff, levelsOf } from '../levels/levels'
 import type { Kit, KitInstance } from './kit'
@@ -70,8 +71,8 @@ import type { Kit, KitInstance } from './kit'
  *   stage buffs are not modifiers at all. So the Skill removes nothing, Fribbels' `skillRemovedBuff` stays off and E2 never fires. On the
  *   generic enemy profile (no buffs) that is exact; on a stage it can understate her, so the first Skill on a stage run warns
  *   (`stage-not-modelled`). Design question PE-D1.
- * - The DEF reductions' game behaviour flag (`STAT_DefenceDown` on Exposed, the Technique's and the light cone's): `ModifierSpec.flags`
- *   is on branch friend-gear, not on this branch's base; the merge adds `flags: ['STAT_DefenceDown']` to the three applications.
+ * - The DEF reductions' game behaviour flag (`STAT_DefenceDown` on Exposed, the Technique's and the light cone's): carried as
+ *   `ModifierSpec.flags` (friend-gear; added on acct-integration 2026-12-11), so effects on "DEF-reduced enemies" see them.
  * - E6's and the Talent's reading of an enemy the attack defeated (a stage): it is still on the field until the action ends, so it is
  *   counted; the game's target list may drop it.
  * - The Technique's overworld effects (the hit's Toughness, Simulated Universe).
@@ -116,6 +117,9 @@ export function pelaScalings(eidolon: number) {
     talentEnergy: e5 ? 11 : 10,
   }
 }
+
+/** Exposed and the Technique's DEF reduction carry the game's STAT_DefenceDown flag (acct-integration, 2026-12-11). */
+const DEF_DOWN: readonly BehaviorFlag[] = ['STAT_DefenceDown']
 
 export const Pela: Kit = {
   characterId: '1106',
@@ -243,7 +247,7 @@ export const Pela: Kit = {
               party.gainEnergy(me, ULT_ENERGY)
               const enemies = [...battle.enemies.ids]
               for (const enemy of enemies) {
-                battle.applyDebuff({ id: EXPOSED_MODIFIER, target: enemy, source: me, duration: { turns: EXPOSED_TURNS, tick: 'turnEnd' } })
+                battle.applyDebuff({ id: EXPOSED_MODIFIER, target: enemy, source: me, flags: DEF_DOWN, duration: { turns: EXPOSED_TURNS, tick: 'turnEnd' } })
               }
               battle.attack({ attacker: me, ability: 'ULT', parts: [{ shape: 'aoe', scaling: ultMultiple, hit: 0, toughness: TOUGHNESS_ULT }] })
               afterAttack('ULT', enemies)
@@ -299,7 +303,7 @@ export const Pela: Kit = {
           if (!alive()) return
           battle.techniqueAttack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'bounce', scaling: TECHNIQUE_ATK, hits: 1, hit: 0, toughness: 0 }] }, 1)
           for (const enemy of battle.enemies.ids) {
-            battle.applyDebuff({ id: TECHNIQUE_DEF_MODIFIER, target: enemy, source: me, duration: { turns: TECHNIQUE_DEF_TURNS, tick: 'turnStart' } })
+            battle.applyDebuff({ id: TECHNIQUE_DEF_MODIFIER, target: enemy, source: me, flags: DEF_DOWN, duration: { turns: TECHNIQUE_DEF_TURNS, tick: 'turnStart' } })
           }
         })
       },

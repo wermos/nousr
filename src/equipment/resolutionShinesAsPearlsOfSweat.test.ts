@@ -96,6 +96,16 @@ describe('Resolution Shines As Pearls of Sweat (21015)', () => {
     expect([m.debuff, m.source, m.duration?.turns, m.duration?.tick]).toEqual([true, 'w', 1, 'turnEnd'])
   })
 
+  it('Ensnare carries `STAT_DefenceDown`: an effect on DEF-reduced enemies (Before the Tutorial Mission Starts) sees it on the enemy hit only', () => {
+    const t = setup({ enemies: 2 })
+    const defDown = (enemy: string) => t.battle.anyPresent(enemy, (m) => m.flags.includes('STAT_DefenceDown'))
+    expect(t.ids.map(defDown)).toEqual([0, 0])
+    aim = t.ids[1]
+    t.use('w')
+    expect(t.ids.map(defDown)).toEqual([0, 1])
+    expect(t.battle.timeline.modifiers.get(t.ids[1]!, t.id)!.flags).toEqual(['STAT_DefenceDown'])
+  })
+
   it('DEF -16% at S5 and -12% at S1 for hits no character makes; nothing before the first hit; no superimposition 6', () => {
     for (const [s, value] of [[5, 0.16], [1, 0.12], [3, 0.14]] as const) {
       const t = setup({ superimposition: s })

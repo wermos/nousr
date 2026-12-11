@@ -1,4 +1,5 @@
 import { certain } from '../battle/battle'
+import type { BehaviorFlag } from '../engine/modifiers'
 import type { LightConeModule } from './equipment'
 
 /**
@@ -22,10 +23,11 @@ import type { LightConeModule } from './equipment'
  *   applies it `OnBeforeHit`, so the hit that Ensnares already gets the reduction), and for a teammate's hit on an enemy that holds it.
  * - Registered for hits no character makes (`Battle.registerEnemyDebuffs`: Aha's Let There Be Laughter): its DEF reduction at its chance.
  *
- * NOT MODELLED: the `STAT_DefenceDown` behaviour flag (`ModifierSpec.flags` is on branch friend-gear; the merge adds
- * `flags: ['STAT_DefenceDown']` to the application below).
+ * Ensnare carries the game's `STAT_DefenceDown` behaviour flag (`ModifierSpec.flags`, friend-gear; added on acct-integration
+ * 2026-12-11), so effects on "DEF-reduced enemies" see it.
  */
 
+const DEF_DOWN_FLAGS: readonly BehaviorFlag[] = ['STAT_DefenceDown']
 const ENSNARE = 'lightcone.21015.ensnare'
 const TURNS = 1
 /** DEF reduction by superimposition 1..5 (Fribbels' `sValues`, the text). */
@@ -46,7 +48,7 @@ export const ResolutionShinesAsPearlsOfSweat: LightConeModule = {
     battle.timeline.bus.on('damageDealt', (hit) => {
       if (hit.attacker !== me || hit.kind !== undefined || hit.ability === 'BREAK' || !(hit.chance > 0)) return
       if (!battle.enemies.has(hit.enemy) || certain(battle.presence(hit.enemy, id))) return
-      battle.applyDebuff({ id, target: hit.enemy, source: me, chance: hit.chance, duration: { turns: TURNS, tick: 'turnEnd' } })
+      battle.applyDebuff({ id, target: hit.enemy, source: me, chance: hit.chance, flags: DEF_DOWN_FLAGS, duration: { turns: TURNS, tick: 'turnEnd' } })
     })
 
     battle.registerEnemyDebuffs(`${me} Ensnare (21015)`, (enemy) => ({ defReduction: battle.presence(enemy, id) * value }))

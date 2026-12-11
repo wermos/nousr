@@ -336,6 +336,26 @@ describe('Pela: her debuffs', () => {
     off.battle.member('ally').instance.actions.basic!.use()
     expect(off.allyRequests()[0]!.injectedBuffs ?? []).toEqual([])
   })
+
+  it('Exposed and the Technique\'s DEF cut carry `STAT_DefenceDown` (what Before the Tutorial Mission Starts reads); E4\'s RES cut does not', () => {
+    // The light cone's own test: `battle.anyPresent(enemy, (m) => m.flags.includes('STAT_DefenceDown'))`.
+    const defDown = (t: ReturnType<typeof setup>, enemy: string) => t.battle.anyPresent(enemy, (m) => m.flags.includes('STAT_DefenceDown'))
+    const ult = setup({ eidolon: 4, enemyCount: 3 })
+    ult.use('skill')
+    expect(ult.battle.timeline.modifiers.has(ult.battle.primary, E4_RES_MODIFIER)).toBe(true)
+    expect(ult.ids.map((id) => defDown(ult, id))).toEqual([0, 0, 0])
+    ult.ult()
+    expect(ult.ids.map((id) => defDown(ult, id))).toEqual([1, 1, 1])
+    expect(ult.ids.map((id) => ult.battle.timeline.modifiers.get(id, EXPOSED_MODIFIER)!.flags)).toEqual([['STAT_DefenceDown'], ['STAT_DefenceDown'], ['STAT_DefenceDown']])
+
+    const tech = setup({ enemyCount: 2, cycles: 1, start: { energy: 0, skillPoints: 3, techniques: true } })
+    const seen: number[] = []
+    tech.battle.timeline.bus.on('modifierApplied', ({ modifier }) => {
+      if (modifier.id === TECHNIQUE_DEF_MODIFIER) seen.push(defDown(tech, modifier.target))
+    })
+    tech.battle.run()
+    expect(seen).toEqual([1, 1])
+  })
 })
 
 // ---------------------------------------------------------------- traces and E6

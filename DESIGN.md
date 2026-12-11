@@ -637,7 +637,8 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   reads (`STAT_DefenceDown`, `STAT_DOT` so far), copied from the modifier's own config; `Battle.countPresent(unit, matches)` sums the
   matching modifiers at their presence probabilities. Readers: Before the Tutorial Mission Starts (22000, energy when the target has
   a `STAT_DefenceDown` modifier) and Prisoner in Deep Confinement (116, `STAT_DOT` count). Tagged so far: Silver Wolf's DEF Bug and
-  Ultimate DEF reduction, Anaxa's E1 DEF reduction, Trend of the Universal Market's Burn. An untagged modifier counts as having no
+  Ultimate DEF reduction, Anaxa's E1 DEF reduction, Pela's Exposed and Technique DEF reduction, Resolution Shines As Pearls of Sweat's
+  Ensnare (STAT_DefenceDown); Trend of the Universal Market's Burn, Jiaoqiu's Ashen Roast (STAT_DOT). An untagged modifier counts as having no
   flag, so a DEF reduction or DoT from a kit not yet tagged is missed (an under-count, never an over-count); tag it from its config
   when a reader meets it. Tests: the two modules' tests.
 - **Not modelled (each a run warning, `stage-not-modelled`):** enemy mechanics other than the above (counters other than `retaliation` / `stack-counter`, crowd control on allies, damage reduction while
@@ -1156,8 +1157,9 @@ Two engine additions for Cerydra (1412, `src/kits/cerydra.ts`; IN-GAME CHECKs CE
   (the only non-debuff modifiers on enemies are stage SPD states, which the stage data does not mark as dispellable; DMG reductions,
   Toughness Protection and stage buffs are not modifiers), so the Skill removes nothing, Wipe Out (B3) and E2 never fire, and the first
   Skill of a stage run warns `stage-not-modelled`. Exact on the enemy profile (no buffs); open design question for stages.
-- **Behaviour flags.** Her three DEF reductions carry the game's `STAT_DefenceDown` flag; `ModifierSpec.flags` is on branch friend-gear,
-  so the merge adds `flags: ['STAT_DefenceDown']` to Exposed, the Technique's reduction and the light cone's Ensnare.
+- **Behaviour flags.** Her three DEF reductions (Exposed, the Technique's reduction, the light cone's Ensnare) carry the game's
+  `STAT_DefenceDown` flag (`ModifierSpec.flags`, added at the friend-gear merge on acct-integration), so Before the Tutorial
+  Mission Starts sees them.
 
 ## Enemy profiles
 
