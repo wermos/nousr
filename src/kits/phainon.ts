@@ -546,7 +546,7 @@ export const Phainon: Kit = {
           }
         }
         for (const unit of [member.key, ...memosprites]) {
-          setDeparted(battle, unit, true)
+          setDeparted(battle, unit, true, `${me} is transformed (Ruinous Irontomb: other teammates depart and cannot take action). Hold its rules with { "what": "${me}.transformed", "is": false }`)
           away.departed.push(unit)
           if (party.has(unit) && party.get(unit).targetable) {
             party.setTargetable(unit, false)

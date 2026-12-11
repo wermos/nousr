@@ -38,7 +38,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *     with the attacker on TeamLight -> `HealHP` on the attacker. Per enemy per attack (ability use): the kit heals after each ally action
  *     (`actionUsed`) that attacked, once per enemy that held Besotted when it was hit, times the chance it was hit (`hitChance`, expected
  *     value) and the chance it held Besotted. Amount: Fribbels' `TALENT_HEAL` (flat x (1 + Outgoing Healing)). The attacking ally is the
- *     action's actor (a memosprite heals itself); a summon or battle event (no HP) gets nothing. Break DMG and flat amounts are not attacks.
+ *     entity that dealt the hit (`ParamEntity`): the memosprite an attack names (`AttackSpec.dealtBy`: the Trailblazer (Remembrance)'s
+ *     Ultimate is Mem's attack, priced as hers; framework review GA #13), else the action's actor (a memosprite acting heals itself); a
+ *     summon or battle event (no HP) gets nothing. Break DMG and flat amounts are not attacks.
  * - Technique (Artisan Elixir): with his technique on (K31), at battle entry, wave 1 only (`ByCompareWaveCount Equal 1` and
  *   `ByIsMazeSkillAffectCurrentWave`): Besotted on all enemies for 2 turns and 50% ATK Fire to each enemy (AttackType Maze, no Toughness in
  *   the config), dealt by `Battle.techniqueAttack` after every battle-start effect. Fribbels has no Technique hit: priced per 100% ATK on his
@@ -49,7 +51,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   included, with the Talent's heal instead of the attacker alone: `Retarget AllLightTeam` -> `HealHP`). Minor traces: the kernel's.
  * - E1: at the battle's first wave, +20 energy (ERR-scaled, IN-GAME CHECK GA-C2) and Effect RES +50% for the rest of the battle (Fribbels'
  *   `e1ResBuff`). E2: the Skill's target gets Effect RES +30% for 2 of its turns (`E2_RES_MODIFIER`, Fribbels' `e2ResBuff`, given to the
- *   holder); its dispel of 1 debuff is NOT MODELLED (below). E4: Besotted from the Ultimate +1 turn. E6: Break Effect +20% and Weakness
+ *   holder); its dispel of 1 debuff (before the RES, `DispelStatus` LastAdded) removes an enemy Crowd Control the target holds
+ *   (`Battle.removeEnemyCrowdControl`: the Monte Carlo's Imprisonment, `--random-draw ally-cc`; the delay stays). E4: Besotted from the Ultimate +1 turn. E6: Break Effect +20% and Weakness
  *   Break Efficiency +20% (Fribbels' `e6BeBuff`; the battle multiplies his toughness by 1 + the kernel's `breakEfficiency`, K7).
  *
  * Levels (K15, K15a): every ability and the three major traces follow the member's levels. Multiples scale by the table's ratio (Basic ATK
@@ -73,8 +76,6 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * NOT MODELLED:
  * - Nectar Blitz's ATK -15% / -16% on the enemy's damage: the enemy deals damage from its profile's fixed ATK (as Silver Wolf's ATK Bug).
  *   The debuff is on the enemy (debuff counts see it) and does nothing else (design question GA-ATK).
- * - E2's dispel of 1 debuff from the Skill's target: allies carry no debuffs in the expected-value run; the Monte Carlo option's ally
- *   Imprisonment (`--random-draw ally-cc`) is engine state with no dispel (DESIGN.md "Ally Imprisonment"; design question GA-E2).
  * - Besotted on Super Break DMG and on the break damage over time (Burn, ...): the engine prices neither.
  * - The Talent heal for the Technique's hit (an attack outside any action; allies are at full HP at battle entry anyway).
  * - The Technique's overworld hit Toughness (the generic "Attack" 130106) and its Simulated / Divergent Universe effects.
@@ -88,6 +89,10 @@ const E1_ENERGY = 20
 
 const TOUGHNESS_BASIC = 30
 const TOUGHNESS_NECTAR_BLITZ = 90
+/** In-game hits (`HitPart.hitSplit`: the opt-in Monte Carlo crit draw only; review fixes 2026-12-11, from the ability data's HitSplitRatio in `Skill01_Phase02`): Basic ATK 0.5 / 0.5. */
+const BASIC_SPLIT = [0.5, 0.5] as const
+/** In-game hits (`HitPart.hitSplit`: the opt-in Monte Carlo crit draw only; review fixes 2026-12-11, from the ability data's HitSplitRatio in `Skill11_Phase02`): Nectar Blitz 0.25 / 0.15 / 0.6. */
+const NECTAR_BLITZ_SPLIT = [0.25, 0.15, 0.6] as const
 const TOUGHNESS_ULT = 60
 
 /** Besotted from the Ultimate and the Technique (130103 [1]); E4 +1 (Rank04). Nectar Blitz's ATK reduction (130108 [2]). E2's buff. */
@@ -171,34 +176,43 @@ export const Gallagher: Kit = {
     })
 
     // ---------------------------------------------------------------- Talent: heals for attacking Besotted enemies
-    /** Per action in progress (serial): each Besotted enemy an attack of it hit, with the chance it held Besotted then. */
-    const besottedHits = new Map<number, Map<UnitId, number>>()
+    /**
+     * Per action in progress (serial) and attacking entity (the attack's `dealtBy` memosprite, or '' for the action's actor): each Besotted
+     * enemy its attacks hit, with the chance it held Besotted then.
+     */
+    const besottedHits = new Map<number, Map<UnitId, Map<UnitId, number>>>()
     timeline.bus.on('damageDealt', (hit) => {
       const serial = battle.actionSerialInProgress
       // Break DMG and flat amounts are not attacks; an attack outside any action (a Technique hit) is not counted (header).
       if (serial === undefined || hit.kind !== undefined || hit.ability === 'BREAK' || !(hit.chance > 0)) return
       const presence = battle.presence(hit.enemy, BESOTTED_MODIFIER)
       if (!(presence > 0)) return
-      const seen = besottedHits.get(serial) ?? new Map<UnitId, number>()
+      const byDealer = besottedHits.get(serial) ?? new Map<UnitId, Map<UnitId, number>>()
+      const dealer = battle.attackInProgress?.dealtBy ?? ''
+      const seen = byDealer.get(dealer) ?? new Map<UnitId, number>()
       seen.set(hit.enemy, Math.max(seen.get(hit.enemy) ?? 0, presence))
-      besottedHits.set(serial, seen)
+      byDealer.set(dealer, seen)
+      besottedHits.set(serial, byDealer)
     })
     timeline.bus.on('actionUsed', (action) => {
-      const seen = besottedHits.get(action.serial)
-      if (seen === undefined) return
+      const byDealer = besottedHits.get(action.serial)
+      if (byDealer === undefined) return
       besottedHits.delete(action.serial)
       if (!alive()) return
-      // Expected number of Besotted enemies this ability attacked (each: chance hit x chance Besotted).
-      let count = 0
-      for (const [enemy, presence] of seen) count += (action.hitChance[enemy] ?? 0) * presence
-      if (!(count > 0)) return
-      const heal = battle.healAmount(me, 'TALENT_HEAL') * talentHealRatio
-      // Bottoms Up: Nectar Blitz on a Besotted enemy heals every ally instead of the attacker alone.
-      const everyone = bottomsUp && action.actor === me && action.action === NECTAR_BLITZ
-      const targets = everyone ? alliesOnField() : [action.actor]
-      for (const unit of targets) {
-        if (!party.has(unit) || party.get(unit).downed) continue
-        party.heal(unit, heal * count, me)
+      for (const [dealer, seen] of byDealer) {
+        // Expected number of Besotted enemies this entity's attacks hit (each: chance hit x chance Besotted).
+        let count = 0
+        for (const [enemy, presence] of seen) count += (action.hitChance[enemy] ?? 0) * presence
+        if (!(count > 0)) continue
+        const heal = battle.healAmount(me, 'TALENT_HEAL') * talentHealRatio
+        const attacker = dealer === '' ? action.actor : dealer
+        // Bottoms Up: Nectar Blitz on a Besotted enemy heals every ally instead of the attacker alone.
+        const everyone = bottomsUp && attacker === me && action.action === NECTAR_BLITZ
+        const targets = everyone ? alliesOnField() : [attacker]
+        for (const unit of targets) {
+          if (!party.has(unit) || party.get(unit).downed) continue
+          party.heal(unit, heal * count, me)
+        }
       }
     })
 
@@ -237,7 +251,7 @@ export const Gallagher: Kit = {
               battle.performAction(me, 'basic', 'basic', () => {
                 battle.gainSkillPoints(1)
                 party.gainEnergy(me, BASIC_ENERGY)
-                battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: basicMultiple, hit: 0, toughness: TOUGHNESS_BASIC }] })
+                battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: basicMultiple, hit: 0, toughness: TOUGHNESS_BASIC, hitSplit: BASIC_SPLIT }] })
               })
               return
             }
@@ -245,7 +259,7 @@ export const Gallagher: Kit = {
               battle.gainSkillPoints(1)
               party.gainEnergy(me, BASIC_ENERGY)
               const target = battle.primary
-              battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: nectarMultiple, hit: 0, toughness: TOUGHNESS_NECTAR_BLITZ }] })
+              battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: nectarMultiple, hit: 0, toughness: TOUGHNESS_NECTAR_BLITZ, hitSplit: NECTAR_BLITZ_SPLIT }] })
               battle.applyDebuff({ id: ATK_DOWN_MODIFIER, target, source: me, duration: { turns: ATK_DOWN_TURNS, tick: 'turnEnd' } })
               // OnAfterSkillUse of Skill11 removes the enhancement; the body's pricing above still saw it.
               enhanced = false
@@ -261,8 +275,11 @@ export const Gallagher: Kit = {
               battle.targetAlly(me, ally)
               battle.spendSkillPoints(1)
               party.gainEnergy(me, SKILL_ENERGY)
-              // E2 first (the config: dispel and Effect RES, then HealHP).
-              if (e >= 2) modifiers.apply({ id: E2_RES_MODIFIER, target: ally, source: me, duration: { turns: E2_RES_TURNS, tick: 'turnEnd' } })
+              // E2 first (the config: dispel and Effect RES, then HealHP). The dispel frees an Imprisoned ally (`--random-draw ally-cc`).
+              if (e >= 2) {
+                battle.removeEnemyCrowdControl(ally)
+                modifiers.apply({ id: E2_RES_MODIFIER, target: ally, source: me, duration: { turns: E2_RES_TURNS, tick: 'turnEnd' } })
+              }
               party.heal(ally, battle.healAmount(me, 'SKILL_HEAL') * skillHealRatio, me)
             })
           },

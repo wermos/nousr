@@ -118,6 +118,13 @@ const JUDGMENT_SKILL = 1.2
  * IN-GAME CHECK: the Ultimate's two hits, which sets how often the Talent triggers on it (and Weightless's delay).
  */
 const ULT_HIT_SPLIT = [0.1, 0.9] as const
+/**
+ * The Ultimate's toughness per hit (review-fixes 2026-12-11, framework mc-hit-count audit): both damage tasks of
+ * `Avatar_Advanced_Welt_00_Skill03_Phase02` carry the all-enemy stance 60 with their HitSplitRatio 0.1 / 0.9, so 6 and 54 (60 in all,
+ * as before, when the 60 sat on the 0.1 hit). Written out so the sum is exactly 60.
+ */
+const ULT_TOUGHNESS_SPLIT = [6, 54] as const
+if (ULT_TOUGHNESS_SPLIT[0] + ULT_TOUGHNESS_SPLIT[1] !== TOUGHNESS_ULT) throw new Error('Welt: the Ultimate\'s toughness split must sum to 60')
 
 const SKILL_SLOW = 'welt.skill_slow'
 const WEIGHTLESS = 'welt.weightless'
@@ -426,7 +433,7 @@ export const Welt: Kit = {
                   shape: 'aoe',
                   scaling: s.ult * share,
                   hit: WELT_HITS.ULT.main,
-                  ...(i === 0 && { toughness: TOUGHNESS_ULT }),
+                  toughness: ULT_TOUGHNESS_SPLIT[i],
                 })),
               })
 

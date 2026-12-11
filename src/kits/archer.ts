@@ -213,7 +213,7 @@ export const Archer: Kit = {
     timeline.bus.on('actionUsed', (action: EngineEvents['actionUsed']) => {
       const hadAttack = attacked.delete(action.serial)
       if (!hadAttack || action.actor === me || !battle.isAlly(action.actor) || battle.ownerOf(action.actor) === me) return
-      if (charge < 1 || party.get(me).downed) return
+      if (charge < 1 || party.get(me).downed || battle.isDeparted(me)) return
       followUp()
     })
     // A teammate's Technique hit at a wave start is an attack too (config: MAvatar_Archer_00_AttackListner's OnAfterAttack has no
@@ -221,7 +221,7 @@ export const Archer: Kit = {
     // SP 6 -> 7 at battle start, and at wave 2).
     timeline.bus.on('techniqueAttack', ({ attacker }) => {
       if (attacker === me || !battle.isAlly(attacker) || battle.ownerOf(attacker) === me) return
-      if (charge < 1 || party.get(me).downed || !timeline.has(me)) return
+      if (charge < 1 || party.get(me).downed || battle.isDeparted(me) || !timeline.has(me)) return
       followUp()
     })
 

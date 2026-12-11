@@ -540,3 +540,19 @@ describe('Saber: a real stage (MoC 1036 node 1: two enemies, then Hoolay with a 
     expect(counts.length).toBe(ults - (q('enhanced_basic') ? 1 : 0))
   })
 })
+
+describe('in-game hits (HitPart.hitSplit, from the ability data; the Monte Carlo crit draw only)', () => {
+  it('Skill 0.1 / 0.1 / 0.1 / 0.7 (target and adjacent); Enhanced Basic ATK 0.5 / 0.5; Basic ATK one hit', () => {
+    const t = setup()
+    const splits: unknown[] = []
+    t.battle.timeline.bus.on('attackResolved', (a) => { if (a.attacker === 'saber') splits.push(a.parts.map((p) => p.hitSplit)) })
+    t.act.basic!.use()
+    t.act.skill!.use()
+    t.setEnergy(360)
+    t.act.ultimate!.use()
+    t.act.basic!.use()
+    expect(splits[0]).toEqual([undefined])
+    expect(splits[1]).toEqual([[0.1, 0.1, 0.1, 0.7]])
+    expect((splits.at(-1) as unknown[])[0]).toEqual([0.5, 0.5])
+  })
+})

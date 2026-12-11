@@ -347,6 +347,19 @@ export interface HitResult {
    * and buffs, which never crit.
    */
   crit?: { rate: number, dmg: number }
+  /**
+   * The Weakness Break Efficiency (fraction) of the entity that deals this hit (local fork 2026-12-11, framework review EV #26):
+   * Fribbels' action- plus hit-level `BREAK_EFFICIENCY_BOOST` of the hit's `sourceEntityIndex`, so a memosprite's hit (Evey, Mem,
+   * Netherwing, Ica, ...) carries the memosprite's own and the primary's hits the primary's. Set for hits priced by Fribbels' Crit,
+   * Additional, HealTally and Elation functions; left out otherwise, and then the runner reads `stats.breakEfficiency` (K7).
+   */
+  breakEfficiency?: number
+  /**
+   * For a damage-over-time hit: the landing factor the kernel multiplied its `damage` by (Fribbels' min(1, base chance x (1 + EHR) x
+   * (1 - Effect RES + Effect RES PEN))). `Battle.dealDot` divides it out: a tick is the DoT of a debuff the engine already counts as
+   * landed (local fork 2026-12-11, framework review JQ #7). Left out for every other hit, and by a kernel that does not report it.
+   */
+  dotLanding?: number
 }
 
 export interface DamageResult {

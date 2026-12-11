@@ -418,6 +418,16 @@ describe('Pela: traces, E6', () => {
     expect(e5.pelaDealt('BASIC').map((d) => d.scaling)).toEqual([1.1])
   })
 
+  it('E6 on an enemy that holds a debuff only by chance (50% from elsewhere): the Additional hit only in the debuffed state, 0.4 x 0.5', () => {
+    const t = setup({ eidolon: 6 })
+    t.battle.applyDebuff({ id: 'other.half', target: t.ids[0]!, source: 'ally', chance: 0.5 })
+    t.use('basic')
+    const e6 = t.pelaDealt('BASIC').slice(1)
+    expect(e6.map((d) => d.scaling)).toEqual([expect.closeTo(0.2, 12)])
+    // Priced in the debuffed state only (the fake kernel's hit 1 exists there): 0.5 x 400.
+    expect(e6[0]!.damage).toBeCloseTo(200, 9)
+  })
+
   it('E6 on a Skill at E6 (E4 Ice RES lands first): the Skill always gets its Additional hit', () => {
     const t = setup({ eidolon: 6 })
     t.use('skill')
@@ -499,5 +509,17 @@ describe('Pela: the Skill\'s dispel', () => {
     expect(r.warnings.filter((w) => w.member === 'pela').map((w) => w.code)).toEqual(['stage-not-modelled'])
     const plain = setup({ cycles: 1, policy: [{ unit: 'pela', use: 'skill', when: [] }, { unit: 'ally', use: 'basic', when: [] }], spd: 100 })
     expect(plain.battle.run().warnings.filter((w) => w.member === 'pela')).toEqual([])
+  })
+})
+
+describe('in-game hits (HitPart.hitSplit, from the ability data; the Monte Carlo crit draw only)', () => {
+  it('Basic ATK 0.5 / 0.5; Skill and Ultimate one hit', () => {
+    const t = setup()
+    const splits: unknown[] = []
+    t.battle.timeline.bus.on('attackResolved', (a) => { if (a.attacker === 'pela') splits.push(a.parts.map((p) => p.hitSplit)) })
+    t.use('basic')
+    t.use('skill')
+    t.ult()
+    expect(splits).toEqual([[[0.5, 0.5]], [undefined], [undefined]])
   })
 })

@@ -58,10 +58,12 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   that is still on the field, weighted by its chance to have been hit (K17). It is dealt by Cerydra on her stats, outside any action
  *   of hers (so not an attack of hers), and credited to the holder's action (K35). Its count starts at 20 at battle start (the text;
  *   the data sets it to 20 only in the Ultimate: open design question CE-1) and is not used when no enemy hit is left.
- * - Merit from the Ultimate (no holder) goes to the first other member in party order who is not downed (NouSR has no "current team"
- *   order of its own; scenarios list the main damage dealer first). It is applied after the Ultimate has resolved (its own damage is
- *   priced without E2's +160%), and outside the action: it is not "an ability on one ally" for Sacerdos' Relived Ordeal, nor an ability
- *   targeting the holder (Phainon's Coreflame). IN-GAME CHECK CE-IG5.
+ * - Merit from the Ultimate (no holder) goes to the first character of the team (`LightTeamLeftWithoutServant`, `MaxNumber` 1, no caster
+ *   filter: the leftmost member in party order who is not downed, herself included; framework review CE #6). It is given BEFORE the
+ *   Ultimate's damage (`Skill03_Phase02` runs the `AddModifier` before `DamageByAttackProperty`; framework review CE #5), so the Ultimate
+ *   is already priced with E2's +160% and E6's RES PEN. It is not "an ability on one ally" for Sacerdos' Relived Ordeal, nor an ability
+ *   targeting the holder (Phainon's Coreflame): no `targetAlly`. When she is that first member she would hold Merit herself, which is
+ *   NOT MODELLED: the run stops with an error (put the member who should get Merit before her). IN-GAME CHECK CE-IG5.
  * - Technique: the Merit character is the overworld leader; NouSR has none, so it is the first other member in party order (Dan Heng
  *   PT's convention). The Skill is an action inserted at battle entry (`insertAtBattleStart`, K37) without Skill Points, so Sacerdos,
  *   The Forever Victual and Phainon's Coreflame count it.
@@ -75,7 +77,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * IN-GAME CHECK CE-IG4: Cerydra deals her Additional DMG after Khaslana's attacks while she has departed.
  * IN-GAME CHECK CE-IG5: Merit from the Ultimate gives no Sacerdos stack and no Coreflame; which member gets it when she is first.
  * IN-GAME CHECK CE-IG6: the Technique's Skill goes to the leader, also when the leader is not the first member.
- * NOT MODELLED: Cerydra holding Merit herself (her Skill on herself stops the run; the Ultimate and the Technique pick a teammate).
+ * NOT MODELLED: Cerydra holding Merit herself (her Skill on herself, or her Ultimate with no holder while she is the first member, stops
+ *   the run; the Technique picks a teammate).
  * NOT MODELLED: Peerage's dispel of Crowd Control (ally crowd control exists only in the Monte Carlo draw, `--random-draw ally-cc`).
  * NOT MODELLED: Cyrene's special effect for Cerydra (the run stops when it is on).
  * NOT MODELLED: a holder's Skill aimed at an ally that also hits enemies (its copy would need the ally target): the run stops.
@@ -191,8 +194,10 @@ export const Cerydra: Kit = {
       return target
     }
 
-    /** The first other member in party order that is not downed (the Ultimate's and the Technique's Merit). */
+    /** The first other member in party order that is not downed (the Technique's Merit: the overworld leader, CE-IG6). */
     const firstOther = (): UnitId | undefined => battle.members.find((m) => m.key !== me && !downed(m.key))?.key
+    /** The first member in party order that is not downed, herself included (the Ultimate's Merit: `LightTeamLeftWithoutServant`). */
+    const firstMember = (): UnitId | undefined => battle.members.find((m) => !downed(m.key))?.key
 
     const useSkill = (ally: UnitId) =>
       battle.performAction(me, 'skill', 'skill', () => {
@@ -261,13 +266,7 @@ export const Cerydra: Kit = {
 
     timeline.bus.on('actionUsed', (action) => {
       if (action.actor === me) {
-        if (action.kind === 'ultimate' && !downed(me)) {
-          if (!hasHolder()) {
-            const ally = firstOther()
-            if (ally !== undefined) giveMerit(ally)
-          }
-          if (!peerage && hasHolder() && charge >= PEERAGE_CHARGE) peerage = true
-        }
+        if (action.kind === 'ultimate' && !downed(me) && !peerage && hasHolder() && charge >= PEERAGE_CHARGE) peerage = true
         refreshAtk()
         return
       }
@@ -344,6 +343,17 @@ export const Cerydra: Kit = {
               party.gainEnergy(me, ULT_ENERGY)
               addCharge(ULT_CHARGE)
               additionalLeft = ADDITIONAL_COUNT
+              // No holder: Merit to the first member BEFORE the damage (header, CE #5 / #6).
+              if (!hasHolder()) {
+                const first = firstMember()
+                if (first === me) {
+                  throw new Error(
+                    `${me}'s Ultimate with no Military Merit holder gives Merit to the first member of the team, ${me} herself: Cerydra ` +
+                      'holding Merit herself is not modelled. Put the member who should get Merit before her in the team.',
+                  )
+                }
+                if (first !== undefined) giveMerit(first)
+              }
               battle.attack({ attacker: me, ability: 'ULT', parts: [{ shape: 'aoe', scaling: ultScaling, hit: 0, toughness: TOUGHNESS_ULT }] })
             }),
         },

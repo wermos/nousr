@@ -322,6 +322,19 @@ describe('Elation Skill: always last, then True DMG of 20% of the Instant\'s non
     expect(mate(t, 'a').characterConditionals?.elationSkillTrueDmg).toBe(false)
   })
 
+  it('an ally\'s True DMG in the Instant is not tallied; its other flat DMG is (the "non-True" filter, framework review AA #12)', () => {
+    for (const [kind, extra] of [['TRUE', 0], ['FLAT', 0.2 * 1000]] as const) {
+      const t = setup({ members: [aha(), ally('a')] })
+      t.start()
+      t.battle.elation.gainPunchline(28)
+      t.battle.timeline.bus.on('ahaInstantStarted', () => {
+        t.battle.dealFlatDamage({ attacker: 'a', enemy: t.battle.enemies.ids[0]!, amount: 1000, kind, label: 'TEST' })
+      })
+      t.ahaTurn()
+      expect(t.q('true_dmg_dealt'), kind).toBeCloseTo(41.6 + extra, 9)
+    }
+  })
+
   it('a second Instant counts only its own damage (the tally restarts)', () => {
     const t = setup({ members: [aha(), ally('a')] })
     t.start()
@@ -380,6 +393,13 @@ describe('A4: healing or a Shield from a teammate, +1 Wishpower once per Ultimat
     t.act('aha').ultimate!.use()
     expect(t.q('wishpower')).toBe(0)
     t.battle.timeline.bus.emit('shieldGranted', { unit: 'aha', key: 's', amount: 10, previous: 0, source: 'b' })
+    expect(t.q('wishpower')).toBe(1)
+  })
+
+  it('a heal at full HP (no HP restored) still counts: the data has no amount check (framework review AA #18)', () => {
+    const t = setup()
+    t.start()
+    t.battle.timeline.bus.emit('healed', { unit: 'aha', amount: 0, overheal: 100, source: 'a' })
     expect(t.q('wishpower')).toBe(1)
   })
 

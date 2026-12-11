@@ -204,3 +204,108 @@ describe('enemy Imprisonment of allies (random.allyCc)', () => {
     expect(drawnAndNot().notDrawn.some((x) => x.startsWith('enemy crowd control on allies'))).toBe(true)
   })
 })
+
+// Ally Crowd Control primitives (local fork 2026-12-11, framework job review-fixes; DESIGN.md "Ally Crowd Control"): Crowd Control RES,
+// immunity, debuff blocks and the dispel, read only by the Monte Carlo's Imprisonment draw.
+describe('ally Crowd Control: RES, immunity, debuff blocks, dispel (random.allyCc)', () => {
+  const veil = (chance = 1) => setup([once(atk('veil', { allyImprison: imprison(chance) }))], { policy: policyA, random: { seed: 1, allyCc: true } })
+  /** The AVs of 'a''s first two actions and the battle, with `prepare` run on the new battle first. */
+  const play = (s: BattleSetup, prepare: (b: Battle) => void = () => {}) => {
+    const b = new Battle(s)
+    prepare(b)
+    const out: string[] = []
+    b.timeline.bus.on('actionUsed', (e) => { if (e.actor === 'a') out.push(`${Math.round(b.timeline.now * 10) / 10}`) })
+    b.run()
+    return { b, out: out.slice(0, 2) }
+  }
+
+  it('Crowd Control RES multiplies the chance: 0.2 x 1.36 x (1 - 0.082) x (1 - 0.35 - 0.35) per roll; 100% never draws', () => {
+    // Lynx's B2 (0.35) twice as two sources: they add (0.7, Luocha's B3 value). Effect RES 0.082 as the base test.
+    let landed = 0
+    const n = 4000
+    for (let seed = 1; seed <= n; seed++) {
+      const b = new Battle(setup([once(atk('veil', { allyImprison: imprison(0.2, { effectHitRate: 0.36 }) }))], { policy: policyA, res: 0.082, cycles: 1, random: { seed, allyCc: true } }))
+      b.addCrowdControlRes('a', 'one', 0.35)
+      b.addCrowdControlRes('a', 'two', () => 0.35)
+      b.run()
+      landed += b.allyImprisonments
+    }
+    expect(Math.abs(landed / n - 0.2 * 1.36 * 0.918 * 0.3)).toBeLessThan(0.012)
+    const full = play(veil(), (b) => b.addCrowdControlRes('a', 'all', 1))
+    expect(full.out).toEqual(['100', '200'])
+    expect(full.b.random!.count).toBe(0)
+  })
+
+  it('Crowd Control RES: a source can be removed and replaced; a value outside [0, 1] stops the run when read', () => {
+    const b = new Battle(veil())
+    b.addCrowdControlRes('a', 'x', 0.35)
+    b.addCrowdControlRes('a', 'x', 0.7)
+    expect(b.crowdControlResOf('a')).toBeCloseTo(0.7, 12)
+    b.addCrowdControlRes('a', 'x', undefined)
+    expect(b.crowdControlResOf('a')).toBe(0)
+    b.addCrowdControlRes('a', 'bad', () => 1.2)
+    expect(() => b.crowdControlResOf('a')).toThrow(/Crowd Control RES source "bad" on a is 1.2/)
+    expect(() => play(veil(), (x) => x.addCrowdControlRes('a', 'nan', Number.NaN))).toThrow(/between 0 and 1/)
+  })
+
+  it('immunity: a landed roll is resisted (drawn, no delay, no lost turn); a live condition is read at the roll; undefined clears it', () => {
+    const immune = play(veil(), (b) => b.setCrowdControlImmunity('a', 'test', true))
+    expect(immune.out).toEqual(['100', '200'])
+    expect([immune.b.allyImprisonments, immune.b.allyCrowdControlResisted, immune.b.random!.count]).toEqual([0, 1, 1])
+    const off = play(veil(), (b) => b.setCrowdControlImmunity('a', 'test', () => b.timeline.now > 90))
+    expect(off.out[0]).toBe('250')
+    const cleared = play(veil(), (b) => { b.setCrowdControlImmunity('a', 'test', true); b.setCrowdControlImmunity('a', 'test', undefined) })
+    expect(cleared.out[0]).toBe('250')
+  })
+
+  it('a debuff block resists the next landed ones, one each, then they land; a missed roll does not spend it (READING CC-2)', () => {
+    // Three bosses at 80 / 83.3 / 86.2 (SPD 125 / 120 / 116) each Imprison 'a' with chance 1, before its turn at 100.
+    const three = [boss([atk('veil', { allyImprison: imprison(1) }), quiet('q')], { spd: 125 }), boss([atk('veil', { allyImprison: imprison(1) }), quiet('q')], { spd: 120 }), boss([atk('veil', { allyImprison: imprison(1) }), quiet('q')], { spd: 116 })]
+    const s = setup(three, { policy: policyA, cycles: 1, random: { seed: 1, allyCc: true } })
+    const blocked = play(s, (b) => b.setDebuffBlock('a', 'block', 2))
+    // The first two are resisted (the block 2 -> 1 -> 0), the third lands.
+    expect([blocked.b.allyCrowdControlResisted, blocked.b.allyImprisonments, blocked.b.debuffBlocksLeft('a', 'block')]).toEqual([2, 1, 0])
+    const missed = new Battle({ ...veil(0), cycles: 1 })
+    missed.setDebuffBlock('a', 'block', 1)
+    missed.run()
+    expect(missed.debuffBlocksLeft('a', 'block')).toBe(1)
+    const b = new Battle(veil())
+    b.setDebuffBlock('a', 'x', 3)
+    b.setDebuffBlock('a', 'x', 1)
+    expect(b.debuffBlocksLeft('a', 'x')).toBe(1)
+    b.setDebuffBlock('a', 'x', 0)
+    expect(b.debuffBlocksLeft('a', 'x')).toBe(0)
+    expect(() => b.setDebuffBlock('a', 'x', 1.5)).toThrow(/not a whole number/)
+    expect(() => b.setDebuffBlock('a', 'x', -1)).toThrow(/not a whole number/)
+  })
+
+  it('order: immunity spends no debuff block, a debuff block spends no guard', () => {
+    const asked: number[] = []
+    const immune = play(veil(), (b) => { b.setCrowdControlImmunity('a', 'i', true); b.setDebuffBlock('a', 'block', 1); b.addCrowdControlGuard('a', 'g', () => { asked.push(1); return true }) })
+    expect(immune.b.debuffBlocksLeft('a', 'block')).toBe(1)
+    expect(asked).toEqual([])
+    const block = play(veil(), (b) => { b.setDebuffBlock('a', 'block', 1); b.addCrowdControlGuard('a', 'g', () => { asked.push(1); return true }) })
+    expect(block.b.debuffBlocksLeft('a', 'block')).toBe(0)
+    expect(asked).toEqual([])
+    expect(block.b.allyCrowdControlResisted).toBe(1)
+  })
+
+  it('a dispel after it landed gives back the lost turn; the delay stays (100 + 50 = 150, played); counted as dispelled', () => {
+    const freed = play(veil(), (b) => b.timeline.bus.on('enemyAttackDone', () => { b.removeEnemyCrowdControl('a') }))
+    expect(freed.out).toEqual(['150', '250'])
+    expect([freed.b.allyImprisonments, freed.b.allyCrowdControlDispelled]).toEqual([1, 1])
+    expect(freed.b.removeEnemyCrowdControl('a')).toBe(false)
+    expect(freed.b.allyCrowdControlDispelled).toBe(1)
+    const result = new Battle(veil()).run()
+    expect(result.allyCrowdControl).toEqual({ landed: 1, blocked: 0, resisted: 0, dispelled: 0 })
+  })
+
+  it('the expected-value run is unchanged by every primitive (no draw, nothing lands)', () => {
+    const ev = setup([once(atk('veil', { allyImprison: imprison(1) }))], { policy: policyA })
+    const base = play(ev)
+    const all = play(ev, (b) => { b.addCrowdControlRes('a', 'r', 0.5); b.setCrowdControlImmunity('a', 'i', true); b.setDebuffBlock('a', 'block', 1) })
+    expect(all.out).toEqual(base.out)
+    expect(all.b.debuffBlocksLeft('a', 'block')).toBe(1)
+    expect(new Battle(ev).run().allyCrowdControl).toBeUndefined()
+  })
+})

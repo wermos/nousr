@@ -28,7 +28,7 @@ import { useScoringStore } from '../../../vendor/hsr-optimizer/src/lib/stores/sc
 import { getGameMetadata } from '../../../vendor/hsr-optimizer/src/lib/state/gameMetadata'
 import { Metadata } from '../../../vendor/hsr-optimizer/src/lib/state/metadataInitializer'
 import type { CharacterId } from '../../../vendor/hsr-optimizer/src/types/character'
-import type { AdditionalHit, CritHit, ElationHit, HealTallyHit, Hit } from '../../../vendor/hsr-optimizer/src/types/hitConditionalTypes'
+import type { AdditionalHit, CritHit, DotHit, ElationHit, HealTallyHit, Hit } from '../../../vendor/hsr-optimizer/src/types/hitConditionalTypes'
 import type { Form, Teammate } from '../../../vendor/hsr-optimizer/src/types/form'
 import type { LightConeId } from '../../../vendor/hsr-optimizer/src/types/lightCone'
 import type { ContentItem } from '../../../vendor/hsr-optimizer/src/types/conditionals'
@@ -154,7 +154,9 @@ export class FribbelsKernel implements ScenarioKernel {
 
     const elationProbe: ElationProbe = new Map()
     const critProbe: CritProbe = new Map()
-    const { x, actionDamage, context, extra } = withElationProbe(elationProbe, critProbe, () => simulate(
+    const breakProbe: BreakProbe = new Map()
+    const dotProbe: DotProbe = new Map()
+    const { x, actionDamage, context, extra } = withElationProbe(elationProbe, critProbe, breakProbe, dotProbe, () => simulate(
       form, request.build, request.injectedBuffs, request.extraHits, request.attacker.characterId, [request.attacker, ...request.teammates],
     ))
 
@@ -195,12 +197,16 @@ export class FribbelsKernel implements ScenarioKernel {
         const scaling = hitScaling(hit, elationProbe)
         const output = hitOutput(hit)
         const crit = output === undefined ? critProbe.get(hit) : undefined
+        const breakEfficiency = breakProbe.get(hit)
+        const dotLanding = dotProbe.get(hit)
         list.push({
           damage: x.getHitRegisterValue(hit.registerIndex),
           ...(output !== undefined && { output }),
           ...(scaling !== undefined && { scaling }),
           ...(isElationDamage(hit) && { elation: true as const }),
           ...(crit !== undefined && { crit }),
+          ...(breakEfficiency !== undefined && { breakEfficiency }),
+          ...(dotLanding !== undefined && { dotLanding }),
         })
       }
     }
@@ -208,7 +214,14 @@ export class FribbelsKernel implements ScenarioKernel {
       hits[EXTRA_ABILITY] = extra.hits.map((hit) => {
         const scaling = hitScaling(hit, elationProbe)
         const crit = hit.outputTag === OutputTag.DAMAGE ? critProbe.get(hit) : undefined
-        return { damage: x.getHitRegisterValue(hit.registerIndex), ...(scaling !== undefined && { scaling }), ...(isElationDamage(hit) && { elation: true as const }), ...(crit !== undefined && { crit }) }
+        const breakEfficiency = breakProbe.get(hit)
+        return {
+          damage: x.getHitRegisterValue(hit.registerIndex),
+          ...(scaling !== undefined && { scaling }),
+          ...(isElationDamage(hit) && { elation: true as const }),
+          ...(crit !== undefined && { crit }),
+          ...(breakEfficiency !== undefined && { breakEfficiency }),
+        }
       })
       damage[EXTRA_ABILITY] = hits[EXTRA_ABILITY].reduce((sum, hit) => sum + hit.damage, 0)
     }
@@ -294,7 +307,7 @@ type ElationProbe = Map<Hit, number>
  * while that hit is being priced: the Crit damage function's `apply` is wrapped for the duration of one synchronous simulation and
  * restored in `finally`, as `withExtraHits` and `withTraceOverrides` do. It only reads; no number changes.
  */
-function withElationProbe<T>(probe: ElationProbe, crits: CritProbe, run: () => T): T {
+function withElationProbe<T>(probe: ElationProbe, crits: CritProbe, breaks: BreakProbe, dots: DotProbe, run: () => T): T {
   // The damage functions whose price has a crit multiplier (damageCalculator.ts: `getCritMultiplier` in Crit, HealTally and Elation,
   // `getAdditionalCritMultiplier` in Additional). The same wrap records each hit's CRIT Rate and CRIT DMG (`HitResult.crit`).
   const wrapped = [DamageFunctionType.Crit, DamageFunctionType.Additional, DamageFunctionType.HealTally, DamageFunctionType.Elation]
@@ -306,18 +319,48 @@ function withElationProbe<T>(probe: ElationProbe, crits: CritProbe, run: () => T
         probe.set(hit, x.getValue(StatKey.ELATION, hitIndex, hit.scalingEntityIndex ?? hit.sourceEntityIndex ?? 0))
       }
       crits.set(hit, critOf(x, hit, hitIndex, type))
+      // The hit's Weakness Break Efficiency: action plus hit level of its SOURCE entity, so a memosprite's hit reads the memosprite's
+      // own (Fribbels' TargetTag.Memosprite buffs; framework review EV #26). Read here because the container is reused per action.
+      breaks.set(hit, x.getValue(StatKey.BREAK_EFFICIENCY_BOOST, hitIndex, hit.sourceEntityIndex ?? 0))
       return original(x, action, hitIndex, context)
     }
+  }
+  // A DoT hit's landing factor (`HitResult.dotLanding`, framework review JQ #7): recorded only; a DoT has no crit and no toughness.
+  const dotFn = getDamageFunction(DamageFunctionType.Dot)
+  const dotOriginal = dotFn.apply
+  dotFn.apply = (x, action, hitIndex, context) => {
+    dots.set(action.hits![hitIndex]!, dotLandingOf(x, action.hits![hitIndex] as DotHit, hitIndex, context.enemyEffectResistance))
+    return dotOriginal(x, action, hitIndex, context)
   }
   try {
     return run()
   } finally {
     for (const { fn, original } of wrapped) fn.apply = original
+    dotFn.apply = dotOriginal
   }
 }
 
 /** Per hit that can crit, the CRIT Rate and CRIT DMG Fribbels priced it with (`HitResult.crit`). */
 type CritProbe = Map<Hit, { rate: number, dmg: number }>
+
+/** Per hit priced by a probed damage function, the Weakness Break Efficiency of its source entity (`HitResult.breakEfficiency`). */
+type BreakProbe = Map<Hit, number>
+
+/** Per DoT hit, the landing factor Fribbels multiplied its price by (`HitResult.dotLanding`). */
+type DotProbe = Map<Hit, number>
+
+/**
+ * A DoT hit's landing factor exactly as Fribbels computes it (damageCalculator.ts `calculateEhrMultiFromHit`, not exported, so
+ * restated here): min(1, base chance x (1 + EHR) x (1 - enemy Effect RES + Effect RES PEN)), with its `dotSplit` / `dotStacks` form.
+ */
+function dotLandingOf(x: Parameters<ReturnType<typeof getDamageFunction>['apply']>[0], hit: DotHit, hitIndex: number, enemyEffectRes: number): number {
+  const ehr = x.getValue(StatKey.EHR, hitIndex)
+  const effResPen = x.getValue(StatKey.EFFECT_RES_PEN, hitIndex)
+  const chance = Math.min(1, hit.dotBaseChance * (1 + ehr) * (1 - enemyEffectRes + effResPen))
+  const split = hit.dotSplit ?? 0
+  const stacks = hit.dotStacks ?? 1
+  return split ? (1 + split * chance * (stacks - 1)) / (1 + split * (stacks - 1)) : chance
+}
 
 /**
  * A hit's CRIT Rate (capped at 1) and CRIT DMG exactly as Fribbels reads them while pricing it (damageCalculator.ts

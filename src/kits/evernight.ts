@@ -48,14 +48,18 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   summon). When Evernight or Evey uses an ability, that unit consumes 5% of its own current HP (`PointB1_Aura` on her,
  *   `PointB1_Servant` on Evey: OnBeforeSkillUse of the modifier's owner), and both get CRIT DMG +15% for 2 turns (`A2_MODIFIER`).
  * - A4 (Rouse the Flame, Lull the Light): battle start (first wave) +70 energy, +1 Memoria; when Evernight or any ally memosprite
- *   uses an ability (OnListenBeforeSkillUse of her or `ServantEntityList`), +5 energy and +1 Memoria for her.
+ *   uses an ability (OnListenBeforeSkillUse of her or `ServantEntityList`), +5 energy and +1 Memoria for her. Read from
+ *   `actionStarted`: a memosprite's out-of-turn ability goes through `Battle.performAction` too (an inserted action), so it starts
+ *   an action and is seen (framework review EV #22: no separate ability-use event needed).
  * - A6 (Kindle the Morn, Drop the Rain): while the Skill buff lasts, every ally memosprite's CRIT DMG +5% / 15% / 50% / 65% with 1 /
  *   2 / 3 / 4+ Remembrance characters alive in the team, counted when the buff is applied (config `SetDynamicValueByCharacterCount`
  *   `ByAvatarBaseType Memory`, AliveOnly, memosprites excluded).
  * - E1: ally memosprites' DMG x1.5 / 1.3 / 1.25 / 1.2 by 1 / 2 / 3 / 4+ enemies (Fribbels' `e1FinalDmg`, by the request's enemy count).
  *   E2: CRIT DMG +40% for both (`e2CdBuff`), +2 to every Memoria gain, +2 Darkest Riddle Charges per Ultimate. E4: ally memosprites'
- *   Weakness Break Efficiency +25% (`e4Buffs`), Evey +25% more (injected on Evey's hits). E6: all allies' RES PEN +20% (`e6ResPen`);
- *   after a Dream, 30% of the Memoria it consumed comes back (rounded down: UNVERIFIED rounding, the config's operator is unnamed).
+ *   Weakness Break Efficiency +25%, Evey +25% more (data: `StanceBreakAddedRatio` 0.25 on every ally servant, 0.5 on Evey): Fribbels'
+ *   `e4Buffs` gives the memosprite entity 0.25 as her own and 0.25 as a teammate's (both run for her), so Evey's hits carry 0.5 through
+ *   the hit's own Break Efficiency (`HitResult.breakEfficiency`, framework review EV #26); her own hits none. E6: all allies' RES PEN +20% (`e6ResPen`);
+ *   after a Dream, 30% of the Memoria it consumed comes back (rounded down: the call's hash is the game hash of `floor`, framework review EV #11).
  *
  * Memoria per action (E0, every trace): Basic ATK +3 (A2's cost +2, A4 +1); Skill +7 (A2 +2, A4 +1, its 10% cost +2, +2), +19 in
  * Darkest Riddle, which always readies a Dream; Ultimate +3; Evey's memosprite skill +4 (A2 +2, A4 +1, +1 after); Dream: +3 before it
@@ -71,7 +75,12 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   An Evey defeated by HP takes nothing with it. A summon with 16 or more readies the Dream at once (`InsertControl`).
  * - "Acts at once" is an advance to the front (`SetActionDelay 0`), as for the Trailblazer's Mem; reached during Evey's own action it
  *   acts again right after (`ModifyCurrentSkillDelayCost -1`). The Dream needs Evernight and Evey free of Crowd Control (the
- *   `TriggerNormal` mapping falls back to the memosprite skill): read from `Battle.isImprisoned` (the Monte Carlo `ally-cc` only).
+ *   `TriggerNormal` mapping falls back to the memosprite skill); both are then immune (below), so no check is made.
+ * - Crowd Control (data; framework review EV #13): Evey is always immune (`InsertControl` `EnduranceLogicOnly`, "immune to Crowd Control
+ *   debuffs"); Evernight is immune while she holds 16 or more Memoria (`Passive_Endurance_Control` adds `Passive_Endurance`, entering
+ *   the range also dispels her `STAT_CTRL` / `DisableAction` debuffs, silently) and in Darkest Riddle (`UltraMode`, `EnduranceLogicOnly`,
+ *   no dispel). Built with `Battle.setCrowdControlImmunity` and `Battle.removeEnemyCrowdControl`; only the Monte Carlo's Imprisonment
+ *   draw (`--random-draw ally-cc`) lands Crowd Control on allies.
  * - The Ultimate's hit is the servant's `TriggerAbility` inside her action, not an ability use of Evey's: no A2 or A4 for Evey.
  * - The Talent's and A2's buffs are per unit (the config adds them to Evernight and Evey separately). Fribbels has one switch each for
  *   both entities, so the switches follow the unit that deals the hit: an Evey summoned by the Ultimate has neither for that hit.
@@ -95,10 +104,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - EV-10: A4's +5 energy on her own Ultimate is kept (given after the 240 are paid: energy 10 after an Ultimate at 0% ERR, not 5).
  *
  * NOT MODELLED:
- * - Crowd Control immunity (Evey always; Evernight in Darkest Riddle or at 16+ Memoria) and the dispel: the engine has no CC-immunity
- *   primitive; enemy Imprisonment of allies exists only in the Monte Carlo `ally-cc` option.
  * - Memoria from HP lost to DoT ticks or other damage outside an enemy attack (the engine's DoT ticks are chance-weighted with no
- *   per-target event); a hit fully absorbed by a shield still counts (`allyHit` damage is before shields).
+ *   per-target event). A hit a shield takes whole does not trigger the Talent (`allyHit.lost`, review fixes 2026-12-11: EV #7); in
+ *   the expected-value run a shield that takes part of the expected hit still lets it trigger at the hit's full chance.
  * - The Skill's level (its CRIT DMG share is Fribbels' dynamic conversion at the maximum level; a run warns below it).
  * - Evey's target choice ("Evernight's last target"): the battle's primary target.
  * - Evey's Max HP is fixed at the summon (50% of her out-of-combat Max HP); in-battle Max HP buffs on Evernight do not follow.
@@ -156,12 +164,13 @@ const A2_CRIT_DMG = 0.15
 /** Talent CRIT DMG at the maximum level for E0 (Lv10); E5 Lv12 0.66. */
 const TALENT_CRIT_DMG = { e0: 0.6, e5: 0.66 }
 const E2_CRIT_DMG = 0.4
-const E4_EVEY_BREAK_EFFICIENCY = 0.25
 /** A6 by the number of Remembrance characters (0, 1, 2, 3, 4+): PointB3 [0.05, 0.15, 0.5, 0.65]. */
 const A6_CRIT_DMG = [0, 0.05, 0.15, 0.5, 0.65] as const
 
 const TOUGHNESS_BASIC = 30
 const TOUGHNESS_MEMO_SKILL = 30
+/** In-game hits (`HitPart.hitSplit`: the opt-in Monte Carlo crit draw only; review fixes 2026-12-11, from the ability data's HitSplitRatio in `Servant_EvernightServant_00_Skill01_Phase02`): Evey's memosprite skill 0.1 x 5 then 0.5. */
+const MEMO_SKILL_SPLIT = [0.1, 0.1, 0.1, 0.1, 0.1, 0.5] as const
 const TOUGHNESS_ULT = 90
 const TOUGHNESS_DREAM_PRIMARY = 90
 const TOUGHNESS_DREAM_OTHER = 60
@@ -224,6 +233,9 @@ export const Evernight: Kit = {
     let dreamReady = false
     let riddle = false
     let charges = 0
+    // Crowd Control immunity (header): Evey always, Evernight at 16+ Memoria or in Darkest Riddle.
+    battle.setCrowdControlImmunity(evey, 'evernight.evey', true)
+    battle.setCrowdControlImmunity(me, 'evernight.endurance', () => riddle || memoria >= DREAM_THRESHOLD - EPSILON)
     /** A6's value in the Skill buff now up (snapshot at its application). */
     let a6Value = 0
     /** The Memoria a Dream consumed, for the SPD buff when Evey leaves (0 for any other leaving). */
@@ -250,6 +262,8 @@ export const Evernight: Kit = {
     const gainMemoria = (amount: number, chance = 1) => {
       if (!standing() || !(chance > 0)) return
       memoria += (amount + (e >= 2 ? E2_EXTRA_MEMORIA : 0)) * chance
+      // Entering 16+ Memoria dispels her Crowd Control (`Passive_Endurance_Control` OnEnterRange / OnChange); she is immune from then on.
+      if (memoria >= DREAM_THRESHOLD - EPSILON) battle.removeEnemyCrowdControl(me)
       checkThreshold()
     }
 
@@ -272,9 +286,11 @@ export const Evernight: Kit = {
       if (unit === me || (unit === evey && onField())) talentTrigger()
     })
 
-    // A received enemy attack: once per target hit, at the chance it hit that target at all.
-    timeline.bus.on('allyHit', ({ unit, hits, damage, targeted }) => {
-      if ((unit !== me && unit !== evey) || !(damage > 0)) return
+    // A received enemy attack: once per target hit, at the chance it hit that target at all. Only when it cost HP (`lost`, after
+    // shields): a hit a shield takes whole is no HP lost (framework review EV #7; the Talent listens to `OnHPChange` with a loss).
+    // The expected-value hit is one amount: a shield that takes part of it still lets the Talent trigger at the hit's full chance.
+    timeline.bus.on('allyHit', ({ unit, hits, damage, targeted, lost }) => {
+      if ((unit !== me && unit !== evey) || !(damage > 0) || !((lost ?? damage) > 0)) return
       talentTrigger(targeted ?? Math.min(1, hits))
     })
 
@@ -339,7 +355,7 @@ export const Evernight: Kit = {
     const memoSkill = () => {
       battle.performAction(evey, 'remembrance_whirling', 'skill', () => {
         const scaling = s.memoBase + Math.floor(memoria / 4 + EPSILON) * s.memoPer4
-        eveyAttack('MEMO_SKILL', [{ shape: 'single', scaling, hit: 0, toughness: TOUGHNESS_MEMO_SKILL }])
+        eveyAttack('MEMO_SKILL', [{ shape: 'single', scaling, hit: 0, toughness: TOUGHNESS_MEMO_SKILL, hitSplit: MEMO_SKILL_SPLIT }])
         party.gainEnergy(me, MEMO_SKILL_ENERGY)
         gainMemoria(MEMO_SKILL_MEMORIA)
       })
@@ -369,7 +385,7 @@ export const Evernight: Kit = {
 
     function eveyTurn(): void {
       if (!onField()) return
-      if (dreamReady && memoria >= DREAM_THRESHOLD - EPSILON && !battle.isImprisoned(me) && !battle.isImprisoned(evey)) dream()
+      if (dreamReady && memoria >= DREAM_THRESHOLD - EPSILON) dream()
       else memoSkill()
     }
 
@@ -489,9 +505,6 @@ export const Evernight: Kit = {
             ...(riddle ? levelBuff('VULNERABILITY', delta.ultVuln, 'team', 'Evernight Darkest Riddle vulnerability') : []),
             ...(eveyOn ? levelBuff('DMG_PERCENT', delta.memoTalentDmg, 'selfAndMemosprite', 'Evey Solitude, Drifting DMG') : []),
             ...a6Fix('selfAndMemosprite'),
-            ...(e >= 4 && dealer === 'evey'
-              ? [{ stat: 'BREAK_EFFICIENCY' as const, value: E4_EVEY_BREAK_EFFICIENCY, target: 'selfAndMemosprite' as const, label: 'Evernight E4 (Evey)' }]
-              : []),
           ],
         }
       },

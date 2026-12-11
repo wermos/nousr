@@ -41,9 +41,12 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   `TALENT_HEAL` hit 0.
  * - Technique (Mercy of a Fool): with the member's `technique` on (K31), 2 flowers when wave 1 is entered (`SkillMazeInLevel`
  *   `OnEnterBattle` `ByCompareWaveCount 1`, `LayerAddWhenStack 2`), so the Zone is deployed at battle entry (`insertAtBattleStart`).
- * - Traces: B1 Cleansing Revival (the Skill dispels 1 debuff from its target): NOT MODELLED. B2 Sanctified (`PointB2` [0.07, 93]): with
- *   the Zone up, every ally other than the attacker is also healed by 7% of his ATK + 93 per attack (`ModifierOwnerEntityAllTeammate`);
- *   followed (`levelsModelled.majorTraces` [2]). B3 Through the Valley (+70% chance to resist Crowd Control): NOT MODELLED.
+ * - Traces: B1 Cleansing Revival (the Skill, manual or automatic, dispels 1 debuff from its target first, `DispelStatus` LastAdded): an
+ *   enemy Crowd Control the target holds is removed (`Battle.removeEnemyCrowdControl`: the Monte Carlo's Imprisonment; the delay stays).
+ *   B2 Sanctified (`PointB2` [0.07, 93]): with the Zone up, every ally other than the attacker is also healed by 7% of his ATK + 93 per
+ *   attack (`ModifierOwnerEntityAllTeammate`). B3 Through the Valley (`M_Luocha_SkillTree03` `StackStatusResistance STAT_CTRL` 0.7):
+ *   his Crowd Control RES +70% (`Battle.addCrowdControlRes`, read by the Monte Carlo's Imprisonment roll). All three follow the member's
+ *   traces (`levelsModelled.majorTraces` [1, 2, 3]).
  * - E1: while the Zone is up all allies' ATK +20%: Fribbels' `fieldActive` switch (team ATK% from E1), given as the live Zone state as
  *   attacker and as teammate. E2: when the Skill (manual or automatic) heals an ally under 50% HP (`ByCompareHPRatio Less 0.5`), that heal
  *   has +30% Outgoing Healing (`Skill02_AddHealRatio`, removed after one heal); at 50% or more the ally gets a Shield of 18% of his ATK +
@@ -74,8 +77,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *
  * NOT MODELLED:
  * - E4 and above (E4's Weaken on enemies in the Zone needs an engine primitive for enemy DMG dealt; E6's RES reduction): the kit refuses.
- * - The Ultimate's buff removal on enemies (stage buffs are not dispellable objects in NouSR), B1's debuff dispel (an ally's Imprisonment
- *   under `--random-draw ally-cc` is not freed by his Skill), B3's Crowd Control resistance (the Imprisonment chance reads Effect RES only).
+ * - The Ultimate's buff removal on enemies (stage buffs are not dispellable objects in NouSR).
  * - Ties for the lowest HP ratio are broken by position (the game picks at random among them).
  * - An E2 Shield on a memosprite with no turns of its own never expires.
  */
@@ -86,6 +88,8 @@ const SKILL_ENERGY = 30
 const ULT_ENERGY = 5
 
 const TOUGHNESS_BASIC = 30
+/** In-game hits (`HitPart.hitSplit`: the opt-in Monte Carlo crit draw only; review fixes 2026-12-11, from the ability data's HitSplitRatio in `Skill01_Phase02`): Basic ATK 0.3 / 0.3 / 0.4. */
+const BASIC_SPLIT = [0.3, 0.3, 0.4] as const
 const TOUGHNESS_ULT = 60
 
 /** `Skill02[2]`: the automatic Skill fires for an ally at this HP ratio or lower. */
@@ -98,6 +102,8 @@ const FLOWERS_FOR_ZONE = 2
 const ZONE_TURNS = 2
 /** B2 Sanctified (`PointB2` ParamList). */
 const SANCTIFIED = { pct: 0.07, flat: 93 }
+/** B3 Through the Valley (`PointB3` [0.7]): his Crowd Control RES. */
+const B3_CC_RES = 0.7
 /** E2 (`AvatarRankConfig` 120302: [0.3, 0.18, 240, 2]). */
 const E2_HEAL_BOOST = 0.3
 const E2_SHIELD = { pct: 0.18, flat: 240 }
@@ -129,8 +135,8 @@ export const Luocha: Kit = {
   // AvatarConfigEnhanced has no buffed version of him (kit-text.mjs names none).
   abilityVersions: [0],
   // Basic ATK and Ultimate multiples scale by the table's ratio; the Skill and Talent heals take the level's percentage and flat value.
-  // B2 Sanctified is followed; B1 and B3 are not modelled at all, so a locked one warns.
-  levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent'], majorTraces: [2] },
+  // B1 (dispel) and B3 (Crowd Control RES) act only in the Monte Carlo's Imprisonment draw; B2 Sanctified in every run.
+  levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent'], majorTraces: [1, 2, 3] },
 
   create(battle: Battle, self: Member): KitInstance {
     const { timeline, party } = battle
@@ -154,6 +160,8 @@ export const Luocha: Kit = {
       zoneHeal: { pct: max.zoneHeal.pct * lv.ratio('talent', '120304', 1), flat: max.zoneHeal.flat * lv.ratio('talent', '120304', 3) },
     }
     const sanctified = lv.major(2)
+    const cleansing = lv.major(1)
+    if (lv.major(3)) battle.addCrowdControlRes(me, 'luocha.b3', B3_CC_RES)
 
     let flowers = 0
     let zonePending = false
@@ -166,7 +174,8 @@ export const Luocha: Kit = {
     const zoneUp = () => modifiers.has(me, ZONE_MODIFIER)
     const cooldownUp = () => modifiers.has(me, AUTO_COOLDOWN_MODIFIER)
     /** He cannot act: knocked down, or Imprisoned (the data's `STAT_CTRL` / `DisableAction` checks). */
-    const disabled = () => !alive(me) || battle.isImprisoned(me)
+    // Departed (Phainon's transformation, `Battle.setDeparted`): MuteEntityAction, so no insert either (READING DEP-1, review-fixes E1).
+    const disabled = () => !alive(me) || battle.isImprisoned(me) || battle.isDeparted(me)
 
     /** Every ally: the party's characters and the memosprites on the field (IN-GAME CHECK LU-5). */
     const allies = (): UnitId[] => battle.members.flatMap((m) => [m.key, ...battle.memospritesOf(m.key)]).filter(alive)
@@ -188,6 +197,8 @@ export const Luocha: Kit = {
 
     /** `Skill02_Phase02` on `target`: E2's branch, the heal, the energy, a flower when the Zone is down. Inside an action of his. */
     const skillEffect = (target: UnitId) => {
+      // B1 first (`PointB1` DispelStatus 1, LastAdded, on the target).
+      if (cleansing) battle.removeEnemyCrowdControl(target)
       const atk = battle.combatStats(me).ATK
       let m = healMultiplier('SKILL_HEAL', atk)
       if (e >= 2) {
@@ -296,6 +307,8 @@ export const Luocha: Kit = {
       if (actionDepth === 0) resolve()
     })
     timeline.bus.on('turnEnd', () => resolve())
+    // Departed: an automatic Skill triggered while he is away is dropped (READING DEP-1), the next HP loss checks again. His Zone insert
+    // cannot be pending then: his flowers come only from his own actions, which a departed unit does not take.
 
     timeline.bus.on('unitDowned', ({ unit }) => {
       if (unit !== me) return
@@ -330,7 +343,7 @@ export const Luocha: Kit = {
             battle.performAction(me, 'basic', 'basic', () => {
               battle.gainSkillPoints(1)
               party.gainEnergy(me, BASIC_ENERGY)
-              battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC }] })
+              battle.attack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'single', scaling: s.basic, hit: 0, toughness: TOUGHNESS_BASIC, hitSplit: BASIC_SPLIT }] })
             }),
         },
         skill: {

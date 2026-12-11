@@ -512,8 +512,11 @@ export interface BattleResult {
   warnings: RunWarning[]
   /** What each global passive did (`BattleSetup.globalPassives`), in setup order; absent when the battle has none. */
   globalPassives?: GlobalPassiveRecord[]
-  /** Enemy Crowd Control that landed on allies (the Monte Carlo option `random.allyCc`) and that Firewall blocked; absent when it is off. */
-  allyCrowdControl?: { landed: number, blocked: number }
+  /**
+   * Enemy Crowd Control on allies (the Monte Carlo option `random.allyCc`): landed, blocked by Firewall, resisted by a kit (immunity,
+   * debuff block, guard), and removed by a dispel after landing; absent when it is off.
+   */
+  allyCrowdControl?: { landed: number, blocked: number, resisted: number, dispelled: number }
 }
 
 /** An undecided "highest HP" tie that priced differently, kept once per (attacker, ability, hit, tied set). */
@@ -1252,6 +1255,17 @@ export class Battle {
    * action; `actionUsed` is emitted when it has fully resolved.
    */
   performAction(actor: string, action: string, kind: EngineEvents['actionUsed']['kind'], body: () => void): void {
+    // A departed unit takes no action (`setDeparted`, review-fixes E1): a kit that triggers one anyway is a bug, stopped before the body.
+    const departedHint = this.departedUnits.get(actor)
+    // A summon that stayed on the field acts in its own turn as its owner (Dan Heng PT's Souldragon with Phainon as the Bondmate).
+    const turnUnit = this.timeline.activeTurn?.unit
+    const stayedSummon = turnUnit !== undefined && turnUnit !== actor && this.isSummon(turnUnit) && this.ownerOf(turnUnit) === actor && !this.departedUnits.has(turnUnit)
+    if (departedHint !== undefined && !stayedSummon) {
+      throw new Error(
+        `${actor} used "${action}" while it has departed the field (departed units take no action, inserted ones included)` +
+          (departedHint === '' ? '' : `: ${departedHint}`),
+      )
+    }
     const outer = this.current
     const outerFrame = this.useFrame
     const serial = ++this.actionSerial
@@ -1633,6 +1647,8 @@ export class Battle {
   allyImprisonments = 0
   /** How many enemy Crowd Controls on allies a global passive blocked (Firewall). */
   allyCrowdControlBlocked = 0
+  /** How many enemy Crowd Controls held by allies a dispel removed (`removeEnemyCrowdControl`: Firewall, a kit's dispel). */
+  allyCrowdControlDispelled = 0
 
   /** Allies holding an enemy Crowd Control now (today the drawn Imprisonment, `imprisonAlly`). */
   enemyCrowdControlled(): UnitId[] {
@@ -1640,11 +1656,18 @@ export class Battle {
   }
 
   /**
-   * Removes the enemy Crowd Control `ally` holds (a cleanse; Firewall under READING FW-C). An Imprisoned ally keeps the action delay
-   * it took and gets back its next turn and its Ultimate. Returns whether there was one.
+   * Removes the enemy Crowd Control `ally` holds (a cleanse: Firewall under READING FW-C, or a kit's dispel of an ally's debuff). An
+   * Imprisoned ally keeps the action delay it took and gets back its next turn and its Ultimate (seen for Firewall, framework recording
+   * 2026-12-09, GP3; a kit's dispel removes the same modifier, so the same rule). Returns whether there was one.
+   *
+   * A kit's "dispels 1 debuff" (`DispelStatus` Count 1, Order LastAdded: Lynx's Ultimate, Luocha's B1, Gallagher's E2) calls this: the
+   * Imprisonment is the only enemy debuff on an ally the engine keeps as an object (enemy DoTs on allies are priced, not held), so it is
+   * taken as the newest one (DESIGN.md "Ally Crowd Control").
    */
   removeEnemyCrowdControl(ally: UnitId): boolean {
-    return this.imprisonedAllies.delete(ally)
+    const had = this.imprisonedAllies.delete(ally)
+    if (had) this.allyCrowdControlDispelled++
+    return had
   }
 
   /** Crowd-control guards by ally, in the order they were added (`addCrowdControlGuard`). */
@@ -1664,7 +1687,7 @@ export class Battle {
     guards.set(id, resists)
   }
 
-  /** How many enemy crowd-control debuffs a guard resisted in this battle (`addCrowdControlGuard`). */
+  /** How many enemy crowd-control debuffs a guard, an immunity or a debuff block resisted in this battle. */
   allyCrowdControlResisted = 0
 
   private resistsCrowdControl(ally: UnitId): boolean {
@@ -1677,23 +1700,147 @@ export class Battle {
     return false
   }
 
+  /** Crowd Control RES sources by ally (`addCrowdControlRes`). */
+  private readonly crowdControlRes = new Map<UnitId, Map<string, () => number>>()
+
+  /**
+   * A Crowd Control RES source on `ally` (local fork 2026-12-11, framework job review-fixes; the game's `StackStatusResistance` with
+   * `STAT_CTRL`: Lynx's Exploration Techniques +35%, Luocha's Through the Valley +70%). Separate from Effect RES: an enemy Crowd Control
+   * debuff lands at base x (1 + Effect Hit Rate) x (1 - Effect RES) x (1 - Crowd Control RES), the sources summed (each `StackStatusResistance`
+   * adds to the one property; the product form is READING CC-1, IN-GAME CHECK CC-1). `value` is read at the roll (a number or a live
+   * value); `undefined` removes the source. A value outside [0, 1] stops the run when it is read (fail fast).
+   */
+  addCrowdControlRes(ally: UnitId, id: string, value: number | (() => number) | undefined): void {
+    let sources = this.crowdControlRes.get(ally)
+    if (value === undefined) {
+      sources?.delete(id)
+      return
+    }
+    if (sources === undefined) this.crowdControlRes.set(ally, (sources = new Map()))
+    sources.set(id, typeof value === 'number' ? () => value : value)
+  }
+
+  /** `ally`'s Crowd Control RES now: the sum of its sources (`addCrowdControlRes`). */
+  crowdControlResOf(ally: UnitId): number {
+    let sum = 0
+    for (const [id, value] of this.crowdControlRes.get(ally) ?? []) {
+      const v = value()
+      if (!(v >= 0 && v <= 1)) throw new Error(`Crowd Control RES source "${id}" on ${ally} is ${v}; it must be between 0 and 1`)
+      sum += v
+    }
+    return sum
+  }
+
+  /** Crowd Control immunities by ally (`setCrowdControlImmunity`). */
+  private readonly crowdControlImmunity = new Map<UnitId, Map<string, () => boolean>>()
+
+  /**
+   * A kit's immunity of `ally` to enemies' Crowd Control (local fork 2026-12-11; the game's `EnduranceLogicOnly` / ImmuneCTRL flags:
+   * Evey always, Evernight at 16 or more Memoria and in Darkest Riddle). `immune` is a flag or a live condition read when a Crowd
+   * Control would land; `undefined` clears it. An immune ally holds none: the landed roll is resisted (`allyCrowdControlResisted`) and
+   * no debuff block or guard is spent. Immunity does not remove one already held (a kit dispels it: `removeEnemyCrowdControl`).
+   */
+  setCrowdControlImmunity(ally: UnitId, id: string, immune: boolean | (() => boolean) | undefined): void {
+    let flags = this.crowdControlImmunity.get(ally)
+    if (immune === undefined) {
+      flags?.delete(id)
+      return
+    }
+    if (flags === undefined) this.crowdControlImmunity.set(ally, (flags = new Map()))
+    flags.set(id, typeof immune === 'boolean' ? () => immune : immune)
+  }
+
+  /** True while a kit makes `ally` immune to enemies' Crowd Control (`setCrowdControlImmunity`). */
+  isCrowdControlImmune(ally: UnitId): boolean {
+    for (const immune of this.crowdControlImmunity.get(ally)?.values() ?? []) if (immune()) return true
+    return false
+  }
+
+  /** Debuff blocks by ally, in the order they were set (`setDebuffBlock`): how many debuffs each still resists. */
+  private readonly debuffBlocks = new Map<UnitId, Map<string, number>>()
+
+  /**
+   * A kit's debuff block on `ally`: it resists the next `count` debuffs that would land, one each (local fork 2026-12-11; the game's
+   * `ImmuneDebuff` modifier removed `OnImmuneDebuff`: Lynx's E2 on the Survival Response holder, 1). Setting it again replaces the count;
+   * 0 or `undefined` removes it. Asked after a landed roll, before the kit guards (`addCrowdControlGuard`), in the order the blocks were
+   * set; the debuffs the engine lands on allies are its enemy Crowd Control (READING CC-2: the block is spent only by a debuff whose roll
+   * landed, as Aventurine's guard, IN-GAME CHECK AV-6 / CC-2).
+   */
+  setDebuffBlock(ally: UnitId, id: string, count: number | undefined): void {
+    if (count !== undefined && !(Number.isInteger(count) && count >= 0)) throw new Error(`Debuff block "${id}" on ${ally}: count ${count} is not a whole number of 0 or more`)
+    let blocks = this.debuffBlocks.get(ally)
+    if (count === undefined || count === 0) {
+      blocks?.delete(id)
+      return
+    }
+    if (blocks === undefined) this.debuffBlocks.set(ally, (blocks = new Map()))
+    blocks.set(id, count)
+  }
+
+  /** How many debuffs the block `id` on `ally` still resists (0 when it has none). */
+  debuffBlocksLeft(ally: UnitId, id: string): number {
+    return this.debuffBlocks.get(ally)?.get(id) ?? 0
+  }
+
+  /** Spends one debuff block of `ally`, the first set; false when it has none. */
+  private spendDebuffBlock(ally: UnitId): boolean {
+    const blocks = this.debuffBlocks.get(ally)
+    if (blocks === undefined) return false
+    for (const [id, left] of blocks) {
+      if (left <= 1) blocks.delete(id)
+      else blocks.set(id, left - 1)
+      return true
+    }
+    return false
+  }
+
   /** True while `unit` (a character or a memosprite) is Imprisoned by an enemy (`imprisonAlly`). */
   isImprisoned(unit: UnitId): boolean {
     return this.imprisonedAllies.has(unit)
   }
 
+  /** Allies that have departed the field (`setDeparted`), with the hint the error names when one acts anyway. */
+  private readonly departedUnits = new Map<UnitId, string>()
+
+  /**
+   * Marks an ally (a character or a memosprite) as departed from the field, or back on it (local fork, review-fixes 2026-12-11, E1).
+   * The game's `AttachEntityDeparted` with the config group `MuteEntityAction` (Phainon's transformation,
+   * `MAvatar_Phainon_00_Ultra_TeamStealth`; GameCoreConstValue `DepartedConfigGroups.MuteEntityAction` = { HideEntity, MuteEntityAction }):
+   * a departed unit takes no action, inserted ones included. A kit whose abilities run outside its own turn (an automatic Skill, a
+   * Follow-Up ATK on a trigger) checks `isDeparted` and drops the trigger (READING DEP-1: dropped, not queued until the unit returns;
+   * IN-GAME CHECK DEP-1); an insert the data makes wait (`DisableActionInsertMark`, Luocha's Zone) waits for `allyDeparted` with
+   * `departed: false`. `performAction` stops the run when a departed unit acts anyway, naming `hint` (what to guard), so a kit that misses
+   * the check fails before the action rather than after it. Emits `allyDeparted` when the state changes.
+   */
+  setDeparted(unit: UnitId, departed: boolean, hint = ''): void {
+    if (departed === this.departedUnits.has(unit)) {
+      if (departed) this.departedUnits.set(unit, hint)
+      return
+    }
+    if (departed) this.departedUnits.set(unit, hint)
+    else this.departedUnits.delete(unit)
+    this.timeline.bus.emit('allyDeparted', { unit, departed, at: this.timeline.now })
+  }
+
+  /** Whether an ally (a character or a memosprite) has departed the field (see `setDeparted`). */
+  isDeparted(unit: UnitId): boolean {
+    return this.departedUnits.has(unit)
+  }
+
   /**
    * An enemy attack's Imprisonment roll on an ally it hit `hits` times (`EnemyAttack.allyImprison`, the game's MCommon_Confine; framework
-   * ledger 162). Each roll lands at min(1, chance x (1 + the enemy's Effect Hit Rate) x (1 - the ally's Effect RES)); a memosprite counts
-   * Effect RES 0 (its own is not priced). The game adds it only to a target not already holding one from that caster: here, not to an ally
-   * Imprisoned by anyone. A landed one delays the ally by `delay` of a full gauge at once (ModifyActionDelay AddNormalizedValue), bars its
-   * Ultimate (AttachSkillTypeDisable Ultra) and takes its next turn (DisableAction until ModifierPhase1End of that turn). Not modelled: a
-   * dispel before that turn (the Elation Instant's STAT_CTRL dispel; IN-GAME CHECK FV2), after which only the delay would stay.
+   * ledger 162). Each roll lands at min(1, chance x (1 + the enemy's Effect Hit Rate) x (1 - the ally's Effect RES) x (1 - its Crowd
+   * Control RES)); a memosprite counts Effect RES 0 (its own is not priced) and its own Crowd Control RES sources. The game adds it only
+   * to a target not already holding one from that caster: here, not to an ally Imprisoned by anyone. A landed one is then stopped, in
+   * this order, by Firewall (blocked), a kit's immunity, a debuff block, a kit's guard (resisted); else it delays the ally by `delay` of
+   * a full gauge at once (ModifyActionDelay AddNormalizedValue), bars its Ultimate (AttachSkillTypeDisable Ultra) and takes its next turn
+   * (DisableAction until ModifierPhase1End of that turn). A dispel before that turn (`removeEnemyCrowdControl`: Firewall, Lynx's
+   * Ultimate, Luocha's B1, Gallagher's E2, Evernight at 16 Memoria) gives the turn back; the delay stays.
    */
   private imprisonAlly(ally: UnitId, imprison: NonNullable<EnemyAttack['allyImprison']>, hits: number): void {
     if (this.random === undefined || !(hits > 0) || this.imprisonedAllies.has(ally)) return
     const res = this.members.some((m) => m.key === ally) ? this.combatStats(ally).RES : 0
-    const p = Math.min(1, imprison.chance * (1 + imprison.effectHitRate) * Math.max(0, 1 - res))
+    const p = Math.min(1, imprison.chance * (1 + imprison.effectHitRate) * Math.max(0, 1 - res) * (1 - this.crowdControlResOf(ally)))
     if (!(p > 0)) return
     const landed = 1 - (1 - p) ** (hits * imprison.rolls)
     if (!(this.random.uniform() < landed)) return
@@ -1702,6 +1849,11 @@ export class Battle {
     // acct-integration, 2026-12-11; the game's order of the two is not seen: Aventurine's IN-GAME CHECK list).
     if (this.globalPassives?.blocks(ally) === true) {
       this.allyCrowdControlBlocked++
+      return
+    }
+    // A kit's immunity costs nothing; a debuff block is spent before a guard's cooldown (both answer the game's OnImmuneDebuff).
+    if (this.isCrowdControlImmune(ally) || this.spendDebuffBlock(ally)) {
+      this.allyCrowdControlResisted++
       return
     }
     // A landed one is resisted by a crowd-control guard of the ally (`addCrowdControlGuard`: Aventurine's Fortified Wager). A resisted
@@ -1942,8 +2094,8 @@ export class Battle {
     const booked = [...ids, ...[...multiples.keys(), ...toughness.keys()].filter((e, i, all) => !ids.includes(e) && all.indexOf(e) === i)]
     for (const enemy of booked) {
       const byHit = multiples.get(enemy)
-      const base = toughness.get(enemy)
-      if (byHit === undefined && base === undefined) continue
+      const byPartHit = toughness.get(enemy)
+      if (byHit === undefined && byPartHit === undefined) continue
       // The kernel's state for this enemy as it is when the attack lands: a hit that breaks the enemy is
       // priced as against an enemy that is not yet broken, like every other hit of the same attack.
       const { result } = priced(enemy)
@@ -1973,9 +2125,23 @@ export class Battle {
         const elationHit = [...byHit.keys()].some((i) => hits[i]?.elation === true)
         this.recordDamage(attacker, enemy, spec.ability, scaling, damage, 1 - missChance(enemy), undefined, elation, elationHit)
       }
-      if (base !== undefined && base > 0) {
-        // Weakness Break Efficiency raises what the attack removes (K7). Toughness vulnerability is not modelled.
-        const removed = base * (1 + (result.stats.breakEfficiency ?? 0))
+      // Weakness Break Efficiency raises what the attack removes (K7), each part's by the Break Efficiency of the entity dealing its kernel
+      // hit (`HitResult.breakEfficiency`: a memosprite's own for its hits, framework review EV #26), else the attacker's (`stats`).
+      // Toughness vulnerability is not modelled.
+      // Summed per Break Efficiency in the parts' order, so an attack whose hits share one value removes exactly base x (1 + it).
+      let base = 0
+      let removed = 0
+      if (byPartHit !== undefined) {
+        const own = this.hitsOfOrUndefined(spec.ability, result)
+        const byFactor = new Map<number, number>()
+        for (const [hit, amount] of byPartHit) {
+          base += amount
+          const factor = 1 + (own?.[hit]?.breakEfficiency ?? result.stats.breakEfficiency ?? 0)
+          byFactor.set(factor, (byFactor.get(factor) ?? 0) + amount)
+        }
+        for (const [factor, amount] of byFactor) removed += amount * factor
+      }
+      if (base > 0) {
         const layers = this.enemies.has(enemy) ? this.enemies.toughnessLayersLeft(enemy) : 0
         const broke = this.enemies.reduceToughness(enemy, removed)
         // Every layer emptied before the last is its own countdown and Break DMG (with carry-over one attack can empty several).
@@ -1990,15 +2156,17 @@ export class Battle {
   }
 
   /**
-   * Per enemy, the base toughness (internal units, before Weakness Break Efficiency) the attack's parts remove.
+   * Per enemy, the base toughness (internal units, before Weakness Break Efficiency) each part removes, with the part's kernel hit
+   * (`HitPart.hit`), in the parts' order.
    * A part removes toughness only from an enemy weak to the attacker's element, unless it ignores weakness;
    * with `weaknesses: 'all'` every element is a weakness (S5). A Weakness applied at a chance (`weaknessChance`, an implant)
    * removes that share of the part's toughness. An enemy no part touches has no entry.
    */
-  private toughnessByEnemy(attacker: Member, parts: readonly HitPart[], bounceHits?: ReadonlyMap<HitPart, ReadonlyMap<UnitId, number>>): Map<UnitId, number> {
-    const out = new Map<UnitId, number>()
+  private toughnessByEnemy(attacker: Member, parts: readonly HitPart[], bounceHits?: ReadonlyMap<HitPart, ReadonlyMap<UnitId, number>>): Map<UnitId, Array<[number, number]>> {
+    const out = new Map<UnitId, Array<[number, number]>>()
     const ids = this.enemies.ids
     let ignores = false
+    let hit = 0
     const add = (enemy: UnitId, amount: number | undefined) => {
       if (amount === undefined) return
       if (!(amount >= 0)) throw new Error(`${attacker.key} has a part with negative toughness ${amount}`)
@@ -2006,10 +2174,13 @@ export class Battle {
       // An applied Weakness (an implant) counts at the chance it is there (`weaknessChance`).
       const weak = ignores ? 1 : this.weaknessChance(enemy, attacker.kit.element)
       if (weak === 0) return
-      out.set(enemy, (out.get(enemy) ?? 0) + amount * weak)
+      let list = out.get(enemy)
+      if (list === undefined) out.set(enemy, (list = []))
+      list.push([hit, amount * weak])
     }
     for (const part of parts) {
       ignores = part.ignoresWeakness === true
+      hit = part.hit
       switch (part.shape) {
         case 'single':
           add(this.onFieldOrPrimary(part.target ?? this.primary), part.toughness)
@@ -2047,6 +2218,11 @@ export class Battle {
     elationShare = 0,
     elationHit = false,
   ): void {
+    // Fail fast (user, 2026-12-08; framework ledger 112): a negative or non-finite amount booked as damage is a bug upstream (a kit's
+    // injection, a kernel price), never "less damage". It would lower the member's and the run's totals silently (review-fixes E2).
+    if (!Number.isFinite(damage) || damage < 0) {
+      throw new Error(`${attacker.key}'s ${ability} damage on ${enemy} is ${damage}; damage must be a finite number of 0 or more`)
+    }
     // `enemyHpChanged` (HP-threshold effects): only for an enemy whose profile has HP.
     const hpBefore = this.enemies.specOf(this.enemies.hpHolder(enemy)).profile.hp === undefined ? undefined : this.enemies.hp(enemy)
     this.enemies.takeDamage(enemy, damage, elationShare, { unit: attacker.key, memosprite: ability.startsWith('MEMO_') || this.attackSpecInProgress?.dealtBy !== undefined })
@@ -2108,6 +2284,8 @@ export class Battle {
    * `attackResolved`, no action record, and its `damageDealt` carries `kind: 'DOT'` so that what reacts to an enemy being hit skips
    * it. It never crits (the kernel's DoT price has no CRIT). Inside an action its damage is credited to that action like any other
    * (K35); at an enemy's turn start (the usual case) it is unattributed. A defeated or unknown enemy takes nothing. Returns the damage.
+   * The kernel's landing factor (`HitResult.dotLanding`) is divided out, state by state (K22): the debuff that ticks has landed
+   * (framework review JQ #7; DESIGN.md "Damage over time on enemies").
    */
   dealDot(spec: { attacker: string, enemy: UnitId, scaling: number, hit?: number }): number {
     const attacker = this.member(spec.attacker)
@@ -2117,7 +2295,16 @@ export class Battle {
     }
     if (!this.enemies.has(spec.enemy) || spec.scaling === 0) return 0
     const index = spec.hit ?? 0
-    const damage = this.damagePerUnitScaling(attacker, 'DOT', index, this.abilityHits(attacker, 'DOT', spec.enemy)) * spec.scaling
+    let perUnit = 0
+    for (const world of this.kernelWorlds(attacker, spec.enemy)) {
+      const hits = this.hitsOf(attacker, 'DOT', world.result)
+      const landing = hits[index]?.dotLanding ?? 1
+      if (!(landing > 0 && landing <= 1)) {
+        throw new Error(`${spec.attacker}'s DOT hit ${index} has a landing factor of ${landing} from the kernel; it must be above 0 and at most 1`)
+      }
+      perUnit += world.weight * this.damagePerUnitScaling(attacker, 'DOT', index, hits) / landing
+    }
+    const damage = perUnit * spec.scaling
     this.recordDamage(attacker, spec.enemy, 'DOT', spec.scaling, damage, 1, 'DOT')
     return damage
   }
@@ -2350,7 +2537,7 @@ export class Battle {
       ...(stage !== undefined && { stage: this.stageResult(stage) }),
       warnings: [...this.tieWarnings(), ...this.kitWarnings.values()],
       ...(this.globalPassives === undefined ? {} : { globalPassives: this.globalPassives.records.map((r) => ({ ...r, events: r.events.map((e) => ({ ...e, units: [...e.units] })) })) }),
-      ...(this.setup.random?.allyCc === true && this.random !== undefined ? { allyCrowdControl: { landed: this.allyImprisonments, blocked: this.allyCrowdControlBlocked } } : {}),
+      ...(this.setup.random?.allyCc === true && this.random !== undefined ? { allyCrowdControl: { landed: this.allyImprisonments, blocked: this.allyCrowdControlBlocked, resisted: this.allyCrowdControlResisted, dispelled: this.allyCrowdControlDispelled } } : {}),
     }
   }
 
@@ -2803,6 +2990,11 @@ export class Battle {
     }
   }
 
+  /** The kernel's hits for `ability`, or undefined when it has none (a part's toughness then reads the attacker's `stats`). */
+  private hitsOfOrUndefined(ability: string, result: DamageResult): readonly HitResult[] | undefined {
+    return result.hits[ability]
+  }
+
   private hitsOf(attacker: Member, ability: string, result: DamageResult): HitResult[] {
     const hits = result.hits[ability]
     if (hits === undefined) {
@@ -2996,7 +3188,15 @@ function mixResults(parts: ReadonlyArray<readonly [DamageResult, number]>): Dama
       const rate = mean((r) => r.hits[ability]?.[i]?.crit?.rate)
       const dmg = mean((r) => r.hits[ability]?.[i]?.crit?.dmg)
       const crit = rate !== undefined && dmg !== undefined ? { rate, dmg } : undefined
-      return { damage: d, ...(output !== undefined && { output }), ...(scaling !== undefined && { scaling }), ...(elation && { elation: true as const }), ...(crit && { crit }) }
+      const breakEfficiency = mean((r) => r.hits[ability]?.[i]?.breakEfficiency)
+      return {
+        damage: d,
+        ...(output !== undefined && { output }),
+        ...(scaling !== undefined && { scaling }),
+        ...(elation && { elation: true as const }),
+        ...(crit && { crit }),
+        ...(breakEfficiency !== undefined && { breakEfficiency }),
+      }
     })
   }
   const stats = { ...parts[0]![0].stats }

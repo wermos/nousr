@@ -21,6 +21,10 @@ import type { LightConeModule } from './equipment'
  *   text's 60% to 90% base chance (before Effect Hit Rate and the enemy's Effect RES) is read as landing.
  * - Fribbels' `targetEnsnared` (DEF_PEN for the full team, its default on) is given live: on for every hit of the wearer's (the config
  *   applies it `OnBeforeHit`, so the hit that Ensnares already gets the reduction), and for a teammate's hit on an enemy that holds it.
+ *   An Ensnare held only by chance (a random-target hit) is priced chance-weighted for a teammate too: `teammateState` is read in each
+ *   debuff state (K22), where the presence is exactly 0 or 1 (framework review PE #14 is already met; test "a random hit on 1 of 2").
+ * - IN-GAME CHECK PE-C6: the wearer's Technique hit (Pela's Maze hit at battle entry) is read as Ensnaring too (`damageDealt` fires for
+ *   it); whether `OnBeforeHit` fires for a Maze hit is not in the data (framework review PE #15).
  * - Registered for hits no character makes (`Battle.registerEnemyDebuffs`: Aha's Let There Be Laughter): its DEF reduction at its chance.
  *
  * Ensnare carries the game's `STAT_DefenceDown` behaviour flag (`ModifierSpec.flags`, friend-gear; added on acct-integration

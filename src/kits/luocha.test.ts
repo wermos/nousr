@@ -364,6 +364,21 @@ describe('Luocha: the automatic Skill', () => {
     expect(battle.timeline.modifiers.has('lc', AUTO_COOLDOWN_MODIFIER)).toBe(true)
   })
 
+  it('departed (Phainon\'s transformation): an HP loss to 50% does not fire it, no cooldown; back on the field the next HP loss does (DEP-1)', () => {
+    const { battle, healed, log, q } = setup()
+    battle.setDeparted('lc', true)
+    hurt(battle, 'a', 5000)
+    expect(healed).toEqual([])
+    expect(log).not.toContain('lc:auto_skill')
+    expect(q('auto_skill_ready')).toBe(true)
+    // Dropped, not queued: coming back does not fire it by itself.
+    battle.setDeparted('lc', false)
+    expect(log).not.toContain('lc:auto_skill')
+    hurt(battle, 'a', 1)
+    expect(log).toContain('lc:auto_skill')
+    expect(amounts(healed, 'a')).toEqual([expect.closeTo(3120, 6)])
+  })
+
   it('heals the ally with the lowest HP ratio, not the one that lost HP', () => {
     const { battle, healed } = setup()
     // b at 45% first would trigger; block with the cooldown, then move it.
@@ -440,6 +455,19 @@ describe('Luocha: E2', () => {
     expect(battle.party.shieldOf('b', E2_SHIELD_KEY)).toBeCloseTo(780, 9)
     expect(battle.timeline.modifiers.get('b', E2_SHIELD_KEY)?.turnsLeft).toBe(2)
     battle.timeline.modifiers.remove('b', E2_SHIELD_KEY)
+    expect(battle.party.shieldOf('b', E2_SHIELD_KEY)).toBe(0)
+  })
+
+  it('the threshold is strict (`ByCompareHPRatio Less 0.5`): at exactly 50% HP a Shield, no heal boost; at 49.99% the boost (framework review LU #21)', () => {
+    const { battle, act, healed } = setup({ eidolon: 2 })
+    battle.timeline.modifiers.apply({ id: AUTO_COOLDOWN_MODIFIER, target: 'lc', source: 'lc' })
+    hurt(battle, 'a', HP / 2)
+    act.skill!.use('a')
+    expect(amounts(healed, 'a')).toEqual([expect.closeTo(3120, 6)])
+    expect(battle.party.shieldOf('a', E2_SHIELD_KEY)).toBeCloseTo(780, 9)
+    hurt(battle, 'b', HP / 2 + 1)
+    act.skill!.use('b')
+    expect(amounts(healed, 'b')).toEqual([expect.closeTo(2600 * 1.5, 6)])
     expect(battle.party.shieldOf('b', E2_SHIELD_KEY)).toBe(0)
   })
 
@@ -538,5 +566,48 @@ describe('Luocha: ability levels below the maximum (account3 has Basic ATK Lv5)'
     healed.length = 0
     ally('b').basic!.use()
     expect(amounts(healed, 'b')).toEqual([expect.closeTo((0.168 * ATK + 213) * 1.2, 6)])
+  })
+})
+
+// Ally Crowd Control in the Monte Carlo's Imprisonment draw (framework review LU #4 / #18; engine: allyImprisonment.test.ts).
+describe('Luocha: B1 dispel and B3 Crowd Control RES (the Monte Carlo\'s ally Crowd Control)', () => {
+  /** Records `Battle.removeEnemyCrowdControl` calls into the setup's log, before the heal it precedes. */
+  const spy = (battle: Battle, log: string[]) => {
+    const remove = battle.removeEnemyCrowdControl.bind(battle)
+    battle.removeEnemyCrowdControl = (ally) => { log.push(`dispel:${ally}`); return remove(ally) }
+  }
+
+  it('B3 Through the Valley: his Crowd Control RES 70% (PointB3 [0.7]); none with B3 locked, none on others', () => {
+    expect(setup().battle.crowdControlResOf('lc')).toBeCloseTo(0.7, 12)
+    expect(setup().battle.crowdControlResOf('a')).toBe(0)
+    expect(setup({ majorTraces: [true, true, false] }).battle.crowdControlResOf('lc')).toBe(0)
+  })
+
+  it('B1 Cleansing Revival: the manual Skill dispels its target first, then heals; none with B1 locked', () => {
+    const { battle, act, log } = setup()
+    spy(battle, log)
+    act.skill!.use('a')
+    expect(log).toEqual(['dispel:a', 'heal:a', 'lc:skill'])
+    const locked = setup({ majorTraces: [false, true, true] })
+    spy(locked.battle, locked.log)
+    locked.act.skill!.use('a')
+    expect(locked.log).toEqual(['heal:a', 'lc:skill'])
+  })
+
+  it('B1 on the automatic Skill too (the same Skill02_Phase02)', () => {
+    const { battle, log } = setup()
+    spy(battle, log)
+    hurt(battle, 'b', 5000)
+    expect(log).toEqual(['dispel:b', 'heal:b', 'lc:auto_skill'])
+  })
+})
+
+describe('in-game hits (HitPart.hitSplit, from the ability data; the Monte Carlo crit draw only)', () => {
+  it('Basic ATK 0.3 / 0.3 / 0.4', () => {
+    const { battle, act } = setup()
+    const splits: unknown[] = []
+    battle.timeline.bus.on('attackResolved', (a) => { if (a.attacker === 'lc') splits.push(a.parts.map((p) => p.hitSplit)) })
+    act.basic!.use()
+    expect(splits).toEqual([[[0.3, 0.3, 0.4]]])
   })
 })

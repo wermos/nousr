@@ -175,7 +175,7 @@ export const Herta: Kit = {
       if (!hadAttack || !battle.isAlly(action.actor)) return
       // Her own Talent Follow-Up does not set off another (data: MAvatar_Herta_Passive_Flag).
       if (action.actor === me && action.action === TALENT_ACTION) return
-      if (inTalent || pending <= 0 || downed() || enemies.ids.length === 0) return
+      if (inTalent || pending <= 0 || downed() || battle.isDeparted(me) || enemies.ids.length === 0) return
       talentFollowUp()
     }, { priority: -10 })
 

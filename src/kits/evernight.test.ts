@@ -243,7 +243,7 @@ describe('Evey', () => {
     stepUntil(t, EVEY)
     expect(hp(t, EVEY)).toBeCloseTo(2000 * 0.95, 9)
     expect(total(t, 'MEMO_SKILL')).toBeCloseTo(500 * 0.7, 9)
-    expect(t.attacks.at(-1)!.parts).toEqual([{ shape: 'single', scaling: 0.7, hit: 0, toughness: 30 }])
+    expect(t.attacks.at(-1)!.parts).toEqual([{ shape: 'single', scaling: 0.7, hit: 0, toughness: 30, hitSplit: [0.1, 0.1, 0.1, 0.1, 0.1, 0.5] }])
     expect(t.q('memoria')).toBe(11)
     expect(energy(t) - e0).toBe(25)
     // Its own hit: its own Talent and A2 buffs (both units got them from its cost).
@@ -261,6 +261,18 @@ describe('Evey', () => {
     expect(t.battle.timeline.gauge(EVEY)).toBeGreaterThan(0)
     use(t, EV, 'basic')
     expect(t.q('memoria')).toBe(17)
+    expect(t.q('dream_ready')).toBe(true)
+    expect(t.battle.timeline.gauge(EVEY)).toBe(0)
+  })
+
+  it(`landing on exactly ${DREAM_THRESHOLD} Memoria readies the Dream (framework review EV #12: 14 + 2 from one received hit)`, () => {
+    const t = setup()
+    use(t, EV, 'skill')
+    stepUntil(t, EVEY)
+    use(t, EV, 'basic')
+    expect(t.q('memoria')).toBe(14)
+    t.battle.timeline.bus.emit('allyHit', { unit: EV, enemy: 'enemy1', attack: 'strike', hits: 1, damage: 100, lost: 100 })
+    expect(t.q('memoria')).toBe(16)
     expect(t.q('dream_ready')).toBe(true)
     expect(t.battle.timeline.gauge(EVEY)).toBe(0)
   })
@@ -308,14 +320,37 @@ describe('Evey', () => {
     expect(t.battle.timeline.modifiers.get(EV, SPD_MODIFIER)!.spdPct).toBeCloseTo(0.5, 12)
   })
 
-  it('Evernight Imprisoned: Evey uses its memosprite skill instead, the Dream stays ready', () => {
+  // Crowd Control (framework review EV #13; data: `Passive_Endurance_Control`, `UltraMode`, Evey's `InsertControl`): only the Monte
+  // Carlo's Imprisonment draw lands it; the engine's immunity / dispel primitives are tested in allyImprisonment.test.ts.
+  it('Crowd Control: Evey always immune; Evernight from 16 Memoria (14 no, 16 yes), and reaching 16 dispels her Imprisonment', () => {
     const t = setup()
-    toDream(t)
-    imprison(t.battle, EV)
+    use(t, EV, 'skill')
+    expect(t.battle.isCrowdControlImmune(EVEY)).toBe(true)
     stepUntil(t, EVEY)
-    expect(t.actions.at(-1)!.action).toBe('remembrance_whirling')
-    expect(t.q('dream_ready')).toBe(true)
-    expect(t.battle.isMemosprite(EVEY)).toBe(true)
+    use(t, EV, 'basic')
+    expect(t.q('memoria')).toBe(14)
+    expect(t.battle.isCrowdControlImmune(EV)).toBe(false)
+    imprison(t.battle, EV)
+    // Her own HP cost: the Talent's +2 -> 16 (`Passive_Endurance_Control` OnEnterRange: DispelStatus STAT_CTRL, then immune).
+    t.battle.party.consumeHp(EV, 100, EV)
+    expect(t.q('memoria')).toBe(16)
+    expect(t.battle.isImprisoned(EV)).toBe(false)
+    expect(t.battle.isCrowdControlImmune(EV)).toBe(true)
+    expect(t.battle.allyCrowdControlDispelled).toBe(1)
+    // The Dream comes next (no Crowd Control check left on it).
+    stepUntil(t, EVEY)
+    expect(t.actions.at(-1)!.action).toBe('dream_dissolving')
+    expect(t.battle.isCrowdControlImmune(EV)).toBe(false)
+  })
+
+  it('Crowd Control: immune in Darkest Riddle at any Memoria (UltraMode EnduranceLogicOnly), with no dispel on entering it', () => {
+    const t = setup()
+    imprison(t.battle, EV)
+    t.battle.party.setEnergy(EV, 240)
+    use(t, EV, 'ultimate')
+    expect(t.q('memoria')).toBe(3)
+    expect(t.battle.isCrowdControlImmune(EV)).toBe(true)
+    expect(t.battle.isImprisoned(EV)).toBe(true)
   })
 
   it('defeated by HP: Memoria kept, SPD +10% (no Dream layer); the next Skill summons it again', () => {
@@ -346,6 +381,17 @@ describe('Evey', () => {
 describe('Talent on enemy attacks', () => {
   const hit = (t: Setup, unit: string, hits: number, damage = 100, targeted?: number) =>
     t.battle.timeline.bus.emit('allyHit', { unit, enemy: 'enemy1', attack: 'strike', hits, damage, ...(targeted !== undefined && { targeted }) })
+
+  it('a hit her shield takes whole (no HP lost) does not count; one that costs any HP does (framework review EV #7)', () => {
+    const t = setup()
+    use(t, EV, 'skill')
+    const m0 = t.q('memoria')
+    t.battle.timeline.bus.emit('allyHit', { unit: EV, enemy: 'enemy1', attack: 'strike', hits: 1, damage: 100, lost: 0 })
+    t.battle.timeline.bus.emit('allyHit', { unit: EVEY, enemy: 'enemy1', attack: 'strike', hits: 1, damage: 100, lost: 0 })
+    expect(t.q('memoria')).toBe(m0)
+    t.battle.timeline.bus.emit('allyHit', { unit: EV, enemy: 'enemy1', attack: 'strike', hits: 1, damage: 100, lost: 1 })
+    expect(t.q('memoria')).toBe((m0 as number) + 2)
+  })
 
   it('+2 per target at the chance it was hit (Evernight and Evey each), buffs both; other allies and a hit dealing nothing do not count', () => {
     const t = setup()
@@ -553,13 +599,13 @@ describe('eidolons', () => {
     expect(t6.q('memoria')).toBe(Math.floor(0.3 * held) + 2 + 4)
   })
 
-  it('E4: Evey\'s hits get its extra 25% Break Efficiency, hers do not', () => {
+  it('E4: Fribbels\' e4Buffs switch, no Break Efficiency injected (Evey\'s 0.5 is the memosprite entity\'s own, EV #26)', () => {
     const t = setup({ eidolon: 4 })
     use(t, EV, 'basic')
-    expect(inj(lastOwn(t)).some((b) => b.stat === 'BREAK_EFFICIENCY')).toBe(false)
     use(t, EV, 'skill')
     stepUntil(t, EVEY)
-    expect(inj(lastOwn(t))).toContainEqual({ stat: 'BREAK_EFFICIENCY', value: 0.25, target: 'selfAndMemosprite', label: 'Evernight E4 (Evey)' })
+    expect(lastOwn(t).attacker.characterConditionals).toMatchObject({ e4Buffs: true })
+    expect(t.requests.some((r) => inj(r).some((b) => b.stat === 'BREAK_EFFICIENCY'))).toBe(false)
   })
 })
 

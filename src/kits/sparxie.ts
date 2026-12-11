@@ -25,8 +25,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   ATK (54% at E5) to all enemies, toughness 60. ULT hit 0 (an ATK hit with an Elation term: the part states 0.5 + 0.6 x her live
  *   Elation, from `Battle.combatStats`).
  * - Talent (Sleight of Sparx Hand), while she holds Certified Banger (`Elation.holdsCertifiedBanger`): the Bloom also deals 40%
- *   Fire Elation DMG to the target (toughness 15) and 20% to the adjacent, plus 1 instance of 20% to 1 random attacked enemy (the target
- *   or an adjacent) per Engagement Farming triggered; the Ultimate also deals 48% Fire Elation DMG to all. (44% / 22% / 52.8% at E5.)
+ *   Fire Elation DMG to the target and 20% to the adjacent (no toughness), plus 1 instance of 20% to 1 random attacked enemy (the target
+ *   or an adjacent; toughness 15 each) per Engagement Farming triggered (data `Skill11_Phase02`: the Elation tasks on the target and the
+ *   adjacent carry no StanceValue, the per-instance ParamEntity task a fixed 15; review-fixes 2026-12-11, was 15 on the target only); the Ultimate also deals 48% Fire Elation DMG to all. (44% / 22% / 52.8% at E5.)
  *   Priced with her Certified Banger as the Punchline count (Fribbels' `certifiedBangerStacks`): BASIC hit 1, ULT hit 1.
  * - Elation Skill (Signal Overflow: The Great Encore!), used in every Aha Instant: 50% Fire Elation DMG to all enemies (toughness 20)
  *   and 20 instances of 25% to one random enemy each (toughness 5 each); 55% / 27.5% at E5 (Fribbels: Lv11 52.5% / 26.25% at E3).
@@ -112,7 +113,8 @@ const TOUGHNESS_BASIC = 30
 const TOUGHNESS_BLOOM = 30
 const TOUGHNESS_BLOOM_ADJACENT = 15
 const TOUGHNESS_ULT = 60
-const TOUGHNESS_TALENT = 15
+/** Each of the Talent's random instances (data: a fixed StanceValue 15 per instance; the Talent's target / adjacent hits have none). */
+const TOUGHNESS_TALENT_INSTANCE = 15
 const TOUGHNESS_ELATION_AOE = 20
 const TOUGHNESS_ELATION_INSTANCE = 5
 
@@ -262,7 +264,7 @@ export const Sparxie: Kit = {
           adjacentToughness: TOUGHNESS_BLOOM_ADJACENT,
         }]
         if (holdsCb()) {
-          parts.push({ shape: 'blast', scaling: s.talentMain, adjacent: s.talentAdjacent, hit: 1, toughness: TOUGHNESS_TALENT })
+          parts.push({ shape: 'blast', scaling: s.talentMain, adjacent: s.talentAdjacent, hit: 1 })
           if (n > 0) {
             const targets = attacked()
             for (const target of targets) {
@@ -271,6 +273,7 @@ export const Sparxie: Kit = {
                 target,
                 scaling: (s.talentInstance * n) / targets.length,
                 hit: 1,
+                toughness: (TOUGHNESS_TALENT_INSTANCE * n) / targets.length,
                 random: { hits: n, chance: 1 / targets.length, group: 'sparxie.talent' },
               })
             }

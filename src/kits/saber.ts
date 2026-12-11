@@ -123,6 +123,13 @@ const TOUGHNESS_SKILL_ADJACENT = 30
 const TOUGHNESS_ULT = 120
 const TOUGHNESS_ULT_HIT = 6
 const TOUGHNESS_ENHANCED = 60
+/**
+ * In-game hits (`HitPart.hitSplit`: the opt-in Monte Carlo crit draw only; review fixes 2026-12-11, from the ability data's HitSplitRatio):
+ * the Skill (`Skill02_Phase02`) 0.1 / 0.1 / 0.1 / 0.7 on the target and on each adjacent enemy; the Enhanced Basic ATK (`Skill11_Phase02`)
+ * 0.5 / 0.5 on every enemy (its two extra damage tasks, the kit's extra part, one hit each). The Ultimate's AoE is one hit.
+ */
+const SKILL_SPLIT = [0.1, 0.1, 0.1, 0.7] as const
+const ENHANCED_SPLIT = [0.5, 0.5] as const
 const ULT_HITS = 10
 
 export const SABER_ID = '1014'
@@ -255,7 +262,7 @@ export const Saber: Kit = {
         // Alive enemies when it starts (config `SetDynamicValueByCharacterCount AliveOnly`).
         const count = battle.enemies.ids.length
         const extra = count === 1 ? m.enhancedOne : count === 2 ? m.enhancedTwo : 0
-        const parts: HitPart[] = [{ shape: 'aoe', scaling: m.enhanced, hit: 0, toughness: TOUGHNESS_ENHANCED }]
+        const parts: HitPart[] = [{ shape: 'aoe', scaling: m.enhanced, hit: 0, toughness: TOUGHNESS_ENHANCED, hitSplit: ENHANCED_SPLIT }]
         if (extra > 0) parts.push({ shape: 'aoe', scaling: extra, hit: 0 })
         battle.attack({ attacker: me, ability: 'BASIC', parts })
         enhancedDue = false
@@ -282,6 +289,7 @@ export const Saber: Kit = {
             hit: 0,
             toughness: TOUGHNESS_SKILL,
             adjacentToughness: TOUGHNESS_SKILL_ADJACENT,
+            hitSplit: SKILL_SPLIT,
           }],
         })
         if (used > 0) {

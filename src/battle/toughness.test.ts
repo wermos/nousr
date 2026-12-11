@@ -21,7 +21,7 @@ const noBuild = { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet:
 const withBar = (toughness: number): EnemyProfile => ({ ...generic, toughness })
 
 /** A fake kernel whose Break Effect and Weakness Break Efficiency a test sets. Every request is kept. */
-function makeKernel(options: { be?: number, wbe?: number, withBreak?: boolean } = {}) {
+function makeKernel(options: { be?: number, wbe?: number, withBreak?: boolean, hitWbe?: Array<number | undefined> } = {}) {
   const requests: DamageRequest[] = []
   const kernel: DamageKernel = {
     actionDamage(request) {
@@ -29,7 +29,7 @@ function makeKernel(options: { be?: number, wbe?: number, withBreak?: boolean } 
       const broken = request.enemy?.weaknessBroken === true
       return fakeResult(
         {
-          BASIC: [{ damage: broken ? 1000 : 900, scaling: 1 }],
+          BASIC: (options.hitWbe ?? [undefined]).map((b) => ({ damage: broken ? 1000 : 900, scaling: 1, ...(b !== undefined && { breakEfficiency: b }) })),
           ...(options.withBreak !== false && { BREAK: [{ damage: broken ? 5000 : 4500 }] }),
         },
         { ...ZERO_STATS, BE: options.be ?? 0, breakEfficiency: options.wbe ?? 0 },
@@ -80,6 +80,7 @@ function setup(options: {
   be?: number
   wbe?: number
   withBreak?: boolean
+  hitWbe?: Array<number | undefined>
   cycles?: number
 } = {}) {
   const { kernel, requests } = makeKernel(options)
@@ -157,6 +158,18 @@ describe('toughness reduction', () => {
     const s = setup({ wbe: 0.5 })
     s.attack()
     expect(s.bar()).toBe(480 - 45)
+  })
+
+  it('each part by its kernel hit\'s own Break Efficiency (a memosprite\'s hit, EV #26), else the attacker\'s: 30 x 1.5 + 30 x 1.2 = 81', () => {
+    // Hit 0 is dealt by an entity with Break Efficiency 0.5 (Evey at E4); hit 1 reports none, so the attacker's 0.2 applies.
+    const two = () => [{ shape: 'single' as const, scaling: 1, hit: 0, toughness: 30 }, { shape: 'single' as const, scaling: 1, hit: 1, toughness: 30 }]
+    const s = setup({ wbe: 0.2, hitWbe: [0.5, undefined], parts: two })
+    s.attack()
+    expect(s.bar()).toBeCloseTo(480 - 81, 9)
+    // A hit's own 0 wins over the attacker's 0.2 (the primary's hits of a team whose memosprite holds a buff, and the reverse).
+    const zero = setup({ wbe: 0.2, hitWbe: [0, 0], parts: two })
+    zero.attack()
+    expect(zero.bar()).toBe(480 - 60)
   })
 
   it('a part with no toughness removes none', () => {

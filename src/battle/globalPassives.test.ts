@@ -333,7 +333,7 @@ describe('Firewall (Silver Wolf LV.999\'s McAwolfee 999), with enemy Imprisonmen
     expect(play(s).acts.slice(0, 2)).toEqual(['250 a', '350 a'])
     const { acts, result, battle } = play({ ...s, globalPassives: [FIREWALL] })
     expect(acts.slice(0, 2)).toEqual(['150 a', '250 a'])
-    expect(result.allyCrowdControl).toEqual({ landed: 1, blocked: 0 })
+    expect(result.allyCrowdControl).toEqual({ landed: 1, blocked: 0, resisted: 0, dispelled: 1 })
     expect(result.globalPassives![0]!.events.map((e) => [e.what, e.units, Math.round(e.at)])).toEqual([['Firewall', ['a'], 80], ['Firewall freed', ['a'], 80]])
     expect(battle.timeline.modifiers.has('a', `${FIREWALL_MODIFIER}.150602`)).toBe(false)
   })
@@ -343,9 +343,9 @@ describe('Firewall (Silver Wolf LV.999\'s McAwolfee 999), with enemy Imprisonmen
     const two = [veilOnce({ key: 'b1', target: 'aoe' }), veilOnce({ key: 'b2', spd: 120, target: 'aoe' })]
     const s = setup([member('a', 100), member('b', 90)], [two], mc)
     const without = play(s)
-    expect(without.result.allyCrowdControl).toEqual({ landed: 2, blocked: 0 })
+    expect(without.result.allyCrowdControl).toEqual({ landed: 2, blocked: 0, resisted: 0, dispelled: 0 })
     const { result, acts } = play({ ...s, globalPassives: [FIREWALL] })
-    expect(result.allyCrowdControl).toEqual({ landed: 2, blocked: 2 })
+    expect(result.allyCrowdControl).toEqual({ landed: 2, blocked: 2, resisted: 0, dispelled: 2 })
     // Half a gauge each: a 100 + 50 = 150, b (SPD 90) 111.1 + 55.6 = 166.7; both played.
     expect(acts.slice(0, 2)).toEqual(['150 a', '166.7 b'])
   })
@@ -361,7 +361,7 @@ describe('Firewall (Silver Wolf LV.999\'s McAwolfee 999), with enemy Imprisonmen
     battle.timeline.bus.on('actionUsed', (e) => acts.push(`${Math.round(battle.timeline.now * 10) / 10} ${e.actor}`))
     const result = battle.run()
     expect(acts.slice(0, 2)).toEqual(['100 a', '200 a'])
-    expect(result.allyCrowdControl).toEqual({ landed: 0, blocked: 0 })
+    expect(result.allyCrowdControl).toEqual({ landed: 0, blocked: 0, resisted: 1, dispelled: 0 })
     expect(battle.allyCrowdControlResisted).toBe(1)
     expect(result.globalPassives![0]!.events).toEqual([])
   })
@@ -378,7 +378,7 @@ describe('Firewall (Silver Wolf LV.999\'s McAwolfee 999), with enemy Imprisonmen
     })
     const result = battle.run()
     expect(asked).toEqual([80])
-    expect(result.allyCrowdControl).toEqual({ landed: 2, blocked: 2 })
+    expect(result.allyCrowdControl).toEqual({ landed: 2, blocked: 2, resisted: 0, dispelled: 2 })
     expect(battle.allyCrowdControlResisted).toBe(0)
   })
 
@@ -396,7 +396,7 @@ describe('Firewall (Silver Wolf LV.999\'s McAwolfee 999), with enemy Imprisonmen
     expect(memoTurns(undefined).at).toEqual([])
     const { at, result } = memoTurns([FIREWALL])
     expect(at).toEqual(['300'])
-    expect(result.allyCrowdControl).toEqual({ landed: 1, blocked: 0 })
+    expect(result.allyCrowdControl).toEqual({ landed: 1, blocked: 0, resisted: 0, dispelled: 1 })
     expect(result.globalPassives![0]!.events.map((e) => [e.what, e.units])).toEqual([['Firewall', ['a', 'a.mem']], ['Firewall freed', ['a.mem']]])
   })
 
@@ -404,7 +404,7 @@ describe('Firewall (Silver Wolf LV.999\'s McAwolfee 999), with enemy Imprisonmen
     // One AoE Imprisons a and b in one action: both land, then one insert frees both.
     const s = setup([member('a', 100), member('b', 90)], [[veilOnce({ target: 'aoe' })]], { ...mc, globalPassives: [FIREWALL] })
     const { result } = play(s)
-    expect(result.allyCrowdControl).toEqual({ landed: 2, blocked: 0 })
+    expect(result.allyCrowdControl).toEqual({ landed: 2, blocked: 0, resisted: 0, dispelled: 2 })
     expect(result.globalPassives![0]!.events.filter((e) => e.what === 'Firewall')).toHaveLength(1)
   })
 
@@ -412,7 +412,7 @@ describe('Firewall (Silver Wolf LV.999\'s McAwolfee 999), with enemy Imprisonmen
     // Boss Imprisons at 80 and again at 160: a's Firewall (from 80) ended with its turn at 150, the passive is spent: it lands.
     const again = boss([atk('veil', { allyImprison: imprison() }), atk('veil2', { allyImprison: imprison() }), quiet('q2'), quiet('q3'), quiet('q4')])
     const { result, acts } = play({ ...setup([member('a', 100)], [[again]], mc), globalPassives: [FIREWALL] })
-    expect(result.allyCrowdControl).toEqual({ landed: 2, blocked: 0 })
+    expect(result.allyCrowdControl).toEqual({ landed: 2, blocked: 0, resisted: 0, dispelled: 1 })
     expect(result.globalPassives![0]!.events.filter((e) => e.what === 'Firewall')).toHaveLength(1)
     // 150 played; the second (at 160) delays 'a' (due 250) to 300, and that turn is lost: next at 400.
     expect(acts.slice(0, 2)).toEqual(['150 a', '400 a'])

@@ -98,12 +98,12 @@ interface Options {
   cycles?: number
 }
 
-const cerydra = (eidolon: number, levels?: LevelView): MemberSetup => ({
+const cerydra = (eidolon: number, levels?: LevelView, energyRegen = 0): MemberSetup => ({
   key: 'cer',
   kit: Cerydra,
   eidolon,
   affinitiveEidolon: false,
-  stats: { maxHp: 10_000, def: 1000, baseSpd: 100, energyRegen: 0 },
+  stats: { maxHp: 10_000, def: 1000, baseSpd: 100, energyRegen },
   kernel: { unit: { characterId: '1412', lightConeId: 'x', eidolon, superimposition: 1 }, build: noBuild },
   ...(levels && { levels }),
 })
@@ -231,6 +231,16 @@ describe('Charge, Merit and Peerage', () => {
     expect(t.energy('cer')).toBe(40)
   })
 
+  it('Vici\'s 5 energy is scaled by her Energy Regeneration Rate (`AddValue`; framework review CE #17), E1\'s 2 to the holder is not', () => {
+    const t = setup({ eidolon: 1, members: () => [holder('dps'), cerydra(1, undefined, 0.194), holder('other', 90)] })
+    t.use('cer', 'skill', 'dps')
+    // Her Skill: 30 x 1.194; the holder's E1 +2 is fixed (FixedAddValue), its own Skill... the holder kit gains nothing itself.
+    expect(t.energy('cer')).toBeCloseTo(30 * 1.194, 9)
+    expect(t.energy('dps')).toBe(2)
+    t.use('dps', 'basic')
+    expect(t.energy('cer')).toBeCloseTo(35 * 1.194, 9)
+  })
+
   it('Vidi: the holder\'s first Ultimate gives 1 Charge, once per battle', () => {
     const t = setup()
     t.use('cer', 'skill', 'dps')
@@ -278,17 +288,26 @@ describe('Charge, Merit and Peerage', () => {
     expect(t.given('dps')).toMatchObject({ militaryMerit: false, peerage: false, teammateATKValue: 0 })
   })
 
-  it('the Ultimate with no holder gives Merit to the first other member, after its own damage; with a holder it keeps it', () => {
-    const t = setup({ eidolon: 2, members: (c) => [c, holder('first'), holder('second')] })
-    t.battle.party.setEnergy('cer', 130)
-    const before = t.requests.length
-    t.use('cer', 'ultimate')
-    // Priced without a holder: no E2.
-    expect(t.requests.slice(before).find((r) => r.attacker.characterId === '1412')!.attacker.characterConditionals!.e2DmgBoost).toBe(false)
-    expect(t.q('merit_first')).toBe(true)
-    expect(t.q('charge')).toBe(2)
-    t.use('cer', 'basic')
-    expect(t.last('1412').attacker.characterConditionals!.e2DmgBoost).toBe(true)
+  it('the Ultimate with no holder gives Merit to the first member BEFORE its own damage (E2 / E6 already on); with a holder it keeps it', () => {
+    // Skill03_Phase02: AddModifier Merit before DamageByAttackProperty (framework review CE #5).
+    for (const e of [2, 6]) {
+      const t = setup({ eidolon: e, members: (c) => [holder('first'), c, holder('second')] })
+      t.battle.party.setEnergy('cer', 130)
+      const before = t.requests.length
+      t.use('cer', 'ultimate')
+      const own = t.requests.slice(before).filter((r) => r.attacker.characterId === '1412')
+      expect(own.length).toBeGreaterThan(0)
+      for (const r of own) expect(r.attacker.characterConditionals![e === 2 ? 'e2DmgBoost' : 'e6Buffs'], `E${e}`).toBe(true)
+      expect(t.q('merit_first')).toBe(true)
+      expect(t.q('merit_second')).toBe(false)
+      expect(t.q('charge')).toBe(2)
+    }
+    // A downed first member is skipped (LightTeamLeftWithoutServant reads the team on the field).
+    const d = setup({ members: (c) => [holder('first'), holder('second'), c] })
+    d.battle.party.knockDown('first')
+    d.battle.party.setEnergy('cer', 130)
+    d.use('cer', 'ultimate')
+    expect(d.q('merit_second')).toBe(true)
 
     const u = setup()
     u.use('cer', 'skill', 'other')
@@ -297,6 +316,18 @@ describe('Charge, Merit and Peerage', () => {
     expect(u.q('merit_other')).toBe(true)
     expect(u.q('merit_dps')).toBe(false)
     expect(u.q('charge')).toBe(3)
+  })
+
+  it('the Ultimate with no holder while she is the first member: she would hold Merit herself, not modelled, the run stops (CE #6)', () => {
+    const t = setup({ members: (c) => [c, holder('first'), holder('second')] })
+    t.battle.party.setEnergy('cer', 130)
+    expect(() => t.use('cer', 'ultimate')).toThrow(/first member of the team, cer herself.*not modelled/)
+    // With a holder already there, nothing to give: no error.
+    const u = setup({ members: (c) => [c, holder('first'), holder('second')] })
+    u.use('cer', 'skill', 'second')
+    u.battle.party.setEnergy('cer', 130)
+    u.use('cer', 'ultimate')
+    expect(u.q('merit_second')).toBe(true)
   })
 
   it('the holder or Cerydra downed ends Merit and resets Charge', () => {

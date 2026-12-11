@@ -145,7 +145,13 @@ const HYACINE_ID = '1409'
 const EGO_BOUNCES_MAX = 6
 
 const TOUGHNESS_BASIC = 30
-const TOUGHNESS_ENHANCED_TARGET = 30
+/**
+ * Enhanced Basic ATK toughness (review-fixes 2026-12-11, framework mc-hit-count audit): `Skill11_Phase02` gives the target a task of its
+ * own with a fixed `StanceValue` 15, and the part on every enemy the ability's all-enemy stance (dynamic value 1182064154, the list's 15)
+ * split 0.3 / 0.7 over its two hits. So the target loses 15 + 15 = 30 (the in-game list's "30" is that sum) and every other enemy 15.
+ * Before: 30 + 15 = 45 on the target.
+ */
+const TOUGHNESS_ENHANCED_TARGET = 15
 const TOUGHNESS_ENHANCED_ALL = 15
 /**
  * Enhanced Basic ATK, the part on every enemy: 2 in-game hits (Avatar_Cyrene_00_Ability.json Skill11_Phase02: a loop over the enemies

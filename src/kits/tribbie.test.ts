@@ -363,6 +363,22 @@ describe('Busy as Tribbie (talent)', () => {
     expect(actions.filter((x) => x === 'talent_follow_up')).toHaveLength(1)
   })
 
+  it('departed (Phainon\'s transformation): an ally\'s Ultimate gives no follow-up and does not use up that ally\'s one (DEP-1, review-fixes E1)', () => {
+    const { battle } = setup({
+      members: [tribbie(), helper('h1', { n: 2 })],
+      policy: [rule('h1', 'ultimate'), rule('tribbie', 'basic'), rule('h1', 'basic')],
+    })
+    battle.setDeparted('tribbie', true)
+    // While she is away the helper's first Ultimate triggers nothing; she comes back after it, and its second one triggers her.
+    battle.timeline.bus.on('actionUsed', (x) => {
+      if (x.actor === 'h1' && x.kind === 'ultimate' && battle.isDeparted('tribbie')) battle.setDeparted('tribbie', false)
+    })
+    const log = battle.run().actions.map((x) => `${x.actor}:${x.action}`)
+    const first = log.indexOf('h1:ultimate')
+    expect(log[first + 1]).not.toBe('tribbie:talent_follow_up')
+    expect(log.filter((x) => x === 'tribbie:talent_follow_up')).toHaveLength(1)
+  })
+
   it('her own Ultimate resets the trigger count, so the same ally triggers her again', () => {
     const a = { n: 1 }
     const { battle } = setup({

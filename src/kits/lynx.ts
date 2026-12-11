@@ -28,7 +28,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   3. Heal: 12% (12.8%) of Lynx's Max HP + 320 (356), `HealByHealerMaxHP` at that moment (after SR, so her own SR counts when she is
  *      the target, and the target's raised Max HP leaves room).
  *   4. The Talent's continuous healing on the target (below).
- * - Ultimate (Snowfield First Aid): costs 100, +5 energy. Dispels 1 debuff from all allies (NOT MODELLED), heals all allies 13.5% (14.4%
+ * - Ultimate (Snowfield First Aid): costs 100, +5 energy. Dispels 1 debuff from all allies (before the heal, `DispelStatus` LastAdded:
+ *   an enemy Crowd Control an ally holds, `Battle.removeEnemyCrowdControl`, the Monte Carlo's Imprisonment), heals all allies 13.5% (14.4%
  *   at E5) of her Max HP + 360 (400.5), then gives all of them the Talent's continuous healing. No Survival Response. "All allies" is the
  *   data's `AllTeamMember`: characters and memosprites.
  * - Talent (Outdoor Survival Experience): continuous healing `MAvatar_Lynx_00_HOT_HealByMaxHp` for 2 turns (3 with Survival in the
@@ -39,12 +40,15 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Technique (Chocolate Energy Bar): with her technique on (K31), at the start of the battle (data: `OnEnterBattle`, wave 1 only) every
  *   ally gets the Talent's continuous healing for 2 turns (3 with Survival in the Extreme).
  * - Traces: Advance Surveying (B1, A2): after an ally holding Survival Response is attacked by an enemy (`OnAfterBeingAttacked`, once per
- *   attack), Lynx gains 2 energy (`ModifySPNew AddValue`). Exploration Techniques (B2, A4): her own Crowd Control RES +35% (NOT MODELLED).
+ *   attack), Lynx gains 2 energy (`ModifySPNew AddValue`). Exploration Techniques (B2, A4): her own Crowd Control RES +35% (`StackStatusResistance STAT_CTRL`,
+ *   `Battle.addCrowdControlRes`: read by the Monte Carlo's Imprisonment roll).
  *   Survival in the Extreme (B3, A6): +1 turn of continuous healing (the Skill, the Ultimate and the Technique all add `PointB3`'s 1).
  * - E1: her Outgoing Healing +20% when healing an ally at 50% HP or less (`OnBeforeDealHeal` `ByCompareHPRatio LessEqual` on the healed
  *   one, `ModifyHealData Healer_HealRatio`), also on continuous healing (the snapshot carries the listener). Applied as
  *   (1 + OHB + 0.2) / (1 + OHB) on the kernel's heal, OHB being her Outgoing Healing Boost when the heal is priced.
- *   E2: NOT MODELLED (allies carry no debuffs in the expected-value run). E3 / E5: levels. E4, E6: above.
+ *   E2 (`Rank02_Resist`, `ImmuneDebuff`, removed `OnImmuneDebuff` and with Survival Response): the holder resists 1 debuff
+ *   (`Battle.setDebuffBlock`, 1; set again by each Skill, cleared when Survival Response ends). Only the Monte Carlo's Imprisonment draw
+ *   lands debuffs on allies; the block is spent by a landed roll (READING CC-2, IN-GAME CHECK CC-2). E3 / E5: levels. E4, E6: above.
  *
  * Pricing (K3). Her own hits through `attackerState`, a teammate's through `teammateState`, with Fribbels' switches given live:
  * - `skillBuff`: whether the priced unit holds her Survival Response now. For a teammate also `teammateHPValue`: the snapshot S of that
@@ -64,8 +68,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   ends; its aggro is a party aggro modifier.
  *
  * Levels (K15, K15a): Basic ATK (multiple), Skill (SR's pct and flat, the heal), Ultimate (heal), Talent (both parts of the continuous
- * healing) follow the member's level table; Survival in the Extreme (B3) and Advance Surveying (B1) follow the member's traces. B2 is
- * NOT MODELLED at any level, so a locked B2 changes nothing the run prices. Minor traces: the kernel.
+ * healing) follow the member's level table; Survival in the Extreme (B3), Advance Surveying (B1) and Exploration Techniques (B2, the
+ * Monte Carlo's Imprisonment only) follow the member's traces. Minor traces: the kernel.
  *
  * IN-GAME CHECK notes (also in docs/in-game-checks.md, "Lynx"):
  * - LX-1 Advance Surveying's 2 energy is scaled by her Energy Regeneration Rate (as Fu Xuan's E4 reading: `ModifySPNew AddValue`).
@@ -76,9 +80,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - LX-5 S excludes only her own Survival Response's converted part (HPConvert from other sources on her is not subtracted).
  *
  * NOT MODELLED:
- * - The Ultimate's dispel and E2's debuff resistance (allies carry no debuffs in the expected-value run; the Monte Carlo ally
- *   Imprisonment does not see them). Exploration Techniques (her CC RES +35%): the Monte Carlo Imprisonment reads Effect RES only.
- *   E6's Effect RES +30% does reach it (Fribbels' Effect RES of the holder).
+ * - The Ultimate's dispel, E2's block and B2's Crowd Control RES act only in the Monte Carlo's Imprisonment draw (allies carry no
+ *   debuffs in the expected-value run). E6's Effect RES +30% reaches it too (Fribbels' Effect RES of the holder).
  * - The Survival Response and E4 Max HP / ATK on a memosprite (the Skill refuses one as target).
  * - The aggro of a memosprite (no path).
  */
@@ -89,6 +92,8 @@ const SKILL_ENERGY = 30
 const ULT_ENERGY = 5
 /** Advance Surveying (B1): energy per enemy attack on a Survival Response holder (`AvatarSkillTreeConfig` 1110101 param 0). */
 const B1_ENERGY = 2
+/** Exploration Techniques (B2, `AvatarSkillTreeConfig` 1110102 [0.35]): her Crowd Control RES. */
+const B2_CC_RES = 0.35
 const TOUGHNESS_BASIC = 30
 
 /** Survival Response: 2 turns (skill param 2, every level). */
@@ -113,6 +118,8 @@ const TEAMMATE_HP_SLIDER_MAX = 10_000
 export const SR_MODIFIER = 'lynx.survival_response'
 export const E4_MODIFIER = 'lynx.e4_atk'
 export const HOT_MODIFIER = 'lynx.continuous_healing'
+/** E2's debuff block on the Survival Response holder (`Battle.setDebuffBlock`). */
+export const E2_BLOCK = 'lynx.e2_resist'
 const AGGRO_KEY = 'lynx.survival_response'
 
 const BASIC_ID = '111001'
@@ -159,7 +166,7 @@ export const Lynx: Kit = {
   maxEnergy: MAX_ENERGY,
   // Fribbels has no buffed version of her: only the original kit (K13).
   abilityVersions: [0],
-  // B2 (her CC RES) is NOT MODELLED at any level: a locked B2 changes nothing the run prices.
+  // B2 (her CC RES) acts only in the Monte Carlo's Imprisonment roll.
   levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent'], majorTraces: [1, 2, 3] },
 
   create(battle: Battle, self: Member): KitInstance {
@@ -186,6 +193,9 @@ export const Lynx: Kit = {
       hotSrFlat: level(max.hotSrFlat, 'talent', TALENT_ID, 4),
     }
     const b1 = lv.major(1)
+    // Exploration Techniques (B2): her own Crowd Control RES +35% (`MAvatar_Lynx_Tree02_Resistance`: `StackStatusResistance
+    // STAT_CTRL` 0.35).
+    if (lv.major(2)) battle.addCrowdControlRes(me, 'lynx.b2', B2_CC_RES)
     const hotExtra = lv.major(3) ? B3_EXTRA_TURNS : 0
     const srShare = at.srPct + (e >= 6 ? E6_HP_SHARE : 0)
 
@@ -271,6 +281,8 @@ export const Lynx: Kit = {
       const path = battle.member(target).kit.path
       party.setAggroModifier(target, AGGRO_KEY, path === 'Destruction' || path === 'Preservation' ? SR_AGGRO : undefined)
       modifiers.apply({ id: SR_MODIFIER, target, source: me, duration: { turns: SR_TURNS, tick: 'turnEnd' } })
+      // E2 after Survival Response, before E4 (`Skill02_Phase02` order): the holder resists the next debuff.
+      if (e >= 2) battle.setDebuffBlock(target, E2_BLOCK, 1)
       if (e >= 4) modifiers.apply({ id: E4_MODIFIER, target, source: me, duration: { turns: E4_TURNS, tick: 'turnEnd' } })
     }
 
@@ -280,6 +292,8 @@ export const Lynx: Kit = {
       const who = modifier.target
       setSrHp(who, 0)
       sr.delete(who)
+      // `HPAddedRatio01/02` OnDestroy removes `Rank02_Resist`.
+      battle.setDebuffBlock(who, E2_BLOCK, undefined)
       if (party.has(who)) party.setAggroModifier(who, AGGRO_KEY, undefined)
     })
 
@@ -358,6 +372,8 @@ export const Lynx: Kit = {
               const unit = healUnit('ULT_HEAL', max.ultHealPct, max.ultHealFlat, stats.HP)
               const amount = (at.ultHealPct * stats.HP + at.ultHealFlat) * unit
               const targets = allies()
+              // `Skill03_Phase02`: `DispelStatus` 1 (LastAdded) on every ally, then `HealHP`.
+              for (const id of targets) if (!party.get(id).downed) battle.removeEnemyCrowdControl(id)
               for (const id of targets) heal(id, amount, stats.OHB)
               giveHot(targets, HOT_TURNS)
               party.gainEnergy(me, ULT_ENERGY)

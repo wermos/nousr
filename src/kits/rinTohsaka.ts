@@ -207,7 +207,7 @@ export const RinTohsaka: Kit = {
       if (archer === undefined || action.actor !== archer.key || action.action !== 'skill') return
       const pool = afterArcherSkillCost ?? battle.skillPoints
       afterArcherSkillCost = undefined
-      if (jointUsed || down() || party.get(archer.key).downed) return
+      if (jointUsed || down() || battle.isDeparted(me) || party.get(archer.key).downed) return
       const fifth = Number(archer.instance.quantities?.circuit_skills?.() ?? 0) >= ARCHER_CIRCUIT_MAX
       if (!(pool <= JOINT_SP_THRESHOLD + 1e-9 || fifth)) return
       jointUsed = true

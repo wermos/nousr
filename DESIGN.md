@@ -1002,7 +1002,10 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   in-game hit (no Follow-Up part has a `hitSplit` today).
 - **Tests.** `src/battle/hitSplit.test.ts` (the weights, the 4 outcomes of a 20 / 80 split, X6: a 10-hit part has 1/10 the variance of
   a 1-hit part, a bounce of 2-hit bounces, random-group landings, seeded determinism, fail fast, the expected value bit-identical),
-  `src/kits/castorice.test.ts` (Basic ATK and Breath splits; her battle's damage unchanged without them).
+  `src/kits/castorice.test.ts` (Basic ATK and Breath splits; her battle's damage unchanged without them); the review-fix kits' splits
+  (2026-12-11: Gallagher's Basic ATK and Nectar Blitz, Luocha's and Pela's Basic ATK, Evey's memosprite skill, Saber's Skill and
+  Enhanced Basic ATK) in each kit's test. Cerydra, Aventurine, Lynx, Jiaoqiu, Aeon Aha and Evernight's own abilities have one
+  damage task per target in the data (no split).
 
 ## Ally Imprisonment (local fork, 2026-12-10; framework ledger 162, in-game check FV2)
 
@@ -1027,9 +1030,9 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
 - **Expected value.** Left out of the expected-value run (a lost turn cannot be scaled by a chance; a chance-weighted delay would
   move every price for an effect that mostly does not happen). The framework prices with the expected-value run and reads attempt
   odds from the Monte Carlo draws.
-- **Not modelled.** A dispel before the lost turn (the Elation Instant's STAT_CTRL dispel, `StageAbility_Elation.json`
-  `BattleEventAbility_Elation_00_Skill04_01`; the user saw Archer freed and still delayed, IN-GAME CHECK FV2): after it only the delay
-  would stay. Mem's actions that its owner triggers (Mem's Support from RMC's Ultimate) are not blocked while Mem is Imprisoned.
+- **Not modelled.** The Elation Instant's STAT_CTRL dispel (`StageAbility_Elation.json` `BattleEventAbility_Elation_00_Skill04_01`;
+  the user saw Archer freed and still delayed, IN-GAME CHECK FV2): after it only the delay would stay (kits' dispels and Firewall are
+  built, next section). Mem's actions that its owner triggers (Mem's Support from RMC's Ultimate) are not blocked while Mem is Imprisoned.
 - **Crowd-control guards** (2026-12-10, framework job kit-aventurine). `Battle.addCrowdControlGuard(ally, id, resists)`: a kit's
   resistance to enemy crowd control on an ally (Aventurine: "When Aventurine has 'Fortified Wager,' he can resist Crowd Control debuffs.
   This effect can trigger again after 2 turn(s)"; data `MAvatar_Aventurine_ResistCtrl`, immune to STAT_CTRL, then
@@ -1169,16 +1172,19 @@ Two engine additions for Cerydra (1412, `src/kits/cerydra.ts`; IN-GAME CHECKs CE
   no toughness, no `attackResolved`, no action record; `damageDealt.kind` is 'DOT', so what reacts to an enemy being hit (retaliation,
   counters, tallies: `enemyMechanics.ts` acts only on `kind === undefined`) skips it. At an enemy's turn start its damage is
   unattributed (K35). It counts for the kill credit like any damage (`enemyDefeated.killer`).
-- **Modifier flag.** `ModifierSpec.dot` marks a damage-over-time status (the game's STAT_DOT flag), for effects that look for "an enemy
-  suffering from DoT imposed by the wearer" (Solitary Healing, 24003).
+- **Modifier flag.** A damage-over-time status carries the game's behavior flag `STAT_DOT` in `ModifierSpec.flags`, with its type flag
+  where the data has one (`STAT_DOT_Burn` on a Burn, Ashen Roast included). Every effect that looks for a DoT reads that flag: "an enemy
+  suffering from DoT imposed by the wearer" (Solitary Healing, 24003), "every DoT the enemy is afflicted with" (Prisoner in Deep
+  Confinement). One representation (local fork, 2026-12-11, framework review JQ #25: a separate `dot` field, from another branch, was
+  dropped).
 - **Timing.** A kit ticks its DoT from a `turnStart` listener of the enemy; listeners run before the countdown (`Timeline.runTurn`), so
   a DoT whose modifier counts at turn start (`LifeStepMoment ModifierPhase1End`, tick 'turnStart') deals one tick per turn of its
   duration.
-- **Deliberate difference from "debuffs always land".** Fribbels' DoT price includes its landing factor min(1, base chance x (1 + EHR)
-  x (1 - Effect RES)), and the engine passes it through unchanged. For Jiaoqiu (base chance 100%) it is 1 whenever (1 + EHR) x
-  (1 - Effect RES) >= 1, e.g. 2.144 x 0.7 = 1.50 at 114.4% EHR (the kernel's EHR for the build of `jiaoqiu.integration.test.ts`) against 30% Effect
-  RES; below that the tick
-  is scaled down, which the game does not do to an already-landed DoT (a framework design question).
+- **No landing factor on a tick.** Fribbels' DoT price includes its landing factor min(1, base chance x (1 + EHR) x (1 - Effect RES +
+  Effect RES PEN)). The engine counts the debuff that ticks as landed (debuffs always land, or at their own chance as a modifier), so the
+  factor would count the chance twice: the kernel reports it per DOT hit (`HitResult.dotLanding`, read while Fribbels prices the hit)
+  and `Battle.dealDot` divides it out, state by state (local fork 2026-12-11, framework review JQ #7). For Jiaoqiu's builds against MoC
+  enemies the factor is 1 anyway (e.g. 2.144 x 0.7 = 1.50 at 114.4% EHR against 30% Effect RES); a kernel without the field counts 1.
 - **Not modelled.** Other DoT kits (Kafka's detonation, Black Swan, Sampo, Guinaifen, Luka): none on the roster. Break DoTs (Burn,
   Shock, Wind Shear, Bleed from a Weakness Break) stay inside the Break DMG price, as before.
 - **Tests.** `src/kits/jiaoqiu.test.ts` ("Battle.dealDot", the DoT ticks), `src/kernel/fribbels/jiaoqiu.integration.test.ts` (each tick
@@ -1281,6 +1287,69 @@ Two engine additions for Cerydra (1412, `src/kits/cerydra.ts`; IN-GAME CHECKs CE
   more, and Trend on Fu Xuan +1 per enemy action that hits her; Ultimates re-time (acheronPerCycle.integration.test.ts re-pinned).
 - **Tests.** `src/kits/acheronDebuffTrigger.test.ts` (the events, the once-per-use limit, knots, K22, fail fast, Techniques in a run),
   `src/kernel/fribbels/acheronJiaoqiu.integration.test.ts` (3 enemies: one Slashed Dream per enemy action in the Zone).
+
+## Ally Crowd Control (local fork, 2026-12-11; framework job review-fixes, reviews LX #16-17, LU #4 / #18, EV #13, GA #6)
+
+- **Why.** The Monte Carlo's Imprisonment draw (previous section) had no input for the kits that resist or remove Crowd Control, so
+  Luocha was Imprisoned at ~3.3x the game's rate (B3 missing), an Imprisoned Evey lost turns although the game makes her immune, and no
+  heal freed an ally.
+- **What (one primitive set on `Battle`; read only where an enemy Crowd Control would land on an ally, today `imprisonAlly`):**
+  1. Crowd Control RES: `addCrowdControlRes(ally, id, value | () => value | undefined)`, sources summed (`crowdControlResOf`). The roll is
+     base x (1 + Effect Hit Rate) x (1 - Effect RES) x (1 - Crowd Control RES) (READING CC-1, in-game check CC-1: the game's text names only
+     the first two; the data keeps `StatusResistance` per flag apart from `StatusResistanceBase`). A value outside [0, 1] stops the run.
+  2. Immunity: `setCrowdControlImmunity(ally, id, flag | () => flag | undefined)` (`isCrowdControlImmune`): a landed roll is resisted.
+  3. Debuff blocks: `setDebuffBlock(ally, id, count | undefined)` (`debuffBlocksLeft`): the next `count` landed debuffs are resisted, one
+     each (READING CC-2: spent only by a roll that landed, as Aventurine's guard AV-6).
+  4. Dispel: `removeEnemyCrowdControl(ally)` (Firewall's path): the Imprisonment goes, its delay stays, the lost turn and the Ultimate come
+     back. A kit's "dispels 1 debuff" (LastAdded) calls it: the Imprisonment is the only enemy debuff on an ally kept as an object.
+  A landed roll is stopped in this order: Firewall (blocked), immunity, a debuff block, a kit guard (`addCrowdControlGuard`), all resisted
+  ones counted in `allyCrowdControlResisted`; the roll is always drawn first, so a resisted one moves no later draw of the seed.
+  `BattleResult.allyCrowdControl` = { landed, blocked, resisted, dispelled }.
+- **Kits.** Lynx: B2 RES 0.35; E2 a block of 1 on the Survival Response holder (cleared with it); the Ultimate dispels every ally before
+  its heal. Luocha: B3 RES 0.7; B1 dispels the Skill's target (manual and automatic) first. Gallagher: E2 dispels the Skill's target
+  before the RES buff. Evernight: Evey always immune; Evernight immune at 16+ Memoria (reaching it dispels her) and in Darkest Riddle;
+  the Dream's Crowd Control gate is gone (both are immune whenever it is readied). Aventurine: unchanged (guard after the roll, AV-6).
+- **Expected value.** Unchanged: nothing lands on allies there, so no primitive is read (framework scenarios byte-identical).
+- **Tests.** `src/battle/allyImprisonment.test.ts` ("ally Crowd Control"), the kits' tests (Lynx, Luocha, Gallagher, Evernight),
+  `src/battle/globalPassives.test.ts` (the result's counts).
+
+## A hit's Weakness Break Efficiency is its dealer's (local fork, 2026-12-11; framework review EV #26)
+
+- **Why.** The runner multiplied an attack's toughness by 1 + the kernel's `stats.breakEfficiency`, which is the PRIMARY entity's
+  (Fribbels' entity 0). A memosprite's own Break Efficiency (Evernight E4: `StanceBreakAddedRatio` 0.25 on every ally servant, 0.5 on
+  Evey; Fribbels `TargetTag.Memosprite`) never reached its hits; the Evernight kit injected 0.25 on Evey's hits as a stopgap (0.25 of
+  0.5) and a teammate's memosprite got nothing.
+- **What.** The kernel reports each priced hit's Break Efficiency: Fribbels' action- plus hit-level `BREAK_EFFICIENCY_BOOST` of the
+  hit's `sourceEntityIndex`, read while the hit is priced (`HitResult.breakEfficiency`). `Battle.attack` multiplies each part's toughness
+  by 1 + its kernel hit's value, falling back to `stats.breakEfficiency` for a hit without one (fake kernels, unprobed damage functions).
+  Parts are summed per value in order, so an attack whose hits share one value removes exactly base x (1 + it) as before. Debuff-state
+  mixes take the weighted mean. The Evernight injection is gone.
+- **Memosprite kits checked** (Fribbels' memosprite entities: Aglaea, Castorice, Cyrene, Evernight, Hyacine, Robin Summeretto, Trailblazer
+  (Remembrance)): only Evernight has a memosprite-only Break Efficiency buff; team-wide ones (Ruan Mei's Overtone) reach both entities,
+  so no framework scenario moved (49 byte-identical). A hit-level Break Efficiency buff (Feixiao's Ultimate, not ported) now reaches
+  its hits too.
+- **Tests.** `src/kernel/fribbels/memospriteBreakEfficiency.integration.test.ts`, `src/battle/toughness.test.ts` ("each part by its
+  kernel hit's own Break Efficiency"), `src/kits/evernight.test.ts` (E4).
+
+## Departed allies take no action (local fork, 2026-12-11; framework job review-fixes, topic E1)
+
+- **Data.** Phainon's transformation puts `MAvatar_Phainon_00_Ultra_TeamStealth` on the teammates and their battle events:
+  `AttachEntityDeparted` with the config group `MuteEntityAction`, which GameCoreConstValue's `DepartedConfigGroups` defines as
+  `{ HideEntity: true, MuteEntityAction: true }`. A departed unit takes no action, inserted ones (an automatic Skill, a triggered
+  Follow-Up ATK) included. Luocha's automatic Skill is a `TurnInsertAbility` whose `AbortBehaviorFlags` are STAT_CTRL / DisableAction.
+- **Built.** The departed state lives on the battle (`Battle.setDeparted` / `isDeparted`; `allyAbilities.setDeparted` delegates; event
+  `allyDeparted`). Kits whose abilities run outside their own turn check it and drop the trigger: Luocha's automatic Skill (no cooldown; his
+  Zone insert cannot be pending while he is away: his flowers come only from his own actions), Aventurine's Follow-Up (Blind Bet kept;
+  the next gain checks again), Tribbie's Talent (no Follow-Up and the ally's one is not used up), Herta's Talent, Archer's Talent, Rin's
+  Joint ATK, Acheron's Affinitive Follow-Up. `performAction` stops the run before the body when a departed unit acts anyway, with the
+  departing kit's hint (Phainon: hold the rules with `<phainon>.transformed`), so a kit that misses the check fails loudly. Turn-based
+  actions need nothing: departed units are suspended (Phainon's kit).
+- **READING DEP-1 (IN-GAME CHECK DEP-1).** An insert triggered while its unit is departed is dropped, not queued until it returns (the
+  data does not say whether `MuteEntityAction` aborts it like DisableAction or holds it like `DisableActionInsertMark`).
+- **Result shares (topic E2).** A member's share is its damage over the sum of the members' damage, the same numbers (`result/build.ts`
+  `shareDenominator`); dividing by the run's total (the same hits added in cycle order) gave 1.0000000000000004 for a member dealing
+  everything and broke the result schema. Damage booked to an enemy that is not a finite number of 0 or more stops the battle
+  (`Battle.recordDamage`, fail fast).
 
 ## Enemy profiles
 

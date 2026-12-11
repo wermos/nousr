@@ -81,6 +81,20 @@ const makeAlly = (toughness: () => number): Kit => ({
           use: () => battle.performAction(self.key, 'ultimate', 'ultimate', () =>
             battle.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'bounce', scaling: 1, hits: 1, hit: 0, toughness: toughness() }] })),
         },
+        // A memosprite 'mem' of this ally, and an attack of the ally's that the memosprite deals (`dealtBy`, as the Trailblazer
+        // (Remembrance)'s Ultimate is Mem's attack).
+        summon: {
+          kind: 'skill',
+          canUse: () => true,
+          use: () => battle.performAction(self.key, 'summon', 'skill', () =>
+            battle.addMemosprite({ id: 'mem', owner: self.key, name: 'test_memo', maxHp: 1000, baseAggro: 1, takeTurn: () => {} })),
+        },
+        memAttack: {
+          kind: 'ultimate',
+          canUse: () => true,
+          use: () => battle.performAction(self.key, 'mem_attack', 'ultimate', () =>
+            battle.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0 }], dealtBy: 'mem' })),
+        },
       },
       attackerState: () => ({}),
       teammateState: () => ({}),
@@ -93,7 +107,7 @@ const levelsWith = (eidolon: number, change: (l: MemberLevels) => MemberLevels) 
 
 function setup(o: {
   eidolon?: number, enemies?: number, toughness?: number, allyToughness?: number, policy?: Rule[], cycles?: number, levels?: LevelView,
-  techniques?: boolean, lightCone?: boolean, superimposition?: number, gSpd?: number,
+  techniques?: boolean, lightCone?: boolean, superimposition?: number, gSpd?: number, energyRegen?: number,
 } = {}) {
   const eidolon = o.eidolon ?? 6
   const requests: DamageRequest[] = []
@@ -103,7 +117,7 @@ function setup(o: {
     eidolon,
     affinitiveEidolon: false,
     ...(o.levels !== undefined && { levels: o.levels }),
-    stats: { maxHp: G_HP, def: 1000, baseSpd: o.gSpd ?? 98 },
+    stats: { maxHp: G_HP, def: 1000, baseSpd: o.gSpd ?? 98, energyRegen: o.energyRegen ?? 0 },
     kernel: { unit: { characterId: '1301', lightConeId: '21035', eidolon, superimposition: o.superimposition ?? 1 }, build: noBuild },
     ...(o.lightCone === true && { equipment: { lightCone: WhatIsReal, sets: [] } }),
   }
@@ -366,6 +380,19 @@ describe('Gallagher: Talent heals (attacking a Besotted enemy)', () => {
     close(healedOn('dps'), HEAL)
   })
 
+  it('an attack a memosprite deals for its owner (`dealtBy`) heals the memosprite, not the owner (ParamEntity; framework review GA #13)', () => {
+    const { battle, ult, ally, healedOn } = setup({ enemies: 1 })
+    ally.summon!.use()
+    ult()
+    battle.party.consumeHp('dps', 5000)
+    ally.memAttack!.use()
+    close(healedOn('mem'), HEAL)
+    expect(healedOn('dps')).toBe(0)
+    // The owner's own attack still heals the owner.
+    ally.basic!.use()
+    close(healedOn('dps'), HEAL)
+  })
+
   it('nothing before the Ultimate; his own Ultimate on 3 enemies heals him 3 times', () => {
     const { ult, ally, healedOn } = setup({ enemies: 3 })
     ally.basic!.use()
@@ -435,6 +462,21 @@ describe('Gallagher: Skill', () => {
     close(lv.healedOn('dps'), 1600 * 1.5)
   })
 
+  it('E2 dispels the target before the heal (RankConfig 130102 [1], DispelStatus LastAdded; framework review GA #6); none at E1', () => {
+    const run = (eidolon: number) => {
+      const { battle, act } = setup({ eidolon })
+      const order: string[] = []
+      const remove = battle.removeEnemyCrowdControl.bind(battle)
+      battle.removeEnemyCrowdControl = (ally) => { order.push(`dispel ${ally}`); return remove(ally) }
+      battle.timeline.bus.on('healed', (h) => order.push(`heal ${h.unit}`))
+      battle.party.consumeHp('dps', 9000)
+      act.skill!.use('dps')
+      return order
+    }
+    expect(run(2)).toEqual(['dispel dps', 'heal dps'])
+    expect(run(1)).toEqual(['heal dps'])
+  })
+
   it('without a target: the ally with the lowest HP share (GA-T)', () => {
     const { battle, act, healedOn, read } = setup()
     battle.party.consumeHp('g', 2000) // 60%
@@ -471,6 +513,12 @@ describe('Gallagher: levels, E1, E6, Technique', () => {
     e0.g().onBattleStart!({ techniques: false })
     expect(e0.battle.party.get('g').energy).toBe(0)
     expect(e0.g().attackerState(e0.battle.primary).characterConditionals!.e1ResBuff).toBe(false)
+  })
+
+  it('E1\'s 20 energy is scaled by Energy Regeneration Rate (`ModifySPNew AddValue`; framework review GA #18): 20 x 1.194 = 23.88', () => {
+    const t = setup({ eidolon: 1, energyRegen: 0.194 })
+    t.g().onBattleStart!({ techniques: false })
+    close(t.battle.party.get('g').energy, 23.88)
   })
 
   it('e6BeBuff only from E6', () => {
@@ -546,5 +594,17 @@ describe('What Is Real? (21035)', () => {
     const lc = heals.slice(before).filter((h) => h.unit === 'g')
     expect(lc).toHaveLength(1)
     close(lc[0]!.amount + lc[0]!.overheal, 1000 * 1.5)
+  })
+})
+
+describe('in-game hits (HitPart.hitSplit, from the ability data; the Monte Carlo crit draw only)', () => {
+  it('Basic ATK 0.5 / 0.5; Nectar Blitz 0.25 / 0.15 / 0.6; the Ultimate one hit', () => {
+    const { battle, act, ult } = setup()
+    const splits: unknown[] = []
+    battle.timeline.bus.on('attackResolved', (a) => { if (a.attacker === 'g') splits.push(a.parts.map((p) => p.hitSplit)) })
+    act.basic!.use()
+    ult()
+    act.basic!.use()
+    expect(splits).toEqual([[[0.5, 0.5]], [undefined], [[0.25, 0.15, 0.6]]])
   })
 })

@@ -1358,17 +1358,21 @@ with a stack count that stays when he is downed; its DoT comes at the enemy's tu
 before the hit, the Skill's own stack after it; the Ultimate raises enemies with no stack too; the Zone's halo on each enemy is a debuff;
 Seared Scent's count is the highest stack count reached since the last Ultimate.
 
-1. **Snapshot (JQ1).** NouSR prices each DoT tick with his stats when it ticks; the config's `UseSnapshotEntity` may mean his stats when
-   Ashen Roast was applied. Check: put Ashen Roast on, then raise his ATK (an ally's ATK buff) before the enemy's turn; does the tick grow?
+1. **Snapshot (JQ1).** NouSR prices each DoT tick with his stats when it ticks; the config's `UseSnapshotEntity: true` (his callbacks
+   address him as `SnapshotEntityActualOwner`) leans to his stats when Ashen Roast was (re)applied (framework review JQ #6). Check: put
+   Ashen Roast on while a teammate's ATK buff is up; the buff ends before the enemy's turn. Does the tick match the buffed ATK (snapshot)
+   or the plain ATK (live)?
 2. **Refresh (JQ2).** A new stack refreshes Ashen Roast to 2 turns. Check: the turn counter on the enemy's Ashen Roast after a second
    Basic ATK.
 3. **Zone chance (JQ3).** The Zone's 60% base chance is read as always landing (debuffs always land). Check: with EHR around 100%, count
    how often an enemy acting in the Zone gains a stack.
-4. **Pyre Cleanse energy (JQ4).** Its 15 energy is scaled by Energy Regeneration Rate. Check: his energy at battle start with an ERR rope.
+4. **Pyre Cleanse energy (JQ4). Closed from data (2026-12-11):** `ModifySPNew AddValue` (the fixed form is `FixedAddValue`): scaled by
+   Energy Regeneration Rate.
 5. **Halo after a dispel (JQ5).** The Zone's halo comes back on an enemy whose debuffs were dispelled while the Zone exists.
 6. **Technique toughness (JQ6).** The Technique's 100% ATK hit removes no toughness.
 7. **E6 transfer (JQ7, E6 only).** A tie for the fewest stacks goes to the first enemy in standing order.
-8. **Solitary Healing energy (JQ8).** Its 4 energy (S1) on a kill is scaled by Energy Regeneration Rate.
+8. **Solitary Healing energy (JQ8). Closed from data (2026-12-11):** `ModifySPNew AddValue`: its 4 energy (S1) on a kill is scaled by
+   Energy Regeneration Rate.
 
 ## Evernight (1413) (local fork, 2026-12-11; checks EV-1 to EV-10)
 
@@ -1397,7 +1401,7 @@ advance to the front (`SetActionDelay 0`), again after each Dream; A6 counts Rem
 10. **A4 on her own Ultimate (EV-10).** The +5 comes after the 240 are paid: 10 x (1 + ERR) energy right after the Ultimate, not
     5 x (1 + ERR). Check: her energy right after the Ultimate.
 
-## Pela (1106) and Resolution Shines As Pearls of Sweat (local fork, 2026-12-11, branch kit-pela; `src/kits/pela.ts`; checks PE-C1 to PE-C5)
+## Pela (1106) and Resolution Shines As Pearls of Sweat (local fork, 2026-12-11, branch kit-pela; `src/kits/pela.ts`; checks PE-C1 to PE-C6)
 
 1. **Energy Regeneration Rate on her extra energy (PE-C1).** The Talent's 10 energy and E1's 5 (`ModifySPNew`, no fixed-energy flag) are
    read as scaled by Energy Regeneration Rate, as Silver Wolf's and Gallagher's. Check: with an ERR Rope, an attack on a debuffed enemy
@@ -1415,6 +1419,10 @@ advance to the front (`SetActionDelay 0`), again after each Dream; A6 counts Rem
    enemy removed by a wave sweep or a phase change. Check: Pela's energy when a boss phase change removes its adds.
 6. **Not modelled: the Skill's dispel (design question PE-D1).** The engine holds no enemy buff it knows to be dispellable, so the Skill
    removes nothing, Wipe Out (B3) and E2 never fire, and the first Skill on a stage run warns `stage-not-modelled`.
+7. **The light cone on the Technique's hit (PE-C6; review-fixes 2026-12-11, framework review PE #15).** Whether the light cone's
+   `OnBeforeHit` fires for her Technique's Maze hit at battle entry is not in the data (it depends on whether the light cone's modifier is
+   on her before the stage ability's hit). Built: it fires (the hit Ensnares its enemy, priced with `targetEnsnared` on). Check: Pela
+   wearing Resolution Shines As Pearls of Sweat in front, Technique used, enter battle: does the hit enemy show Ensnare before anyone acts?
 
 ## Saber (1014) and A Thankless Coronation (local fork, 2026-12-11; checks SB-1 to SB-5, SB-E6; `src/kits/saber.ts`)
 
@@ -1452,8 +1460,8 @@ advance to the front (`SetActionDelay 0`), again after each Dream; A6 counts Rem
 2. **AA-A2.** The A2 hit (20% Elation DMG on the Emanator's stats, in her Skill's Follow-up) takes the Emanator's Certified Banger as
    its Punchline. Built: the Emanator's. Check: the A2 number with the Emanator at 20 vs 0 Certified Banger.
 3. **AA-DEBT.** Elation Debt (25% of HP lost, capped at 10% of Max HP, kept through phase transitions): built as a multi-phase enemy's
-   next phase (or an Apocalyptic Shadow boss's refill) starting at 90% of its Max HP while she is on the field, and no effect within a
-   phase. Check: a boss's HP bar right after its phase change with her in the team.
+   next phase starting at 90% of its Max HP while she is on the field, and no effect within a phase (a Voracity-Corroded enemy's
+   revival, `enemyRevived`: not modelled). Check: a boss's HP bar right after its phase change with her in the team.
 4. **AA-BLISS.** Under Faces of Elation, "Bliss recovers 10% of its consumed amount when Aha Instant ends": built as 10% of every
    Punchline consumed (or lost) during the Instant, the natural turn's consumption at its end included. Check: the Punchline count
    right after an Instant with Faces of Elation up.
@@ -1493,6 +1501,29 @@ battle entry; Seared Scent's stacks on a new wave's enemies and E4's vulnerabili
 4. **Where the enemy-turn knot goes (AC-DT4, data reading).** The knot goes to the acting enemy (`AcheronPassiveSkillTarget`), not to the
    enemy with the most knots. Check: with knots on one enemy only, another enemy acts in Jiaoqiu's Zone: the knot appears on the acting
    enemy (the sim) or on the knotted one.
+
+## Ally Crowd Control: RES, immunity, debuff blocks, dispels (local fork, 2026-12-11; framework job review-fixes; checks CC-1, CC-2)
+
+DESIGN.md "Ally Crowd Control". Only the Monte Carlo's Imprisonment draw (`--random-draw ally-cc`) lands enemy Crowd Control on allies.
+Settled by the data, not listed here: Lynx's B2 +35% and Luocha's B3 +70% are `StackStatusResistance STAT_CTRL` (Crowd Control RES);
+Evey is always immune, Evernight at 16+ Memoria (that also dispels her) and in Darkest Riddle; Lynx's Ultimate, Luocha's B1 and
+Gallagher's E2 dispel 1 debuff (`DispelStatus` LastAdded) before their heals.
+
+1. **The Crowd Control RES formula (CC-1).** Read: a Crowd Control debuff lands at base x (1 + Effect Hit Rate) x (1 - Effect RES) x (1 -
+   Crowd Control RES), the sources added (the game text names only Effect Hit Rate and Effect RES; the data keeps the two as separate
+   properties). Check: on MoC 1036 Node 1 (the Decaying Shadow, 20% base, 36% EHR) field Luocha with B3 and count his Imprisonments over
+   many hits against an ally without one: about 0.3x the other's rate at equal Effect RES (the sim) or the same.
+2. **A debuff block and a missed roll (CC-2).** Lynx's E2 (`ImmuneDebuff`, removed `OnImmuneDebuff`) is read as spent only by a debuff whose
+   roll landed, as Aventurine's AV-6. Check: Lynx E2's Skill on an ally, let the Decaying Shadow hit that ally until a "Resist" text
+   shows: does the E2 block's icon stay through hits that showed nothing (the sim) or go with the first hit?
+
+## Departed allies (local fork, 2026-12-11, review-fixes E1; DESIGN.md "Departed allies take no action")
+
+1. **An insert triggered while departed (DEP-1).** During Phainon's transformation the teammates are departed (`MuteEntityAction`). Read
+   as: an automatic or triggered ability of a departed teammate is dropped, not held until the transformation ends. Check: Phainon with
+   Luocha, an ally (Khaslana) falls to 50% HP during the transformation: does Luocha's automatic Skill fire right after Khaslana's final
+   hit (queued) or only at the next HP loss after it (dropped, the sim)? Or Tribbie: does Khaslana's Ultimate-kind attack give her
+   Follow-Up when the transformation ends?
 
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 

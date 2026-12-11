@@ -434,7 +434,8 @@ describe('the Ultimate', () => {
     // The first Ultimate left 12 of the 24.
     expect(t.q('recollection')).toBe(12 + 3)
     expect(t.resolved[0]!.parts).toEqual([
-      { shape: 'single', scaling: 0.3, hit: 0, toughness: 30 },
+      // The target's own task: StanceValue 15 (data), so 15 + 15 = 30 on the target in all (review-fixes; was 30 + 15 = 45).
+      { shape: 'single', scaling: 0.3, hit: 0, toughness: 15 },
       // The part on every enemy is 2 in-game hits, 30% then 70% (Avatar_Cyrene_00_Ability.json Skill11_Phase02; crit draw only).
       { shape: 'aoe', scaling: 0.3, hit: 0, toughness: 15, hitSplit: [0.3, 0.7] },
     ])
