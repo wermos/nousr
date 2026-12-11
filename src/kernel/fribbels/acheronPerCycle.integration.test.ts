@@ -80,6 +80,12 @@ import { FribbelsKernel } from './fribbelsKernel'
  * - #4 every Quadrivalent Ascendance stack pays out after the Ultimate: both Tribbie cases (they overflow 9 Slashed Dream), cycles 3 to 5
  *   (without the fix: E2 + Tribbie [.., 1047178.13, 946628.47, 334012.87], E6 + Tribbie [.., 775888.79, 802169.87, 316762.66]).
  * - #5 (no knot for a gain clamped at 9), #1 (knot transfer on death: the generic enemies never die), #13, #16: no change here.
+ * - #15 (second commit): Along the Passing Shore's Mirage Fizzle goes on before the hit (`OnBeforeHit`, the `attackLanding` event), so
+ *   the hit that applies it already counts it as a debuff: Pioneer Diver's one-debuff tier (and her E1 from E1) on her first hit of a
+ *   fresh enemy, which was priced with no debuff. Every case moves up; per cycle, new minus the pin before it: E0 [+1422.19, +632.08,
+ *   +632.08, +395.05, +632.08] (her Skill 9000.89 -> 9632.97 each cycle; cycle 1 also the Technique hit), E6 [+6270.14, +463.59,
+ *   +3863.82, +1379.93, +593.55], E2 + Tribbie [+95059.33, +84186.48, +10609.44, +76658.38, +49323.15], E6 + Tribbie [+22934.04,
+ *   +28660.83, +886.61, +21928.42, +20774.29].
  */
 
 const acheronBuild: KernelBuild = {
@@ -158,7 +164,8 @@ describe('Acheron per cycle is unchanged by per-hit pricing', () => {
       // so every hit is priced with it; was [7736.715825864165, 65118.68542569704, 12477.35049630593, 7798.344060191204, 12477.35049630593].
       // Re-pinned 2026-12-10 (framework review-acheron-1308-2026-12 fixes; see the header), was
       // [9000.8850713153, 66382.85467114818, 13741.519741757063, 8588.449838598164, 13741.519741757063].
-      expected: [20251.991410459428, 71236.26129347838, 13741.519741757063, 8588.449838598164, 13741.519741757063],
+      // #15 (Fizzle before the hit), was [20251.991410459428, 71236.26129347838, 13741.519741757063, 8588.449838598164, 13741.519741757063].
+      expected: [21674.18181159196, 71868.34591620395, 14373.604364482631, 8983.502727801644, 14373.604364482631],
     },
     {
       name: 'E6 with the Affinitive Eidolon alone against 3 enemies',
@@ -171,7 +178,8 @@ describe('Acheron per cycle is unchanged by per-hit pricing', () => {
       // Re-pinned 2026-11-15: the hit that applies Along the Passing Shore's Mirage Fizzle already gets its DMG bonus (settled by Smitty in game),
       // so every hit is priced with it; was [25398.92774981611, 266791.2389769713, 39786.53780486456, 245039.99289891825, 47672.11447928316].
       // Re-pinned 2026-12-10, was [33072.31977917528, 271376.14054173435, 47459.92983422372, 251601.24135623002, 55345.50650864233].
-      expected: [77017.16069502379, 277009.76413112174, 47459.92983422372, 16949.97494079419, 299769.84802844335],
+      // #15 (Fizzle before the hit), was [77017.16069502379, 277009.76413112174, 47459.92983422372, 16949.97494079419, 299769.84802844335].
+      expected: [83287.29730171822, 277473.3580878934, 51323.74720582338, 18329.909716365495, 300363.39543994295],
     },
     {
       name: 'E2 with the Affinitive Eidolon beside Tribbie E1 against 5 enemies',
@@ -196,7 +204,8 @@ describe('Acheron per cycle is unchanged by per-hit pricing', () => {
       // Re-pinned 2026-11-15: the hit that applies Along the Passing Shore's Mirage Fizzle already gets its DMG bonus (settled by Smitty in game),
       // so every hit is priced with it; was [1149081.9975542831, 356614.9391330746, 990961.6572651827, 894334.9762539868, 1276192.8525157706].
       // Re-pinned 2026-12-10, was [1211623.3324326305, 408227.33367409447, 1002224.8034975916, 965674.1287234235, 1305768.1931466397].
-      expected: [1317701.7833807836, 408227.33367409447, 1076381.0791488923, 970200.6133614139, 315526.8954071506],
+      // #15 (Fizzle before the hit), was [1317701.7833807836, 408227.33367409447, 1076381.0791488923, 970200.6133614139, 315526.8954071506].
+      expected: [1412761.1166815115, 492413.8106382441, 1086990.5178282557, 1046858.9932988158, 364850.04547334707],
     },
     {
       name: 'E6 with the Affinitive Eidolon beside Tribbie E0 against 3 enemies',
@@ -215,7 +224,8 @@ describe('Acheron per cycle is unchanged by per-hit pricing', () => {
       // Re-pinned 2026-11-15: the hit that applies Along the Passing Shore's Mirage Fizzle already gets its DMG bonus (settled by Smitty in game),
       // so every hit is priced with it; was [913328.7246385348, 295126.54774301045, 761531.7946724296, 762665.9727559718, 932103.6220911326].
       // Re-pinned 2026-12-10, was [966045.9244246517, 352045.84316425264, 768380.4465402955, 813299.0700102698, 973360.5610541806].
-      expected: [1026951.6883079157, 352045.84316425264, 412293.2299434866, 412307.21298424713, 598675.1710360899],
+      // #15 (Fizzle before the hit), was [1026951.6883079157, 352045.84316425264, 412293.2299434866, 412307.21298424713, 598675.1710360899].
+      expected: [1049885.7281149635, 380706.6702908155, 413179.83558398177, 434235.6310542348, 619449.461839236],
     },
   ]
 

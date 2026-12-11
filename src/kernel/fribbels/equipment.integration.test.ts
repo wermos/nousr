@@ -81,8 +81,10 @@ describe('Along the Passing Shore', () => {
   })
 
   it('through the battle: an action prices as Fribbels does with the switch the module says', () => {
-    // Skill at 1 enemy, first action, no debuff on the enemy yet: the hit that applies Mirage Fizzle already gets the bonus (the
-    // module says on, settled in game 2026-11-15), and no set debuffs (value -1).
+    // Skill at 1 enemy, first action, no debuff on the enemy before it: the hit that applies Mirage Fizzle already gets the bonus (the
+    // module says on, settled in game 2026-11-15), and it already counts as the enemy's one debuff (`OnBeforeHit`, framework
+    // review-acheron-1308-2026-12 #15; was no set debuffs, value -1, 9,000.885): Pioneer Diver at one debuff (value 0, +12% DMG:
+    // 9,632.970) and her E1 switch on (no effect at E0).
     const battle = new Battle({
       members: [{
         key: 'acheron', kit: Acheron, eidolon: 0, affinitiveEidolon: false,
@@ -104,11 +106,11 @@ describe('Along the Passing Shore', () => {
     const direct = kernel.actionDamage({
       attacker: { ...acheron, lightConeConditionals: { emptyBubblesDebuff: true }, characterConditionals: {
         crimsonKnotStacks: 0, stygianResurgeHitsOnTarget: 0, thunderCoreStacks: 0, nihilityTeammatesBuff: true,
-        e1EnemyDebuffed: false, e4UltVulnerability: true, e6UltBuffs: true,
+        e1EnemyDebuffed: true, e4UltVulnerability: true, e6UltBuffs: true,
       } },
       teammates: [],
       build,
-      setConditionals: { [SET]: -1 },
+      setConditionals: { [SET]: 0 },
     })
     expect(dealt[0]).toBeCloseTo(direct.damage.SKILL!, 6)
   })

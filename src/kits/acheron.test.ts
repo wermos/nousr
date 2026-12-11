@@ -442,6 +442,16 @@ describe('review fixes 2026-12-10', () => {
     expect(read('slashed_dream')).toBe(2)
   })
 
+  // #15: `MEquip_23024_Main` `OnBeforeHit` adds Mirage Fizzle before the hit, so the hit that applies it is on a debuffed enemy: at E1
+  // her first Basic ATK on a fresh enemy already has +18% CRIT Rate (the fake kernel's x1.18: 1,000 x 1.0 x 1.18 = 1,180). The Fizzle
+  // still counts for her talent (+1 Slashed Dream).
+  it('#15: Along the Passing Shore\'s Fizzle is on before the hit that applies it (E1 on the first Basic ATK)', () => {
+    const { battle, dealt, read } = setup({ members: [withAlong(1)], enemyCount: 1 })
+    use(battle, 'basic')
+    expect(dealt.filter((d) => d.ability === 'BASIC').map((d) => d.damage)).toEqual([1180])
+    expect(read('slashed_dream')).toBe(1)
+  })
+
   // #4: `UltraSkillSpareCount_PointB1` `OnDestroy`: ModifySpecialSP + its layer count, removed at the Ultimate's settle. Three stacks: 3
   // Slashed Dream and 3 knots (on a random enemy: the primary, K2) after one Ultimate, none left.
   it('#4: three Quadrivalent Ascendance stacks all pay out after one Ultimate', () => {

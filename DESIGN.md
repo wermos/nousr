@@ -1117,6 +1117,10 @@ the technique's Quadrivalent Ascendance stack is modelled.
 weakness from wave 2 (`src/kits/acheron.ts` header). The same review's fixes: knots of a defeated enemy move to the most-knotted
 enemy (or the next wave), the Ultimate's RES reduction is a debuff for the whole Ultimate, her own Ultimate does not feed her talent,
 Quadrivalent Ascendance pays out every stack, a gain clamped at 9 adds no knot, no 9-knot cap, E4 on later enemies.
+**(local fork, 2026-12-10, same review #15):** the bus event `attackLanding` (one `Battle.attack` call, before any of its hits is
+priced: the enemies a deterministic part reaches and the attack's chance) carries `OnBeforeHit` effects. Along the Passing Shore puts
+Mirage Fizzle on there (`MEquip_23024_Main` `OnBeforeHit`), so the hit that applies it already counts it for her E1, Pioneer Diver
+and Good Night and Sleep Well; an enemy only a bounce reaches still gets it after its damage (K22, approximation).
 
 **Built so far for step 6:**
 

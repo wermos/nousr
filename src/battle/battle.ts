@@ -1622,6 +1622,11 @@ export class Battle {
       }
     }
 
+    // `OnBeforeHit` effects (`attackLanding`): before any hit of this attack is priced, so they count for it.
+    if (certain.size > 0 && this.timeline.bus.listened('attackLanding')) {
+      this.timeline.bus.emit('attackLanding', { attacker: spec.attacker, ability: spec.ability, enemies: [...certain], chance: Math.min(1, spec.chance ?? 1) })
+    }
+
     // The kernel's answer per enemy, asked once per attack.
     const pricing = new Map<UnitId, { worlds: KernelWorld[], result: DamageResult, hits: HitResult[] }>()
     const priced = (enemy: UnitId) => {
