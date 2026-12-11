@@ -11,6 +11,9 @@ import { EQUIPMENT, resolveEquipment } from '../../equipment/index'
 import { UponTheFirstEchoOfAha } from '../../equipment/uponTheFirstEchoOfAha'
 import { AeonAha } from '../../kits/aeonAha'
 import { YaoGuang } from '../../kits/yaoGuang'
+import { planTeam, type RunOptions } from '../../run/run'
+import { parseScenario } from '../../scenario/load'
+import type { AccountScan } from '../../scenario/types'
 import { EXTRA_ABILITY, type DamageKernel, type DamageRequest, type DamageResult, type InjectedBuff, type KernelBuild } from '../types'
 import { FribbelsKernel } from './fribbelsKernel'
 
@@ -251,6 +254,62 @@ describe('Upon the First Echo of "Aha" reaches the price', () => {
     act('yg').basic!.use()
     const told = spy.last(YG).teammates.find((t) => t.characterId === AHA)!
     expect(told.lightConeConditionals).toEqual({ teamDefPen: true })
+  })
+})
+
+describe("Aha Instant Incoming through the run: Aha's base SPD from Aeon Aha's build in the account export (READING AA-GP)", () => {
+  type Cone = { id: string, superimposition: number }
+  /** A Yao Guang team; the account owns Aeon Aha (wearing `cone`) unless `fieldAha`, which puts her in the team instead. */
+  function plan(cone: Cone | undefined, fieldAha = false) {
+    const account: AccountScan = {
+      source: 'reliquary_archiver',
+      version: 4,
+      characters: [{ id: AHA }, { id: YG }],
+      light_cones: cone === undefined ? [] : [{ ...cone, location: AHA }],
+      relics: [],
+    }
+    const member = (key: string, character: string, lc: Cone) => ({ key, character, eidolon: 0, light_cone: lc, relics: 'standard' as const })
+    const scenario = parseScenario({
+      format: 'nousr-scenario',
+      version: 1,
+      game_version: '4.7',
+      battle: { mode: 'moc', cycles: 1 },
+      enemies: { profile: 'generic-moc', counts: [1], weaknesses: 'all' },
+      account,
+      teams: [{
+        id: 't',
+        members: [member('yg', YG, { id: '23054', superimposition: 1 }), ...(fieldAha ? [member('aha', AHA, cone!)] : [])],
+        policy: [{ unit: 'yg', use: 'basic' }, ...(fieldAha ? [{ unit: 'aha', use: 'basic' }] : [])],
+      }],
+    })
+    const options: RunOptions = { kernel, equipment: modules, standardBuild: ({ member: m }) => (m.character === AHA ? build : ygBuild) }
+    const setup = planTeam(scenario, 't', 1, options).setup
+    return { setup, passive: setup.globalPassives!.find((p) => p.character === AHA)!, battle: new Battle(setup) }
+  }
+
+  it('owned, not in the team, wearing Upon the First Echo of "Aha" S1: 94 + 12 = 106 (S5: 114)', () => {
+    const s1 = plan({ id: LC, superimposition: 1 })
+    expect(s1.passive.why).toBe('owned')
+    expect(s1.passive.owner).toEqual({ baseSpd: 106, lightCone: { id: LC, name: 'Upon the First Echo of "Aha"', superimposition: 1 } })
+    expect(s1.battle.elation.ahaBaseSpd()).toBe(106)
+    expect(plan({ id: LC, superimposition: 5 }).battle.elation.ahaBaseSpd()).toBe(114)
+  })
+
+  it('owned, not in the team, no light cone in the export: 94; a light cone with no base SPD (21064): 94', () => {
+    const none = plan(undefined)
+    expect(none.passive.owner).toBeUndefined()
+    expect(none.battle.elation.ahaBaseSpd()).toBe(94)
+    const plainCone = plan({ id: '21064', superimposition: 1 })
+    expect(plainCone.passive.owner?.baseSpd).toBe(94)
+    expect(plainCone.battle.elation.ahaBaseSpd()).toBe(94)
+  })
+
+  it('fielded: unchanged, her member\'s own base SPD (106 with 23065 S1); no owner build is read', () => {
+    const fielded = plan({ id: LC, superimposition: 1 }, true)
+    expect(fielded.passive.why).toBe('team')
+    expect(fielded.passive.owner).toBeUndefined()
+    expect(fielded.setup.members.find((m) => m.key === 'aha')!.stats.baseSpd).toBe(106)
+    expect(fielded.battle.elation.ahaBaseSpd()).toBe(106)
   })
 })
 

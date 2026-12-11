@@ -621,6 +621,29 @@ describe('global passives (DESIGN.md "Global passives")', () => {
     expect(info[0]!.message).toMatch(/Sanctuary of Mooncocoon \(Castorice, 1407\): off \(not owned, not in the team\)/)
   })
 
+  it('the scan\'s light cone on each owned character is kept (as a member\'s: by location, superimposition 1 if absent)', () => {
+    const scan: AccountScan = {
+      ...account('1511', '1506'),
+      light_cones: [
+        { id: '23065', superimposition: 3, location: '1511' },
+        { id: '23057', location: '1506' },
+        { id: '21064', superimposition: 5, location: '' },
+        { id: '24006', superimposition: 5, location: '9999' },
+      ],
+    }
+    const { scenario } = setup(scenarioFile({ account: scan }))
+    expect(scenario.ownedLightCones).toEqual({ 1511: { id: '23065', superimposition: 3 }, 1506: { id: '23057', superimposition: 1 } })
+    expect(setup().scenario.ownedLightCones).toBeUndefined()
+  })
+
+  it('an effect that reads no owner build (Firewall) asks the kernel nothing for the owned character', () => {
+    const scan: AccountScan = { ...account('1506'), light_cones: [{ id: '23057', superimposition: 1, location: '1506' }] }
+    const { scenario, options, calls } = setup(scenarioFile({ account: scan }))
+    const plan = planTeam(scenario, 'solo', 1, options)
+    expect(plan.setup.globalPassives?.map((p) => [p.character, p.owner])).toEqual([['1506', undefined]])
+    expect(calls.basicStats.some((c) => c.unit.lightConeId === '23057')).toBe(false)
+  })
+
   it('no account and no such character in the team: no passive, no line, no result field', () => {
     const { scenario, options } = setup()
     const plan = planTeam(scenario, 'solo', 1, options)

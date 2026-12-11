@@ -981,7 +981,11 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   While the passive is on, the stage creates Aha as battle event 70002 (`StageAbility_Elation`), whose `BaseSpeedOverride` stacks
   max(BaseSpeed of 1511 - 80, 0) onto its BaseSpeed 80: Aha's base SPD becomes Aeon Aha's BaseSpeed. The effect sets it through
   `Elation.setAhaBaseSpd`: her member's `stats.baseSpd` when fielded (94 + a light cone's base SPD: 106 with Upon the First Echo of
-  "Aha" S1), the reading's 94 when only owned (the engine sees no unfielded light cone: READING AA-GP, IN-GAME CHECK). Aha's SPD is that
+  "Aha" S1); when she is not in the team, her base SPD with the light cone she wears in the account export (`Scenario.ownedLightCones`,
+  read like a member's light cone; the run asks the kernel's `basicStats` for the base SPD and passes it as
+  `ActiveGlobalPassive.owner`), so 106 with 23065 S1 and 94 with a light cone without base SPD; 94 (the reading) with no light cone in
+  the export. READING AA-GP (IN-GAME CHECK; follows the data's AppendAvatarToBattle as the Phainon countdown reads his BaseSpeed
+  property, review PH-H). The log line names that light cone. Aha's SPD is that
   base plus the shares of the Elation characters' SPD (`Elation.ahaSpd`, `AHA_SPD_SHARES`). The data's SkipSkillAnim (her Elation
   Skills fast-forwarded) is animation only. The battle's `global-passive` line names the base SPD and its source.
 - **Not modelled.** Crowd Control other than the drawn Imprisonment (Strong Reverberation,

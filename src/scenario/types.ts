@@ -260,4 +260,10 @@ export interface Scenario {
   scanSource?: string
   /** The character ids the account scan has (owned), when the scenario has an account: which global passives are on (DESIGN.md "Global passives"). */
   ownedCharacters?: string[]
+  /**
+   * The light cone each owned character wears in the account scan (by character id; superimposition 1 when the scan leaves it out, as
+   * for a member), when the scenario has an account: an active global passive whose character is not in the team reads its owner's own
+   * build from it (Aeon Aha's BaseSpeed, DESIGN.md "Global passives").
+   */
+  ownedLightCones?: Record<string, { id: string, superimposition: number }>
 }

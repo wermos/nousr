@@ -1113,9 +1113,10 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
 5. **GP5: Mooncocoon's HP.** Built: 1 HP absolute (the insert's `SetHP FixedValue 1`; ParamList 0.1 is read and unused). Check: the HP
    bar of a cocooned ally.
 6. **AA-GP: Aha's base SPD when Aeon Aha is owned but not in the team.** The data: battle event 70002's `BaseSpeedOverride` reads
-   1511's BaseSpeed. Built: her member's base SPD when fielded (94 + the light cone's: 106 with Upon the First Echo of "Aha" S1), 94
-   when only owned (the engine never sees an unfielded character's light cone). Check: Aha's SPD on the action bar with her owned and
-   not fielded, light cone 23065 on her: 94 + shares (built) or 106 + shares.
+   1511's BaseSpeed. Built: her member's base SPD when fielded (94 + the light cone's: 106 with Upon the First Echo of "Aha" S1); when
+   she is owned and not in the team, 94 + the base SPD of the light cone she wears in the account export (106 with 23065 S1; 94 with
+   none or a light cone without base SPD). Check: Aha's SPD on the action bar with her owned and not fielded, light cone 23065 S1 on
+   her: 106 + shares (built) or 94 + shares (her bare base SPD).
 
 ## Aeon ★ Aha (1511), Upon the First Echo of "Aha" (23065), God's Moment of Joy (329) (local fork, kit-aha 2026-12-11)
 

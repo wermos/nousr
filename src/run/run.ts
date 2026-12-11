@@ -4,7 +4,7 @@ import type { ScenarioStage } from '../scenario/types'
 import { AHA_BIG_HELP_LV3 } from '../stage/mechanics'
 import { MODES } from '../modes/index'
 import { Battle } from '../battle/battle'
-import { globalPassiveData, type GlobalPassiveSpec, resolveGlobalPassives } from '../battle/globalPassives'
+import { globalPassiveData, globalPassiveReadsOwner, type GlobalPassiveOwner, type GlobalPassiveSpec, resolveGlobalPassives } from '../battle/globalPassives'
 import { DeathRiskRecorder, type DeathRiskOptions, type DeathRiskReport, simulateDeathRisk } from '../battle/deathRisk'
 import { type MonteCarloReport, runMonteCarlo, seedRun, watchBosses } from './monteCarlo'
 import { EQUIPMENT, type EquipmentRegistry, resolveEquipment } from '../equipment/index'
@@ -417,15 +417,22 @@ function buildSetup(
   if (period?.check) {
     problems.push(...period.check(members).map((p) => `team "${team.id}", period "${period.id}": ${p}`))
   }
-  if (problems.length > 0) throw new RunError(problems)
-  const stage = scenario.enemies.stage
-  if (stage) warnings.push(...stageWarnings(stage, team.id))
   // Global passives (DESIGN.md "Global passives"): owned characters (the account export) and the team, in every mode.
   const passives = resolveGlobalPassives(options.globalPassives ?? globalPassiveData(), {
     owned: new Set(scenario.ownedCharacters ?? []),
     team: team.members.map((m) => m.character),
     ...(scenario.battle.globalPassives !== undefined && { override: scenario.battle.globalPassives }),
   })
+  for (const passive of passives.active) {
+    if (passive.why === 'team' || !globalPassiveReadsOwner(passive.effect)) continue
+    const cone = scenario.ownedLightCones?.[passive.character]
+    if (cone === undefined) continue
+    const owner = attempt(() => ownerBuild(passive.character, cone, options), `global passive ${passive.name}`, problems)
+    if (owner !== undefined) passive.owner = owner
+  }
+  if (problems.length > 0) throw new RunError(problems)
+  const stage = scenario.enemies.stage
+  if (stage) warnings.push(...stageWarnings(stage, team.id))
   // Said only when one is active: no line (and no `BattleResult.globalPassives`) means the battle has none.
   if (passives.active.length > 0) {
     warnings.push({ severity: 'info', code: 'global-passive', message: `Global passives: ${passives.lines.join('; ')}.`, team: team.id })
@@ -451,6 +458,25 @@ function buildSetup(
     levels: levelEchoes,
     kitOptions: team.members.flatMap((m): MemberKitOptions[] => (m.kitOptions === undefined ? [] : [kitOptionsEcho(m)])),
   }
+}
+
+/** No relics: what an owner's base SPD is read with (the kernel's base SPD is character + light cone, whatever the relics). */
+const NO_RELICS: KernelBuild = { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet: '', planarSphere: '', linkRope: '', substatRolls: {} }
+
+/**
+ * An owned, unfielded global-passive character's build (`ActiveGlobalPassive.owner`): its base SPD with the light cone it wears in the
+ * account export, read as a member's (`memberSetup`: the kernel's `basicStats(...).baseSPD`), at the kernel's newest ability version.
+ */
+function ownerBuild(character: string, cone: { id: string, superimposition: number }, options: RunOptions): GlobalPassiveOwner {
+  const unit: KernelUnit = {
+    characterId: options.kernel.characterId(character, undefined),
+    eidolon: 0,
+    lightConeId: cone.id,
+    superimposition: cone.superimposition,
+  }
+  const baseSpd = options.kernel.basicStats(unit, NO_RELICS).baseSPD
+  const name = (options.equipment ?? EQUIPMENT).lightCones.get(cone.id)?.name ?? `light cone ${cone.id}`
+  return { baseSpd, lightCone: { id: cone.id, name, superimposition: cone.superimposition } }
 }
 
 function kitOptionsEcho(member: Member): MemberKitOptions {

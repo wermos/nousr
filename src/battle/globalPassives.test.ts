@@ -48,7 +48,7 @@ describe('data/global-passives.json (generated from AvatarGlobalBuffConfig and t
     expect(spec('1407').reading).toEqual({ hp: 1, down_at_turn: 2, memosprites: false, once_per: 'battle' })
     expect(spec('1506').reading).toEqual({ turns: 1, once_per: 'wave', memosprites: true })
     for (const s of DATA) expect(s.blacklist).toEqual({ game_mode: [14, 15], stage_type: [17, 19, 37], team_stage_type: [17, 19, 37], team: [15], trial_stage_type_white: [1] })
-    // Aeon Aha: battle event 70002's BaseSpeed + max(her BaseSpeed - 80, 0); her base SPD 94 (AvatarPromotionConfig) when not fielded.
+    // Aeon Aha: battle event 70002's BaseSpeed + max(her BaseSpeed - 80, 0); her base SPD 94 (AvatarPromotionConfig) when not fielded and wearing no light cone in the export.
     expect(spec('1511').ability_file).toBe('Config/ConfigAbility/Avatar/GlobalSkill/Avatar_GlobalSkill_Nihilux_10_Ability.json')
     expect(spec('1511').reading).toEqual({ battle_event: 70002, event_base_spd: 80, base_spd: 94 })
   })
@@ -518,7 +518,31 @@ describe("Aha Instant Incoming (Aeon Aha's global passive): Aha's base SPD becom
 
   it('is logged once at battle start, with where the BaseSpeed came from', () => {
     const { result } = play(setup([member('a', 100)], [[quietBoss()]], { globalPassives: [AHA], cycles: 1 }))
-    expect(result.globalPassives![0]!.events.map((e) => e.what)).toEqual(["Aha's base SPD 94 (Aeon ★ Aha's BaseSpeed 94, owned, not in the team: reading AA-GP)"])
+    expect(result.globalPassives![0]!.events.map((e) => e.what)).toEqual([
+      "Aha's base SPD 94 (Aeon ★ Aha's BaseSpeed 94, owned, not in the team, no light cone in the account export: reading AA-GP)",
+    ])
+  })
+
+  const echo = { id: '23065', name: 'Upon the First Echo of "Aha"', superimposition: 1 }
+  it('owned, not in the team, wearing a light cone in the export: her BaseSpeed with it (106 with 23065 S1), named in the log', () => {
+    const owned = { ...AHA, owner: { baseSpd: 106, lightCone: echo } }
+    const b = new Battle(setup([member('a', 100)], [[quietBoss()]], { globalPassives: [owned] }))
+    expect([b.elation.ahaBaseSpd(), b.elation.ahaSpd()]).toEqual([106, 106])
+    const { result } = play(setup([member('a', 100)], [[quietBoss()]], { globalPassives: [owned], cycles: 1 }))
+    expect(result.globalPassives![0]!.events.map((e) => e.what)).toEqual([
+      "Aha's base SPD 106 (Aeon ★ Aha's BaseSpeed 106, owned, not in the team, wearing Upon the First Echo of \"Aha\" S1 (23065) in the account export: reading AA-GP)",
+    ])
+  })
+
+  it('fielded: the member\'s own base SPD wins over an owner build (one character, one build)', () => {
+    const b = new Battle(setup([ahaMember(100)], [[quietBoss()]], { globalPassives: [{ ...AHA, why: 'team', owner: { baseSpd: 106, lightCone: echo } }] }))
+    expect(b.elation.ahaBaseSpd()).toBe(100)
+  })
+
+  it('an owner base SPD that is not a finite number > 0 stops the battle (fail fast)', () => {
+    for (const bad of [Number.NaN, 0, -5]) {
+      expect(() => new Battle(setup([member('a', 100)], [[quietBoss()]], { globalPassives: [{ ...AHA, owner: { baseSpd: bad, lightCone: echo } }] }))).toThrow(/BaseSpeed must be a finite number > 0/)
+    }
   })
 
   it('a base SPD that is not a finite number stops the battle when read (fail fast)', () => {

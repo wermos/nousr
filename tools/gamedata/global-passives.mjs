@@ -123,8 +123,9 @@ const READINGS = {
   //   Phainon's countdown reads it).
   // - SkipSkillAnim / _NihiluxSelf: the Elation Skills' animations are shortened during an Elation Instant (skip-to times per
   //   character): presentation only, no effect on the battle.
-  // Reading: `base_spd` is Aeon Aha's BaseSpeed used when she is owned but not in the team (the engine cannot see her light cone then:
-  // her base 94, READING AA-GP, IN-GAME CHECK); fielded, the engine uses her member's base SPD (character + light cone).
+  // Reading: `base_spd` is Aeon Aha's bare BaseSpeed (94), used when she is not in the team and the account export shows no light cone
+  // on her; with one, the run reads her base SPD with it (READING AA-GP, IN-GAME CHECK); fielded, her member's base SPD (character +
+  // light cone).
   151104: {
     file: 'Avatar_GlobalSkill_Nihilux_10_Ability',
     effect: 'aha-instant',

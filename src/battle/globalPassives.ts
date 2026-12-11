@@ -80,18 +80,22 @@ export type GlobalPassiveEffect = 'mooncocoon' | 'firewall' | 'aha-instant'
  * AHA INSTANT INCOMING (Aeon Aha 1511, MazeBuff 151104; Avatar_GlobalSkill_Nihilux_10_Ability.json; kit-aha, 2026-12-11). Data (the
  * generator's READINGS): while the passive is on, Aha is battle event 70002, whose BaseSpeed gets max(BaseSpeed of 1511 - 80, 0) added
  * (`MAvatar_GlobalSkill_Nihilux_10_Main_BaseSpeedOverride`): Aha's base SPD 80 becomes Aeon Aha's BaseSpeed, her base SPD 94 plus her
- * light cone's base SPD. Built: `Elation.setAhaBaseSpd` with `event_base_spd + max(B - event_base_spd, 0)`, B = the fielded member's base
- * SPD (`stats.baseSpd`: character + light cone, e.g. 94 + 12 = 106 with Upon the First Echo of "Aha" S1), or `reading.base_spd` (94)
- * when she is owned and not in the team. READING AA-GP (IN-GAME CHECK): owned only, the game reads her BaseSpeed from her own build
- * (the row's AppendAvatarToBattle), so with her light cone it is more than 94; the engine does not see an unfielded character's light
- * cone. The Elation Skill animation skip (SkipSkillAnim) is presentation only.
+ * light cone's base SPD. Built: `Elation.setAhaBaseSpd` with `event_base_spd + max(B - event_base_spd, 0)`, B =
+ * - fielded: the member's base SPD (`stats.baseSpd`: character + light cone, e.g. 94 + 12 = 106 with Upon the First Echo of "Aha" S1);
+ * - not in the team: her base SPD with the light cone she wears in the account export (`ActiveGlobalPassive.owner`, the run reads it
+ *   through the kernel's `basicStats` as for a member: 106 with 23065 S1, 94 with a light cone without base SPD);
+ * - not in the team and no light cone in the export (or no export): `reading.base_spd` (94).
+ * READING AA-GP (IN-GAME CHECK): the row's AppendAvatarToBattle puts her own build in the battle, so the game reads her BaseSpeed with
+ * the light cone she wears, as the user's rule "follow the game where the data shows it" and the Phainon countdown precedent (his
+ * BaseSpeed property = base SPD + the light cone's AbilityProperty BaseSpeed, review PH-H) read it. The Elation Skill animation skip
+ * (SkipSkillAnim) is presentation only.
  */
 export interface AhaInstantReading {
   /** The Aha battle event the override goes on (BattleEventConfig 70002). */
   battle_event: number
   /** The event's own base SPD the override compares with (FixedValues [80, 0]). */
   event_base_spd: number
-  /** Aeon Aha's BaseSpeed when she is owned but not fielded: her base SPD (AvatarPromotionConfig SpeedBase). */
+  /** Aeon Aha's BaseSpeed when she is not in the team and wears no light cone in the export: her base SPD (AvatarPromotionConfig SpeedBase). */
   base_spd: number
 }
 
@@ -152,7 +156,22 @@ export interface ActiveGlobalPassive {
   /** 'owned': the account export has the character; 'team': it is in the team; 'scenario': `battle.global_passives` turned it on. */
   why: 'owned' | 'team' | 'scenario'
   reading: GlobalPassiveSpec['reading']
+  /**
+   * The character as the account has it, for an effect that reads its owner's build (`globalPassiveReadsOwner`) when the character is
+   * not in the team and wears a light cone in the account export (the run fills it in, src/run/run.ts).
+   */
+  owner?: GlobalPassiveOwner
 }
+
+/** An owned, unfielded passive character's build as the effect reads it. */
+export interface GlobalPassiveOwner {
+  /** Character + light cone base SPD (the kernel's `BasicStats.baseSPD`, as a member's `stats.baseSpd`). */
+  baseSpd: number
+  lightCone: { id: string, name: string, superimposition: number }
+}
+
+/** Whether an effect reads its owner's build when the character is not in the team (`ActiveGlobalPassive.owner`). */
+export const globalPassiveReadsOwner = (effect: GlobalPassiveEffect | null): boolean => effect === 'aha-instant'
 
 /** What a battle with global passives records (`BattleResult.globalPassives`). */
 export interface GlobalPassiveRecord {
@@ -273,11 +292,20 @@ export const GLOBAL_PASSIVE_EFFECTS: Readonly<Record<GlobalPassiveEffect, (ctx: 
 function ahaInstant({ battle, passive, log }: GlobalPassiveContext): void {
   const reading = passive.reading as unknown as AhaInstantReading
   const fielded = battle.members.find((m) => m.kit.characterId === passive.character)
-  const baseSpeed = fielded?.stats.baseSpd ?? reading.base_spd
+  const owner = fielded === undefined ? passive.owner : undefined
+  const baseSpeed = fielded?.stats.baseSpd ?? owner?.baseSpd ?? reading.base_spd
+  if (!(Number.isFinite(baseSpeed) && baseSpeed > 0)) throw new Error(`${passive.name}: ${passive.characterName}'s BaseSpeed must be a finite number > 0, got ${baseSpeed}`)
   const base = reading.event_base_spd + Math.max(baseSpeed - reading.event_base_spd, 0)
   battle.elation.setAhaBaseSpd(() => base)
+  const how = (): string => {
+    if (fielded !== undefined) return `fielded as ${fielded.key}`
+    const notIn = `${passive.why === 'owned' ? 'owned' : 'turned on by the scenario'}, not in the team`
+    if (owner === undefined) return `${notIn}, no light cone in the account export: reading AA-GP`
+    const lc = owner.lightCone
+    return `${notIn}, wearing ${lc.name} S${lc.superimposition} (${lc.id}) in the account export: reading AA-GP`
+  }
   battle.timeline.bus.on('battleStart', () => {
-    log(`Aha's base SPD ${base} (${passive.characterName}'s BaseSpeed ${baseSpeed}, ${fielded === undefined ? 'owned, not in the team: reading AA-GP' : `fielded as ${fielded.key}`})`, [])
+    log(`Aha's base SPD ${base} (${passive.characterName}'s BaseSpeed ${baseSpeed}, ${how()})`, [])
   })
 }
 
