@@ -1,4 +1,4 @@
-﻿# Evernight (1413)  path Memory  element Ice  max energy 240
+# Evernight (1413)  path Memory  element Ice  max energy 240
 
 ## Abilities
 
