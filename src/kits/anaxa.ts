@@ -152,8 +152,9 @@ import { foldOtherSources, MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenario
  * IN-GAME CHECK: E1's "first time" Skill Point is once per battle.
  *
  * NOT MODELLED:
- * - Effects other than toughness that read an enemy's Weaknesses: they read its own list (RES rightly, AN-2 and the data above; a
- *   stage's Weakness-count trait such as AS's Tenacious Resolve, `EnemyMechanics.weaknessCount`, an open question for the lead).
+ * - Effects other than toughness and the Weakness counts that read an enemy's Weaknesses: they read its own list (RES rightly, AN-2
+ *   and the data above). A stage's Weakness-count trait (AS's Tenacious Resolve, `EnemyMechanics.weaknessCount`) counts his implants
+ *   and Sublimation since 2026-12-11 (DESIGN.md "Weakness-count stage traits"; IN-GAME CHECK TR-A1).
  * - E2 on enemies created mid-wave (summons): the data's `OnListenCharacterCreate` covers them; the kit covers battle start and each
  *   new wave only (review-anaxa-implant #11; this account's Anaxa is E0).
  * - A Type that becomes one of the enemy's own mid-fight (`WeaknessFromSummons`) while an implant holds it counts twice in the Type

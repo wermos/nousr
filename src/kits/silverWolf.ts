@@ -119,11 +119,11 @@ import type { Kit, KitInstance } from './kit'
  * - An implant whose Type is uncertain (only with applied Weaknesses held at a chance, or with several lacking non-preferred Types) is
  *   one modifier per possible Type at its chance, independent as the Bugs are (K22): each Type's chance and the expected debuff count
  *   are exact, the chance of "two implants at once" is not zero as in the game.
+ * - The implant counts for a Weakness-count stage trait (AS's Tenacious Resolve, `EnemyMechanics.weaknessCount`; since 2026-12-11,
+ *   DESIGN.md "Weakness-count stage traits", IN-GAME CHECK TR-A1), as it does for the kits' and light cones' counts (Anaxa's
+ *   Qualitative Disclosure and Shift, The Great Cosmic Enterprise; `weaknessTypes.ts`, user ruling).
  *
  * NOT MODELLED:
- * - The implant for a Weakness-count stage trait (AS's Tenacious Resolve, `EnemyMechanics.weaknessCount`): it reads the enemy's own
- *   list (DESIGN.md "Applied Weaknesses"). The kits' and light cones' counts (Anaxa's Qualitative Disclosure and Shift, The Great
- *   Cosmic Enterprise) do count it since 2026-12-11 (`weaknessTypes.ts`; user ruling).
  * - Her implant's RES cut and her other debuffs for hits no character makes (Aha's "Let There Be Laughter", `registerEnemyDebuffs`):
  *   the kit registers none of them (as before this change).
  * - An attacker's extra hit of another element than its own (K23) reads the switch for the attacker's own element.

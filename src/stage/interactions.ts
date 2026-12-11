@@ -76,7 +76,8 @@
  *   then each phase change), one more every `interval`, at most `maxLayers`; a phase change resets it to 0.
  * - `weakness-count-dmg` (the game's WeaknessCount, "Tenacious Resolve"): this enemy (and with `summons` its summons) has
  *   r = `base` - `perWeakness` x (the number of Weakness Types it has now); r > 0: DMG taken x (1 - r) (a separate multiplier),
- *   r < 0: DMG taken +(-r).
+ *   r < 0: DMG taken +(-r) (no clamp at 0). The count is its own list (lent Weaknesses included) plus every applied Weakness
+ *   (implants, `Battle.addWeaknessSource`), as the expected count (local fork, 2026-12-11; `EnemyMechanics.weaknessCount`).
  * - `enemy-count-aura` (Stellar Aegis): while this enemy stands, with n = the other enemies on the field (at most `maxLayers`), every
  *   enemy takes DMG x (1 - `dmgReduction` x n) and deals `dmgDealt` x n more DMG.
  * - `layered-reduction` (Steam Wash / Lasting Antibac): its attack `enteredBy` (and, with `onPhaseChange`, each phase change) gives it
