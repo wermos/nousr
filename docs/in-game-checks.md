@@ -1408,8 +1408,9 @@ advance to the front (`SetActionDelay 0`), again after each Dream; A6 counts Rem
    second if this reading holds, the same if Bash already counts the first hit's Ensnare.
 3. **E6 per enemy (PE-C3).** E6's 40% Ice Additional DMG is read as once per attacked enemy holding a debuff, per ability (an Ultimate on 5
    Exposed enemies: 5 hits). Check: count the Additional DMG numbers after an E6 Ultimate on 3 enemies.
-4. **The Technique and Acheron (PE-C4).** The Technique's DEF -20% at battle entry is read as not "a debuff inflicted during an ability"
-   (no Slashed Dream stack for Acheron). Check: Acheron's stacks at the start of the fight with and without Pela's Technique.
+4. **The Technique and Acheron (PE-C4).** Pela's Technique gives Acheron 1 stack once per Technique entry: its DEF -20% at battle entry is
+   inflicted during the Technique's `OnEnterBattle` (`Battle.techniqueEntry`, AC-DT2), so Acheron starts at 6 Slashed Dream (5 from Red Oni).
+   Check: Acheron's stacks at the start of the fight with and without Pela's Technique (6 / 5).
 5. **E1 and forced removals (PE-C5).** E1's +5 energy is read as for every enemy an ally defeats (a memosprite's kill included), not an
    enemy removed by a wave sweep or a phase change. Check: Pela's energy when a boss phase change removes its adds.
 6. **Not modelled: the Skill's dispel (design question PE-D1).** The engine holds no enemy buff it knows to be dispellable, so the Skill

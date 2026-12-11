@@ -25,7 +25,8 @@ import type { Kit, KitInstance } from './kit'
  * - Technique entries: `OnListenModifierOnStack` (on her) also triggers on a debuff on a `TeamDark` unit while `OnEnterBattleFlag` is 1,
  *   set between `CallBackBefore_MazeSkillEnterBattle` and `CallBackAfter_MazeSkillEnterBattle` (each removes the mark): debuffs a
  *   Technique inflicts on entering combat count, once per Technique (`Battle.techniqueEntry`: Jiaoqiu's Ashen Roast, Welt's
- *   Imprisonment, Anaxa's Wind Weakness, Pela's DEF cut, Along the Passing Shore's Mirage Fizzle on her own Technique hit).
+ *   Imprisonment, Anaxa's Wind Weakness, Pela's DEF cut, Gallagher's Besotted, Along the Passing Shore's Mirage Fizzle on her own Technique
+ *   hit).
  * - Knots: inside the window the knot waits for the settle and goes to `AcheronPassiveSkillTarget`: for an enemy's action that is the
  *   acting enemy (its union with its skill targets, the allies, sorted by knots, rank and debuff count); outside it (a Technique
  *   entry) `Acheron_CheckCurrentSpecialSPChange` places it at once on `AcheronPassiveModifierTarget`, the enemy with the most knots.

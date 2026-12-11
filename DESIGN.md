@@ -1272,8 +1272,9 @@ Two engine additions for Cerydra (1412, `src/kits/cerydra.ts`; IN-GAME CHECKs CE
   not settle (the Zone's order against the window, how often the battle opens a Technique window, Trend's Burn): `docs/in-game-checks.md`
   "Acheron's Talent outside an ally action".
 - **Technique entries in kits.** Acheron (her hit: Along the Passing Shore's Mirage Fizzle), Jiaoqiu (Ashen Roast), Welt (Imprisonment),
-  Anaxa (the Wind Weakness; E2's passive implant stays outside). A new kit whose Technique inflicts a debuff wraps it the same way
-  (Pela's DEF cut: the same `StageAbility_Maze_*` `OnEnterBattle` form). Not a use: a wave's entry (Seared Scent's stacks, E2 / E4
+  Anaxa (the Wind Weakness; E2's passive implant stays outside), Pela (the DEF cut; PE-C4) and Gallagher (Besotted), the last two wrapped at
+  the acct-integration merge (2026-12-11; the other merged kits' Techniques inflict no debuff on enemies). A new kit whose Technique
+  inflicts a debuff wraps it the same way (the same `StageAbility_Maze_*` `OnEnterBattle` form). Not a use: a wave's entry (Seared Scent's stacks, E2 / E4
   debuffs on new enemies), a turn start.
 - **Effect on results.** None where no debuff comes outside an ally action (the example scenario with techniques off: identical
   runs). With techniques on, Along the Passing Shore on Acheron gives +1 Slashed Dream at battle start, a debuffing Technique (Welt's) +1

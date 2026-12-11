@@ -328,10 +328,14 @@ export const Gallagher: Kit = {
         if (e >= 1) party.gainEnergy(me, E1_ENERGY)
         if (!techniques) return
         // Artisan Elixir, wave 1 only: Besotted on all enemies, then 50% ATK Fire to each (no Toughness).
+        // One Technique entry (the Technique's `OnEnterBattle`, `ByIsMazeSkillAffectCurrentWave` and wave 1): Besotted is inflicted during
+        // it, so Acheron's Talent counts it once (DESIGN.md "Debuffs inflicted and ability uses").
         battle.insertAtBattleStart(() => {
           if (!alive()) return
-          for (const enemy of battle.enemies.ids) besot(enemy, TECHNIQUE_BESOTTED_TURNS)
-          battle.techniqueAttack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'aoe', scaling: TECHNIQUE_ATK, hit: 0, toughness: 0 }] }, 1)
+          battle.techniqueEntry(me, () => {
+            for (const enemy of battle.enemies.ids) besot(enemy, TECHNIQUE_BESOTTED_TURNS)
+            battle.techniqueAttack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'aoe', scaling: TECHNIQUE_ATK, hit: 0, toughness: 0 }] }, 1)
+          })
         })
       },
     }

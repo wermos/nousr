@@ -61,7 +61,8 @@ import type { Kit, KitInstance } from './kit'
  *   cone's Ensnare lands `OnBeforeHit`, Bash checks `OnBeforeHitAll`; read as Bash NOT seeing that hit's own Ensnare (the kit prices the
  *   hit with the debuffs on the enemy before it; the Ensnare counts from the next hit on).
  * - PE-C3: E6 hits each attacked enemy that holds a debuff, once per ability (an Ultimate on 5 Exposed enemies: 5 hits of 40%).
- * - PE-C4: the Technique's DEF reduction is not "a debuff inflicted during an ability" (no Acheron Slashed Dream at battle entry).
+ * - PE-C4: the Technique's DEF reduction is inflicted during one Technique entry (`Battle.techniqueEntry`; the data's `OnEnterBattle` of
+ *   `StageAbility_Maze_Pela_Modifier`): Pela's Technique gives Acheron 1 stack once per Technique entry.
  * - PE-C5: E1 counts every enemy an ally defeats (a memosprite's kill included), not a forced removal (a wave sweep, a phase change).
  *
  * NOT MODELLED:
@@ -299,12 +300,16 @@ export const Pela: Kit = {
       onBattleStart: ({ techniques }) => {
         if (!techniques) return
         // Preemptive Strike, wave 1 only: 80% ATK Ice to one random enemy (no Toughness), then DEF -20% on every enemy for 2 turns.
+        // One Technique entry (`StageAbility_Maze_Pela_Modifier` `OnEnterBattle`): its DEF reduction is inflicted during it, so Acheron's
+        // Talent counts it once (PE-C4; DESIGN.md "Debuffs inflicted and ability uses").
         battle.insertAtBattleStart(() => {
           if (!alive()) return
-          battle.techniqueAttack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'bounce', scaling: TECHNIQUE_ATK, hits: 1, hit: 0, toughness: 0 }] }, 1)
-          for (const enemy of battle.enemies.ids) {
-            battle.applyDebuff({ id: TECHNIQUE_DEF_MODIFIER, target: enemy, source: me, flags: DEF_DOWN, duration: { turns: TECHNIQUE_DEF_TURNS, tick: 'turnStart' } })
-          }
+          battle.techniqueEntry(me, () => {
+            battle.techniqueAttack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'bounce', scaling: TECHNIQUE_ATK, hits: 1, hit: 0, toughness: 0 }] }, 1)
+            for (const enemy of battle.enemies.ids) {
+              battle.applyDebuff({ id: TECHNIQUE_DEF_MODIFIER, target: enemy, source: me, flags: DEF_DOWN, duration: { turns: TECHNIQUE_DEF_TURNS, tick: 'turnStart' } })
+            }
+          })
         })
       },
     }

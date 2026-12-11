@@ -3,13 +3,18 @@ import { Battle } from '../battle/battle'
 import type { BattleSetup, MemberSetup } from '../battle/battle'
 import type { EngineEvents } from '../engine'
 import { loadEnemyProfile } from '../enemy/profile'
+import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
+import type { EnemySpec } from '../battle/enemies'
+import { globalPassiveData, type ActiveGlobalPassive } from '../battle/globalPassives'
 import { AlongThePassingShore } from '../equipment/alongThePassingShore'
 import { fakeResult } from '../kernel/testing'
 import type { DamageKernel } from '../kernel/types'
 import { Acheron } from './acheron'
 import { Anaxa } from './anaxa'
+import { Gallagher } from './gallagher'
 import { Jiaoqiu } from './jiaoqiu'
 import type { Kit } from './kit'
+import { Pela } from './pela'
 import { Welt } from './welt'
 
 /**
@@ -321,6 +326,33 @@ describe('in a run', () => {
     expect(atFirstTurn([acheron(), member('jq', Jiaoqiu, '1218')], true).first).toBe(6)
   })
 
+  // Pela's Technique (`StageAbility_Maze_Pela_Modifier` OnEnterBattle, PE-C4) and Gallagher's (his Technique's OnEnterBattle) each inflict
+  // a debuff on every enemy at battle entry (DEF -20%; Besotted), wrapped in one Technique entry at the acct-integration merge: Acheron
+  // starts at 6 with either (5 from Red Oni), 7 with both, 5 with techniques off.
+  it('Pela\'s Technique gives Acheron 1 stack once per Technique entry (PE-C4); Gallagher\'s too', () => {
+    const member = (key: string, kit: Kit, characterId: string): MemberSetup => ({
+      key, kit, eidolon: 0, affinitiveEidolon: false, stats: { maxHp: 1_000_000, def: 1000, baseSpd: 1 },
+      kernel: { unit: { characterId, lightConeId: 'none', eidolon: 0, superimposition: 1 }, build: noBuild },
+    })
+    // Gallagher's Talent heals an attacker of a Besotted enemy (`TALENT_HEAL`): the fake kernel gets one.
+    const healing: DamageKernel = { actionDamage: (r) => fakeResult({ ...kernel.actionDamage(r).hits, TALENT_HEAL: [{ damage: 100, output: 'HEAL' }], SKILL_HEAL: [{ damage: 100, output: 'HEAL' }] }) }
+    const atFirstTurn = (members: MemberSetup[], techniques: boolean) => {
+      const { battle, read } = setup({ members, kernel: healing, start: { energy: 0.5, skillPoints: 3, techniques } })
+      let first: number | undefined
+      const entries: string[] = []
+      battle.timeline.bus.on('turnStart', () => { first ??= read('slashed_dream') })
+      battle.timeline.bus.on('abilityUseEnded', ({ use, debuffed }) => { if (use.kind === 'technique') entries.push(`${use.actor}:${debuffed.length}`) })
+      battle.run()
+      return { first, entries }
+    }
+    const pela = member('pela', Pela, '1106')
+    const gallagher = member('gallagher', Gallagher, '1301')
+    expect(atFirstTurn([acheron(), pela], false)).toEqual({ first: 5, entries: [] })
+    expect(atFirstTurn([acheron(), pela], true)).toEqual({ first: 6, entries: expect.arrayContaining(['pela:3']) })
+    expect(atFirstTurn([acheron(), gallagher], true)).toEqual({ first: 6, entries: expect.arrayContaining(['gallagher:3']) })
+    expect(atFirstTurn([acheron(), pela, gallagher], true).first).toBe(7)
+  })
+
   // Her own Technique hit with Along the Passing Shore: the Mirage Fizzle lands on every enemy inside the entry: 5 + 1 = 6.
   // Without the light cone the entry inflicts nothing: 5.
   it('her own Technique with Along the Passing Shore gives 1 (the Mirage Fizzle on its hit)', () => {
@@ -352,3 +384,48 @@ describe('in a run', () => {
     expect([at('all'), at(['Ice'])]).toEqual([5, 6])
   })
 })
+
+// Castorice's Sanctuary of Mooncocoon (a global passive, src/battle/globalPassives.ts) holds a character given a killing blow at 1 HP
+// until a heal or Shield, or until her second turn start, where she is downed (`Party.knockDown`). Held, she is not downed: her
+// `RemoveWhenCasterDead` modifiers stay (the knots, the Slashed Dream listener), so an enemy action's debuff still gives 1 and a knot;
+// the knots leave only at the real down. A boss (SPD 125: turns at 80, 160, 240) whose every action debuffs it (a test listener on
+// `enemyAction`, inside the enemy's ability use); its first action is the killing blow on Acheron (10 Max HP, SPD 100: turns at 100, 200).
+describe('Mooncocoon and Acheron', () => {
+  it('held at 1 HP she keeps her knots and still gains Slashed Dream; downed when Mooncocoon runs out, the knots go', () => {
+    const atk = (id: string, over: Partial<EnemyAttack> = {}): EnemyAttack => ({ id, target: 'single', multiplier: 0, adjacentMultiplier: 0, hits: 1, energy: 0, ...over })
+    const pattern = [atk('kill', { multiplier: 50 }), atk('q1', { target: 'none' }), atk('q2', { target: 'none' }), atk('q3', { target: 'none' })]
+    const bossProfile: EnemyProfile = { id: 'boss', level: 95, atk: 1000, spd: 125, hp: 1e9, toughness: 600, res: 0.2, controlRes: 0, attacks: pattern, pattern }
+    const boss: EnemySpec = { profile: bossProfile, name: 'boss', weaknesses: ['Fire'], rank: 'boss', interactions: [] }
+    const s = DATA_MOONCOCOON()
+    const run = (globalPassives: ActiveGlobalPassive[]) => {
+      const { battle, read, knots } = setup({
+        members: [{ ...acheron(), stats: { maxHp: 10, def: 0, baseSpd: 100 } }],
+        profile: bossProfile,
+        enemyCount: 1,
+        stage: { id: 'mc', waves: [[boss]], targeting: 'highest-hp' },
+        cycles: 2,
+        globalPassives,
+      })
+      battle.timeline.bus.on('enemyAction', ({ enemy }) => debuff(battle, enemy))
+      const seen: string[] = []
+      battle.timeline.bus.on('abilityUseEnded', ({ use }) => {
+        if (use.kind !== 'enemyAction') return
+        const a = battle.party.get('acheron')
+        seen.push(`${Math.round(battle.timeline.now)} sd=${read('slashed_dream')} knots=${knots(use.actor)} hp=${a.hp} ${a.downed ? 'downed' : 'up'}`)
+      })
+      const result = battle.run()
+      // The battle ends when the whole team is down (here at her down): the knots then left.
+      return { seen, downedAt: result.downedAt.map((d) => Math.round(d.at)), knotsAfter: knots('boss') }
+    }
+    // Without Mooncocoon the killing blow downs her at 80, inside the boss's action: the knots go at once, and that action's debuff gives
+    // nothing (5 stays).
+    expect(run([])).toEqual({ seen: ['80 sd=5 knots=0 hp=0 downed'], downedAt: [80], knotsAfter: 0 })
+    // With it: held at 1 HP from 80; the action at 160 still gives 1 (6 -> 7) and a knot (6 -> 7); downed at her turn start at 200.
+    expect(run([s])).toEqual({ seen: ['80 sd=6 knots=6 hp=1 up', '160 sd=7 knots=7 hp=1 up'], downedAt: [200], knotsAfter: 0 })
+  })
+})
+
+function DATA_MOONCOCOON(): ActiveGlobalPassive {
+  const spec = globalPassiveData().find((p) => p.character === '1407')!
+  return { character: spec.character, characterName: spec.character_name, name: spec.name, mazeBuff: spec.maze_buff, effect: spec.effect, why: 'owned', reading: { ...spec.reading } }
+}
