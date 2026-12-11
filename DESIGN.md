@@ -794,7 +794,7 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   framework review AN-3).
 - **What.** `Battle.addWeaknessSource(source, chance)`: a kit registers the chance (0 to 1) that an enemy holds an applied Weakness
   of an element now. `Battle.weaknessChance(enemy, element)` is 1 when the enemy's own list (`weaknessesOf`) has the element, else
-  1 - prod(1 - p) over the sources (independent). Toughness reads it: `Battle.attack` removes a part's toughness times the chance
+  min(1, the sum of the sources' chances) (disjoint, below; independent, 1 - prod(1 - p), until 2026-12-11). Toughness reads it: `Battle.attack` removes a part's toughness times the chance
   (expected value; a part that `ignoresWeakness` stays whole), and so do the stage mechanics that deal toughness of a Type (an ally
   helper's hit, a death blast). A chance outside [0, 1] stops the run (fail fast).
 - **What does not read it.** RES and the kernel's weakness flag (`elementalWeak`, Fribbels' RES 0) keep the enemy's own list
@@ -817,10 +817,19 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   of an enemy's Weakness Types count every applied Weakness (`src/kits/weaknessTypes.ts`): the expected count, for an effect
   linear in it (The Great Cosmic Enterprise on any wearer), is the sum of `weaknessChance` over the seven Types (exact by
   linearity); a step in the count (Anaxa's Qualitative Disclosure at 5 or more) is P(count >= 5) from a distribution: his own
-  (the enemy's list plus his live implants, a Poisson-binomial) with every other source folded in (`foldOtherSources`, the
-  Types independent; `weaknessChance(enemy, element, except)` leaves his own source out). His implant's Type choice treats a Type
-  another source holds as held. Battles without another source are unchanged to the bit (framework herta-anaxa scenarios,
-  compared). Weakness-count stage traits still read the own list (above; not part of the ruling).
+  (the enemy's list plus his live implants, a Poisson-binomial) with every other source folded in (`foldOtherSources`;
+  `weaknessChance(enemy, element, except)` leaves his own source out). His implant's Type choice treats a Type another source
+  holds as held. Battles without another source are unchanged to the bit (framework herta-anaxa scenarios, compared).
+  Weakness-count stage traits still read the own list (above; not part of the ruling).
+- **Disjoint sources (local fork, 2026-12-11, same branch).** Every source adds only a Type the enemy lacks, reading the others'
+  as held (Anaxa's talent; Silver Wolf's implant; Sublimation gives all seven, so the sum caps at 1), so applied Weaknesses of
+  one Type exclude each other and every live implant is one more Type. `weaknessChance` sums the sources' chances (capped at 1),
+  for toughness and the counts alike; `foldOtherSources` adds each other source as its own number of Types (the sum of its
+  chances over the Types the enemy lacks innately: whole part plus a Bernoulli of the fraction), so the distribution's mean is
+  the sum of `weaknessChance`; a kit choosing a lacking Type reads P(some lacking) = min(1, the lacking chances' sum) (Anaxa
+  already did; Silver Wolf's fallback share is min(rest, sum)). Worked number: his Basic ATK (a lacking Type, 1/4 each), then her
+  Skill on a 3-Type enemy: 5 Types for certain, Disclosure 1, Wind 1 (independent: 4.703125, 0.624, 0.8125). With one source
+  or none the value is computed as before, to the bit. A future source that does not pick lacking Types must not be summed.
 - **Monte Carlo.** Not a draw site: under `--random` the implant Type stays expected value inside each seeded battle.
 - **Tests.** `src/battle/toughness.test.ts` ("applied Weaknesses"), `src/kits/anaxa.test.ts` ("applied Weaknesses for toughness",
   including the J3 93.5 s break), `src/kits/silverWolf.test.ts` (generic profile, and MoC 1036 node 3: waves, deaths, the Serpent's

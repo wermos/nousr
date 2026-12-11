@@ -1006,21 +1006,35 @@ export class Battle {
   }
 
   /**
-   * The chance that `enemy` is weak to `element` for toughness: 1 when its own list has it (`isWeakTo`), else the chance that an
-   * applied Weakness (`addWeaknessSource`) of that element is on it, the sources taken as independent. A hit removes toughness times
-   * this chance (expected value; whole when nothing is random). An invalid chance stops the run (fail fast, ledger 112).
-   * `except`: leave that source out (a kit that counts its own applied Weaknesses itself asks for everyone else's: `weaknessTypes.ts`).
+   * Each source's chance (0 to 1) that `enemy` holds an applied Weakness to `element` now, by source, `except` left out. An invalid
+   * chance stops the run (fail fast, ledger 112).
    */
-  weaknessChance(enemy: UnitId, element: Element, except?: string): number {
-    if (this.isWeakTo(enemy, element)) return 1
-    let none = 1
+  appliedWeaknessChances(enemy: UnitId, element: Element, except?: string): Array<{ source: string, chance: number }> {
+    const out: Array<{ source: string, chance: number }> = []
     for (const { source, chance } of this.weaknessSources) {
       if (source === except) continue
       const p = chance(enemy, element)
       if (!(p >= 0 && p <= 1 + CHANCE_EPSILON)) throw new Error(`Weakness source ${source} gave ${enemy} a ${element} Weakness chance of ${p}`)
-      none *= 1 - Math.min(1, p)
+      out.push({ source, chance: Math.min(1, p) })
     }
-    const weak = 1 - none
+    return out
+  }
+
+  /**
+   * The chance that `enemy` is weak to `element` for toughness: 1 when its own list has it (`isWeakTo`), else the chance that an
+   * applied Weakness (`addWeaknessSource`) of that element is on it. A hit removes toughness times this chance (expected value; whole
+   * when nothing is random). `except`: leave that source out (a kit that counts its own applied Weaknesses itself asks for everyone
+   * else's: `weaknessTypes.ts`).
+   * The sources are DISJOINT (local fork, 2026-12-11): min(1, the sum of their chances). Every source so far adds only a Type the enemy
+   * lacks (Anaxa's talent: a lacking Type; Silver Wolf's implant: a lacking team Type; Sublimation: every Type, so the sum caps at 1),
+   * reading the others' Weaknesses as held, so their Weaknesses of one Type exclude each other (until 2026-12-11: independent,
+   * 1 - prod(1 - p), which undercounts them: 0.25 and 0.75 gave 0.8125, where the game has 1). With one source or none the value
+   * is computed as before (1 - (1 - p)), to the bit. A future source that does not pick lacking Types breaks this reading: say so here.
+   */
+  weaknessChance(enemy: UnitId, element: Element, except?: string): number {
+    if (this.isWeakTo(enemy, element)) return 1
+    const applied = this.appliedWeaknessChances(enemy, element, except).filter(({ chance }) => chance > 0)
+    const weak = applied.length <= 1 ? 1 - (1 - (applied[0]?.chance ?? 0)) : Math.min(1, applied.reduce((sum, { chance }) => sum + chance, 0))
     return weak < CHANCE_EPSILON ? 0 : weak > 1 - CHANCE_EPSILON ? 1 : weak
   }
 

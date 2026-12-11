@@ -1,6 +1,5 @@
 import type { Battle } from '../battle/battle'
 import type { UnitId } from '../engine/events'
-import type { Element } from '../scenario/types'
 import { ELEMENTS } from '../stage/stage'
 
 /**
@@ -14,9 +13,14 @@ import { ELEMENTS } from '../stage/stage'
  *   whatever the sources' correlations. An effect linear in the count reads it (The Great Cosmic Enterprise).
  * - An effect that is a step in the count (Disclosure at 5 or more) needs P(count >= 5), not a step of the expected count: the kit
  *   that has one keeps the count's distribution (Anaxa: the enemy's own Types plus his live implants, a Poisson-binomial) and folds
- *   the other sources in with `foldOtherSources`, each Type another source holds and the kit does not as one more Type at that
- *   chance, the Types independent (exact when the chances are whole; Silver Wolf's implant of an uncertain Type is one Bernoulli
- *   per Type, so two such Types can count at once: the approximation of her kit's header).
+ *   the other sources in with `foldOtherSources`.
+ * Applied Weaknesses are DISJOINT (local fork, 2026-12-11; `Battle.weaknessChance`): every source adds only a Type the enemy lacks,
+ * reading the others' as held, so every live implant is one more Type. So another source counts as its own number of Types, whose
+ * mean is the sum of its chances over the Types not on the enemy's own list (Silver Wolf's one implant: the chance it is there),
+ * drawn as that mean's whole part plus one more with its fraction (one implant: a Bernoulli), independent of the kit's own count.
+ * The sum over Types of `weaknessChance` (min(1, the sources' sum) per Type) is then the mean of that distribution, so the two
+ * counts agree. Until 2026-12-11 the sources were independent and the fold went Type by Type (his Basic ATK then her Skill on a
+ * 3-Type enemy: 4.703125 Types where the game has 5).
  * A kit that keeps such a distribution registers its expected count here for its member; an item that reads "the wearer's enemy's
  * number of Weakness Types" asks for it here and gets `expectedWeaknessTypes` when no kit has registered one.
  */
@@ -47,21 +51,26 @@ export function expectedWeaknessTypes(battle: Battle, enemy: UnitId): number {
 }
 
 /**
- * `distribution` (P(k Types), k = 0 to 7, as a kit counts with its own applied Weaknesses) with the Weaknesses every other source
- * applies folded in: per Type not on the enemy's own list, another source holds it (`Battle.weaknessChance` without `source`) and the
- * kit does not (`held`, the chance the kit's own Weaknesses hold it): one more Type at that chance, independent. Returns
- * `distribution` itself when no other source holds any Type (so a battle without one is unchanged to the bit).
+ * `distribution` (P(k Types), k = 0 to 7, as a kit counts with its own applied Weaknesses, `source`) with every other source's
+ * folded in: each other source adds its own number of Types (disjoint, header), the sum of its chances over the Types not on the
+ * enemy's own list, as its whole part plus a Bernoulli of its fraction, independent of the rest. Returns `distribution` itself when
+ * no other source holds any Type (so a battle without one is unchanged to the bit).
  */
-export function foldOtherSources(battle: Battle, enemy: UnitId, distribution: number[], source: string, held: (type: Element) => number): number[] {
-  let out = distribution
+export function foldOtherSources(battle: Battle, enemy: UnitId, distribution: number[], source: string): number[] {
+  const added = new Map<string, number>()
   for (const type of ELEMENTS) {
     if (battle.isWeakTo(enemy, type)) continue
-    const extra = battle.weaknessChance(enemy, type, source) * (1 - Math.min(1, held(type)))
-    if (!(extra > 0)) continue
+    for (const { source: other, chance } of battle.appliedWeaknessChances(enemy, type, source)) added.set(other, (added.get(other) ?? 0) + chance)
+  }
+  let out = distribution
+  for (const mean of added.values()) {
+    if (!(mean > 0)) continue
+    const whole = Math.floor(mean)
+    const fraction = mean - whole
     const next = new Array<number>(MAX_WEAKNESS_TYPES + 1).fill(0)
     out.forEach((q, k) => {
-      next[k]! += q * (1 - extra)
-      next[Math.min(MAX_WEAKNESS_TYPES, k + 1)]! += q * extra
+      next[Math.min(MAX_WEAKNESS_TYPES, k + whole)]! += q * (1 - fraction)
+      next[Math.min(MAX_WEAKNESS_TYPES, k + whole + 1)]! += q * fraction
     })
     out = next
   }

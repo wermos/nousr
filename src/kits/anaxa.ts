@@ -58,10 +58,11 @@ import { foldOtherSources, MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenario
  * small approximation, as is the independence of the count and Disclosure). Under the default scenario weaknesses 'all' every
  * enemy has 7 Types from the start, nothing is fractional, Disclosure is always on and the DEF ignore is 28%. The count is
  * published to equipment through `weaknessTypes.ts`. OTHER SOURCES (user ruling 2026-12-11, "Yes, count it"): every other source's applied
- * Weaknesses count too (Silver Wolf's implant; `foldOtherSources`): a Type another source holds and his implants do not is one more
- * Type at that chance, folded into the distribution, so Disclosure stays P(5 or more Types); and his talent's implant treats such a
- * Type as held, not lacking (the template's `ByHasStanceWeak` sees every Weakness), weighting each lacking Type by the chance
- * neither his implants nor another source hold it. Without another source both are unchanged to the bit. Sublimation does not change RES: its modifier only stacks Weaknesses (review
+ * Weaknesses count too (Silver Wolf's implant; `foldOtherSources`): applied Weaknesses are disjoint (every source adds a lacking Type,
+ * 2026-12-11, `Battle.weaknessChance`), so each other source adds its own number of Types (one implant: one more Type at the chance
+ * it is there), folded into the distribution, and Disclosure stays P(5 or more Types); his talent's implant treats a Type another
+ * source holds as held, not lacking (the template's `ByHasStanceWeak` sees every Weakness): a Type is lacking with 1 - min(1, his
+ * chance + the others'). Without another source both are unchanged to the bit. Sublimation does not change RES: its modifier only stacks Weaknesses (review
  * AN-2, data `MAvatar_Anaxa_00_UltraDebuff`; until 2026-12-06 the kit removed the Wind RES while it held). IN-GAME CHECK AN-C2: a
  *   Basic ATK on a non-Wind-weak enemy in and out of Sublimation (same crit state): about 1.0 apart (the data reading, implemented)
  *   or about 1.25 (RES removed).
@@ -323,8 +324,8 @@ export const Anaxa: Kit = {
       live.forEach((q, k) => {
         distribution[Math.min(MAX_WEAKNESS_TYPES, baseTypes(enemy) + k)]! += q
       })
-      // Every other source's applied Weaknesses (Silver Wolf's implant): a Type one holds and his implants do not, one more Type.
-      return foldOtherSources(battle, enemy, distribution, me, (type) => implanted(enemy, type))
+      // Every other source's applied Weaknesses (Silver Wolf's implant): disjoint from his, each live implant one more Type.
+      return foldOtherSources(battle, enemy, distribution, me)
     }
     /** The expected Type count, with float noise from the sums taken out (a whole number stays whole). */
     const expectedTypes = (enemy: UnitId): number => {
@@ -383,19 +384,21 @@ export const Anaxa: Kit = {
       const open = ELEMENTS.filter((t) => !battle.isWeakTo(enemy, t))
       /** The chance another source's applied Weakness holds `t` (Silver Wolf's implant): held, so not lacking (`ByHasStanceWeak`). */
       const other = (t: Element) => battle.weaknessChance(enemy, t, me)
+      /** The chance `t` is lacking: neither his implants nor another source hold it (disjoint, `Battle.weaknessChance`). */
+      const lack = (t: Element) => 1 - Math.min(1, implanted(enemy, t) + other(t))
       if (element !== undefined) {
         if (open.includes(element)) {
-          types.set(element, landed * ((1 - implanted(enemy, element)) * (1 - other(element))))
+          types.set(element, landed * lack(element))
           renews.set(element, landed * implanted(enemy, element))
         }
       } else if (sublimated(enemy)) {
         for (const t of open) {
-          types.set(t, (landed * ((1 - implanted(enemy, t)) * (1 - other(t)))) / open.length)
+          types.set(t, (landed * lack(t)) / open.length)
           renews.set(t, (landed * implanted(enemy, t)) / open.length)
         }
       } else {
-        const lacking = open.reduce((sum, t) => sum + (1 - implanted(enemy, t)) * (1 - other(t)), 0)
-        if (lacking > EPSILON) for (const t of open) types.set(t, (landed * Math.min(1, lacking) * ((1 - implanted(enemy, t)) * (1 - other(t)))) / lacking)
+        const lacking = open.reduce((sum, t) => sum + lack(t), 0)
+        if (lacking > EPSILON) for (const t of open) types.set(t, (landed * Math.min(1, lacking) * lack(t)) / lacking)
         // With no Type lacking (chance 1 - min(1, lacking)), every Type is held: a uniformly random non-innate one, implanted.
         const full = 1 - Math.min(1, lacking)
         if (full > EPSILON) for (const t of open) renews.set(t, (landed * full) / open.length)

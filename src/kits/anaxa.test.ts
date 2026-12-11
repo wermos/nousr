@@ -1207,17 +1207,56 @@ describe('every applied Weakness counts: Silver Wolf\'s implant on a real stage 
     expect([s.q('weakness_types'), s.q('disclosure')]).toEqual([5, 1])
   })
 
-  it('uncertain Types overlap as independent sources (Battle.weaknessChance): his count and the generic one agree, 4.703125', () => {
-    // His Basic ATK first: Wind, Lightning, Quantum or Imaginary at 1/4 each (4 Types). Her Skill: Wind where it lacks it (3/4), else
-    // Quantum (1/4 x 3/4 = 0.1875). Folded as independent of his: Wind 0.75 x (1 - 1/4) = 0.5625, Quantum 0.1875 x (1 - 1/4) =
-    // 0.140625: E = 4.703125 = 3 + the sum of weaknessChance over the four lacking Types (0.8125 + 0.25 + 0.390625 + 0.25).
-    // (Both kits pick lacking Types, so the game gives 5 here: the independence of sources is the engine's approximation.)
+  it('uncertain Types are disjoint (both kits pick lacking Types): his Basic ATK then her Skill give 5 Types for certain, in both counts and for toughness', () => {
+    // His Basic ATK: Wind, Lightning, Quantum or Imaginary at 1/4 each (4 Types). Her Skill prefers Wind, lacking 1 - 1/4 = 3/4; the
+    // rest, 1/4, goes to Quantum (lacking 3/4; disjoint: min(1/4, 3/4) = 1/4). Her implant is there for certain (3/4 + 1/4), one more
+    // Type: 5 for certain, as in the game (his Wind leaves her Quantum, any other leaves her Wind). Per Type, disjoint: Wind 1/4 + 3/4
+    // = 1, Quantum 1/4 + 1/4 = 1/2, Lightning and Imaginary 1/4: 3 + 2 = 5. (Independent sources, until 2026-12-11: 4.703125,
+    // Disclosure 0.624, Wind 0.8125.)
     const s = onStage(false)
     s.use('anaxa', 'basic')
     s.use('sw', 'skill')
-    expect(s.q('weakness_types')).toBeCloseTo(4.703125, 12)
-    expect(expectedWeaknessTypes(s.battle, 'enemy1')).toBeCloseTo(4.703125, 12)
-    expect(s.q('disclosure')).toBeCloseTo(1 - (1 - 0.5625) * (1 - 0.140625), 12)
+    const c = s.chances()
+    expect(c.Wind).toBe(1)
+    expect(c.Quantum).toBeCloseTo(0.5, 12)
+    expect(c.Lightning).toBeCloseTo(0.25, 12)
+    expect(c.Imaginary).toBeCloseTo(0.25, 12)
+    expect(s.q('weakness_types')).toBe(5)
+    expect(expectedWeaknessTypes(s.battle, 'enemy1')).toBe(5)
+    expect(s.q('disclosure')).toBe(1)
+    // Toughness: a Wind hit of 30 on the Serpent now counts in full (Wind 1; 0.8125 x 30 = 24.375 before).
+    const before = s.battle.enemies.toughness('enemy1')
+    s.battle.attack({ attacker: 'anaxa', ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0, target: 'enemy1', toughness: 30 }] })
+    expect(before - s.battle.enemies.toughness('enemy1')).toBe(30)
+  })
+
+  it('his implant after hers, both at fractional chances on one Type: lacking is 1 - min(1, his + hers); 4 Types in both counts', () => {
+    // Generic profile, one enemy weak to Physical only (1 Type). His Basic ATK: the six other Types at 1/6 each. Her Skill: Wind
+    // (lacking 5/6) 5/6, Quantum min(1/6, 5/6) = 1/6. His second Basic ATK: lacking Wind 1 - (1/6 + 5/6) = 0, Quantum 1 - 1/3 = 2/3,
+    // Fire / Ice / Lightning / Imaginary 5/6 each (sum 4): Quantum 1/6 more, each of the four 5/24. Every implant is one Type: 1 + 3.
+    // (Independent lacking, (1 - his)(1 - hers), would give Wind 5/36 of his implant, lost to the cap: the counts would part.)
+    const requests: DamageRequest[] = []
+    const battle = new Battle({
+      members: [anaxaMember(), swMember],
+      policy: [],
+      profile,
+      enemyCount: 1,
+      weaknesses: ['Physical'],
+      cycles: 3,
+      start: { energy: 0, skillPoints: 9, techniques: false },
+      kernel: makeKernel(requests),
+    })
+    const use = (unit: string, action: 'basic' | 'skill') => battle.member(unit).instance.actions[action]!.use()
+    const enemy = battle.enemies.ids[0]!
+    use('anaxa', 'basic')
+    use('sw', 'skill')
+    use('anaxa', 'basic')
+    const chance = (t: Element) => battle.weaknessChance(enemy, t)
+    expect(chance('Wind')).toBe(1)
+    expect(chance('Quantum')).toBeCloseTo(1 / 2, 12)
+    for (const type of ['Fire', 'Ice', 'Lightning', 'Imaginary'] as const) expect(chance(type)).toBeCloseTo(1 / 6 + 5 / 24, 12)
+    expect(battle.member('anaxa').instance.quantities!.weakness_types!()).toBeCloseTo(4, 12)
+    expect(expectedWeaknessTypes(battle, enemy)).toBeCloseTo(4, 12)
   })
 
   it('a chance-held Weakness from another source: Disclosure is P(5 or more Types), not a step of the expected count', () => {
