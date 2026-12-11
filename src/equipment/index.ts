@@ -72,6 +72,16 @@ import { SigoniaTheUnclaimedDesolation } from './sigoniaTheUnclaimedDesolation'
 // Ruan Mei's and Bronya's equipment (local fork, 2026-12-06).
 import { ThiefOfShootingMeteor } from './thiefOfShootingMeteor'
 import { ButTheBattleIsntOver } from './butTheBattleIsntOver'
+// Equipment of the second account's characters (local fork, 2026-12-10).
+import { BeforeTheTutorialMissionStarts } from './beforeTheTutorialMissionStarts'
+import { ThoughWorldsApart } from './thoughWorldsApart'
+import { CruisingInTheStellarSea } from './cruisingInTheStellarSea'
+import { ForTomorrowsJourney } from './forTomorrowsJourney'
+import { VictoryInABlink } from './victoryInABlink'
+import { SpaceSealingStation } from './spaceSealingStation'
+import { WastelanderOfBanditryDesert } from './wastelanderOfBanditryDesert'
+import { PrisonerInDeepConfinement } from './prisonerInDeepConfinement'
+import { HunterOfGlacialForest } from './hunterOfGlacialForest'
 
 export * from './equipment'
 export { AlongThePassingShore, DanceDanceDance, EternalCalculus, PioneerDiverOfDeadWaters, TodayIsAnotherPeacefulDay }
@@ -126,6 +136,8 @@ export { AsNavigatorIseeSeesIt }
 export { TheFinaleOfALie, TheHellWhereIdealsBurn, FlickeringStars, TengokuLivestream, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, MushyShroomysAdventures, EverGloriousMagicalGirl }
 
 export { TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation }
+export { BeforeTheTutorialMissionStarts, ThoughWorldsApart, CruisingInTheStellarSea, ForTomorrowsJourney, VictoryInABlink }
+export { SpaceSealingStation, WastelanderOfBanditryDesert, PrisonerInDeepConfinement, HunterOfGlacialForest }
 
 export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsntOver, TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation, WhenSheDecidedToSee, DivinerOfDistantReach, ColorsForTomorrow, DreamlitActor, WelcomeToTheCosmicCity, PunklordeStageZero, ThusBurnsTheDawn, AGroundedAscent, WavestriderCaptain, ArcadiaOfWovenDreams, MushyShroomysAdventures, ElationBrimmingWithBlessings, TomorrowTogether, EverGloriousMagicalGirl, TheFinaleOfALie, TheHellWhereIdealsBurn, FlickeringStars, TengokuLivestream, AsNavigatorIseeSeesIt, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
   GoodNightAndSleepWell, InTheNameOfTheWorld, TextureOfMemories,
@@ -134,4 +146,6 @@ export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsnt
   TheAshblazingGrandDuke, RutilantArena, TheWondrousBananAmusementPark, ScholarLostInErudition, GeniusOfBrilliantStars, WarriorGoddessOfSunAndThunder, BrokenKeel, SacerdosRelivedOrdeal, SelfEnshroudedRecluse, LushakaTheSunkenSeas, BoneCollectionsSereneDemesne, PoetOfMourningCollapse, GiantTreeOfRaptBrooding, WorldRemakingDeliverer, AmphoreusTheEternalLand,
   GuardOfWutheringSnow, EagleOfTwilightLine, LongevousDisciple, MessengerTraversingHackerspace, WatchmakerMasterOfDreamMachinations, FleetOfTheAgeless, PanCosmicCommercialEnterprise,
   FlyIntoAPinkTomorrow, HeroOfTriumphantSong,
+  BeforeTheTutorialMissionStarts, ThoughWorldsApart, CruisingInTheStellarSea, ForTomorrowsJourney, VictoryInABlink,
+  SpaceSealingStation, WastelanderOfBanditryDesert, PrisonerInDeepConfinement, HunterOfGlacialForest,
 ])

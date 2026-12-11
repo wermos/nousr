@@ -1,6 +1,7 @@
 import { certain } from '../battle/battle'
 import type { Battle, HitPart, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
+import type { BehaviorFlag } from '../engine/modifiers'
 import type { InjectedBuff } from '../kernel/types'
 import { levelBuff, levelsOf } from '../levels/levels'
 import type { Element } from '../scenario/types'
@@ -196,6 +197,8 @@ const EPSILON = 1e-9
 const IMPLANT = 'anaxa.weakness_implant'
 const SUBLIMATION = 'anaxa.sublimation'
 const E1_DEF = 'anaxa.e1_def_down'
+/** E1's DEF reduction is the game's `MReference_DefenceRatioDown` (STAT_DefenceDown), for "DEF-reduced enemies" effects (local fork 2026-12-10). */
+const E1_DEF_FLAGS: readonly BehaviorFlag[] = ['STAT_DefenceDown']
 const E2_RES = 'anaxa.e2_res_down'
 const E4_ATK = 'anaxa.e4_atk'
 const TRUE_KNOWLEDGE = 'anaxa.true_knowledge'
@@ -537,7 +540,7 @@ export const Anaxa: Kit = {
         for (const { enemy, land } of call.landings) {
           implant(enemy, land * weight)
           if (e >= 1 && land * weight > EPSILON) {
-            battle.applyDebuff({ id: E1_DEF, target: enemy, source: me, chance: Math.min(1, land * weight), duration: { turns: E1_DEF_TURNS, tick: 'turnEnd' } })
+            battle.applyDebuff({ id: E1_DEF, target: enemy, source: me, flags: E1_DEF_FLAGS, chance: Math.min(1, land * weight), duration: { turns: E1_DEF_TURNS, tick: 'turnEnd' } })
           }
         }
       }

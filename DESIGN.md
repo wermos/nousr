@@ -626,6 +626,13 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   `CriticalDamageBase`, summed by `ModifierStore.critDmgBase` at each modifier's presence probability. It prices nothing (the kernel gets
   CRIT DMG from the conditionals); it lets an effect that reads a unit's live `CriticalDamageBase` see buffs without knowing who gave them
   (Mem's team CRIT DMG reads Mem's; Hero of Triumphant Song records its +30%). Tests: `src/engine/modifiers.test.ts`.
+- **Behaviour flags on modifiers (local fork, 2026-12-10).** `ModifierSpec.flags`: the game's `BehaviorFlagList` entries an effect
+  reads (`STAT_DefenceDown`, `STAT_DOT` so far), copied from the modifier's own config; `Battle.countPresent(unit, matches)` sums the
+  matching modifiers at their presence probabilities. Readers: Before the Tutorial Mission Starts (22000, energy when the target has
+  a `STAT_DefenceDown` modifier) and Prisoner in Deep Confinement (116, `STAT_DOT` count). Tagged so far: Silver Wolf's DEF Bug and
+  Ultimate DEF reduction, Anaxa's E1 DEF reduction, Trend of the Universal Market's Burn. An untagged modifier counts as having no
+  flag, so a DEF reduction or DoT from a kit not yet tagged is missed (an under-count, never an over-count); tag it from its config
+  when a reader meets it. Tests: the two modules' tests.
 - **Not modelled (each a run warning, `stage-not-modelled`):** enemy mechanics other than the above (counters other than `retaliation` / `stack-counter`, crowd control on allies, damage reduction while
   unbroken outside the primitives above, HP-conversion "Corrosion", marks, heals by enemies, the Guide's Fragrance-of-Death variants;
   Max-HP DMG, ally DoTs, negative HP and retaliation are modelled since ledger 48), the next MoC's period (no module). Every kit not listed above that reads
