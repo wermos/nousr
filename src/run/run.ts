@@ -583,7 +583,24 @@ function levelsFor(
   problems: string[],
 ): LevelView | undefined {
   const levels = member.levels
-  if (levels === undefined) return undefined
+  if (levels === undefined) {
+    // No level table (local fork 2026-12-11): whatever the scan shows below the maximum runs at full strength, so say so (T4). The
+    // kit's `levelsModelled` cannot help without the table's numbers, so it is not consulted.
+    if (member.levelsUnread !== undefined && member.levelsUnread.length > 0) {
+      warnings.push({
+        severity: 'warning',
+        code: 'levels-not-modelled',
+        message:
+          `${member.levelsUnread.join('; ')} (the account scan). There is no level table for character ${member.character}` +
+          `${abilityVersion > 0 ? ` ability version ${abilityVersion}` : ''} (data/levels), so neither its kit nor the kernel can follow ` +
+          `${member.levelsUnread.length === 1 ? 'this' : 'these'}: ${member.levelsUnread.length === 1 ? 'it runs' : 'they run'} at full ` +
+          'strength and the damage is overstated.',
+        team: team.id,
+        member: member.key,
+      })
+    }
+    return undefined
+  }
   const table = loadLevelTable(member.character, abilityVersion)
   if (table === undefined || levels.abilityVersion !== table.ability_version) {
     problems.push(

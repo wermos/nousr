@@ -219,6 +219,11 @@ export interface Member {
    * members; a kit then reads everything as maximum.
    */
   levels?: MemberLevels
+  /**
+   * For a character with no level table whose levels come from the scan: what the scan shows below the maximum, in words
+   * (`scanBelowTreeMax`, local fork 2026-12-11). The run warns with it (`levels-not-modelled`); absent when there is nothing below.
+   */
+  levelsUnread?: string[]
   /** Whether this member uses their technique before the battle: the member's own `technique`, else `battle.start.techniques` (K31). */
   technique: boolean
   /** True when the scenario gave this member's `technique` itself; false when `battle.start.techniques` decided. */

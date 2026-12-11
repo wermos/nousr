@@ -5,7 +5,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js'
 import type { ErrorObject } from 'ajv'
 import schema from '../../schema/scenario.schema.json' with { type: 'json' }
 import { loadLevelTable } from '../levels/levels'
-import { resolveLevels } from '../levels/resolve'
+import { resolveLevels, scanBelowTreeMax } from '../levels/resolve'
 import { defaultKitOptions, resolveKitOptions } from './kitOptions'
 import { kitCharacter } from '../kits/characterAliases'
 import { ELEMENTS, loadStage, StageError, stageEnemyCount, STAGE_DIR } from '../stage/stage'
@@ -337,9 +337,12 @@ function resolveMember(
     : defaultKitOptions(member.character)
 
   const abilityVersion = member.ability_version ?? scanned?.ability_version
+  const table = loadLevelTable(member.character, abilityVersion)
   const levels = eidolon === undefined
     ? undefined
-    : resolveLevels(member.levels, loadLevelTable(member.character, abilityVersion), scanned, eidolon, account !== undefined, at, problems)
+    : resolveLevels(member.levels, table, scanned, eidolon, account !== undefined, at, problems)
+  // No level table: the scan's levels cannot be followed, so say what they are (the run warns, `levels-not-modelled`).
+  const levelsUnread = table === undefined && account !== undefined && (member.levels ?? 'scan') === 'scan' ? scanBelowTreeMax(scanned) : []
 
   if (problems.length > before) return undefined
   return {
@@ -351,6 +354,7 @@ function resolveMember(
     lightCone: lightCone!,
     relics: relics!,
     ...(levels !== undefined && { levels }),
+    ...(levelsUnread.length > 0 && { levelsUnread }),
     technique: member.technique ?? defaultTechnique,
     techniqueGiven: member.technique !== undefined,
     ...(member.standard_build !== undefined && { standardBuild: resolveOverride(member.standard_build) }),

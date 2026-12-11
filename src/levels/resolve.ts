@@ -63,6 +63,39 @@ export function levelsFromScan(table: LevelTable, scanned: ScanLevelFields | und
 }
 
 /**
+ * The trace tree's maximum BASE level of each ability, the same for every character (local fork 2026-12-11): Basic ATK 6, Skill /
+ * Ultimate / Talent / Elation 10, memosprite Skill / Talent 6 (`AvatarSkillTreeConfig` MaxLevel of each anchor node; every committed
+ * level table's `tree_max_level` agrees, checked in levels.test.ts). Read only for a character with no level table.
+ */
+export const TREE_MAX_LEVEL: Readonly<Record<AbilityKey, number>> = { basic: 6, skill: 10, ult: 10, talent: 10, elation: 10, memo_skill: 6, memo_talent: 6 }
+
+/**
+ * What a scan shows below the maximum for a character that has NO level table, in words (local fork 2026-12-11): each ability whose
+ * base level (reading SCAN-BASE) is under the trace tree's maximum, each locked major trace (`ability_N` = B<N>) and the locked minor
+ * traces (`stat_N` = S<N>). Without a table no kit can follow any of it, and the kernel cannot drop a locked minor trace (it needs
+ * the trace's node id, which only the table has), so the run warns (`levels-not-modelled`) rather than simulate the full build
+ * silently (T4). The special trace (`special`) is left out: the scan writes false for characters that have none. Empty when the scan
+ * shows a full build or carries no levels.
+ */
+export function scanBelowTreeMax(scanned: ScanLevelFields | undefined): string[] {
+  if (!scanned) return []
+  const out: string[] = []
+  const levels: [AbilityKey, unknown][] = [
+    ['basic', scanned.skills?.basic], ['skill', scanned.skills?.skill], ['ult', scanned.skills?.ult], ['talent', scanned.skills?.talent],
+    ['elation', scanned.skills?.elation], ['memo_skill', scanned.memosprite?.skill], ['memo_talent', scanned.memosprite?.talent],
+  ]
+  for (const [key, level] of levels) {
+    if (typeof level === 'number' && level < TREE_MAX_LEVEL[key]) out.push(`${key} base level ${level} of ${TREE_MAX_LEVEL[key]}`)
+  }
+  const locked = (prefix: string, count: number) =>
+    Array.from({ length: count }, (_, i) => i + 1).filter((n) => scanned.traces?.[`${prefix}${n}`] === false)
+  for (const n of locked('ability_', 3)) out.push(`major trace B${n} locked`)
+  const minors = locked('stat_', 10)
+  if (minors.length > 0) out.push(`minor trace${minors.length === 1 ? '' : 's'} ${minors.map((n) => `S${n}`).join(', ')} locked`)
+  return out
+}
+
+/**
  * The member's levels. `undefined` = no table for the character (only the roster has one), and then nothing is modelled.
  * `hasAccount`: whether the scenario has an account scan. Problems are appended; the result is then undefined.
  */

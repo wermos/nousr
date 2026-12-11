@@ -7,7 +7,9 @@ import type { Kit } from '../kits/kit'
 import { buildBattleSetup, planTeam } from '../run/run'
 import { parseScenario, ScenarioError } from '../scenario/load'
 import type { AccountScan, MemberFile, ScenarioFile } from '../scenario/types'
-import { describeBelowMax, LevelView, loadLevelTable, lockedMinorPoints, maxAbilityLevel, maxLevels } from './levels'
+import { readdirSync, readFileSync } from 'node:fs'
+import { abilityKeysOf, describeBelowMax, LEVEL_TABLE_DIR, type LevelTable, LevelView, loadLevelTable, lockedMinorPoints, maxAbilityLevel, maxLevels } from './levels'
+import { TREE_MAX_LEVEL } from './resolve'
 
 /**
  * Levels from the scan to the member (K15, K18): the scan's `skills`, `memosprite` and `traces` reach `Member.levels`, a member's
@@ -376,6 +378,74 @@ describe('levels the kit does not follow warn instead of silently running full',
     const file = scenario([cyreneMember(), { key: 'acheron', character: ACHERON, relics: 'standard' }], scan([cyreneScan(), acheronScan()]))
     const p = plan(file, kitsOf(standIn(CYRENE), standIn(ACHERON)))
     expect(p.warnings.filter((w) => w.code === 'levels-not-modelled').map((w) => w.member)).toEqual(['cyrene'])
+  })
+})
+
+describe('a character with no level table warns for what the scan shows below the maximum (local fork 2026-12-11)', () => {
+  // Qingque (1201) has no level table and never will in this test (not on the roster). Before 2026-12-11 such a member ran at full
+  // strength with no word, whatever the scan said (found on a friend's export: Archer at Talent 6 of 10).
+  const NO_TABLE = '1201'
+  const noTableScan = (overrides: Record<string, unknown> = {}) => ({
+    id: NO_TABLE, eidolon: 0, ability_version: 0, skills: { basic: 6, skill: 10, ult: 10, talent: 10 }, traces: traces(), ...overrides,
+  })
+  const member = (extra: Partial<MemberFile> = {}): MemberFile =>
+    ({ key: 'qq', character: NO_TABLE, relics: 'standard', light_cone: { id: '20000', superimposition: 1 }, ...extra })
+  const run = (account: AccountScan, kit: RegisteredKit = standIn(NO_TABLE), m: MemberFile = member()) =>
+    plan(scenario([m], account), kitsOf(kit))
+  const notModelled = (p: ReturnType<typeof plan>) => p.warnings.filter((w) => w.code === 'levels-not-modelled')
+
+  it('names each ability below the trace tree maximum with its base level, the locked major and minor traces, and the character', () => {
+    expect(loadLevelTable(NO_TABLE, undefined)).toBeUndefined()
+    const below = scan([noTableScan({ skills: { basic: 3, skill: 10, ult: 9, talent: 6 }, traces: traces(['ability_2', 'stat_8', 'stat_9', 'stat_10']) })])
+    const [w, ...rest] = notModelled(run(below))
+    expect(rest).toEqual([])
+    expect(w).toMatchObject({ severity: 'warning', code: 'levels-not-modelled', team: 'team', member: 'qq' })
+    expect(w!.message).toBe(
+      'basic base level 3 of 6; ult base level 9 of 10; talent base level 6 of 10; major trace B2 locked; minor traces S8, S9, S10 locked ' +
+        '(the account scan). There is no level table for character 1201 (data/levels), so neither its kit nor the kernel can follow ' +
+        'these: they run at full strength and the damage is overstated.',
+    )
+  })
+
+  it('the kit\'s levelsModelled does not silence it: without the table it cannot follow anything', () => {
+    const below = scan([noTableScan({ skills: { basic: 6, skill: 10, ult: 10, talent: 8 } })])
+    const [w] = notModelled(run(below, standIn(NO_TABLE, { abilities: ['basic', 'skill', 'ult', 'talent'], majorTraces: [1, 2, 3] })))
+    expect(w!.message).toMatch(/^talent base level 8 of 10 \(the account scan\)\. .* this: it runs at full strength/)
+  })
+
+  it('a lone locked minor trace warns too (the kernel needs the table\'s node id to drop it)', () => {
+    const [w] = notModelled(run(scan([noTableScan({ traces: traces(['stat_9']) })])))
+    expect(w!.message).toMatch(/^minor trace S9 locked \(the account scan\)/)
+  })
+
+  it('no warning for a full build, for "max", without levels in the scan, or without an account', () => {
+    expect(notModelled(run(scan([noTableScan()])))).toEqual([])
+    const below = scan([noTableScan({ skills: { basic: 1, skill: 1, ult: 1, talent: 1 } })])
+    expect(notModelled(run(below, standIn(NO_TABLE), member({ levels: 'max' })))).toEqual([])
+    expect(notModelled(run(scan([{ id: NO_TABLE, eidolon: 0, ability_version: 0 }])))).toEqual([])
+    expect(notModelled(plan(scenario([member({ eidolon: 0 })]), kitsOf(standIn(NO_TABLE))))).toEqual([])
+  })
+
+  it('the special trace is not read (the scan writes false for characters that have none)', () => {
+    expect(notModelled(run(scan([noTableScan({ traces: { ...traces(), special: false } })])))).toEqual([])
+  })
+
+  it('memosprite and Elation levels count against their own maxima (6 and 10)', () => {
+    const [w] = notModelled(run(scan([noTableScan({ skills: { basic: 6, skill: 10, ult: 10, talent: 10, elation: 9 }, memosprite: { skill: 5, talent: 6 } })])))
+    expect(w!.message).toMatch(/^elation base level 9 of 10; memo_skill base level 5 of 6 \(the account scan\)/)
+  })
+
+  it('TREE_MAX_LEVEL is every committed table\'s trace tree maximum', () => {
+    const dir = LEVEL_TABLE_DIR
+    let checked = 0
+    for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
+      const table = JSON.parse(readFileSync(`${dir}/${file}`, 'utf8')) as LevelTable
+      for (const key of abilityKeysOf(table)) {
+        expect(table.abilities[key]!.tree_max_level, `${file} ${key}`).toBe(TREE_MAX_LEVEL[key])
+        checked++
+      }
+    }
+    expect(checked).toBeGreaterThan(100)
   })
 })
 
