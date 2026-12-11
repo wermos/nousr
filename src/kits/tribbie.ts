@@ -172,6 +172,19 @@ export const Tribbie: Kit = {
     /** Instances per enemy hit: Cyrene's effect adds one more of the same size for the abilities in `CYRENE_EXTRA_INSTANCE_ON`. */
     const instances = (ability: string) => (CYRENE_EXTRA_INSTANCE_ON.has(ability) && battle.cyreneEffect(me).active ? 2 : 1)
 
+    /**
+     * The Zone's instances are separate in-game hits on the one target (GlobalModifier `MAvatar_Tribbie_00_SKL03_Buff_Buff`: a
+     * LoopExecuteTaskList of MDF_Count Pursued hits, MDF_Count = the enemies the attack hit): equal shares for the Monte Carlo crit
+     * draw (`HitPart.hitSplit`; local fork 2026-12-11, NouSR DESIGN.md "One crit per in-game hit"). The count is the kit's own
+     * instances (enemies hit x Cyrene's factor). Only a whole count is split; a fractional one (an ally attack's expected enemies hit,
+     * K17, e.g. a proc at a chance) stays one draw. Not settled here: at E2 the data adds ONE instance per trigger at 120% (MDF_Count +
+     * Rank02 param 1), and Cyrene adds `MDF_ExtraLoopCount` once, where the kit (as Fribbels) prices 2.4 x N and 2N (mc-hit-count report).
+     */
+    const zoneHitSplit = (count: number): { hitSplit?: readonly number[] } => {
+      const k = Math.round(count)
+      return k >= 2 && Math.abs(count - k) < 1e-9 ? { hitSplit: Array.from({ length: k }, () => 1 / k) } : {}
+    }
+
     const ownZoneAdditional = (ability: string, hit: readonly UnitId[]) => {
       if (!zoneUp() || hit.length === 0) return
       battle.attack({
@@ -183,6 +196,7 @@ export const Tribbie: Kit = {
           scaling: hit.length * zoneAdditional * instances(ability),
           hit: ZONE_ADDITIONAL_HIT,
           additional: true,
+          ...zoneHitSplit(hit.length * instances(ability)),
         }],
       })
     }
@@ -206,6 +220,7 @@ export const Tribbie: Kit = {
           scaling: action.expectedEnemiesHit * zoneAdditional * instances(ALLY_ADDITIONAL_ABILITY),
           hit: 0,
           additional: true,
+          ...zoneHitSplit(action.expectedEnemiesHit * instances(ALLY_ADDITIONAL_ABILITY)),
         }],
       })
     }

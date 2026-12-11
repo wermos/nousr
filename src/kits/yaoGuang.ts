@@ -120,6 +120,11 @@ const FELICITY_TURNS = 1
 const E2_SPD = 0.12
 
 const TOUGHNESS_BASIC = 30
+/**
+ * Basic ATK: 4 in-game hits of 0.25 on the target and on each adjacent enemy (Avatar_YaoGuang_00_Ability.json Skill01_Phase02:
+ * GlobalTemplate `1502_Skill01_Attack` three times, then `1502_Skill01_Attack_End`) (`HitPart.hitSplit`, the opt-in Monte Carlo crit draw only; NouSR DESIGN.md "One crit per in-game hit").
+ */
+const BASIC_SPLIT: readonly number[] = [0.25, 0.25, 0.25, 0.25]
 const TOUGHNESS_BASIC_ADJACENT = 15
 const TOUGHNESS_ELATION_AOE = 60
 const TOUGHNESS_ELATION_INSTANCE = 15
@@ -342,6 +347,7 @@ export const YaoGuang: Kit = {
                   hit: 0,
                   toughness: TOUGHNESS_BASIC,
                   adjacentToughness: TOUGHNESS_BASIC_ADJACENT,
+                  hitSplit: BASIC_SPLIT,
                 }],
               })
               elation.gainPunchline(ACTION_PUNCHLINE, me)

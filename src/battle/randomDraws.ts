@@ -156,6 +156,8 @@ export function realizeRandomGroups(
   const targetOf = (part: HitPart): UnitId => (part.shape === 'single' || part.shape === 'blast' ? (part.target ?? primary) : primary)
   /** Per part index: its multiplier (0 drops it); absent = unchanged. */
   const factor = new Map<number, number>()
+  /** Per part index: the weight of each random hit that landed for it (its in-game hits for the crit draw). */
+  const landed = new Map<number, number[]>()
   for (const [key, members] of groups) {
     const hits = parts[members[0]!]!.random!.hits
     for (const i of members) {
@@ -178,25 +180,35 @@ export function realizeRandomGroups(
       continue
     }
     const got = new Array<number>(choices.length).fill(0)
+    /** Per choice, the weight of each random hit it got, in order (for its in-game hits: `landedSplit`). */
+    const gotHits = choices.map((): number[] => [])
     for (const w of hitWeights(hits)) {
       const pick = draws.choose(chances)
-      if (pick >= 0) got[pick]! += w
+      if (pick >= 0) {
+        got[pick]! += w
+        gotHits[pick]!.push(w)
+      }
     }
     // Per target: the expected hits there and the hits that landed there (for riders).
     const expectedOn = new Map<UnitId, number>()
     const landedOn = new Map<UnitId, number>()
+    const landedHitsOn = new Map<UnitId, number[]>()
     choices.forEach((i, k) => {
       const c = chances[k]!
       const t = targetOf(parts[i]!)
       expectedOn.set(t, (expectedOn.get(t) ?? 0) + hits * c)
       landedOn.set(t, (landedOn.get(t) ?? 0) + got[k]!)
+      landedHitsOn.set(t, [...(landedHitsOn.get(t) ?? []), ...gotHits[k]!])
       factor.set(i, got[k]! / (hits * c))
+      if (gotHits[k]!.length > 0) landed.set(i, gotHits[k]!)
     })
     for (const i of riders) {
       const t = targetOf(parts[i]!)
       const expected = expectedOn.get(t)
       if (expected === undefined || !(expected > 0)) continue
       factor.set(i, (landedOn.get(t) ?? 0) / expected)
+      const on = landedHitsOn.get(t) ?? []
+      if (on.length > 0) landed.set(i, on)
     }
   }
   const out: HitPart[] = []
@@ -213,8 +225,53 @@ export function realizeRandomGroups(
     if (part.toughness !== undefined) scaled.toughness = part.toughness * f
     if (part.adjacentToughness !== undefined) scaled.adjacentToughness = part.adjacentToughness * f
     if (scaled.shape === 'blast' && part.shape === 'blast') scaled.adjacent = part.adjacent * f
+    // Each random hit that landed is the part's own in-game hit(s) (local fork 2026-12-11, DESIGN.md "One crit per in-game hit").
+    const hitsLanded = landed.get(i)
+    if (hitsLanded !== undefined) scaled.hitSplit = landedSplit(hitsLanded, part.hitSplit)
     out.push(scaled)
   })
+  return out
+}
+
+/**
+ * The `hitSplit` of a part that landed `hits` times (random hits of a group, by weight: 1 for a whole hit, a fraction for the last hit
+ * of a fractional count), each landing being the part's own in-game hits `split` (default one): every in-game hit's share of the whole.
+ * The shares sum to 1. Read only by the crit draw.
+ */
+export function landedSplit(hits: readonly number[], split: readonly number[] = [1]): number[] {
+  const total = hits.reduce((t, w) => t + w, 0)
+  if (!(total > 0)) throw new Error(`A part's landed hits must weigh more than 0, got ${hits.join(', ')}`)
+  const out: number[] = []
+  for (const w of hits) for (const s of split) out.push((w / total) * s)
+  return out
+}
+
+/**
+ * Fail fast on a part's `hitSplit` (DESIGN.md "One crit per in-game hit"): at least one share, each finite and above 0, summing to 1
+ * (within 1e-9). `describe` names the attack in the error.
+ */
+export function checkHitSplit(split: readonly number[] | undefined, describe: string): void {
+  if (split === undefined) return
+  if (split.length === 0) throw new Error(`${describe}: hitSplit needs at least one in-game hit`)
+  let total = 0
+  for (const s of split) {
+    if (!(Number.isFinite(s) && s > 0)) throw new Error(`${describe}: hitSplit has a share of ${s}; each in-game hit's share must be finite and above 0`)
+    total += s
+  }
+  if (Math.abs(total - 1) > 1e-9) throw new Error(`${describe}: hitSplit shares sum to ${total}; they must sum to 1`)
+}
+
+/**
+ * The in-game hits that one enemy takes from the parts asking one kernel hit, as weights for `drawCritFactor` (local fork 2026-12-11,
+ * DESIGN.md "One crit per in-game hit"). Per part: the multiple it asks of that enemy, how many times it landed there (`count`: a
+ * bounce's landed hits, possibly with a fractional last hit; 1 otherwise) and its `hitSplit` (default one hit). Each landing is cut into
+ * the part's in-game hits by their shares, and an in-game hit weighs its share of the multiple.
+ */
+export function critHitWeights(entries: readonly { multiple: number, count: number, split?: readonly number[] }[]): number[] {
+  const out: number[] = []
+  for (const { multiple, count, split } of entries) {
+    for (const w of hitWeights(count)) for (const s of split ?? [1]) out.push(multiple * (w / count) * s)
+  }
   return out
 }
 
@@ -224,17 +281,34 @@ export function realizeRandomGroups(
  * chance `rate` (the game rolls every hit on every target), so with k crits of n the damage is
  * (n - k + k (1 + dmg)) / (n x (rate (1 + dmg) + 1 - rate)) times the expected value. A hit without crit inputs (Break, DoT, a fake
  * kernel), or with a rate of 0 or 1, draws nothing and keeps its price. A fractional hit count is rounded (at least 1).
+ *
+ * `hits` may instead be the in-game hits' weights (`critHitWeights`; local fork 2026-12-11, DESIGN.md "One crit per in-game hit"): one
+ * draw per in-game hit, in order, each crit adding `dmg` times its weight, so the factor is sum w_i (1 + c_i dmg) / (sum w_i x
+ * (rate (1 + dmg) + 1 - rate)) with c_i 1 for a crit. Equal weights give exactly the formula above with n = their number.
  */
-export function drawCritFactor(crit: { rate: number, dmg: number } | undefined, hits: number, draws: RandomDraws): number {
+export function drawCritFactor(crit: { rate: number, dmg: number } | undefined, hits: number | readonly number[], draws: RandomDraws): number {
   if (crit === undefined) return 1
   const { rate, dmg } = crit
   if (!(Number.isFinite(rate) && Number.isFinite(dmg) && dmg > -1)) throw new Error(`A crit draw needs a finite CRIT Rate and CRIT DMG above -100%, got ${rate} / ${dmg}`)
-  if (!(Number.isFinite(hits) && hits > 0)) throw new Error(`A crit draw needs a positive hit count, got ${hits}`)
+  if (typeof hits !== 'number') {
+    if (hits.length === 0) throw new Error('A crit draw needs a positive hit count, got no in-game hits')
+    for (const w of hits) if (!(Number.isFinite(w) && w > 0)) throw new Error(`A crit draw needs in-game hits of a finite weight above 0, got ${w}`)
+  } else if (!(Number.isFinite(hits) && hits > 0)) throw new Error(`A crit draw needs a positive hit count, got ${hits}`)
   if (rate <= 0 || rate >= 1) return 1
-  const n = Math.max(1, Math.round(hits))
+  const expected = rate * (1 + dmg) + 1 - rate
+  if (typeof hits !== 'number' && hits.some((w) => w !== hits[0])) {
+    let total = 0
+    let drawn = 0
+    for (const w of hits) {
+      total += w
+      drawn += draws.uniform() < rate ? w * (1 + dmg) : w
+    }
+    return drawn / (total * expected)
+  }
+  const n = typeof hits === 'number' ? Math.max(1, Math.round(hits)) : hits.length
   let k = 0
   for (let i = 0; i < n; i++) if (draws.uniform() < rate) k++
-  return (n + k * dmg) / (n * (rate * (1 + dmg) + 1 - rate))
+  return (n + k * dmg) / (n * expected)
 }
 
 /**

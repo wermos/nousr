@@ -17,7 +17,7 @@ import { BREAK_BASE_DELAY, ENTANGLEMENT_DELAY, Enemies, IMPRISONMENT_DELAY, IMPR
 import type { EnemyReport, EnemySpec, TargetStrategy } from './enemies'
 import { type BigHelp, bigHelpInjectedBuffs } from '../stage/mechanics'
 import { AHA_ID, Elation } from './elation'
-import { drawBounces, drawCritFactor, drawEvenly, RandomDraws, realizeRandomGroups } from './randomDraws'
+import { checkHitSplit, critHitWeights, drawBounces, drawCritFactor, drawEvenly, RandomDraws, realizeRandomGroups } from './randomDraws'
 import { EnemyMechanics } from './enemyMechanics'
 import { GlobalPassives, type ActiveGlobalPassive, type GlobalPassiveRecord } from './globalPassives'
 import { BASE_AGGRO, Party, removeDownedFromTimeline } from './party'
@@ -424,6 +424,14 @@ export type HitPart = HitShape & {
    * `damageDealt.scaling` is `scaling` times the mean weight. Must not ask the kernel.
    */
   worldWeight?: () => number
+  /**
+   * The in-game hits this part deals to each enemy it reaches (local fork 2026-12-11; DESIGN.md "One crit per in-game hit"): each
+   * one's share of the part's multiple, in order, summing to 1, as the game splits the damage (`HitSplitRatio` of each damage task in
+   * the ability config; a loop of N tasks at 1 / N is N equal shares). For a bounce, the hits of ONE bounce hit; for a random-target
+   * part (K17), of one random hit. Left out: one in-game hit. Read only by the Monte Carlo crit draw (`BattleSetup.random.crits`: one
+   * draw per in-game hit); the expected value, toughness and every other reader ignore it.
+   */
+  hitSplit?: readonly number[]
 }
 
 export interface AttackSpec {
@@ -1657,8 +1665,12 @@ export class Battle {
     /** Per enemy: the multiple each kernel hit is asked for, plain and with a debuff-state weight (`HitPart.worldWeight`). */
     interface Asked { plain: number, weighted: Array<{ scaling: number, weight: () => number }> }
     const multiples = new Map<UnitId, Map<number, Asked>>()
-    /** Per enemy and kernel hit: how many in-game hits the parts stand for (a bounce's landed hits; 1 per other part), for crit draws. */
-    const hitCounts = new Map<UnitId, Map<number, number>>()
+    /**
+     * Per enemy and kernel hit: the parts asking it, each with its multiple, how many times it landed (a bounce's landed hits; 1 per other
+     * part) and its in-game hits (`HitPart.hitSplit`), for crit draws (`critHitWeights`).
+     */
+    const hitCounts = new Map<UnitId, Map<number, Array<{ multiple: number, count: number, split?: readonly number[] }>>>()
+    const drawsCrits = this.random !== undefined && this.setup.random?.crits === true
     /** Enemies a deterministic part reaches. */
     const certain = new Set<UnitId>()
     /** Random-target groups (K17): per group, the hits it stands for and each enemy's chance per hit. */
@@ -1670,6 +1682,7 @@ export class Battle {
       random?: { hits: number, chance: number, group?: string },
       weight?: () => number,
       count = 1,
+      split?: readonly number[],
     ) => {
       // Fail fast (user, 2026-12-08; framework ledger 112): a NaN, infinite or negative multiple is a kit bug, never "no damage".
       if (!Number.isFinite(scaling) || scaling < 0) {
@@ -1682,9 +1695,13 @@ export class Battle {
       else asked.weighted.push({ scaling, weight })
       byHit.set(hit, asked)
       multiples.set(enemy, byHit)
-      const counts = hitCounts.get(enemy) ?? new Map<number, number>()
-      counts.set(hit, (counts.get(hit) ?? 0) + count)
-      hitCounts.set(enemy, counts)
+      if (drawsCrits) {
+        const counts = hitCounts.get(enemy) ?? new Map<number, Array<{ multiple: number, count: number, split?: readonly number[] }>>()
+        const list = counts.get(hit) ?? []
+        list.push({ multiple: scaling, count, ...(split !== undefined && { split }) })
+        counts.set(hit, list)
+        hitCounts.set(enemy, counts)
+      }
       if (random === undefined) {
         certain.add(enemy)
         return
@@ -1705,18 +1722,20 @@ export class Battle {
       if (!Number.isInteger(part.hit) || part.hit < 0) {
         throw new Error(`${spec.attacker}'s ${spec.ability} attack names hit ${part.hit}: a hit is a position from 0`)
       }
+      checkHitSplit(part.hitSplit, `${spec.attacker}'s ${spec.ability} attack, hit ${part.hit}`)
+      const split = part.hitSplit
       switch (part.shape) {
         case 'single':
-          add(this.onFieldOrPrimary(part.target ?? this.primary), part.hit, part.scaling, part.random, part.worldWeight)
+          add(this.onFieldOrPrimary(part.target ?? this.primary), part.hit, part.scaling, part.random, part.worldWeight, 1, split)
           break
         case 'blast': {
           const target = this.onFieldOrPrimary(part.target ?? this.primary)
-          add(target, part.hit, part.scaling, part.random, part.worldWeight)
-          for (const neighbour of this.adjacentEnemies(target)) add(neighbour, part.hit, part.adjacent, part.random, part.worldWeight)
+          add(target, part.hit, part.scaling, part.random, part.worldWeight, 1, split)
+          for (const neighbour of this.adjacentEnemies(target)) add(neighbour, part.hit, part.adjacent, part.random, part.worldWeight, 1, split)
           break
         }
         case 'aoe':
-          for (const enemy of ids) add(enemy, part.hit, part.scaling, undefined, part.worldWeight)
+          for (const enemy of ids) add(enemy, part.hit, part.scaling, undefined, part.worldWeight, 1, split)
           break
         case 'bounce':
           // A stage: shared out below among the enemies still standing (`shareBounces`).
@@ -1729,7 +1748,7 @@ export class Battle {
             const landed = drawEvenly(part.hits, ids.length, this.random)
             bounceHits.set(part, new Map(ids.map((enemy, i) => [enemy, landed[i]!])))
             ids.forEach((enemy, i) => {
-              if (landed[i]! > 0) add(enemy, part.hit, part.scaling * landed[i]!, undefined, part.worldWeight, landed[i]!)
+              if (landed[i]! > 0) add(enemy, part.hit, part.scaling * landed[i]!, undefined, part.worldWeight, landed[i]!, split)
             })
             break
           }
@@ -1828,7 +1847,7 @@ export class Battle {
         for (const [enemy, h] of landed) {
           if (!(h > 0)) continue
           // Drawn (the Monte Carlo option): the hits it got are certain.
-          add(enemy, part.hit, part.scaling * h, this.random === undefined ? { hits: part.hits, chance: h / part.hits, group } : undefined, part.worldWeight, h)
+          add(enemy, part.hit, part.scaling * h, this.random === undefined ? { hits: part.hits, chance: h / part.hits, group } : undefined, part.worldWeight, h, part.hitSplit)
         }
       }
     }
@@ -1862,11 +1881,15 @@ export class Battle {
       const { result } = priced(enemy)
       if (byHit !== undefined) {
         const { hits } = priced(enemy)
-        // Crits drawn (BattleSetup.random.crits): one draw per enemy and kernel hit when the attack lands; the room and bounce sharing
-        // above stay on expected prices (an approximation: a bounce is shared out as if every hit dealt its expected damage).
+        // Crits drawn (BattleSetup.random.crits): one draw per enemy and in-game hit when the attack lands (each weighing its share of its
+        // part's multiple: `critHitWeights`, DESIGN.md "One crit per in-game hit"); the room and bounce sharing above stay on expected
+        // prices (an approximation: a bounce is shared out as if every hit dealt its expected damage).
         const random = this.random
-        const critFactor = random !== undefined && this.setup.random?.crits === true
-          ? (index: number) => drawCritFactor(hits[index]?.crit, hitCounts.get(enemy)?.get(index) ?? 1, random)
+        const critFactor = random !== undefined && drawsCrits
+          ? (index: number) => {
+              const entries = hitCounts.get(enemy)?.get(index)
+              return drawCritFactor(hits[index]?.crit, entries === undefined ? 1 : critHitWeights(entries), random)
+            }
           : undefined
         const { damage, scaling } = priceAsked(enemy, byHit, critFactor)
         total += damage

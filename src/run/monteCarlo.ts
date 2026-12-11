@@ -27,7 +27,7 @@ export const MONTE_CARLO_NOT_DRAWN = [
   'enemy crowd control on allies (Imprisonment: left out)',
 ] as const
 /** Drawn only when asked (`--random-draw`; DESIGN.md "Crits and enemy targets drawn"), else expected value. */
-export const MONTE_CARLO_CRITS = "crits, each damage hit from the CRIT Rate it was priced with (Break, Super Break and DoT never crit)"
+export const MONTE_CARLO_CRITS = "crits, each in-game damage hit (HitPart.hitSplit) from the CRIT Rate it was priced with (Break, Super Break and DoT never crit)"
 export const MONTE_CARLO_ALLY_TARGETS = "enemy targets of allies, by aggro (single, bounce hit by hit, blast's main target, an AoE's N random targets and main target)"
 export const MONTE_CARLO_ALLY_CC =
   "enemy crowd control on allies: each hit's Imprisonment roll (chance x (1 + the enemy's Effect Hit Rate) x (1 - Effect RES)); a landed one delays the ally, bars its Ultimate and costs its next turn"

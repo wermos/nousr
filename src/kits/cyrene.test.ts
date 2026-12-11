@@ -435,7 +435,8 @@ describe('the Ultimate', () => {
     expect(t.q('recollection')).toBe(12 + 3)
     expect(t.resolved[0]!.parts).toEqual([
       { shape: 'single', scaling: 0.3, hit: 0, toughness: 30 },
-      { shape: 'aoe', scaling: 0.3, hit: 0, toughness: 15 },
+      // The part on every enemy is 2 in-game hits, 30% then 70% (Avatar_Cyrene_00_Ability.json Skill11_Phase02; crit draw only).
+      { shape: 'aoe', scaling: 0.3, hit: 0, toughness: 15, hitSplit: [0.3, 0.7] },
     ])
     const by = (enemy: string) => t.dealt.filter((d) => d.enemy === enemy).reduce((n, d) => n + d.damage, 0)
     const ids = t.battle.enemies.ids

@@ -97,6 +97,14 @@ const VULN_TURNS = 3
 const FRIBBELS_MAX_SP_CONSUMED = 14
 
 const TOUGHNESS_BASIC = 30
+/**
+ * Enhanced Skill AoE: 4 in-game hits of 0.25 (Avatar_TohsakaRin_00_Ability.json Skill21_Phase02: a loop of 3 then one more; the
+ * ByCompareDynamicValue branches hold the same hits). Joint ATK: her half 5 hits of 0.2 (Insert_Phase02), Archer's half 4 hits of
+ * 0.25 (Insert_Phase02_Archer) (`HitPart.hitSplit`, the opt-in Monte Carlo crit draw only; NouSR DESIGN.md "One crit per in-game hit").
+ */
+const ENHANCED_SKILL_SPLIT: readonly number[] = [0.25, 0.25, 0.25, 0.25]
+const JOINT_RIN_SPLIT: readonly number[] = [0.2, 0.2, 0.2, 0.2, 0.2]
+const JOINT_ARCHER_SPLIT: readonly number[] = [0.25, 0.25, 0.25, 0.25]
 const TOUGHNESS_SKILL = 60
 const TOUGHNESS_ENHANCED_AOE = 60
 const TOUGHNESS_BOUNCE = 6
@@ -190,8 +198,8 @@ export const RinTohsaka: Kit = {
     const joint = (archerKey: string) => {
       battle.performAction(me, 'joint_follow_up', 'followUp', () => {
         party.gainEnergy(me, JOINT_ENERGY)
-        battle.attack({ attacker: me, ability: 'UNIQUE', parts: [{ shape: 'aoe', scaling: s.joint, hit: 0, toughness: TOUGHNESS_JOINT }] })
-        battle.attack({ attacker: archerKey, ability: 'UNIQUE', parts: [{ shape: 'aoe', scaling: s.joint, hit: 0 }] })
+        battle.attack({ attacker: me, ability: 'UNIQUE', parts: [{ shape: 'aoe', scaling: s.joint, hit: 0, toughness: TOUGHNESS_JOINT, hitSplit: JOINT_RIN_SPLIT }] })
+        battle.attack({ attacker: archerKey, ability: 'UNIQUE', parts: [{ shape: 'aoe', scaling: s.joint, hit: 0, hitSplit: JOINT_ARCHER_SPLIT }] })
         battle.gainSkillPoints(JOINT_SKILL_POINTS)
       })
     }
@@ -232,7 +240,7 @@ export const RinTohsaka: Kit = {
         gem -= GEM_PER_BOUNCE * bounces
         if (e >= 1 && GEM_PER_BOUNCE * bounces >= E1_SHADOW_THRESHOLD) shadowGained = GEM_PER_BOUNCE * bounces
       }
-      const parts: HitPart[] = [{ shape: 'aoe', scaling: s.enhancedAoe, hit: 0, toughness: TOUGHNESS_ENHANCED_AOE }]
+      const parts: HitPart[] = [{ shape: 'aoe', scaling: s.enhancedAoe, hit: 0, toughness: TOUGHNESS_ENHANCED_AOE, hitSplit: ENHANCED_SKILL_SPLIT }]
       if (bounces > 0) parts.push({ shape: 'bounce', scaling: s.enhancedBounce, hits: bounces, hit: 0, toughness: TOUGHNESS_BOUNCE })
       priceWith({ enhanced: true, bounces, spConsumed }, () => battle.attack({ attacker: me, ability: 'SKILL', parts }))
       shadow += shadowGained

@@ -203,6 +203,11 @@ const SCOURGE_MAX = 7
 const EPSILON = 1e-9
 
 const TOUGHNESS_BASIC = 30
+/**
+ * Bloodthorn Ferry (Khaslana's Basic ATK): 2 in-game hits on the target and on each adjacent enemy (Avatar_Phainon_00_Ability.json
+ * Skill11_Phase02 HitSplitRatio 0.3, 0.7) (`HitPart.hitSplit`, the opt-in Monte Carlo crit draw only; NouSR DESIGN.md "One crit per in-game hit"). The 1 / N parts (final hit, 450%) are one hit per enemy: N is the enemy count.
+ */
+const FERRY_SPLIT: readonly number[] = [0.3, 0.7]
 const TOUGHNESS_SKILL = 60
 const TOUGHNESS_SKILL_ADJACENT = 30
 const TOUGHNESS_FERRY = 90
@@ -719,7 +724,11 @@ export const Phainon: Kit = {
           use: () =>
             battle.performAction(me, 'bloodthorn_ferry', 'basic', () => {
               scourge = Math.min(SCOURGE_MAX, scourge + FERRY_SCOURGE)
-              battle.attack({ attacker: me, ability: 'BASIC', parts: blastParts(s.ferry, s.ferryAdjacent, TOUGHNESS_FERRY, TOUGHNESS_FERRY_ADJACENT, true) })
+              battle.attack({
+                attacker: me,
+                ability: 'BASIC',
+                parts: blastParts(s.ferry, s.ferryAdjacent, TOUGHNESS_FERRY, TOUGHNESS_FERRY_ADJACENT, true).map((p) => ({ ...p, hitSplit: FERRY_SPLIT })),
+              })
               heal()
             }),
         },

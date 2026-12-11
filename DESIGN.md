@@ -925,9 +925,9 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   non-crit hits carry none and never draw. In a seeded battle each enemy's price for a kernel hit is multiplied by
   `(n + k dmg) / (n (rate (1 + dmg) + 1 - rate))` with k crits drawn over its n in-game hits (a bounce's hits that landed on that enemy,
   else 1), so the mean over seeds is the expected value. Approximations: the room an enemy has left and bounce sharing on a stage are
-  worked out on expected prices before the draw (a hit's crit does not change where later bounce hits go within one action); a kernel
-  hit that stands for several in-game hits on one enemy other than a bounce (a multi-hit Skill priced as one hit) draws once; states
-  mixed by weight (`mixResults`) draw from the weighted mean of their crit inputs.
+  worked out on expected prices before the draw (a hit's crit does not change where later bounce hits go within one action); states
+  mixed by weight (`mixResults`) draw from the weighted mean of their crit inputs. (Until 2026-12-11 a part that stands for several
+  in-game hits, a multi-hit Skill priced as one hit, drew once: replaced by the next section.)
 - **Enemy targets of allies.** Where the expected-value engine gives every ally its aggro share of an enemy attack (`Enemies.act`),
   the draw picks real targets by the same shares (`drawAllyHits`): single, one ally; bounce, hit by hit; blast, the main target and
   its neighbours in line; AoE, every ally, or N distinct allies drawn evenly for `randomTargets`, and the main target of an AoE with
@@ -939,6 +939,42 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
 - **Tests.** `src/battle/drawnCritsAndAllies.test.ts` (the factor's two values and mean, k of n hits, the ally draw per shape and its
   frequencies, an enemy's single hit landing whole, a battle's mean over seeds, both flags off, `ultimates_this_wave`),
   `src/kernel/fribbels/acheron.integration.test.ts` (the crit inputs are Fribbels' own), `src/cli/args.test.ts` (the flag).
+
+## One crit per in-game hit (local fork, 2026-12-11; framework brief H-hit-count, castorice-fixes design question row 12)
+
+- **Why.** The crit draw above rolled once per part (per enemy and kernel hit), but many attacks deal several in-game hits that a kit
+  states as one part: Castorice's Breath is one part and 10 hits, so its drawn spread was sqrt(10) = 3.2x too wide. The game rolls a
+  crit for every damage task it runs on every target.
+- **Game data.** Each damage task (`DamageByAttackProperty` and the other tasks carrying an `AttackProperty`) in the ability configs
+  (`Config/ConfigAbility/Avatar/*_Ability.json`, `Servant/*`; `AbilityList`, `GlobalTemplates` and `GlobalModifiers`) deals its
+  `HitSplitRatio` share of the ability's multiple; a task without one deals the whole. A `LoopExecuteTaskList` of N repeats one task
+  N times (Breath: `CastoriceBPLoopMax` 10, split 1 / CastoriceBPLoopMax). Predicate branches (`SuccessTaskList` / `FailedTaskList`)
+  are alternatives, not more hits. A split of 1 / N where N is the enemy count (Phainon's final hit, Silver Wolf LV.999's Bean box) is
+  "distributed evenly across all enemies": one hit per enemy, not N.
+- **The field.** `HitPart.hitSplit` (optional): the in-game hits the part deals to each enemy it reaches, each one's share of the
+  part's multiple, in order, summing to 1 (equal shares only where the data gives equal splits). For a bounce, the hits of ONE bounce
+  hit; for a random-target part (K17), of one random hit. Left out: one hit. Kits set it from the data and cite the config and ability.
+- **The draw.** Only with `BattleSetup.random.crits`. Per enemy and kernel hit, the parts asking it give their in-game hits as weights
+  (`critHitWeights`: each landing of a part, a bounce's landed hits included, cut into its shares of the multiple); one draw per
+  in-game hit in order, and the price is multiplied by `sum w_i (1 + c_i dmg) / (sum w_i x (rate (1 + dmg) + 1 - rate))` with c_i 1 for
+  a crit (`drawCritFactor`). Equal weights give exactly the old count formula with the same draws. The random hits a K17 choice part
+  got in a seeded battle are its in-game hits too (`realizeRandomGroups` sets `hitSplit` with `landedSplit`; its riders take the hits
+  that landed on their target).
+- **What moves.** Monte Carlo results with crits drawn, for every part with a `hitSplit`, every random-target part that got 2 or more
+  hits, two parts of different multiples on one enemy and kernel hit (now weighted by multiple, before as equal hits) and a fractional
+  bounce landing (now the fraction as a light hit, before rounded). The expected value does not read the field: no number moves
+  (test: whole results with and without `hitSplit` are identical on 1 / 3 / 5 enemies, a two-wave stage and seeded runs without
+  crits), and the anchor gate is unchanged.
+- **Fail fast.** A `hitSplit` that is empty, has a share that is not finite and above 0, or does not sum to 1 (within 1e-9) stops the
+  attack, with or without the option; a crit draw with no in-game hits or one of weight 0 is an error.
+- **Not modelled / open.** A hit count that changes with the debuff state (Silver Wolf's E4 Additional DMG: min(5, debuffs) hits, one
+  `worldWeight` part) and one the data leaves to the client (Silver Wolf LV.999's Big Flipping Sword inside the Enhanced Basic ATK:
+  `Skill11_Item1_Phase02` loops a client-only count) draw once; Tribbie's Zone after an ally's attack splits only a whole expected count.
+  Toughness is not split by hit (only the crit draw reads the field). The Ashblazing Grand Duke counts one stack per part, not per
+  in-game hit (no Follow-Up part has a `hitSplit` today).
+- **Tests.** `src/battle/hitSplit.test.ts` (the weights, the 4 outcomes of a 20 / 80 split, X6: a 10-hit part has 1/10 the variance of
+  a 1-hit part, a bounce of 2-hit bounces, random-group landings, seeded determinism, fail fast, the expected value bit-identical),
+  `src/kits/castorice.test.ts` (Basic ATK and Breath splits; her battle's damage unchanged without them).
 
 ## Ally Imprisonment (local fork, 2026-12-10; framework ledger 162, in-game check FV2)
 
