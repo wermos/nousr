@@ -37,6 +37,7 @@ import { Luocha } from './luocha'
 import { Jiaoqiu } from './jiaoqiu'
 import { Evernight } from './evernight'
 import { Pela } from './pela'
+import { Saber } from './saber'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -181,6 +182,9 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     // Pela (1106, E0-E6): local fork 2026-12-11 (branch kit-pela), from the game text and her decoded ability config; tested and
     // mutation-checked, independent review (K5) pending. IN-GAME CHECKs in the kit header and docs/in-game-checks.md.
     { name: 'Pela', kit: Pela },
+    // Saber (1014), from the in-game text and her ability config (local fork, 2026-12-11; overflow energy on the engine's
+    // energyOverflow). Tested and mutation-checked; independent review (K5) not done yet. IN-GAME CHECKs SB-1 ... SB-E6 in the kit header.
+    { name: 'Saber', kit: Saber },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
 

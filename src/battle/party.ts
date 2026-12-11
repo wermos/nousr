@@ -1,6 +1,9 @@
 import type { EngineEvents, EventBus, Unsubscribe, UnitId } from '../engine/events'
 import type { Timeline } from '../engine/timeline'
 
+/** Energy a gain wastes at the cap below this is float residue, not an overflow (`energyOverflow`). */
+const OVERFLOW_EPSILON = 1e-9
+
 /**
  * The allied side's HP, shields, energy and aggro.
  *
@@ -498,6 +501,9 @@ export class Party {
     const added = Math.min(scaled, m.maxEnergy - m.energy)
     m.energy += added
     if (added > 0) this.bus.emit('energyGained', { unit: id, amount: added })
+    // What did not fit (DESIGN.md "Energy overflow"): a float residue of a gain that fit exactly is not an overflow.
+    const wasted = scaled - added
+    if (wasted > OVERFLOW_EPSILON) this.bus.emit('energyOverflow', { unit: id, amount: wasted })
     return added
   }
 

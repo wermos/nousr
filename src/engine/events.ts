@@ -78,6 +78,12 @@ export interface EngineEvents {
   /** `amount` is energy actually added, after Energy Regeneration Rate and the cap. */
   energyGained: { unit: UnitId, amount: number }
   /**
+   * Energy a gain could not add because the bar was full (local fork, 2026-12-11; DESIGN.md "Energy overflow"): the gain after Energy
+   * Regeneration Rate (or the fixed amount) minus what fit. Emitted after `energyGained` (or alone when nothing fit). Saber's "overflow
+   * Energy" (trace Blessing of the Lake) stores it; nothing else reads it.
+   */
+  energyOverflow: { unit: UnitId, amount: number }
+  /**
    * Skill points went up or down (`Battle.gainSkillPoints` / `spendSkillPoints`). `delta` is the change that actually
    * happened (a gain at the cap is 0), `requested` what was asked for. `by` is who recovered or consumed them: the caller's
    * `by`, else the actor of the action in progress, else undefined.
