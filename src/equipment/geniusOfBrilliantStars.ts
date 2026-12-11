@@ -7,9 +7,16 @@ import type { SetModule } from './equipment'
  *
  * The 4-piece's second 10% DEF PEN is Fribbels' `setConditionals.enabledGeniusOfBrilliantStars`. Fribbels sets it by
  * the wearer's element (its preset: on only for a Quantum wearer), not by the target, so its value is wrong for a
- * non-Quantum wearer. The module supplies the in-game condition instead: the flag is on when the scenario's enemies are
- * weak to Quantum (`Battle.weaknesses` is 'all' or lists 'Quantum'). The weaknesses are one set for every enemy of the
- * scenario, so the flag does not depend on which enemy is hit. With 2 pieces nothing is supplied.
+ * non-Quantum wearer. The module supplies the in-game condition instead: the flag is on when the enemy being hit is weak to
+ * Quantum (`Battle.isWeakTo`). With 2 pieces nothing is supplied.
+ *
+ * Per enemy (local fork, 2026-12-12): the config (`Config/ConfigAbility/Equip/RelicAbility.json` `MRelic_108_Main`,
+ * `OnBeforeHitAll`) checks `ByHasStanceWeak` Quantum on `DamageDefenderEntity`, the enemy each hit lands on. On a stage every
+ * enemy has its own list (`Battle.weaknessesOf`), so a stage that mixes Quantum-weak and other enemies (PF 2028 node 2: Meteoric
+ * Eagle next to Furiae Philosopher) gives the flag on the first only; the module used to read the stage's common set (the
+ * elements EVERY enemy is weak to), which left it off on both. For an enemy profile the list is the scenario's, as before.
+ * NOT MODELLED: a Weakness applied in battle (`Battle.addWeaknessSource`: Anaxa's implants) is a chance in the engine, not a list
+ * entry, and does not turn the flag on (in game an implanted Quantum Weakness would count: `ByHasStanceWeak`).
  */
 
 export const GeniusOfBrilliantStars: SetModule = {
@@ -20,10 +27,8 @@ export const GeniusOfBrilliantStars: SetModule = {
 
   create(battle, _wearer, pieces) {
     if (pieces !== 4) return {}
-    const weaknesses = battle.weaknesses
-    const quantumWeak = weaknesses === 'all' || weaknesses.includes('Quantum')
     return {
-      attackerState: () => ({ setConditionals: { 'Genius of Brilliant Stars': quantumWeak } }),
+      attackerState: (enemy) => ({ setConditionals: { 'Genius of Brilliant Stars': battle.isWeakTo(enemy, 'Quantum') } }),
     }
   },
 }
