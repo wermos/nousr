@@ -435,6 +435,21 @@ describe('Gallagher: Skill', () => {
     close(lv.healedOn('dps'), 1600 * 1.5)
   })
 
+  it('E2 dispels the target before the heal (RankConfig 130102 [1], DispelStatus LastAdded; framework review GA #6); none at E1', () => {
+    const run = (eidolon: number) => {
+      const { battle, act } = setup({ eidolon })
+      const order: string[] = []
+      const remove = battle.removeEnemyCrowdControl.bind(battle)
+      battle.removeEnemyCrowdControl = (ally) => { order.push(`dispel ${ally}`); return remove(ally) }
+      battle.timeline.bus.on('healed', (h) => order.push(`heal ${h.unit}`))
+      battle.party.consumeHp('dps', 9000)
+      act.skill!.use('dps')
+      return order
+    }
+    expect(run(2)).toEqual(['dispel dps', 'heal dps'])
+    expect(run(1)).toEqual(['heal dps'])
+  })
+
   it('without a target: the ally with the lowest HP share (GA-T)', () => {
     const { battle, act, healedOn, read } = setup()
     battle.party.consumeHp('g', 2000) // 60%

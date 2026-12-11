@@ -1027,9 +1027,9 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
 - **Expected value.** Left out of the expected-value run (a lost turn cannot be scaled by a chance; a chance-weighted delay would
   move every price for an effect that mostly does not happen). The framework prices with the expected-value run and reads attempt
   odds from the Monte Carlo draws.
-- **Not modelled.** A dispel before the lost turn (the Elation Instant's STAT_CTRL dispel, `StageAbility_Elation.json`
-  `BattleEventAbility_Elation_00_Skill04_01`; the user saw Archer freed and still delayed, IN-GAME CHECK FV2): after it only the delay
-  would stay. Mem's actions that its owner triggers (Mem's Support from RMC's Ultimate) are not blocked while Mem is Imprisoned.
+- **Not modelled.** The Elation Instant's STAT_CTRL dispel (`StageAbility_Elation.json` `BattleEventAbility_Elation_00_Skill04_01`;
+  the user saw Archer freed and still delayed, IN-GAME CHECK FV2): after it only the delay would stay (kits' dispels and Firewall are
+  built, next section). Mem's actions that its owner triggers (Mem's Support from RMC's Ultimate) are not blocked while Mem is Imprisoned.
 - **Crowd-control guards** (2026-12-10, framework job kit-aventurine). `Battle.addCrowdControlGuard(ally, id, resists)`: a kit's
   resistance to enemy crowd control on an ally (Aventurine: "When Aventurine has 'Fortified Wager,' he can resist Crowd Control debuffs.
   This effect can trigger again after 2 turn(s)"; data `MAvatar_Aventurine_ResistCtrl`, immune to STAT_CTRL, then
@@ -1281,6 +1281,31 @@ Two engine additions for Cerydra (1412, `src/kits/cerydra.ts`; IN-GAME CHECKs CE
   more, and Trend on Fu Xuan +1 per enemy action that hits her; Ultimates re-time (acheronPerCycle.integration.test.ts re-pinned).
 - **Tests.** `src/kits/acheronDebuffTrigger.test.ts` (the events, the once-per-use limit, knots, K22, fail fast, Techniques in a run),
   `src/kernel/fribbels/acheronJiaoqiu.integration.test.ts` (3 enemies: one Slashed Dream per enemy action in the Zone).
+
+## Ally Crowd Control (local fork, 2026-12-11; framework job review-fixes, reviews LX #16-17, LU #4 / #18, EV #13, GA #6)
+
+- **Why.** The Monte Carlo's Imprisonment draw (previous section) had no input for the kits that resist or remove Crowd Control, so
+  Luocha was Imprisoned at ~3.3x the game's rate (B3 missing), an Imprisoned Evey lost turns although the game makes her immune, and no
+  heal freed an ally.
+- **What (one primitive set on `Battle`; read only where an enemy Crowd Control would land on an ally, today `imprisonAlly`):**
+  1. Crowd Control RES: `addCrowdControlRes(ally, id, value | () => value | undefined)`, sources summed (`crowdControlResOf`). The roll is
+     base x (1 + Effect Hit Rate) x (1 - Effect RES) x (1 - Crowd Control RES) (READING CC-1, in-game check CC-1: the game's text names only
+     the first two; the data keeps `StatusResistance` per flag apart from `StatusResistanceBase`). A value outside [0, 1] stops the run.
+  2. Immunity: `setCrowdControlImmunity(ally, id, flag | () => flag | undefined)` (`isCrowdControlImmune`): a landed roll is resisted.
+  3. Debuff blocks: `setDebuffBlock(ally, id, count | undefined)` (`debuffBlocksLeft`): the next `count` landed debuffs are resisted, one
+     each (READING CC-2: spent only by a roll that landed, as Aventurine's guard AV-6).
+  4. Dispel: `removeEnemyCrowdControl(ally)` (Firewall's path): the Imprisonment goes, its delay stays, the lost turn and the Ultimate come
+     back. A kit's "dispels 1 debuff" (LastAdded) calls it: the Imprisonment is the only enemy debuff on an ally kept as an object.
+  A landed roll is stopped in this order: Firewall (blocked), immunity, a debuff block, a kit guard (`addCrowdControlGuard`), all resisted
+  ones counted in `allyCrowdControlResisted`; the roll is always drawn first, so a resisted one moves no later draw of the seed.
+  `BattleResult.allyCrowdControl` = { landed, blocked, resisted, dispelled }.
+- **Kits.** Lynx: B2 RES 0.35; E2 a block of 1 on the Survival Response holder (cleared with it); the Ultimate dispels every ally before
+  its heal. Luocha: B3 RES 0.7; B1 dispels the Skill's target (manual and automatic) first. Gallagher: E2 dispels the Skill's target
+  before the RES buff. Evernight: Evey always immune; Evernight immune at 16+ Memoria (reaching it dispels her) and in Darkest Riddle;
+  the Dream's Crowd Control gate is gone (both are immune whenever it is readied). Aventurine: unchanged (guard after the roll, AV-6).
+- **Expected value.** Unchanged: nothing lands on allies there, so no primitive is read (framework scenarios byte-identical).
+- **Tests.** `src/battle/allyImprisonment.test.ts` ("ally Crowd Control"), the kits' tests (Lynx, Luocha, Gallagher, Evernight),
+  `src/battle/globalPassives.test.ts` (the result's counts).
 
 ## Enemy profiles
 

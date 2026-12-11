@@ -1494,6 +1494,21 @@ battle entry; Seared Scent's stacks on a new wave's enemies and E4's vulnerabili
    enemy with the most knots. Check: with knots on one enemy only, another enemy acts in Jiaoqiu's Zone: the knot appears on the acting
    enemy (the sim) or on the knotted one.
 
+## Ally Crowd Control: RES, immunity, debuff blocks, dispels (local fork, 2026-12-11; framework job review-fixes; checks CC-1, CC-2)
+
+DESIGN.md "Ally Crowd Control". Only the Monte Carlo's Imprisonment draw (`--random-draw ally-cc`) lands enemy Crowd Control on allies.
+Settled by the data, not listed here: Lynx's B2 +35% and Luocha's B3 +70% are `StackStatusResistance STAT_CTRL` (Crowd Control RES);
+Evey is always immune, Evernight at 16+ Memoria (that also dispels her) and in Darkest Riddle; Lynx's Ultimate, Luocha's B1 and
+Gallagher's E2 dispel 1 debuff (`DispelStatus` LastAdded) before their heals.
+
+1. **The Crowd Control RES formula (CC-1).** Read: a Crowd Control debuff lands at base x (1 + Effect Hit Rate) x (1 - Effect RES) x (1 -
+   Crowd Control RES), the sources added (the game text names only Effect Hit Rate and Effect RES; the data keeps the two as separate
+   properties). Check: on MoC 1036 Node 1 (the Decaying Shadow, 20% base, 36% EHR) field Luocha with B3 and count his Imprisonments over
+   many hits against an ally without one: about 0.3x the other's rate at equal Effect RES (the sim) or the same.
+2. **A debuff block and a missed roll (CC-2).** Lynx's E2 (`ImmuneDebuff`, removed `OnImmuneDebuff`) is read as spent only by a debuff whose
+   roll landed, as Aventurine's AV-6. Check: Lynx E2's Skill on an ally, let the Decaying Shadow hit that ally until a "Resist" text
+   shows: does the E2 block's icon stay through hits that showed nothing (the sim) or go with the first hit?
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,

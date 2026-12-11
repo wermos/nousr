@@ -71,7 +71,12 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   An Evey defeated by HP takes nothing with it. A summon with 16 or more readies the Dream at once (`InsertControl`).
  * - "Acts at once" is an advance to the front (`SetActionDelay 0`), as for the Trailblazer's Mem; reached during Evey's own action it
  *   acts again right after (`ModifyCurrentSkillDelayCost -1`). The Dream needs Evernight and Evey free of Crowd Control (the
- *   `TriggerNormal` mapping falls back to the memosprite skill): read from `Battle.isImprisoned` (the Monte Carlo `ally-cc` only).
+ *   `TriggerNormal` mapping falls back to the memosprite skill); both are then immune (below), so no check is made.
+ * - Crowd Control (data; framework review EV #13): Evey is always immune (`InsertControl` `EnduranceLogicOnly`, "immune to Crowd Control
+ *   debuffs"); Evernight is immune while she holds 16 or more Memoria (`Passive_Endurance_Control` adds `Passive_Endurance`, entering
+ *   the range also dispels her `STAT_CTRL` / `DisableAction` debuffs, silently) and in Darkest Riddle (`UltraMode`, `EnduranceLogicOnly`,
+ *   no dispel). Built with `Battle.setCrowdControlImmunity` and `Battle.removeEnemyCrowdControl`; only the Monte Carlo's Imprisonment
+ *   draw (`--random-draw ally-cc`) lands Crowd Control on allies.
  * - The Ultimate's hit is the servant's `TriggerAbility` inside her action, not an ability use of Evey's: no A2 or A4 for Evey.
  * - The Talent's and A2's buffs are per unit (the config adds them to Evernight and Evey separately). Fribbels has one switch each for
  *   both entities, so the switches follow the unit that deals the hit: an Evey summoned by the Ultimate has neither for that hit.
@@ -95,8 +100,6 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - EV-10: A4's +5 energy on her own Ultimate is kept (given after the 240 are paid: energy 10 after an Ultimate at 0% ERR, not 5).
  *
  * NOT MODELLED:
- * - Crowd Control immunity (Evey always; Evernight in Darkest Riddle or at 16+ Memoria) and the dispel: the engine has no CC-immunity
- *   primitive; enemy Imprisonment of allies exists only in the Monte Carlo `ally-cc` option.
  * - Memoria from HP lost to DoT ticks or other damage outside an enemy attack (the engine's DoT ticks are chance-weighted with no
  *   per-target event); a hit fully absorbed by a shield still counts (`allyHit` damage is before shields).
  * - The Skill's level (its CRIT DMG share is Fribbels' dynamic conversion at the maximum level; a run warns below it).
@@ -224,6 +227,9 @@ export const Evernight: Kit = {
     let dreamReady = false
     let riddle = false
     let charges = 0
+    // Crowd Control immunity (header): Evey always, Evernight at 16+ Memoria or in Darkest Riddle.
+    battle.setCrowdControlImmunity(evey, 'evernight.evey', true)
+    battle.setCrowdControlImmunity(me, 'evernight.endurance', () => riddle || memoria >= DREAM_THRESHOLD - EPSILON)
     /** A6's value in the Skill buff now up (snapshot at its application). */
     let a6Value = 0
     /** The Memoria a Dream consumed, for the SPD buff when Evey leaves (0 for any other leaving). */
@@ -250,6 +256,8 @@ export const Evernight: Kit = {
     const gainMemoria = (amount: number, chance = 1) => {
       if (!standing() || !(chance > 0)) return
       memoria += (amount + (e >= 2 ? E2_EXTRA_MEMORIA : 0)) * chance
+      // Entering 16+ Memoria dispels her Crowd Control (`Passive_Endurance_Control` OnEnterRange / OnChange); she is immune from then on.
+      if (memoria >= DREAM_THRESHOLD - EPSILON) battle.removeEnemyCrowdControl(me)
       checkThreshold()
     }
 
@@ -369,7 +377,7 @@ export const Evernight: Kit = {
 
     function eveyTurn(): void {
       if (!onField()) return
-      if (dreamReady && memoria >= DREAM_THRESHOLD - EPSILON && !battle.isImprisoned(me) && !battle.isImprisoned(evey)) dream()
+      if (dreamReady && memoria >= DREAM_THRESHOLD - EPSILON) dream()
       else memoSkill()
     }
 

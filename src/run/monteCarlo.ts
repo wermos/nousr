@@ -30,7 +30,7 @@ export const MONTE_CARLO_NOT_DRAWN = [
 export const MONTE_CARLO_CRITS = "crits, each in-game damage hit (HitPart.hitSplit) from the CRIT Rate it was priced with (Break, Super Break and DoT never crit)"
 export const MONTE_CARLO_ALLY_TARGETS = "enemy targets of allies, by aggro (single, bounce hit by hit, blast's main target, an AoE's N random targets and main target)"
 export const MONTE_CARLO_ALLY_CC =
-  "enemy crowd control on allies: each hit's Imprisonment roll (chance x (1 + the enemy's Effect Hit Rate) x (1 - Effect RES)); a landed one delays the ally, bars its Ultimate and costs its next turn"
+  "enemy crowd control on allies: each hit's Imprisonment roll (chance x (1 + the enemy's Effect Hit Rate) x (1 - Effect RES) x (1 - Crowd Control RES)); a landed one, unless resisted (immunity, debuff block, guard) or blocked (Firewall), delays the ally, bars its Ultimate and costs its next turn (a dispel gives the turn back)"
 
 /** What a seeded battle draws (`MONTE_CARLO_DRAWS` plus the asked extras) and what stays expected value. */
 export function drawnAndNot(o: { crits?: boolean, allyTargets?: boolean, allyCc?: boolean } = {}): { drawn: string[], notDrawn: string[] } {

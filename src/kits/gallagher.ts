@@ -49,7 +49,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   included, with the Talent's heal instead of the attacker alone: `Retarget AllLightTeam` -> `HealHP`). Minor traces: the kernel's.
  * - E1: at the battle's first wave, +20 energy (ERR-scaled, IN-GAME CHECK GA-C2) and Effect RES +50% for the rest of the battle (Fribbels'
  *   `e1ResBuff`). E2: the Skill's target gets Effect RES +30% for 2 of its turns (`E2_RES_MODIFIER`, Fribbels' `e2ResBuff`, given to the
- *   holder); its dispel of 1 debuff is NOT MODELLED (below). E4: Besotted from the Ultimate +1 turn. E6: Break Effect +20% and Weakness
+ *   holder); its dispel of 1 debuff (before the RES, `DispelStatus` LastAdded) removes an enemy Crowd Control the target holds
+ *   (`Battle.removeEnemyCrowdControl`: the Monte Carlo's Imprisonment, `--random-draw ally-cc`; the delay stays). E4: Besotted from the Ultimate +1 turn. E6: Break Effect +20% and Weakness
  *   Break Efficiency +20% (Fribbels' `e6BeBuff`; the battle multiplies his toughness by 1 + the kernel's `breakEfficiency`, K7).
  *
  * Levels (K15, K15a): every ability and the three major traces follow the member's levels. Multiples scale by the table's ratio (Basic ATK
@@ -73,8 +74,6 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * NOT MODELLED:
  * - Nectar Blitz's ATK -15% / -16% on the enemy's damage: the enemy deals damage from its profile's fixed ATK (as Silver Wolf's ATK Bug).
  *   The debuff is on the enemy (debuff counts see it) and does nothing else (design question GA-ATK).
- * - E2's dispel of 1 debuff from the Skill's target: allies carry no debuffs in the expected-value run; the Monte Carlo option's ally
- *   Imprisonment (`--random-draw ally-cc`) is engine state with no dispel (DESIGN.md "Ally Imprisonment"; design question GA-E2).
  * - Besotted on Super Break DMG and on the break damage over time (Burn, ...): the engine prices neither.
  * - The Talent heal for the Technique's hit (an attack outside any action; allies are at full HP at battle entry anyway).
  * - The Technique's overworld hit Toughness (the generic "Attack" 130106) and its Simulated / Divergent Universe effects.
@@ -261,8 +260,11 @@ export const Gallagher: Kit = {
               battle.targetAlly(me, ally)
               battle.spendSkillPoints(1)
               party.gainEnergy(me, SKILL_ENERGY)
-              // E2 first (the config: dispel and Effect RES, then HealHP).
-              if (e >= 2) modifiers.apply({ id: E2_RES_MODIFIER, target: ally, source: me, duration: { turns: E2_RES_TURNS, tick: 'turnEnd' } })
+              // E2 first (the config: dispel and Effect RES, then HealHP). The dispel frees an Imprisoned ally (`--random-draw ally-cc`).
+              if (e >= 2) {
+                battle.removeEnemyCrowdControl(ally)
+                modifiers.apply({ id: E2_RES_MODIFIER, target: ally, source: me, duration: { turns: E2_RES_TURNS, tick: 'turnEnd' } })
+              }
               party.heal(ally, battle.healAmount(me, 'SKILL_HEAL') * skillHealRatio, me)
             })
           },

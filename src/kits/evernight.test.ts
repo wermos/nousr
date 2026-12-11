@@ -308,14 +308,37 @@ describe('Evey', () => {
     expect(t.battle.timeline.modifiers.get(EV, SPD_MODIFIER)!.spdPct).toBeCloseTo(0.5, 12)
   })
 
-  it('Evernight Imprisoned: Evey uses its memosprite skill instead, the Dream stays ready', () => {
+  // Crowd Control (framework review EV #13; data: `Passive_Endurance_Control`, `UltraMode`, Evey's `InsertControl`): only the Monte
+  // Carlo's Imprisonment draw lands it; the engine's immunity / dispel primitives are tested in allyImprisonment.test.ts.
+  it('Crowd Control: Evey always immune; Evernight from 16 Memoria (14 no, 16 yes), and reaching 16 dispels her Imprisonment', () => {
     const t = setup()
-    toDream(t)
-    imprison(t.battle, EV)
+    use(t, EV, 'skill')
+    expect(t.battle.isCrowdControlImmune(EVEY)).toBe(true)
     stepUntil(t, EVEY)
-    expect(t.actions.at(-1)!.action).toBe('remembrance_whirling')
-    expect(t.q('dream_ready')).toBe(true)
-    expect(t.battle.isMemosprite(EVEY)).toBe(true)
+    use(t, EV, 'basic')
+    expect(t.q('memoria')).toBe(14)
+    expect(t.battle.isCrowdControlImmune(EV)).toBe(false)
+    imprison(t.battle, EV)
+    // Her own HP cost: the Talent's +2 -> 16 (`Passive_Endurance_Control` OnEnterRange: DispelStatus STAT_CTRL, then immune).
+    t.battle.party.consumeHp(EV, 100, EV)
+    expect(t.q('memoria')).toBe(16)
+    expect(t.battle.isImprisoned(EV)).toBe(false)
+    expect(t.battle.isCrowdControlImmune(EV)).toBe(true)
+    expect(t.battle.allyCrowdControlDispelled).toBe(1)
+    // The Dream comes next (no Crowd Control check left on it).
+    stepUntil(t, EVEY)
+    expect(t.actions.at(-1)!.action).toBe('dream_dissolving')
+    expect(t.battle.isCrowdControlImmune(EV)).toBe(false)
+  })
+
+  it('Crowd Control: immune in Darkest Riddle at any Memoria (UltraMode EnduranceLogicOnly), with no dispel on entering it', () => {
+    const t = setup()
+    imprison(t.battle, EV)
+    t.battle.party.setEnergy(EV, 240)
+    use(t, EV, 'ultimate')
+    expect(t.q('memoria')).toBe(3)
+    expect(t.battle.isCrowdControlImmune(EV)).toBe(true)
+    expect(t.battle.isImprisoned(EV)).toBe(true)
   })
 
   it('defeated by HP: Memoria kept, SPD +10% (no Dream layer); the next Skill summons it again', () => {

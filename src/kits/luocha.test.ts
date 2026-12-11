@@ -540,3 +540,36 @@ describe('Luocha: ability levels below the maximum (account3 has Basic ATK Lv5)'
     expect(amounts(healed, 'b')).toEqual([expect.closeTo((0.168 * ATK + 213) * 1.2, 6)])
   })
 })
+
+// Ally Crowd Control in the Monte Carlo's Imprisonment draw (framework review LU #4 / #18; engine: allyImprisonment.test.ts).
+describe('Luocha: B1 dispel and B3 Crowd Control RES (the Monte Carlo\'s ally Crowd Control)', () => {
+  /** Records `Battle.removeEnemyCrowdControl` calls into the setup's log, before the heal it precedes. */
+  const spy = (battle: Battle, log: string[]) => {
+    const remove = battle.removeEnemyCrowdControl.bind(battle)
+    battle.removeEnemyCrowdControl = (ally) => { log.push(`dispel:${ally}`); return remove(ally) }
+  }
+
+  it('B3 Through the Valley: his Crowd Control RES 70% (PointB3 [0.7]); none with B3 locked, none on others', () => {
+    expect(setup().battle.crowdControlResOf('lc')).toBeCloseTo(0.7, 12)
+    expect(setup().battle.crowdControlResOf('a')).toBe(0)
+    expect(setup({ majorTraces: [true, true, false] }).battle.crowdControlResOf('lc')).toBe(0)
+  })
+
+  it('B1 Cleansing Revival: the manual Skill dispels its target first, then heals; none with B1 locked', () => {
+    const { battle, act, log } = setup()
+    spy(battle, log)
+    act.skill!.use('a')
+    expect(log).toEqual(['dispel:a', 'heal:a', 'lc:skill'])
+    const locked = setup({ majorTraces: [false, true, true] })
+    spy(locked.battle, locked.log)
+    locked.act.skill!.use('a')
+    expect(locked.log).toEqual(['heal:a', 'lc:skill'])
+  })
+
+  it('B1 on the automatic Skill too (the same Skill02_Phase02)', () => {
+    const { battle, log } = setup()
+    spy(battle, log)
+    hurt(battle, 'b', 5000)
+    expect(log).toEqual(['dispel:b', 'heal:b', 'lc:auto_skill'])
+  })
+})

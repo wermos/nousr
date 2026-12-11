@@ -512,8 +512,11 @@ export interface BattleResult {
   warnings: RunWarning[]
   /** What each global passive did (`BattleSetup.globalPassives`), in setup order; absent when the battle has none. */
   globalPassives?: GlobalPassiveRecord[]
-  /** Enemy Crowd Control that landed on allies (the Monte Carlo option `random.allyCc`) and that Firewall blocked; absent when it is off. */
-  allyCrowdControl?: { landed: number, blocked: number }
+  /**
+   * Enemy Crowd Control on allies (the Monte Carlo option `random.allyCc`): landed, blocked by Firewall, resisted by a kit (immunity,
+   * debuff block, guard), and removed by a dispel after landing; absent when it is off.
+   */
+  allyCrowdControl?: { landed: number, blocked: number, resisted: number, dispelled: number }
 }
 
 /** An undecided "highest HP" tie that priced differently, kept once per (attacker, ability, hit, tied set). */
@@ -1633,6 +1636,8 @@ export class Battle {
   allyImprisonments = 0
   /** How many enemy Crowd Controls on allies a global passive blocked (Firewall). */
   allyCrowdControlBlocked = 0
+  /** How many enemy Crowd Controls held by allies a dispel removed (`removeEnemyCrowdControl`: Firewall, a kit's dispel). */
+  allyCrowdControlDispelled = 0
 
   /** Allies holding an enemy Crowd Control now (today the drawn Imprisonment, `imprisonAlly`). */
   enemyCrowdControlled(): UnitId[] {
@@ -1640,11 +1645,18 @@ export class Battle {
   }
 
   /**
-   * Removes the enemy Crowd Control `ally` holds (a cleanse; Firewall under READING FW-C). An Imprisoned ally keeps the action delay
-   * it took and gets back its next turn and its Ultimate. Returns whether there was one.
+   * Removes the enemy Crowd Control `ally` holds (a cleanse: Firewall under READING FW-C, or a kit's dispel of an ally's debuff). An
+   * Imprisoned ally keeps the action delay it took and gets back its next turn and its Ultimate (seen for Firewall, framework recording
+   * 2026-12-09, GP3; a kit's dispel removes the same modifier, so the same rule). Returns whether there was one.
+   *
+   * A kit's "dispels 1 debuff" (`DispelStatus` Count 1, Order LastAdded: Lynx's Ultimate, Luocha's B1, Gallagher's E2) calls this: the
+   * Imprisonment is the only enemy debuff on an ally the engine keeps as an object (enemy DoTs on allies are priced, not held), so it is
+   * taken as the newest one (DESIGN.md "Ally Crowd Control").
    */
   removeEnemyCrowdControl(ally: UnitId): boolean {
-    return this.imprisonedAllies.delete(ally)
+    const had = this.imprisonedAllies.delete(ally)
+    if (had) this.allyCrowdControlDispelled++
+    return had
   }
 
   /** Crowd-control guards by ally, in the order they were added (`addCrowdControlGuard`). */
@@ -1664,7 +1676,7 @@ export class Battle {
     guards.set(id, resists)
   }
 
-  /** How many enemy crowd-control debuffs a guard resisted in this battle (`addCrowdControlGuard`). */
+  /** How many enemy crowd-control debuffs a guard, an immunity or a debuff block resisted in this battle. */
   allyCrowdControlResisted = 0
 
   private resistsCrowdControl(ally: UnitId): boolean {
@@ -1677,6 +1689,100 @@ export class Battle {
     return false
   }
 
+  /** Crowd Control RES sources by ally (`addCrowdControlRes`). */
+  private readonly crowdControlRes = new Map<UnitId, Map<string, () => number>>()
+
+  /**
+   * A Crowd Control RES source on `ally` (local fork 2026-12-11, framework job review-fixes; the game's `StackStatusResistance` with
+   * `STAT_CTRL`: Lynx's Exploration Techniques +35%, Luocha's Through the Valley +70%). Separate from Effect RES: an enemy Crowd Control
+   * debuff lands at base x (1 + Effect Hit Rate) x (1 - Effect RES) x (1 - Crowd Control RES), the sources summed (each `StackStatusResistance`
+   * adds to the one property; the product form is READING CC-1, IN-GAME CHECK CC-1). `value` is read at the roll (a number or a live
+   * value); `undefined` removes the source. A value outside [0, 1] stops the run when it is read (fail fast).
+   */
+  addCrowdControlRes(ally: UnitId, id: string, value: number | (() => number) | undefined): void {
+    let sources = this.crowdControlRes.get(ally)
+    if (value === undefined) {
+      sources?.delete(id)
+      return
+    }
+    if (sources === undefined) this.crowdControlRes.set(ally, (sources = new Map()))
+    sources.set(id, typeof value === 'number' ? () => value : value)
+  }
+
+  /** `ally`'s Crowd Control RES now: the sum of its sources (`addCrowdControlRes`). */
+  crowdControlResOf(ally: UnitId): number {
+    let sum = 0
+    for (const [id, value] of this.crowdControlRes.get(ally) ?? []) {
+      const v = value()
+      if (!(v >= 0 && v <= 1)) throw new Error(`Crowd Control RES source "${id}" on ${ally} is ${v}; it must be between 0 and 1`)
+      sum += v
+    }
+    return sum
+  }
+
+  /** Crowd Control immunities by ally (`setCrowdControlImmunity`). */
+  private readonly crowdControlImmunity = new Map<UnitId, Map<string, () => boolean>>()
+
+  /**
+   * A kit's immunity of `ally` to enemies' Crowd Control (local fork 2026-12-11; the game's `EnduranceLogicOnly` / ImmuneCTRL flags:
+   * Evey always, Evernight at 16 or more Memoria and in Darkest Riddle). `immune` is a flag or a live condition read when a Crowd
+   * Control would land; `undefined` clears it. An immune ally holds none: the landed roll is resisted (`allyCrowdControlResisted`) and
+   * no debuff block or guard is spent. Immunity does not remove one already held (a kit dispels it: `removeEnemyCrowdControl`).
+   */
+  setCrowdControlImmunity(ally: UnitId, id: string, immune: boolean | (() => boolean) | undefined): void {
+    let flags = this.crowdControlImmunity.get(ally)
+    if (immune === undefined) {
+      flags?.delete(id)
+      return
+    }
+    if (flags === undefined) this.crowdControlImmunity.set(ally, (flags = new Map()))
+    flags.set(id, typeof immune === 'boolean' ? () => immune : immune)
+  }
+
+  /** True while a kit makes `ally` immune to enemies' Crowd Control (`setCrowdControlImmunity`). */
+  isCrowdControlImmune(ally: UnitId): boolean {
+    for (const immune of this.crowdControlImmunity.get(ally)?.values() ?? []) if (immune()) return true
+    return false
+  }
+
+  /** Debuff blocks by ally, in the order they were set (`setDebuffBlock`): how many debuffs each still resists. */
+  private readonly debuffBlocks = new Map<UnitId, Map<string, number>>()
+
+  /**
+   * A kit's debuff block on `ally`: it resists the next `count` debuffs that would land, one each (local fork 2026-12-11; the game's
+   * `ImmuneDebuff` modifier removed `OnImmuneDebuff`: Lynx's E2 on the Survival Response holder, 1). Setting it again replaces the count;
+   * 0 or `undefined` removes it. Asked after a landed roll, before the kit guards (`addCrowdControlGuard`), in the order the blocks were
+   * set; the debuffs the engine lands on allies are its enemy Crowd Control (READING CC-2: the block is spent only by a debuff whose roll
+   * landed, as Aventurine's guard, IN-GAME CHECK AV-6 / CC-2).
+   */
+  setDebuffBlock(ally: UnitId, id: string, count: number | undefined): void {
+    if (count !== undefined && !(Number.isInteger(count) && count >= 0)) throw new Error(`Debuff block "${id}" on ${ally}: count ${count} is not a whole number of 0 or more`)
+    let blocks = this.debuffBlocks.get(ally)
+    if (count === undefined || count === 0) {
+      blocks?.delete(id)
+      return
+    }
+    if (blocks === undefined) this.debuffBlocks.set(ally, (blocks = new Map()))
+    blocks.set(id, count)
+  }
+
+  /** How many debuffs the block `id` on `ally` still resists (0 when it has none). */
+  debuffBlocksLeft(ally: UnitId, id: string): number {
+    return this.debuffBlocks.get(ally)?.get(id) ?? 0
+  }
+
+  /** Spends one debuff block of `ally`, the first set; false when it has none. */
+  private spendDebuffBlock(ally: UnitId): boolean {
+    const blocks = this.debuffBlocks.get(ally)
+    if (blocks === undefined) return false
+    for (const [id, left] of blocks) {
+      if (left <= 1) blocks.delete(id)
+      else blocks.set(id, left - 1)
+      return true
+    }
+    return false
+  }
+
   /** True while `unit` (a character or a memosprite) is Imprisoned by an enemy (`imprisonAlly`). */
   isImprisoned(unit: UnitId): boolean {
     return this.imprisonedAllies.has(unit)
@@ -1684,16 +1790,18 @@ export class Battle {
 
   /**
    * An enemy attack's Imprisonment roll on an ally it hit `hits` times (`EnemyAttack.allyImprison`, the game's MCommon_Confine; framework
-   * ledger 162). Each roll lands at min(1, chance x (1 + the enemy's Effect Hit Rate) x (1 - the ally's Effect RES)); a memosprite counts
-   * Effect RES 0 (its own is not priced). The game adds it only to a target not already holding one from that caster: here, not to an ally
-   * Imprisoned by anyone. A landed one delays the ally by `delay` of a full gauge at once (ModifyActionDelay AddNormalizedValue), bars its
-   * Ultimate (AttachSkillTypeDisable Ultra) and takes its next turn (DisableAction until ModifierPhase1End of that turn). Not modelled: a
-   * dispel before that turn (the Elation Instant's STAT_CTRL dispel; IN-GAME CHECK FV2), after which only the delay would stay.
+   * ledger 162). Each roll lands at min(1, chance x (1 + the enemy's Effect Hit Rate) x (1 - the ally's Effect RES) x (1 - its Crowd
+   * Control RES)); a memosprite counts Effect RES 0 (its own is not priced) and its own Crowd Control RES sources. The game adds it only
+   * to a target not already holding one from that caster: here, not to an ally Imprisoned by anyone. A landed one is then stopped, in
+   * this order, by Firewall (blocked), a kit's immunity, a debuff block, a kit's guard (resisted); else it delays the ally by `delay` of
+   * a full gauge at once (ModifyActionDelay AddNormalizedValue), bars its Ultimate (AttachSkillTypeDisable Ultra) and takes its next turn
+   * (DisableAction until ModifierPhase1End of that turn). A dispel before that turn (`removeEnemyCrowdControl`: Firewall, Lynx's
+   * Ultimate, Luocha's B1, Gallagher's E2, Evernight at 16 Memoria) gives the turn back; the delay stays.
    */
   private imprisonAlly(ally: UnitId, imprison: NonNullable<EnemyAttack['allyImprison']>, hits: number): void {
     if (this.random === undefined || !(hits > 0) || this.imprisonedAllies.has(ally)) return
     const res = this.members.some((m) => m.key === ally) ? this.combatStats(ally).RES : 0
-    const p = Math.min(1, imprison.chance * (1 + imprison.effectHitRate) * Math.max(0, 1 - res))
+    const p = Math.min(1, imprison.chance * (1 + imprison.effectHitRate) * Math.max(0, 1 - res) * (1 - this.crowdControlResOf(ally)))
     if (!(p > 0)) return
     const landed = 1 - (1 - p) ** (hits * imprison.rolls)
     if (!(this.random.uniform() < landed)) return
@@ -1702,6 +1810,11 @@ export class Battle {
     // acct-integration, 2026-12-11; the game's order of the two is not seen: Aventurine's IN-GAME CHECK list).
     if (this.globalPassives?.blocks(ally) === true) {
       this.allyCrowdControlBlocked++
+      return
+    }
+    // A kit's immunity costs nothing; a debuff block is spent before a guard's cooldown (both answer the game's OnImmuneDebuff).
+    if (this.isCrowdControlImmune(ally) || this.spendDebuffBlock(ally)) {
+      this.allyCrowdControlResisted++
       return
     }
     // A landed one is resisted by a crowd-control guard of the ally (`addCrowdControlGuard`: Aventurine's Fortified Wager). A resisted
@@ -2350,7 +2463,7 @@ export class Battle {
       ...(stage !== undefined && { stage: this.stageResult(stage) }),
       warnings: [...this.tieWarnings(), ...this.kitWarnings.values()],
       ...(this.globalPassives === undefined ? {} : { globalPassives: this.globalPassives.records.map((r) => ({ ...r, events: r.events.map((e) => ({ ...e, units: [...e.units] })) })) }),
-      ...(this.setup.random?.allyCc === true && this.random !== undefined ? { allyCrowdControl: { landed: this.allyImprisonments, blocked: this.allyCrowdControlBlocked } } : {}),
+      ...(this.setup.random?.allyCc === true && this.random !== undefined ? { allyCrowdControl: { landed: this.allyImprisonments, blocked: this.allyCrowdControlBlocked, resisted: this.allyCrowdControlResisted, dispelled: this.allyCrowdControlDispelled } } : {}),
     }
   }
 

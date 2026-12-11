@@ -9,7 +9,7 @@ import { LevelView, loadLevelTable, maxLevels } from '../levels/levels'
 import type { MemberLevels } from '../levels/levels'
 import type { Rule } from '../scenario/types'
 import type { Kit } from './kit'
-import { E4_MODIFIER, HOT_MODIFIER, Lynx, lynxScalings, SR_MODIFIER } from './lynx'
+import { E2_BLOCK, E4_MODIFIER, HOT_MODIFIER, Lynx, lynxScalings, SR_MODIFIER } from './lynx'
 
 /**
  * Lynx (1110) on a fake kernel. Worked numbers from the in-game text (docs/kit-text/1110.txt) and the level table (data/levels/1110.json),
@@ -522,5 +522,42 @@ describe('whole battles (X8): 1, 3 and 5 enemies, enemy attacks, the policy of a
       expect(used, `x${enemyCount}`).toContain('ultimate')
       expect(asked().length).toBeGreaterThan(5)
     }
+  })
+})
+
+// Ally Crowd Control in the Monte Carlo's Imprisonment draw (framework review LX #16 / #17; engine: allyImprisonment.test.ts).
+describe('B2, E2 and the Ultimate\'s dispel (the Monte Carlo\'s ally Crowd Control)', () => {
+  it('B2 Exploration Techniques: her Crowd Control RES 35% (AvatarSkillTreeConfig 1110102); none with B2 locked, none on others', () => {
+    expect(setup().battle.crowdControlResOf('lynx')).toBeCloseTo(0.35, 12)
+    expect(setup().battle.crowdControlResOf('dps')).toBe(0)
+    expect(setup({ levels: levelsAt(0, { major: [true, false, true] }) }).battle.crowdControlResOf('lynx')).toBe(0)
+  })
+
+  it('E2: her Skill gives the holder a block of 1 debuff, set again (not added) by a recast, gone with Survival Response; none at E1', () => {
+    const { battle, act } = setup({ eidolon: 2 })
+    act.skill!.use('dps')
+    expect(battle.debuffBlocksLeft('dps', E2_BLOCK)).toBe(1)
+    act.skill!.use('dps')
+    expect(battle.debuffBlocksLeft('dps', E2_BLOCK)).toBe(1)
+    battle.timeline.modifiers.remove('dps', SR_MODIFIER)
+    expect(battle.debuffBlocksLeft('dps', E2_BLOCK)).toBe(0)
+    const e1 = setup({ eidolon: 1 })
+    e1.act.skill!.use('dps')
+    expect(e1.battle.debuffBlocksLeft('dps', E2_BLOCK)).toBe(0)
+  })
+
+  it('the Ultimate dispels every ally (memosprites too, not the downed) before any heal (`Skill03_Phase02` order)', () => {
+    const { battle, act } = setup()
+    battle.addMemosprite({ id: 'hunt.pet', owner: 'hunt', name: 'pet', maxHp: 3000, hp: 1000, baseAggro: 0, takeTurn: () => {} })
+    battle.party.takeDamage('dps', 1_000_000, 'enemy1')
+    const order: string[] = []
+    const remove = battle.removeEnemyCrowdControl.bind(battle)
+    battle.removeEnemyCrowdControl = (ally) => { order.push(`dispel ${ally}`); return remove(ally) }
+    battle.timeline.bus.on('healed', (h) => order.push(`heal ${h.unit}`))
+    battle.party.setEnergy('lynx', 100)
+    act.ultimate!.use()
+    expect(order.slice(0, 3).sort()).toEqual(['dispel hunt', 'dispel hunt.pet', 'dispel lynx'])
+    expect(order.slice(3).every((x) => x.startsWith('heal'))).toBe(true)
+    expect(order).not.toContain('dispel dps')
   })
 })
