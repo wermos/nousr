@@ -39,9 +39,9 @@ import { FribbelsKernel } from './fribbelsKernel'
  *
  * Budget: the matrix is sampled by a FIXED rotation (no randomness): team i runs, for each of the four stage groups (MoC 1036,
  * MoC 1037, PF, AS; files sorted by name), the node (i + group) mod 3, so each team meets every mode and each stage file gets three
- * teams; plus the generic profile at 2 and 4 enemies: 9 teams, 54 battles, each run twice. Every run is capped at CYCLES cycles,
+ * teams; plus the generic profile at 2 and 4 enemies: 10 teams, 60 battles, each run twice. Every run is capped at CYCLES cycles,
  * which reaches (measured 2026-12-08) wave changes in most stage runs, a stage clear, downed allies (all four on some MoC / AS
- * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits. One kernel serves every battle: its memo
+ * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits (Pela, the 29th, added 2026-12-11 with her own team: not re-measured). One kernel serves every battle: its memo
  * (DESIGN.md "Kernel memo across battles") makes the determinism rerun cheap, and an engine that is not deterministic still gives
  * a different result file (a random tie-break or state kept across battles fails here). About 40 s on one worker, plus Fribbels'
  * import.
@@ -93,6 +93,8 @@ const BUILDS: Record<string, BenchmarkBuild> = {
   1508: build(Sets.GeniusOfBrilliantStars, Sets.TengokuLivestream, S.CD, S.SPD, S.ATK_P, S.ATK_P, { [S.CD]: 10, [S.CR]: 10, [S.SPD]: 4 }),
   8008: build(Sets.HeroOfTriumphantSong, Sets.BrokenKeel, S.CD, S.SPD, S.ATK_P, S.ERR, { [S.CD]: 12, [S.SPD]: 10, [S.CR]: 2 }),
   8010: build(Sets.DivinerOfDistantReach, Sets.LushakaTheSunkenSeas, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 10, [S.SPD]: 12, [S.HP_P]: 2 }),
+  // Pela (local fork, 2026-12-11): the account's gear (Musketeer 2 / Messenger 2, Belobog of the Architects), its main stats guessed.
+  1106: { ...build(Sets.MusketeerOfWildWheat, Sets.BelobogOfTheArchitects, S.EHR, S.SPD, S.ATK_P, S.ERR, { [S.SPD]: 12, [S.EHR]: 8, [S.ATK_P]: 4 }), relicSet2: Sets.MessengerTraversingHackerspace },
 }
 
 interface TeamDef {
@@ -291,6 +293,22 @@ const TEAMS: TeamDef[] = [
       { unit: 'sunday', use: 'skill', target: 'phainon', when: [sp(1)] }, basic('sunday'),
       { unit: 'sparkle', use: 'skill', target: 'phainon', when: [{ what: 'sparkle.free_skill', is: true }] },
       { unit: 'sparkle', use: 'skill', target: 'phainon', when: [sp(3)] }, basic('sparkle'),
+    ],
+  },
+  {
+    id: 'acheron_pela_welt_fuxuan', // local fork, 2026-12-11 (kit-pela): Pela E6 as on the account; her Skill only with SP to spare
+    members: [
+      m('acheron', '1308', '23024', 1, { eidolon: 1, affinitive_eidolon: true }),
+      m('pela', '1106', '21015', 5, { eidolon: 6 }),
+      m('welt', '1004', '23004', 1, { ability_version: 1 }),
+      m('fuxuan', '1208', '21016', 1),
+    ],
+    policy: [
+      ult('pela'), ult('acheron'), ult('welt'), ult('fuxuan'),
+      { unit: 'acheron', use: 'skill', when: [sp(1)] }, basic('acheron'),
+      { unit: 'pela', use: 'skill', when: [sp(3)] }, basic('pela'),
+      { unit: 'welt', use: 'skill', when: [sp(2)] }, basic('welt'),
+      { unit: 'fuxuan', use: 'skill', when: [{ what: 'fuxuan.matrix_turns_left', max: 2 }] }, basic('fuxuan'),
     ],
   },
 ]

@@ -72,6 +72,8 @@ import { SigoniaTheUnclaimedDesolation } from './sigoniaTheUnclaimedDesolation'
 // Ruan Mei's and Bronya's equipment (local fork, 2026-12-06).
 import { ThiefOfShootingMeteor } from './thiefOfShootingMeteor'
 import { ButTheBattleIsntOver } from './butTheBattleIsntOver'
+// Pela's light cone (local fork, 2026-12-11, kit-pela).
+import { ResolutionShinesAsPearlsOfSweat } from './resolutionShinesAsPearlsOfSweat'
 
 export * from './equipment'
 export { AlongThePassingShore, DanceDanceDance, EternalCalculus, PioneerDiverOfDeadWaters, TodayIsAnotherPeacefulDay }
@@ -118,6 +120,20 @@ export const InertSalsotto = setWithoutBehaviour({
 })
 
 /**
+ * Belobog of the Architects (set 304, local fork 2026-12-11, kit-pela): 2 pieces +15% DEF, and +15% more DEF while the wearer's Effect Hit
+ * Rate is 50% or more (`node tools/gamedata/lc-text.mjs --set 304`). Fribbels adds the 15% itself and checks the threshold on the finished
+ * Effect Hit Rate inside its calculation (`BelobogOfTheArchitectsConditional`, no set conditional read), so there is nothing to supply.
+ */
+export const BelobogOfTheArchitects = setWithoutBehaviour({
+  type: 'ornament',
+  name: 'Belobog of the Architects',
+  setId: '304',
+  reason: 'its one conditional is an Effect Hit Rate threshold that Fribbels evaluates itself',
+})
+
+export { ResolutionShinesAsPearlsOfSweat }
+
+/**
  * Every light cone and set the simulator can run. An item not listed here stops a scenario (see
  * `resolveEquipment`). Add an item only once its text has been read in game.
  */
@@ -134,4 +150,5 @@ export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsnt
   TheAshblazingGrandDuke, RutilantArena, TheWondrousBananAmusementPark, ScholarLostInErudition, GeniusOfBrilliantStars, WarriorGoddessOfSunAndThunder, BrokenKeel, SacerdosRelivedOrdeal, SelfEnshroudedRecluse, LushakaTheSunkenSeas, BoneCollectionsSereneDemesne, PoetOfMourningCollapse, GiantTreeOfRaptBrooding, WorldRemakingDeliverer, AmphoreusTheEternalLand,
   GuardOfWutheringSnow, EagleOfTwilightLine, LongevousDisciple, MessengerTraversingHackerspace, WatchmakerMasterOfDreamMachinations, FleetOfTheAgeless, PanCosmicCommercialEnterprise,
   FlyIntoAPinkTomorrow, HeroOfTriumphantSong,
+  ResolutionShinesAsPearlsOfSweat, BelobogOfTheArchitects,
 ])
