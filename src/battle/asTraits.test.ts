@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
 import { fakeResult } from '../kernel/testing'
-import type { DamageKernel, DamageRequest } from '../kernel/types'
+import type { DamageKernel, DamageRequest, InjectedBuff } from '../kernel/types'
 import type { Kit } from '../kits/kit'
 import type { Element } from '../scenario/types'
 import type { AllyHelper, EnemyInteraction, LayeredReduction } from '../stage/interactions'
@@ -9,6 +9,10 @@ import { Battle } from './battle'
 import type { BattleSetup, MemberSetup } from './battle'
 import type { EnemySpec } from './enemies'
 import { loadStage } from '../stage/stage'
+import { stageBattleSetup } from '../run/run'
+import { Anaxa } from '../kits/anaxa'
+import { SilverWolf } from '../kits/silverWolf'
+import { expectedWeaknessTypes } from '../kits/weaknessTypes'
 
 // Apocalyptic Shadow boss traits and helpers as generic primitives (src/stage/interactions.ts: timed-vulnerability, weakness-count-dmg,
 // enemy-count-aura, layered-reduction, ally-helper, skill-state, count-protection, marked-summons, death-blast, leaves-on-turn,
@@ -146,6 +150,123 @@ describe('weakness-count-dmg (Tenacious Resolve)', () => {
     const d6 = hits(six)
     six.run()
     expect(d6[0]!.damage).toBeCloseTo(1100)
+  })
+
+  // Applied Weaknesses count (local fork, 2026-12-11, user decision; DESIGN.md "Applied Weaknesses"): the game's WeaknessCount
+  // (`MMonster_W2_Cocolia_00_IF_WeaknessCount`) counts `ByHasStanceWeak` over the seven Types; an implant is the same `StackWeakness
+  // Attach` as a lent Weakness. Data SkillEX04 = [0.2, 0.05]: n Types give r = 0.2 - 0.05 n; r > 0 Sub01 AllDamageReduce r, r < 0
+  // Sub02 AllDamageTypeTakenRatio -r (no clamp at 0). The fake kernel: 1,000 x (1 + VULNERABILITY), the battle's x (1 - reduction).
+  describe('applied Weaknesses (implants) count as Weakness Types', () => {
+    const tr: EnemyInteraction = { kind: 'weakness-count-dmg', base: 0.2, perWeakness: 0.05, summons: false }
+    const four: Element[] = ['Fire', 'Ice', 'Quantum', 'Imaginary']
+    /** The first hit on the boss with `own` Types and these applied-Weakness sources (source -> its chance per Type). */
+    const firstHit = (own: Element[], sources: Record<string, Partial<Record<Element, number>>>) => {
+      const b = battle([boss([tr], { weaknesses: own })], striker('Fire'), { cycles: 1 })
+      for (const [name, chances] of Object.entries(sources)) b.addWeaknessSource(name, (_enemy, element) => chances[element] ?? 0)
+      const d = hits(b)
+      b.run()
+      return d[0]!.damage
+    }
+
+    it('4 own Types plus one implant (Wind, chance 1) take the 5-Type value: r = 0.2 - 0.25 = -0.05, DMG taken +5%: 1,050 (900 + no clamp)', () => {
+      expect(firstHit(four, {})).toBeCloseTo(1000)
+      expect(firstHit(four, { anaxa: { Wind: 1 } })).toBeCloseTo(1050)
+    })
+
+    it('a fractional implant is the expected value: Wind at 0.5 = 4.5 Types, r = -0.025: 1,025', () => {
+      expect(firstHit(four, { anaxa: { Wind: 0.5 } })).toBeCloseTo(1025)
+    })
+
+    it('2 own Types plus one implant: 3 Types, r = 0.05: 950 (900 without)', () => {
+      expect(firstHit(['Fire', 'Ice'], { sw: { Quantum: 1 } })).toBeCloseTo(950)
+    })
+
+    it('sources are disjoint: Wind at 0.75 and 0.5 from two sources is one Type (min(1, 1.25)): 1,050 (independent would be 1,043.75)', () => {
+      expect(firstHit(four, { anaxa: { Wind: 0.75 }, sw: { Wind: 0.5 } })).toBeCloseTo(1050)
+    })
+
+    it('an implant of a Type the enemy holds already adds nothing: 900', () => {
+      expect(firstHit(['Fire', 'Ice'], { anaxa: { Fire: 1 } })).toBeCloseTo(900)
+    })
+
+    it('every Type implanted (Sublimation) on 2 own Types: 7 Types, r = -0.15: 1,150', () => {
+      const all = { Physical: 1, Fire: 1, Ice: 1, Lightning: 1, Wind: 1, Quantum: 1, Imaginary: 1 }
+      expect(firstHit(['Fire', 'Ice'], { anaxa: all })).toBeCloseTo(1150)
+    })
+
+    it('no implant (a source that holds nothing) leaves the hit bit-identical', () => {
+      expect(firstHit(['Fire', 'Ice'], { anaxa: {} })).toBe(firstHit(['Fire', 'Ice'], {}))
+      expect(firstHit(four, { anaxa: { Wind: 0 } })).toBe(firstHit(four, {}))
+    })
+
+    it('an invalid chance stops the run (fail fast)', () => {
+      expect(() => firstHit(four, { anaxa: { Wind: Number.NaN } })).toThrow(/Weakness chance/)
+    })
+  })
+})
+
+describe('Tenacious Resolve on the real AS node 2 stage counts Anaxa\'s and Silver Wolf\'s implants (local fork, 2026-12-11)', () => {
+  // data/stages/as-3023-4-node2.json: enemy1 the Guide of Withering and Decay (no Weakness of its own; weakness-from-summons, the
+  // trait with `summons`), its Arms enemy2 (Wind, Imaginary) and enemy3 (Ice, Quantum). A broken Arm lends its two Types to the Guide
+  // and the other Arm. Tenacious Resolve (SkillEX04 [0.2, 0.05]): n Types give r = 0.2 - 0.05 n, a DMG reduction r when r > 0, DMG
+  // taken -r when r < 0 (no clamp).
+  const node2 = loadStage('as-3023-4-node2')
+  /** Every ability a kit here uses, 1,000 each (only the injected Tenacious Resolve buffs are read). */
+  const anyAbility: DamageKernel = { actionDamage: () => fakeResult({ BASIC: [{ damage: 1000, scaling: 1 }], SKILL: [{ damage: 1000, scaling: 1 }], ULT: [{ damage: 1000, scaling: 1 }], BREAK: [{ damage: 0 }] }) }
+  const member = (key: string, kit: Kit, characterId: string, spd: number): MemberSetup => ({
+    ...memberOf(kit), key, stats: { maxHp: 1_000_000, def: 1000, baseSpd: spd },
+    kernel: { unit: { characterId, lightConeId: 'none', eidolon: 0, superimposition: 1 }, build: memberOf(kit).kernel.build },
+  })
+  function onNode2(members: MemberSetup[]) {
+    const b = new Battle({
+      members,
+      policy: [],
+      profile: node2.enemies['guide-of-withering-and-decay-401403604']!.profile,
+      enemyCount: 3,
+      weaknesses: ['Ice'],
+      cycles: 3,
+      start: { energy: 0, skillPoints: 9, techniques: false },
+      kernel: anyAbility,
+      stage: stageBattleSetup({ stage: node2, targeting: 'highest-hp', bigHelp: false }),
+    })
+    /** Tenacious Resolve on a hit on `enemy` now: + DMG taken (VULNERABILITY), - DMG reduction (FINAL_DMG_MULTIPLY); 0 when none. */
+    const tr = (enemy: string) => (b as unknown as { enemyMechanics: { traitBuffs(e: string): InjectedBuff[] } }).enemyMechanics
+      .traitBuffs(enemy).filter((x) => x.label?.startsWith('Tenacious Resolve') === true).reduce((sum, x) => sum + x.value, 0)
+    const on = (enemy: string, use: () => void) => { b.enemies.setPrimaryOverride(enemy); use(); b.enemies.setPrimaryOverride(undefined) }
+    /** Break enemy3 (Ice, Quantum) with an Ice hit: it lends Ice and Quantum. */
+    const breakArm3 = () => b.attack({ attacker: 'ice', ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0, target: 'enemy3', toughness: 100_000 }] })
+    return { b, tr, on, breakArm3 }
+  }
+
+  it('an Arm holding 4 Types (enemy3 broken lends Ice, Quantum) plus Anaxa\'s Basic ATK implant (a lacking Type, chance 1): 5 Types, DMG taken +5%', () => {
+    const s = onNode2([member('anaxa', Anaxa, '1405', 100), member('ice', striker('Ice'), 'striker-Ice', 90)])
+    expect(s.b.weaknessesOf('enemy2')).toEqual(['Wind', 'Imaginary'])
+    expect(s.tr('enemy2')).toBeCloseTo(-0.1, 12)
+    s.breakArm3()
+    expect([...s.b.weaknessesOf('enemy2')].sort()).toEqual(['Ice', 'Imaginary', 'Quantum', 'Wind'])
+    expect(s.tr('enemy2')).toBe(0)
+    s.on('enemy2', () => s.b.member('anaxa').instance.actions.basic!.use())
+    expect(expectedWeaknessTypes(s.b, 'enemy2')).toBeCloseTo(5, 12)
+    expect(s.tr('enemy2')).toBeCloseTo(0.05, 12)
+    // The Guide holds the lent Ice and Quantum: 2 Types, -10%; Anaxa's implant was on enemy2 only.
+    expect(s.tr('enemy1')).toBeCloseTo(-0.1, 12)
+    // The implant lasts 3 of enemy2's turns (the game recounts when the modifier goes, OnModifierRemove): back to 4 Types, 0.
+    let serial = 1000
+    for (let i = 1; i <= 3; i++) {
+      expect(s.tr('enemy2')).toBeCloseTo(0.05, 12)
+      const t = { unit: 'enemy2', serial: ++serial, index: i, at: 0, cycle: 1 }
+      s.b.timeline.bus.emit('turnEnd', t)
+      s.b.timeline.modifiers.tick(t, 'turnEnd')
+    }
+    expect(s.tr('enemy2')).toBe(0)
+  })
+
+  it('Silver Wolf\'s Skill implant (her Quantum, the first lineup Type) on the Guide with no Arm broken: 0 Types (-20%) -> 1 (-15%)', () => {
+    const s = onNode2([member('sw', SilverWolf, '1006b1', 100), member('ice', striker('Ice'), 'striker-Ice', 90)])
+    expect(s.tr('enemy1')).toBeCloseTo(-0.2, 12)
+    s.on('enemy1', () => s.b.member('sw').instance.actions.skill!.use())
+    expect(expectedWeaknessTypes(s.b, 'enemy1')).toBeCloseTo(1, 12)
+    expect(s.tr('enemy1')).toBeCloseTo(-0.15, 12)
   })
 })
 

@@ -126,7 +126,8 @@ Consequence of S6 to keep in mind: with an enemy profile, effects that trigger o
   are exact, the spread of live implants is not), and give Qualitative Shift the expected type count (DEF in the kernel is not
   linear in it). Default runs (all weaknesses) are exact: every enemy has 7 types. (2026-12-09) His implants' Types for toughness
   ("Applied Weaknesses") are chances per Type, a new implant weighting the lacking Types by the chance each is lacking (exact when
-  those are whole or alike); a renewal of an implant does not extend its 3 turns.
+  those are whole or alike); a renewal of an implant does not extend its 3 turns. (2026-12-11) AS's Tenacious Resolve prices its r at
+  the expected count, applied Weaknesses included: exact unless the count's spread straddles 4 Types ("Weakness-count stage traits").
 - **Acheron's Ultimate waits for an expected 9 Slashed Dream** (a threshold on an expected value: an action cannot
   be scaled by a chance). Exact whenever her stacks are whole, which is every case in the repo today.
 - **Allies are never crowd-controlled in the expected-value run,** so "Lightning-Lord cannot act while Jing Yuan is under Crowd
@@ -468,7 +469,8 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
 - **Apocalyptic Shadow boss traits and helpers (2026-12-06, framework ledger 56; datamine audit A1 / B2 / B3 / B6).** All as data on
   generic primitives (src/stage/interactions.ts, run by src/battle/enemyMechanics.ts): `timed-vulnerability` (SoftFrenzy, "Nightmare of
   Battlegrounds": every enemy +x% DMG taken per layer, layers by action value since the holder's phase start, reset at its phase change),
-  `weakness-count-dmg` (Tenacious Resolve: DMG reduction base - per x the Weakness Types it has now, from `Battle.weaknessesOf`),
+  `weakness-count-dmg` (Tenacious Resolve: DMG reduction base - per x the Weakness Types it has now, from `Battle.weaknessesOf`;
+  since 2026-12-11 applied Weaknesses count too, "Applied Weaknesses"),
   `enemy-count-aura` (Stellar Aegis: per other enemy, every enemy's DMG taken down and DMG dealt up), `layered-reduction` (Steam Wash:
   layers of DMG reduction only an ally helper removes), `ally-helper` (the Alloy Pommy: an ALLY battle event the holder brings; Charge from
   Punchline gains and from allies' kills of the holder's summons; an Enhanced attack at the threshold as an extra turn: True DMG by the
@@ -800,8 +802,7 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
 - **What does not read it.** RES and the kernel's weakness flag (`elementalWeak`, Fribbels' RES 0) keep the enemy's own list
   (`isWeakTo`): the game's `MCommon_WeakType_<Type>` attaches the Weakness with the same `StackWeakness` as an enemy's own, but lowers
   RES only with a value the caster passes, which Anaxa does not. Weakness-count traits (`EnemyMechanics.weaknessCount`, AS's
-  Tenacious Resolve) keep the own list too (open: the trait recounts on modifier add / remove, which suggests it counts applied
-  Weaknesses; its `ByHasStanceWeak` has no filter, whose default is not decoded).
+  Tenacious Resolve) kept the own list until 2026-12-11 ("Weakness-count stage traits" below).
 - **Anaxa.** His kit keeps each implant's Type as a chance per Type (`TAvatar_Anaxa_00_AddWeakness`: a uniformly random lacking
   Type; with all seven held, a uniformly random non-innate one) and registers implants and Sublimation as a source (kit header
   "APPLIED WEAKNESSES FOR TOUGHNESS"). Silver Wolf's Skill implant was not ported to it then (her kit refused a list missing a
@@ -820,7 +821,30 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   (the enemy's list plus his live implants, a Poisson-binomial) with every other source folded in (`foldOtherSources`;
   `weaknessChance(enemy, element, except)` leaves his own source out). His implant's Type choice treats a Type another source
   holds as held. Battles without another source are unchanged to the bit (framework herta-anaxa scenarios, compared).
-  Weakness-count stage traits still read the own list (above; not part of the ruling).
+  Weakness-count stage traits read the own list until 2026-12-11 (next item).
+- **Weakness-count stage traits (local fork, 2026-12-11, user decision "the simulation must follow the game"; branch
+  tenacious-resolve-applied).** `weakness-count-dmg` (AS node 2's Tenacious Resolve) counts applied Weaknesses too:
+  `EnemyMechanics.weaknessCount` is `expectedWeaknessTypes`, the sum of `weaknessChance` over the seven Types, the count toughness
+  and the kits' counts read (disjoint sources, next item), so the three agree; r = base - per x count (r > 0 a separate DMG
+  reduction, r < 0 DMG taken +(-r), no clamp: 5 Types +5%, 7 Types +15%). Data: Pollux `Monster_W4_Pollux_00_IF_SkillP01` adds
+  `MMonster_W2_Cocolia_00_IF_WeaknessCount` (`Monster_W1_CocoliaP1_00_IF_02_Ability.json`) on "Caster + CasterSummonedMinions";
+  its template `WeaknessCount` runs on `OnStack`, `OnModifierAdd` and `OnModifierRemove` (every modifier added to or removed from
+  the enemy, so an implant's arrival and its end), counts `ByHasStanceWeak` (no `WeaknessFilter`, no `OnlyDefault`) over the seven
+  Types into `_WeaknessCount`, sets `_TotalRatioCount` = SkillEX04[0] - SkillEX04[1] x count (0.2, 0.05) and, when it changed,
+  re-adds `_Sub01` (`AllDamageReduce` = total, total > 0) or `_Sub02` (`AllDamageTypeTakenRatio` = -total, total < 0), none at 0.
+  Lent Weaknesses (`MMonster_W4_Pollux_00_IF_SkillP01_Part0n_Weakness`) and implants (`MCommon_WeakType_<Type>`, Firefly's and
+  Sublimation's modifiers) are all `StackWeakness OPType Attach` under `STAT_AttachWeakness`; Silver Wolf's is
+  `AddWeakByTeamAttackType` under the same flag. Reading (IN-GAME CHECK TR-A1, docs/in-game-checks.md): the predicate's defaults
+  (`OnlyDefault` false, the `WeaknessFilter` enum's unwritten zero value, neither `All` nor `AllDefault`) see the current list,
+  attached Types included: `OnlyDefault: true` and `AllDefault` are how the data asks for the innate list only (an Arm-type part
+  `Monster_W4_HearsePart_00_AttackListener` attaches a hit's Type only where it is not innate; `MCommon_WeakType_<Type>` cuts RES
+  only for a non-innate Type), and the Guide's own list is emptied (`_SkillP01_WeaknessControl`: `StackWeakness` with an empty
+  list), so a count blind to attached Types would hold it at 0 whatever the Arms lend, which the add / remove recount would not
+  need. Approximation: a fractional count is priced at r(expected count); exact while the count's spread stays on one side of 4
+  Types (r is linear on each side, and a whole count at 4 gives 0), else off by V / (1 + V) x the expected r of the side the
+  priced branch leaves out (V: the hit's other DMG taken), e.g. a count 3 or 5 at 1/2 each with V = 0.5: 0.025 x 1/3 = 0.8% of
+  that hit. Teams without an implanter are byte-identical (framework AS node 2 scenarios compared); tests
+  `src/battle/asTraits.test.ts` ("applied Weaknesses (implants) count", "Tenacious Resolve on the real AS node 2 stage").
 - **Disjoint sources (local fork, 2026-12-11, same branch).** Every source adds only a Type the enemy lacks, reading the others'
   as held (Anaxa's talent; Silver Wolf's implant; Sublimation gives all seven, so the sum caps at 1), so applied Weaknesses of
   one Type exclude each other and every live implant is one more Type. `weaknessChance` sums the sources' chances (capped at 1),

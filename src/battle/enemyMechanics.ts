@@ -8,6 +8,7 @@ import type {
   WeaknessCountDmg, WeaknessFromSummons,
 } from '../stage/interactions'
 import { DMG_TAKEN_ATTACK_TYPES } from '../stage/interactions'
+import { expectedWeaknessTypes, MAX_WEAKNESS_TYPES } from '../kits/weaknessTypes'
 import type { Battle } from './battle'
 import { BREAK_BASE_DELAY } from './enemies'
 import type { EnemyAttack } from '../enemy/profile'
@@ -1470,10 +1471,20 @@ export class EnemyMechanics {
     return Math.min(def.maxLayers, enemies.ids.filter((id) => id !== holder).length)
   }
 
-  /** The Weakness Types `enemy` has now (all seven for 'all'). */
+  /**
+   * The Weakness Types `enemy` has now, for `weakness-count-dmg` (Tenacious Resolve): its own list (all seven for 'all', lent
+   * Weaknesses included) plus every applied Weakness (`Battle.addWeaknessSource`: Anaxa's implants and Sublimation, Silver Wolf's
+   * implant), as the expected count `expectedWeaknessTypes` (the sum of `Battle.weaknessChance` over the seven Types, min(1, the
+   * sources' sum) per Type: disjoint sources), the count toughness and the kits' counts read too (local fork, 2026-12-11, user
+   * decision "the simulation must follow the game"). Data: the game's `MMonster_W2_Cocolia_00_IF_WeaknessCount` counts
+   * `ByHasStanceWeak` over the seven Types with no `WeaknessFilter`, and recounts on every modifier added to or removed from the
+   * enemy; lent Weaknesses (`MMonster_W4_Pollux_00_IF_SkillP01_Part0n_Weakness`) and implants (`MCommon_WeakType_<Type>`) are both
+   * `StackWeakness OPType Attach`, so they count alike (IN-GAME CHECK TR-A1, docs/in-game-checks.md). An invalid count stops the run.
+   */
   private weaknessCount(enemy: UnitId): number {
-    const w = this.battle.weaknessesOf(enemy)
-    return w === 'all' ? 7 : w.length
+    const n = expectedWeaknessTypes(this.battle, enemy)
+    if (!(n >= 0 && n <= MAX_WEAKNESS_TYPES)) throw new Error(`Tenacious Resolve: ${enemy} has ${n} Weakness Types`)
+    return n
   }
 
   /** The trait buffs on hits on `enemy`: time stacks, Weakness count, the count aura, Steam Wash layers, a stance's DMG reduction. */

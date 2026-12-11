@@ -557,6 +557,15 @@ clear (wave 2 start, Yabuli 100 -> 55%; phase change, 100 -> 87%, after phase 2'
    the boss (node 2 in a long phase) at ~400 AV used; if it shows at ~40 AV instead, the factor is 1 (or never: 100).
 2. **Tenacious Resolve (node 2).** The Guide (no Weakness of its own) takes 20% less DMG; an Arm (2 Types) 10% less; a unit with 4
    Weakness Types (both Arms broken) 0%. Check: one hit on the Guide with no Arm broken vs one with both broken (same buffs).
+   **TR-A1 applied Weaknesses (local fork, 2026-12-11; branch tenacious-resolve-applied).** Read: the count's `ByHasStanceWeak` has no
+   `WeaknessFilter` and no `OnlyDefault`, whose defaults are read as the current list, attached Types (implants) included, so an
+   implant counts like a lent Weakness, and no clamp: 5 Types +5% DMG taken, 7 Types +15% (`_Sub02` AllDamageTypeTakenRatio). NouSR:
+   implemented (expected count). Check (any one settles it), same crit state, the Guide with no Arm broken (0 Types, -20%):
+   (a) a teammate's same hit on the Guide before and after Anaxa's Basic ATK on it (one implant, no RES change; not Silver Wolf's
+   Skill, whose RES cut would mix in): ratio 0.85 / 0.80 = 1.0625 (counts) or 1.0 (does not);
+   (b) Anaxa's Ultimate (Sublimation, all 7 Types) before the hit: (1 + V + 0.15) / ((1 + V) x 0.80), about 1.44 with no other DMG
+   taken (counts) or 1.0; the DMG-taken icon on the Guide changes with the implant (a "DMG taken" status replaces "DMG reduction" at
+   5 or more Types). Also settles that the result is not clamped at 0 (b).
 3. **Alloy Pommy (node 1).** Read: first turn after 0.6 gauge (PassiveSkill03_P5_DelayRatio, as a DelayRatio); SPD 145.2 (110 x 1.32); its
    Basic gains 5 Punchline; its Enhanced Basic ATK (80 Charge) takes 100 Toughness (300 internal) off the Conductor through Weakness
    Protected and removes one Lasting Antibac. Check on a recording: the Pommy's place on the bar, and the Conductor's bar after one
@@ -738,7 +747,8 @@ these readings; the IDs are the reviews' (framework `validation/review-inherited
    not weak to it: the implant icon is that character's Type (data) or Wind (NouSR). R3 Technique waves: a two-wave stage with the
    Technique at E0 / E1: wave-2 enemies show no implant before they are hit (data, implemented). R4 Tenacious Resolve: on the AS node 2
    Guide, the same hit before and during Sublimation (same crit state): ratio (0.8 + 0.35) / (0.8 + 0.05 k) with k own Types (about
-   1.21 for k = 3) means applied Weaknesses count; 1.0 means not (NouSR: not).
+   1.21 for k = 3) means applied Weaknesses count; 1.0 means not (NouSR: not). (2026-12-11: NouSR now counts them; the exact ratio
+   with k = 0 Types held is 1.15 / 0.80 = 1.44 with no other DMG taken, item TR-A1 under "Apocalyptic Shadow boss traits".)
    **AN-C6 Sublimation and out-of-turn enemy actions.** Between his Ultimate and an enemy's own turn, does that enemy (Control RES 0)
    counter or take an inserted action (e.g. the Winged Serpent's Torque Counter after an ally's attack)? Data: `DisableAction` while
    Sublimation holds, so none is expected. NouSR blocks them (`Enemies.addActionBlock`; review EA-4, 2026-12-07): the game's inserted
