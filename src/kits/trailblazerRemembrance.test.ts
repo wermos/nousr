@@ -7,6 +7,7 @@ import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest } from '../kernel/types'
 import type { LightConeModule } from '../equipment/equipment'
 import { BLINK_DMG, VictoryInABlink } from '../equipment/victoryInABlink'
+import { LevelView, loadLevelTable, maxLevels, type MemberLevels } from '../levels/levels'
 import type { StageModeSetup } from '../modes/mode'
 import { Archer } from './archer'
 import type { Kit } from './kit'
@@ -15,6 +16,7 @@ import {
   memId,
   SUPPORT_MODIFIER,
   TrailblazerRemembrance,
+  trailblazerRemembranceLevelled,
   trailblazerRemembranceScalings,
 } from './trailblazerRemembrance'
 
@@ -115,11 +117,13 @@ interface Options {
   withOwner?: boolean
   /** A light cone module she wears, at S5. */
   lightCone?: LightConeModule
+  /** Her levels (a view on data/levels/8008.json); left out: everything at maximum. */
+  levels?: LevelView
 }
 
 function setup(eidolon = 6, options: Options = {}) {
   const requests: DamageRequest[] = []
-  const rmc = member(RMC, options.kit ?? TrailblazerRemembrance, eidolon, 50, '8008', 1.5)
+  const rmc: MemberSetup = { ...member(RMC, options.kit ?? TrailblazerRemembrance, eidolon, 50, '8008', 1.5), ...(options.levels && { levels: options.levels }) }
   const members = [
     options.lightCone
       ? { ...rmc, equipment: { lightCone: options.lightCone, sets: [] }, kernel: { ...rmc.kernel, unit: { ...rmc.kernel.unit, lightConeId: options.lightCone.id, superimposition: 5 } } }
@@ -561,6 +565,155 @@ describe('Lemme! Help You! declares its ally target (Battle.targetAlly)', () => 
     expect(coneOf('ally', '8008')).toEqual({ teamDmgBuff: true })
     use(t, RMC, 'basic')
     expect(coneOf('8008', '8008')).toEqual({ teamDmgBuff: true })
+  })
+})
+
+// Levels (data/levels/8008.json, the in-game Lv lines; local fork 2026-12-11). At E0 the maxima are Basic 6, Skill / Ultimate / Talent
+// 10, Memosprite Skill / Talent 6. Lv1 rows: Basic ATK 50%, Enhanced 60% per part, Skill heal 30%, Ultimate 120%, Mem's Max HP 50% + 400,
+// Baddies! Trouble! 18% x 4 + 45%, Mem's Support 18%, Friends! Together! 6% + 12%. Skill Lv8 (E6 at base 6): heal 52.5%.
+const TABLE = loadLevelTable('8008', 0)!
+/** Her levels at `eidolon`: everything at maximum, then `change`. */
+function levelsAt(eidolon: number, change: (l: MemberLevels) => void = () => {}): LevelView {
+  const l = maxLevels(TABLE, eidolon)
+  change(l)
+  return new LevelView(TABLE, l, eidolon)
+}
+const allAt1 = (l: MemberLevels) => {
+  for (const k of ['basic', 'skill', 'ult', 'talent', 'memo_skill', 'memo_talent'] as const) l.abilities[k] = 1
+}
+/** A fixed sequence touching every number that follows a level or a trace; what it priced and left behind. */
+function script(t: Setup): string {
+  use(t, RMC, 'skill')
+  const memHp = t.battle.party.get(MEM).maxHp
+  stepUntil(t, MEM)
+  stepUntil(t, MEM)
+  t.battle.party.setEnergy(RMC, 160)
+  use(t, RMC, 'ultimate')
+  use(t, RMC, 'basic')
+  use(t, 'a', 'basic')
+  use(t, RMC, 'basic')
+  return JSON.stringify({ memHp, requests: t.requests, dealt: t.dealt, charge: t.q('charge'), epic: t.q('epic'), energy: energy(t) })
+}
+
+describe('levels below the maximum (levelsModelled: every ability, A2 / A4 / A6, the special trace)', () => {
+  it('a view on her table at the maximum changes nothing: the same battle, number for number, as no view (E0 and E6)', () => {
+    for (const e of [0, 6]) {
+      expect(script(setup(e, { levels: levelsAt(e), battleStart: true }))).toBe(script(setup(e, { battleStart: true })))
+    }
+  })
+
+  it('the numbers at each level are the table row\'s; at the maximum the eidolon\'s, with nothing to inject', () => {
+    const low = trailblazerRemembranceLevelled(0, levelsAt(0, allAt1))
+    expect(low).toMatchObject({ basic: 0.5, enhanced: 0.6, skillHeal: 0.3, ult: 1.2, memHp: { pct: 0.5, flat: 400 }, bounce: 0.18, memAoe: 0.45, trueDmg: 0.18 })
+    expect(low.teamCd.pct).toBeCloseTo(0.06, 9)
+    expect(low.teamCd.flat).toBeCloseTo(0.12, 9)
+    // Fribbels prices Mem's Support at 28% and the team CRIT DMG at 12% + 24% (E0 maxima): the differences.
+    expect(low.delta.trueDmg).toBeCloseTo(-0.1, 9)
+    expect(low.delta.teamCdPct).toBeCloseTo(-0.06, 9)
+    expect(low.delta.teamCdFlat).toBeCloseTo(-0.12, 9)
+    for (const e of [0, 3, 5, 6]) {
+      const top = trailblazerRemembranceLevelled(e, levelsAt(e))
+      expect({ ...top, delta: undefined }).toEqual({ ...trailblazerRemembranceScalings(e), delta: undefined })
+      expect(top.delta).toEqual({ trueDmg: 0, teamCdPct: 0, teamCdFlat: 0 })
+      // The table at each eidolon's maximum holds the numbers the kit was written with (the Lv6 / Lv7, Lv10 / Lv12 lines).
+      const view = levelsAt(e)
+      const row = (k: 'basic' | 'skill' | 'ult' | 'memo_skill' | 'memo_talent' | 'talent', id: string, p: number) => view.value(k, id, p)
+      const s = trailblazerRemembranceScalings(e)
+      expect([row('basic', '800801', 0), row('basic', '800808', 0), row('skill', '800802', 0), row('ult', '800803', 0)]).toEqual([s.basic, s.enhanced, s.skillHeal, s.ult])
+      expect([row('talent', '800804', 1), row('talent', '800804', 3), row('memo_skill', '1800701', 0), row('memo_skill', '1800701', 2), row('memo_skill', '1800707', 0)])
+        .toEqual([s.memHp.pct, s.memHp.flat, s.bounce, s.memAoe, s.trueDmg])
+      expect([row('memo_talent', '1800703', 0), row('memo_talent', '1800703', 1)]).toEqual([s.teamCd.pct, s.teamCd.flat])
+    }
+    // The priced account's case: E6, Skill at base 6, so Lv8 of 12: the heal on Mem 52.5% (66% at Lv12); nothing else moves.
+    const priced = trailblazerRemembranceLevelled(6, levelsAt(6, (l) => { l.abilities.skill = 8 }))
+    expect(priced).toEqual({ ...trailblazerRemembranceLevelled(6, levelsAt(6)), skillHeal: 0.525 })
+  })
+
+  it('every ability at Lv1 (E0) in battle: Mem 50% + 400 HP, Baddies! Trouble! 18% x 4 + 45%, Basic ATK 50%, Ultimate 120%', () => {
+    const t = setup(0, { levels: levelsAt(0, allAt1) })
+    use(t, RMC, 'skill')
+    expect(t.battle.party.get(MEM).maxHp).toBeCloseTo(0.5 * RMC_HP + 400, 9)
+    stepUntil(t, MEM)
+    expect(t.actions.at(-1)!.action).toBe('baddies_trouble')
+    expect(total(t, 'MEMO_SKILL')).toBeCloseTo(500 * (4 * 0.18 + 3 * 0.45), 9)
+    use(t, RMC, 'basic')
+    expect(total(t, 'BASIC')).toBeCloseTo(1000 * 0.5, 9)
+    t.battle.party.setEnergy(RMC, 160)
+    use(t, RMC, 'ultimate')
+    expect(total(t, 'ULT')).toBeCloseTo(3000 * 1.2 * 3, 9)
+    // Enhanced Basic ATK: 60% per part on 3 enemies (hers at 1,000 per 100%, Mem's at 2,000).
+    const before = total(t, 'BASIC')
+    use(t, RMC, 'basic')
+    expect(total(t, 'BASIC') - before).toBeCloseTo(3 * 0.6 * (1000 + 2000), 9)
+  })
+
+  it('the Skill heal on Mem at Lv1: 30% of its Max HP', () => {
+    const t = setup(0, { levels: levelsAt(0, allAt1) })
+    use(t, RMC, 'skill')
+    const hp = t.battle.party.get(MEM).maxHp
+    t.battle.party.takeDamage(MEM, hp * 0.9, 'e0')
+    use(t, RMC, 'skill')
+    expect(t.battle.party.get(MEM).hp).toBeCloseTo(hp * 0.1 + hp * 0.3, 6)
+  })
+
+  it('what Fribbels is told below the maximum: the team CRIT DMG and Mem\'s Support differences, for the holder only', () => {
+    // Memosprite Talent Lv1: (6% - 12%) x Mem's CRIT DMG 150% + (12% - 24%) = -21%; Memosprite Skill Lv1: Support 18% - 28% = -10%.
+    const t = setup(0, { levels: levelsAt(0, allAt1) })
+    use(t, RMC, 'skill')
+    use(t, RMC, 'skill')
+    stepUntil(t, MEM)
+    stepUntil(t, MEM)
+    expect(t.battle.timeline.modifiers.has('a', SUPPORT_MODIFIER)).toBe(true)
+    const buffsOf = (who: string) => {
+      use(t, who, 'basic')
+      const id = who === RMC ? '8008' : 'ally'
+      return [...t.requests].reverse().find((x) => x.attacker.characterId === id)!.injectedBuffs ?? []
+    }
+    const a = buffsOf('a')
+    expect(a.filter((b) => b.stat === 'CRIT_DMG')).toEqual([expect.objectContaining({ target: 'team', value: expect.closeTo(-0.21, 9) })])
+    expect(a.filter((b) => b.stat === 'TRUE_DMG').map((b) => b.value).sort()).toEqual([expect.closeTo(-0.1, 9), 0.2]) // A6 for 220 Max Energy
+    const b = buffsOf('b')
+    expect(b.filter((x) => x.stat === 'CRIT_DMG')).toEqual([expect.objectContaining({ value: expect.closeTo(-0.21, 9) })])
+    expect(b.filter((x) => x.stat === 'TRUE_DMG')).toEqual([])
+    const own = buffsOf(RMC)
+    expect(own.filter((x) => x.stat === 'CRIT_DMG')).toEqual([expect.objectContaining({ target: 'self', value: expect.closeTo(-0.21, 9) })])
+    expect(own.filter((x) => x.stat === 'TRUE_DMG')).toEqual([])
+  })
+
+  it('A2 locked: no battle-start advance and no +40% at the first summon; A4 locked: no +5% for Baddies! Trouble!', () => {
+    const open = setup(6, { battleStart: true })
+    const a2 = setup(6, { battleStart: true, levels: levelsAt(6, (l) => { l.majorTraces[0] = false }) })
+    expect(open.battle.timeline.gauge(RMC)).toBeCloseTo(10000 * 0.7, 6)
+    expect(a2.battle.timeline.gauge(RMC)).toBeCloseTo(10000, 6)
+    use(a2, RMC, 'skill')
+    expect(a2.q('charge')).toBe(53) // 50 + 3 (the Skill's 30 energy), no 40
+    const a4 = setup(6, { levels: levelsAt(6, (l) => { l.majorTraces[1] = false }) })
+    use(a4, RMC, 'skill')
+    expect(a4.q('charge')).toBe(93)
+    stepUntil(a4, MEM)
+    expect(a4.actions.at(-1)!.action).toBe('baddies_trouble')
+    expect(a4.q('charge')).toBe(97) // 93 + 3 (E4) + 1 (the 10 energy), no 5
+  })
+
+  it('A6 locked: no Magnets and Long Chains for the holder; special trace locked: no Epic, so no Enhanced Basic ATK', () => {
+    const a6 = setup(6, { levels: levelsAt(6, (l) => { l.majorTraces[2] = false }) })
+    use(a6, RMC, 'skill')
+    use(a6, RMC, 'skill')
+    stepUntil(a6, MEM)
+    stepUntil(a6, MEM)
+    use(a6, 'a', 'basic')
+    const req = [...a6.requests].reverse().find((x) => x.attacker.characterId === 'ally')!
+    expect(a6.battle.timeline.modifiers.has('a', SUPPORT_MODIFIER)).toBe(true)
+    expect((req.injectedBuffs ?? []).filter((b) => b.stat === 'TRUE_DMG')).toEqual([])
+
+    const sp = setup(6, { levels: levelsAt(6, (l) => { l.special = false }) })
+    use(sp, RMC, 'skill')
+    sp.battle.party.setEnergy(RMC, 160)
+    use(sp, RMC, 'ultimate')
+    expect(sp.q('epic')).toBe(0)
+    expect(sp.q('enhanced_basic')).toBe(false)
+    use(sp, RMC, 'basic')
+    expect(sp.actions.at(-1)!.action).toBe('basic')
   })
 })
 

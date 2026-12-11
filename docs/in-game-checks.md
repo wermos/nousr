@@ -889,6 +889,9 @@ light cone's +100% covers Mem's half of the Enhanced Basic ATK too (Fribbels giv
     hit's `SPHitRatio 1` x SPBase 30); Mem's half also carries `SPHitRatio 1`, read as 0 (its ability belongs to Mem's Talent skill, which
     has no SPBase). Check: with Epic and Mem on the field, note her energy, use the Enhanced Basic ATK (no kill, nobody is hit, no other
     energy source), note it again: +30 x (1 + ERR) = NouSR's reading, +60 x (1 + ERR) = Mem's hit gives her energy too.
+16. **The scan's special trace (RMC-SP; local fork, 2026-12-11).** NouSR reads the account scan's `traces.special` as Unfinished Epilogue
+    (her only `PointSpecial` point, 8008501): locked, she gains no Epic and never uses the Enhanced Basic ATK. Check: on an account
+    whose trace screen shows Unfinished Epilogue locked, the export's `special` is false (and true once it is unlocked).
 
 ## Death risk (local fork, 2026-12-06; framework ledger 68; `nousr run --death-risk`, src/battle/deathRisk.ts)
 

@@ -164,6 +164,21 @@ describe('the scan\'s levels reach the member', () => {
     expect(e0.resolved.teams[0]!.members[0]!.levels!.abilities).toEqual({ basic: 1, skill: 10, ult: 1, talent: 10, memo_skill: 6, memo_talent: 1 })
   })
 
+  it("the scan's special trace flag reaches the view; absent, \"max\" or no scan: unlocked", () => {
+    const withFlag = (special: boolean) => plan(scenario([cyreneMember()], scan([cyreneScan({ traces: { ...traces(), special } })])), kitsOf(standIn(CYRENE)))
+    expect(withFlag(false).resolved.teams[0]!.members[0]!.levels!.special).toBe(false)
+    expect(withFlag(false).setup.members[0]!.levels!.special()).toBe(false)
+    expect(withFlag(true).setup.members[0]!.levels!.special()).toBe(true)
+    const absent = plan(scenario([cyreneMember()], scan([cyreneScan()])), kitsOf(standIn(CYRENE)))
+    expect(absent.resolved.teams[0]!.members[0]!.levels!.special).toBeUndefined()
+    expect(absent.setup.members[0]!.levels!.special()).toBe(true)
+    const max = plan(scenario([cyreneMember({ levels: 'max' })], scan([cyreneScan({ traces: { ...traces(), special: false } })])), kitsOf(standIn(CYRENE)))
+    expect(max.setup.members[0]!.levels!.special()).toBe(true)
+    // A levels object on top of the scan keeps the scan's flag.
+    const over = plan(scenario([cyreneMember({ levels: { abilities: { basic: 6 } } })], scan([cyreneScan({ traces: { ...traces(), special: false } })])), kitsOf(standIn(CYRENE)))
+    expect(over.setup.members[0]!.levels!.special()).toBe(false)
+  })
+
   it('gives the kernel unit exactly the locked minor traces, by PointID, and the kit the view', () => {
     const { units, setup } = (() => {
       const p = plan(scenario([cyreneMember()], scan([cyreneScan()])), kitsOf(standIn(CYRENE)))

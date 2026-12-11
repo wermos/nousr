@@ -51,7 +51,15 @@ export function levelsFromScan(table: LevelTable, scanned: ScanLevelFields | und
   const majors = table.major_traces.map((_, i) => flag(`ability_${i + 1}`))
   const minors = table.minor_traces.map((_, i) => flag(`stat_${i + 1}`))
   if (majors.includes(undefined) || minors.includes(undefined)) return undefined
-  return { abilities, majorTraces: majors as boolean[], minorTraces: minors as boolean[], source: 'scan', abilityVersion: table.ability_version }
+  const special = flag('special')
+  return {
+    abilities,
+    majorTraces: majors as boolean[],
+    minorTraces: minors as boolean[],
+    source: 'scan',
+    abilityVersion: table.ability_version,
+    ...(special !== undefined && { special }),
+  }
 }
 
 /**

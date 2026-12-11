@@ -139,7 +139,8 @@ Consequence of S6 to keep in mind: with an enemy profile, effects that trigger o
   SCAN-BASE, local fork 2026-12-11, `src/levels/resolve.ts`: the user's export has E6 characters at Skill 1 and nobody above the
   tree's maximum; the K18 proposal had read them as totals); a scenario's `levels` object stays in totals. Level-aware kits (their `levelsModelled` lists what they follow): Cyrene,
   Hyacine, Tribbie, Silver Wolf, Welt, Dan Heng PT, Robin Summeretto, The Herta (Basic ATK only), Anaxa,
-  Sunday, Fu Xuan (Basic, Ultimate, Talent only). Multiples scale by the table's ratio; buffs Fribbels applies
+  Sunday, Fu Xuan (Basic, Ultimate, Talent only), Trailblazer (Remembrance) (every ability, A2 / A4 / A6, and the scan's special
+  trace Unfinished Epilogue through `LevelView.special`; local fork 2026-12-11). Multiples scale by the table's ratio; buffs Fribbels applies
   at the maximum level get the difference injected. Silver Wolf and Welt also switch locked major traces off.
   **Still full strength, with a `levels-not-modelled` warning naming what is below:** Acheron, Castorice and
   Jing Yuan at any level below maximum, every ability a kit does not list (Hyacine's Skill, Ultimate and

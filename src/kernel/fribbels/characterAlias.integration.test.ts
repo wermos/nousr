@@ -182,11 +182,11 @@ describe.each([
 
 // Below the maximum (data/levels/8007..8010.json, local fork 2026-12-11): each id reads its own table, so the kernel is told to drop the
 // member's own trace nodes (Fribbels' ids are per character: 8007208.., never 8008208..). Locked here: B3 and S8..S10 (S8 needs B3, S9
-// needs S8, S10 needs S9; nothing needs S10), Skill Lv9 of 10. Worked numbers from the tables (= Fribbels' trace tree): Remembrance S10
+// needs S8, S10 needs S9; nothing needs S10), Skill Lv9 of 10. The Remembrance kit follows both (no warning), the Elation kit B3 only. Worked numbers from the tables (= Fribbels' trace tree): Remembrance S10
 // CRIT DMG 10.7%, S8 ATK 6%, S9 HP 8%; Elation S8 CRIT DMG 8%, S9 CRIT Rate 5.3%, S10 ATK 8%.
 describe.each([
-  { caelus: '8007', stelle: '8008', key: 'rmc', lc: '22006', drops: { CD: 0.107 }, warned: 'skill level 9 of 10; major trace B3 locked' },
-  { caelus: '8009', stelle: '8010', key: 'emc', lc: '24006', drops: { CD: 0.08, CR: 0.053 }, warned: 'skill level 9 of 10' },
+  { caelus: '8007', stelle: '8008', key: 'rmc', lc: '22006', drops: { CD: 0.107 }, warned: [] },
+  { caelus: '8009', stelle: '8010', key: 'emc', lc: '24006', drops: { CD: 0.08, CR: 0.053 }, warned: ['skill level 9 of 10'] },
 ])('a Trailblazer $caelus / $stelle below the maximum', ({ caelus, stelle, key, lc, drops, warned }) => {
   const below = { base: 'max' as const, abilities: { skill: 9 }, traces: { major: [true, true, false], minor: { locked: [8, 9, 10] } } }
   const plan = (id: string, levels: MemberFile['levels']) => {
@@ -202,7 +202,7 @@ describe.each([
       expect(unit.characterId).toBe(id)
       expect(unit.deactivatedTraces).toEqual([`${id}208`, `${id}209`, `${id}210`])
       const warnings = p.warnings.filter((w) => w.code === 'levels-not-modelled')
-      expect(warnings.map((w) => w.message.split('.')[0])).toEqual([warned])
+      expect(warnings.map((w) => w.message.split('.')[0])).toEqual(warned)
       const full = plan(id, 'max')
       expect(full.setup.members[0]!.kernel.unit.deactivatedTraces).toBeUndefined()
       expect(full.warnings.filter((w) => w.code.startsWith('levels-'))).toEqual([])
