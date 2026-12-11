@@ -1,7 +1,8 @@
 // Writes the committed level tables (DESIGN.md K20): per character, the numbers behind ability levels
 // and traces, read from the game data in .gamedata/ (fetch.mjs). Numbers and ids only, no game text.
 //
-//   node tools/gamedata/level-tables.mjs                  the v1 roster -> data/levels/
+//   node tools/gamedata/level-tables.mjs                  the v1 roster -> data/levels/ (with --data .gamedata-merged: the roster
+//                                                         has characters only the merged tables hold, e.g. Archer 1015)
 //   node tools/gamedata/level-tables.mjs --all            every character and buffed version
 //   node tools/gamedata/level-tables.mjs 1415 1006:1      just these (id, or id:ability_version)
 //   options: --out <dir> (default data/levels), --data <dir> (default .gamedata)
@@ -32,6 +33,9 @@ export const ROSTER = [
   // The Trailblazers, Caelus and Stelle each (local fork 2026-12-11): a table carries the character's own skill and trace ids, so the
   // alias (data/character-aliases.json) does not share tables; each pair's tables are the same apart from the ids.
   [8007, 0], [8008, 0], [8009, 0], [8010, 0],
+  // kit-levels-7 (local fork, 2026-12-11): Herta, Sparkle (buffed), and Archer, Robin, Phainon, which only the merged tables have
+  // (.gamedata-merged): the roster run then needs `--data .gamedata-merged` (it rebuilds every other roster file byte for byte too).
+  [1013, 0], [1306, 1], [1015, 0], [1309, 0], [1408, 0],
 ]
 
 // The tree's anchor slot says which ability a node levels. Basic/Skill/Ult/Talent are the 4 leveled

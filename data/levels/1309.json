@@ -1,0 +1,134 @@
+{
+  "format": "nousr-level-table",
+  "version": 1,
+  "game_version": "4.7",
+  "game_data_commit": "957e082a26122ad5a9f41d7b7746a363c7fcef25",
+  "character": "1309",
+  "ability_version": 0,
+  "abilities": {
+    "basic": {
+      "point": 1309001,
+      "tree_max_level": 6,
+      "eidolon_levels": [
+        { "eidolon": 5, "levels": 1 }
+      ],
+      "skills": {
+        "130901": {
+          "levels": [
+            [0.5],
+            [0.6],
+            [0.7],
+            [0.8],
+            [0.9],
+            [1],
+            [1.1],
+            [1.2],
+            [1.3],
+            [1.4]
+          ]
+        }
+      }
+    },
+    "skill": {
+      "point": 1309002,
+      "tree_max_level": 10,
+      "eidolon_levels": [
+        { "eidolon": 3, "levels": 2 }
+      ],
+      "skills": {
+        "130902": {
+          "levels": [
+            [0.25, 3],
+            [0.275, 3],
+            [0.3, 3],
+            [0.325, 3],
+            [0.35, 3],
+            [0.375, 3],
+            [0.40625, 3],
+            [0.4375, 3],
+            [0.46875, 3],
+            [0.5, 3],
+            [0.525, 3],
+            [0.55, 3],
+            [0.575, 3],
+            [0.6, 3],
+            [0.625, 3]
+          ]
+        }
+      }
+    },
+    "ult": {
+      "point": 1309003,
+      "tree_max_level": 10,
+      "eidolon_levels": [
+        { "eidolon": 3, "levels": 2 }
+      ],
+      "skills": {
+        "130903": {
+          "levels": [
+            [0.152, 90, 50, 0.72, 1, 1.5],
+            [0.1596, 90, 65, 0.768, 1, 1.5],
+            [0.1672, 90, 80, 0.816, 1, 1.5],
+            [0.1748, 90, 95, 0.864, 1, 1.5],
+            [0.1824, 90, 110, 0.912, 1, 1.5],
+            [0.19, 90, 125, 0.96, 1, 1.5],
+            [0.1995, 90, 143.75, 1.02, 1, 1.5],
+            [0.209, 90, 162.5, 1.08, 1, 1.5],
+            [0.2185, 90, 181.25, 1.14, 1, 1.5],
+            [0.228, 90, 200, 1.2, 1, 1.5],
+            [0.2356, 90, 215, 1.248, 1, 1.5],
+            [0.2432, 90, 230, 1.296, 1, 1.5],
+            [0.2508, 90, 245, 1.344, 1, 1.5],
+            [0.2584, 90, 260, 1.392, 1, 1.5],
+            [0.266, 90, 275, 1.44, 1, 1.5]
+          ]
+        }
+      }
+    },
+    "talent": {
+      "point": 1309004,
+      "tree_max_level": 10,
+      "eidolon_levels": [
+        { "eidolon": 5, "levels": 2 }
+      ],
+      "skills": {
+        "130904": {
+          "levels": [
+            [0.05, 2],
+            [0.065, 2],
+            [0.08, 2],
+            [0.095, 2],
+            [0.11, 2],
+            [0.125, 2],
+            [0.14375, 2],
+            [0.1625, 2],
+            [0.18125, 2],
+            [0.2, 2],
+            [0.215, 2],
+            [0.23, 2],
+            [0.245, 2],
+            [0.26, 2],
+            [0.275, 2]
+          ]
+        }
+      }
+    }
+  },
+  "major_traces": [
+    { "key": "B1", "point": 1309101, "requires": [] },
+    { "key": "B2", "point": 1309102, "requires": [] },
+    { "key": "B3", "point": 1309103, "requires": [] }
+  ],
+  "minor_traces": [
+    { "key": "S1", "point": 1309201, "requires": [], "stat": "AttackAddedRatio", "value": 0.04 },
+    { "key": "S2", "point": 1309202, "requires": [1309101], "stat": "HPAddedRatio", "value": 0.04 },
+    { "key": "S3", "point": 1309203, "requires": [1309202], "stat": "AttackAddedRatio", "value": 0.04 },
+    { "key": "S4", "point": 1309204, "requires": [1309201], "stat": "SpeedDelta", "value": 2 },
+    { "key": "S5", "point": 1309205, "requires": [1309102], "stat": "AttackAddedRatio", "value": 0.06 },
+    { "key": "S6", "point": 1309206, "requires": [1309205], "stat": "HPAddedRatio", "value": 0.06 },
+    { "key": "S7", "point": 1309207, "requires": [1309201], "stat": "AttackAddedRatio", "value": 0.06 },
+    { "key": "S8", "point": 1309208, "requires": [1309103], "stat": "SpeedDelta", "value": 3 },
+    { "key": "S9", "point": 1309209, "requires": [1309208], "stat": "HPAddedRatio", "value": 0.08 },
+    { "key": "S10", "point": 1309210, "requires": [1309208], "stat": "AttackAddedRatio", "value": 0.08 }
+  ]
+}

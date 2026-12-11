@@ -8,9 +8,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * Sparkle, buffed version 1 (game id 1306, ability_version 1, Fribbels id 1306b1), from the 4.7.0 in-game text
  * (`node tools/gamedata/kit-text.mjs 1306 --version 1`) and Fribbels' `SparkleB1.ts`
  * (vendor/hsr-optimizer/src/lib/conditionals/character/1300/SparkleB1.ts). Harmony, Quantum, 110 energy. Ability levels and
- * the three major traces follow the member's levels (K15, K15a). The level table `data/levels/1306_v1.json` is not committed yet
- * (`node tools/gamedata/level-tables.mjs 1306:1`, plus [1306, 1] in the generator's ROSTER and in src/levels/levelTables.test.ts);
- * until it is, a run has no levels for her and she runs at the maximum for her eidolon.
+ * the three major traces follow the member's levels (K15, K15a), from the level table `data/levels/1306_v1.json` (committed local
+ * fork 2026-12-11; before it, a run had no levels for her and she ran at the maximum with no warning).
  *
  * Abilities
  * - Basic ATK (Monodrama): +20 energy, +1 Skill Point, 100% ATK Quantum to one enemy (110% at E3), toughness 30. The Almanac trace

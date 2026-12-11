@@ -1,0 +1,134 @@
+{
+  "format": "nousr-level-table",
+  "version": 1,
+  "game_version": "4.7",
+  "game_data_commit": "957e082a26122ad5a9f41d7b7746a363c7fcef25",
+  "character": "1306",
+  "ability_version": 1,
+  "abilities": {
+    "basic": {
+      "point": 11306001,
+      "tree_max_level": 6,
+      "eidolon_levels": [
+        { "eidolon": 3, "levels": 1 }
+      ],
+      "skills": {
+        "1130601": {
+          "levels": [
+            [0.5],
+            [0.6],
+            [0.7],
+            [0.8],
+            [0.9],
+            [1],
+            [1.1],
+            [1.2],
+            [1.3],
+            [1.4]
+          ]
+        }
+      }
+    },
+    "skill": {
+      "point": 11306002,
+      "tree_max_level": 10,
+      "eidolon_levels": [
+        { "eidolon": 3, "levels": 2 }
+      ],
+      "skills": {
+        "1130602": {
+          "levels": [
+            [0.12, 0.27, 2, 0.5],
+            [0.132, 0.288, 2, 0.5],
+            [0.144, 0.306, 2, 0.5],
+            [0.156, 0.324, 2, 0.5],
+            [0.168, 0.342, 2, 0.5],
+            [0.18, 0.36, 2, 0.5],
+            [0.195, 0.3825, 2, 0.5],
+            [0.21, 0.405, 2, 0.5],
+            [0.225, 0.4275, 2, 0.5],
+            [0.24, 0.45, 2, 0.5],
+            [0.252, 0.468, 2, 0.5],
+            [0.264, 0.486, 2, 0.5],
+            [0.276, 0.504, 2, 0.5],
+            [0.288, 0.522, 2, 0.5],
+            [0.3, 0.54, 2, 0.5]
+          ]
+        }
+      }
+    },
+    "ult": {
+      "point": 11306003,
+      "tree_max_level": 10,
+      "eidolon_levels": [
+        { "eidolon": 5, "levels": 2 }
+      ],
+      "skills": {
+        "1130603": {
+          "levels": [
+            [2, 6, 0.036, 3, 10],
+            [2, 6, 0.038399998, 3, 10],
+            [2, 6, 0.0408, 3, 10],
+            [2, 6, 0.0432, 3, 10],
+            [2, 6, 0.0456, 3, 10],
+            [2, 6, 0.048, 3, 10],
+            [2, 6, 0.051, 3, 10],
+            [2, 6, 0.054, 3, 10],
+            [2, 6, 0.057, 3, 10],
+            [2, 6, 0.06, 3, 10],
+            [2, 6, 0.0624, 3, 10],
+            [2, 6, 0.0648, 3, 10],
+            [2, 6, 0.0672, 3, 10],
+            [2, 6, 0.0696, 3, 10],
+            [2, 6, 0.072, 3, 10]
+          ]
+        }
+      }
+    },
+    "talent": {
+      "point": 11306004,
+      "tree_max_level": 10,
+      "eidolon_levels": [
+        { "eidolon": 5, "levels": 2 }
+      ],
+      "skills": {
+        "1130604": {
+          "levels": [
+            [2, 0.02, 2, 3],
+            [2, 0.022, 2, 3],
+            [2, 0.024, 2, 3],
+            [2, 0.026, 2, 3],
+            [2, 0.027999999, 2, 3],
+            [2, 0.03, 2, 3],
+            [2, 0.0325, 2, 3],
+            [2, 0.035, 2, 3],
+            [2, 0.0375, 2, 3],
+            [2, 0.04, 2, 3],
+            [2, 0.042, 2, 3],
+            [2, 0.044, 2, 3],
+            [2, 0.046, 2, 3],
+            [2, 0.048, 2, 3],
+            [2, 0.05, 2, 3]
+          ]
+        }
+      }
+    }
+  },
+  "major_traces": [
+    { "key": "B1", "point": 11306101, "requires": [] },
+    { "key": "B2", "point": 11306102, "requires": [] },
+    { "key": "B3", "point": 11306103, "requires": [] }
+  ],
+  "minor_traces": [
+    { "key": "S1", "point": 11306201, "requires": [], "stat": "HPAddedRatio", "value": 0.04 },
+    { "key": "S2", "point": 11306202, "requires": [11306101], "stat": "CriticalDamageBase", "value": 0.053 },
+    { "key": "S3", "point": 11306203, "requires": [11306202], "stat": "HPAddedRatio", "value": 0.04 },
+    { "key": "S4", "point": 11306204, "requires": [11306201], "stat": "StatusResistanceBase", "value": 0.04 },
+    { "key": "S5", "point": 11306205, "requires": [11306102], "stat": "HPAddedRatio", "value": 0.06 },
+    { "key": "S6", "point": 11306206, "requires": [11306205], "stat": "CriticalDamageBase", "value": 0.08 },
+    { "key": "S7", "point": 11306207, "requires": [11306201], "stat": "HPAddedRatio", "value": 0.06 },
+    { "key": "S8", "point": 11306208, "requires": [11306103], "stat": "StatusResistanceBase", "value": 0.06 },
+    { "key": "S9", "point": 11306209, "requires": [11306208], "stat": "CriticalDamageBase", "value": 0.107 },
+    { "key": "S10", "point": 11306210, "requires": [11306208], "stat": "HPAddedRatio", "value": 0.08 }
+  ]
+}
