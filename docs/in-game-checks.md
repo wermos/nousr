@@ -1397,7 +1397,7 @@ advance to the front (`SetActionDelay 0`), again after each Dream; A6 counts Rem
 10. **A4 on her own Ultimate (EV-10).** The +5 comes after the 240 are paid: 10 x (1 + ERR) energy right after the Ultimate, not
     5 x (1 + ERR). Check: her energy right after the Ultimate.
 
-## Pela (1106) and Resolution Shines As Pearls of Sweat (local fork, 2026-12-11, branch kit-pela; `src/kits/pela.ts`; checks PE-C1 to PE-C5)
+## Pela (1106) and Resolution Shines As Pearls of Sweat (local fork, 2026-12-11, branch kit-pela; `src/kits/pela.ts`; checks PE-C1 to PE-C6)
 
 1. **Energy Regeneration Rate on her extra energy (PE-C1).** The Talent's 10 energy and E1's 5 (`ModifySPNew`, no fixed-energy flag) are
    read as scaled by Energy Regeneration Rate, as Silver Wolf's and Gallagher's. Check: with an ERR Rope, an attack on a debuffed enemy
@@ -1415,6 +1415,10 @@ advance to the front (`SetActionDelay 0`), again after each Dream; A6 counts Rem
    enemy removed by a wave sweep or a phase change. Check: Pela's energy when a boss phase change removes its adds.
 6. **Not modelled: the Skill's dispel (design question PE-D1).** The engine holds no enemy buff it knows to be dispellable, so the Skill
    removes nothing, Wipe Out (B3) and E2 never fire, and the first Skill on a stage run warns `stage-not-modelled`.
+7. **The light cone on the Technique's hit (PE-C6; review-fixes 2026-12-11, framework review PE #15).** Whether the light cone's
+   `OnBeforeHit` fires for her Technique's Maze hit at battle entry is not in the data (it depends on whether the light cone's modifier is
+   on her before the stage ability's hit). Built: it fires (the hit Ensnares its enemy, priced with `targetEnsnared` on). Check: Pela
+   wearing Resolution Shines As Pearls of Sweat in front, Technique used, enter battle: does the hit enemy show Ensnare before anyone acts?
 
 ## Saber (1014) and A Thankless Coronation (local fork, 2026-12-11; checks SB-1 to SB-5, SB-E6; `src/kits/saber.ts`)
 

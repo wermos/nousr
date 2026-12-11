@@ -443,6 +443,19 @@ describe('Luocha: E2', () => {
     expect(battle.party.shieldOf('b', E2_SHIELD_KEY)).toBe(0)
   })
 
+  it('the threshold is strict (`ByCompareHPRatio Less 0.5`): at exactly 50% HP a Shield, no heal boost; at 49.99% the boost (framework review LU #21)', () => {
+    const { battle, act, healed } = setup({ eidolon: 2 })
+    battle.timeline.modifiers.apply({ id: AUTO_COOLDOWN_MODIFIER, target: 'lc', source: 'lc' })
+    hurt(battle, 'a', HP / 2)
+    act.skill!.use('a')
+    expect(amounts(healed, 'a')).toEqual([expect.closeTo(3120, 6)])
+    expect(battle.party.shieldOf('a', E2_SHIELD_KEY)).toBeCloseTo(780, 9)
+    hurt(battle, 'b', HP / 2 + 1)
+    act.skill!.use('b')
+    expect(amounts(healed, 'b')).toEqual([expect.closeTo(2600 * 1.5, 6)])
+    expect(battle.party.shieldOf('b', E2_SHIELD_KEY)).toBe(0)
+  })
+
   it('below E2 neither', () => {
     const { battle, act, healed } = setup({ eidolon: 1 })
     battle.timeline.modifiers.apply({ id: AUTO_COOLDOWN_MODIFIER, target: 'lc', source: 'lc' })

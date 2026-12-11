@@ -38,7 +38,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *     with the attacker on TeamLight -> `HealHP` on the attacker. Per enemy per attack (ability use): the kit heals after each ally action
  *     (`actionUsed`) that attacked, once per enemy that held Besotted when it was hit, times the chance it was hit (`hitChance`, expected
  *     value) and the chance it held Besotted. Amount: Fribbels' `TALENT_HEAL` (flat x (1 + Outgoing Healing)). The attacking ally is the
- *     action's actor (a memosprite heals itself); a summon or battle event (no HP) gets nothing. Break DMG and flat amounts are not attacks.
+ *     entity that dealt the hit (`ParamEntity`): the memosprite an attack names (`AttackSpec.dealtBy`: the Trailblazer (Remembrance)'s
+ *     Ultimate is Mem's attack, priced as hers; framework review GA #13), else the action's actor (a memosprite acting heals itself); a
+ *     summon or battle event (no HP) gets nothing. Break DMG and flat amounts are not attacks.
  * - Technique (Artisan Elixir): with his technique on (K31), at battle entry, wave 1 only (`ByCompareWaveCount Equal 1` and
  *   `ByIsMazeSkillAffectCurrentWave`): Besotted on all enemies for 2 turns and 50% ATK Fire to each enemy (AttackType Maze, no Toughness in
  *   the config), dealt by `Battle.techniqueAttack` after every battle-start effect. Fribbels has no Technique hit: priced per 100% ATK on his
@@ -170,34 +172,43 @@ export const Gallagher: Kit = {
     })
 
     // ---------------------------------------------------------------- Talent: heals for attacking Besotted enemies
-    /** Per action in progress (serial): each Besotted enemy an attack of it hit, with the chance it held Besotted then. */
-    const besottedHits = new Map<number, Map<UnitId, number>>()
+    /**
+     * Per action in progress (serial) and attacking entity (the attack's `dealtBy` memosprite, or '' for the action's actor): each Besotted
+     * enemy its attacks hit, with the chance it held Besotted then.
+     */
+    const besottedHits = new Map<number, Map<UnitId, Map<UnitId, number>>>()
     timeline.bus.on('damageDealt', (hit) => {
       const serial = battle.actionSerialInProgress
       // Break DMG and flat amounts are not attacks; an attack outside any action (a Technique hit) is not counted (header).
       if (serial === undefined || hit.kind !== undefined || hit.ability === 'BREAK' || !(hit.chance > 0)) return
       const presence = battle.presence(hit.enemy, BESOTTED_MODIFIER)
       if (!(presence > 0)) return
-      const seen = besottedHits.get(serial) ?? new Map<UnitId, number>()
+      const byDealer = besottedHits.get(serial) ?? new Map<UnitId, Map<UnitId, number>>()
+      const dealer = battle.attackInProgress?.dealtBy ?? ''
+      const seen = byDealer.get(dealer) ?? new Map<UnitId, number>()
       seen.set(hit.enemy, Math.max(seen.get(hit.enemy) ?? 0, presence))
-      besottedHits.set(serial, seen)
+      byDealer.set(dealer, seen)
+      besottedHits.set(serial, byDealer)
     })
     timeline.bus.on('actionUsed', (action) => {
-      const seen = besottedHits.get(action.serial)
-      if (seen === undefined) return
+      const byDealer = besottedHits.get(action.serial)
+      if (byDealer === undefined) return
       besottedHits.delete(action.serial)
       if (!alive()) return
-      // Expected number of Besotted enemies this ability attacked (each: chance hit x chance Besotted).
-      let count = 0
-      for (const [enemy, presence] of seen) count += (action.hitChance[enemy] ?? 0) * presence
-      if (!(count > 0)) return
-      const heal = battle.healAmount(me, 'TALENT_HEAL') * talentHealRatio
-      // Bottoms Up: Nectar Blitz on a Besotted enemy heals every ally instead of the attacker alone.
-      const everyone = bottomsUp && action.actor === me && action.action === NECTAR_BLITZ
-      const targets = everyone ? alliesOnField() : [action.actor]
-      for (const unit of targets) {
-        if (!party.has(unit) || party.get(unit).downed) continue
-        party.heal(unit, heal * count, me)
+      for (const [dealer, seen] of byDealer) {
+        // Expected number of Besotted enemies this entity's attacks hit (each: chance hit x chance Besotted).
+        let count = 0
+        for (const [enemy, presence] of seen) count += (action.hitChance[enemy] ?? 0) * presence
+        if (!(count > 0)) continue
+        const heal = battle.healAmount(me, 'TALENT_HEAL') * talentHealRatio
+        const attacker = dealer === '' ? action.actor : dealer
+        // Bottoms Up: Nectar Blitz on a Besotted enemy heals every ally instead of the attacker alone.
+        const everyone = bottomsUp && attacker === me && action.action === NECTAR_BLITZ
+        const targets = everyone ? alliesOnField() : [attacker]
+        for (const unit of targets) {
+          if (!party.has(unit) || party.get(unit).downed) continue
+          party.heal(unit, heal * count, me)
+        }
       }
     })
 

@@ -418,6 +418,16 @@ describe('Pela: traces, E6', () => {
     expect(e5.pelaDealt('BASIC').map((d) => d.scaling)).toEqual([1.1])
   })
 
+  it('E6 on an enemy that holds a debuff only by chance (50% from elsewhere): the Additional hit only in the debuffed state, 0.4 x 0.5', () => {
+    const t = setup({ eidolon: 6 })
+    t.battle.applyDebuff({ id: 'other.half', target: t.ids[0]!, source: 'ally', chance: 0.5 })
+    t.use('basic')
+    const e6 = t.pelaDealt('BASIC').slice(1)
+    expect(e6.map((d) => d.scaling)).toEqual([expect.closeTo(0.2, 12)])
+    // Priced in the debuffed state only (the fake kernel's hit 1 exists there): 0.5 x 400.
+    expect(e6[0]!.damage).toBeCloseTo(200, 9)
+  })
+
   it('E6 on a Skill at E6 (E4 Ice RES lands first): the Skill always gets its Additional hit', () => {
     const t = setup({ eidolon: 6 })
     t.use('skill')
