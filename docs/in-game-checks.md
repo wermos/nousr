@@ -321,6 +321,16 @@ is marked `IN-GAME CHECK` in `src/kits/trailblazerElation.ts` or `src/equipment/
    needs her to hold Certified Banger before the Skill's own 20 (the 20 is granted after the damage); Aha, Sic 'Em!'s 2 come first.
    Check: with no Certified Banger and no pending Sic 'Em, her Skill shows no Elation number.
 
+## Tomorrow, Together (22007, Herta's Store) (local fork, 2026-12-12)
+
+Decoded from the ability config (`Equip42.json` `Ability22007`, datamine 957e082); marked `IN-GAME CHECK` in
+`src/equipment/tomorrowTogether.ts`.
+
+1. **The team Elation's "1 turn" is each holder's own turn** (the Sub modifier has `LifeTime` 1 and no `LifeStepMoment`). Check: the
+   wearer uses her Ultimate; on a teammate's buff list, the light cone's Elation icon should stay until that teammate's own turn ends,
+   not the wearer's next turn.
+2. **Not modelled:** two wearers on one team (the config's `ReplaceByCaster` keeps one per caster; NouSR keeps one in all).
+
 ## Stages (local fork, 2026-12-04)
 
 Real stage runs (`enemies.stage`, DESIGN.md "Stages"). Each is implemented one way and marked `IN-GAME CHECK` in the code.
