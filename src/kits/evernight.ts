@@ -54,7 +54,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   `ByAvatarBaseType Memory`, AliveOnly, memosprites excluded).
  * - E1: ally memosprites' DMG x1.5 / 1.3 / 1.25 / 1.2 by 1 / 2 / 3 / 4+ enemies (Fribbels' `e1FinalDmg`, by the request's enemy count).
  *   E2: CRIT DMG +40% for both (`e2CdBuff`), +2 to every Memoria gain, +2 Darkest Riddle Charges per Ultimate. E4: ally memosprites'
- *   Weakness Break Efficiency +25% (`e4Buffs`), Evey +25% more (injected on Evey's hits). E6: all allies' RES PEN +20% (`e6ResPen`);
+ *   Weakness Break Efficiency +25%, Evey +25% more (data: `StanceBreakAddedRatio` 0.25 on every ally servant, 0.5 on Evey): Fribbels'
+ *   `e4Buffs` gives the memosprite entity 0.25 as her own and 0.25 as a teammate's (both run for her), so Evey's hits carry 0.5 through
+ *   the hit's own Break Efficiency (`HitResult.breakEfficiency`, framework review EV #26); her own hits none. E6: all allies' RES PEN +20% (`e6ResPen`);
  *   after a Dream, 30% of the Memoria it consumed comes back (rounded down: UNVERIFIED rounding, the config's operator is unnamed).
  *
  * Memoria per action (E0, every trace): Basic ATK +3 (A2's cost +2, A4 +1); Skill +7 (A2 +2, A4 +1, its 10% cost +2, +2), +19 in
@@ -159,7 +161,6 @@ const A2_CRIT_DMG = 0.15
 /** Talent CRIT DMG at the maximum level for E0 (Lv10); E5 Lv12 0.66. */
 const TALENT_CRIT_DMG = { e0: 0.6, e5: 0.66 }
 const E2_CRIT_DMG = 0.4
-const E4_EVEY_BREAK_EFFICIENCY = 0.25
 /** A6 by the number of Remembrance characters (0, 1, 2, 3, 4+): PointB3 [0.05, 0.15, 0.5, 0.65]. */
 const A6_CRIT_DMG = [0, 0.05, 0.15, 0.5, 0.65] as const
 
@@ -497,9 +498,6 @@ export const Evernight: Kit = {
             ...(riddle ? levelBuff('VULNERABILITY', delta.ultVuln, 'team', 'Evernight Darkest Riddle vulnerability') : []),
             ...(eveyOn ? levelBuff('DMG_PERCENT', delta.memoTalentDmg, 'selfAndMemosprite', 'Evey Solitude, Drifting DMG') : []),
             ...a6Fix('selfAndMemosprite'),
-            ...(e >= 4 && dealer === 'evey'
-              ? [{ stat: 'BREAK_EFFICIENCY' as const, value: E4_EVEY_BREAK_EFFICIENCY, target: 'selfAndMemosprite' as const, label: 'Evernight E4 (Evey)' }]
-              : []),
           ],
         }
       },

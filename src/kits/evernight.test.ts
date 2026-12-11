@@ -576,13 +576,13 @@ describe('eidolons', () => {
     expect(t6.q('memoria')).toBe(Math.floor(0.3 * held) + 2 + 4)
   })
 
-  it('E4: Evey\'s hits get its extra 25% Break Efficiency, hers do not', () => {
+  it('E4: Fribbels\' e4Buffs switch, no Break Efficiency injected (Evey\'s 0.5 is the memosprite entity\'s own, EV #26)', () => {
     const t = setup({ eidolon: 4 })
     use(t, EV, 'basic')
-    expect(inj(lastOwn(t)).some((b) => b.stat === 'BREAK_EFFICIENCY')).toBe(false)
     use(t, EV, 'skill')
     stepUntil(t, EVEY)
-    expect(inj(lastOwn(t))).toContainEqual({ stat: 'BREAK_EFFICIENCY', value: 0.25, target: 'selfAndMemosprite', label: 'Evernight E4 (Evey)' })
+    expect(lastOwn(t).attacker.characterConditionals).toMatchObject({ e4Buffs: true })
+    expect(t.requests.some((r) => inj(r).some((b) => b.stat === 'BREAK_EFFICIENCY'))).toBe(false)
   })
 })
 

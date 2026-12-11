@@ -347,6 +347,13 @@ export interface HitResult {
    * and buffs, which never crit.
    */
   crit?: { rate: number, dmg: number }
+  /**
+   * The Weakness Break Efficiency (fraction) of the entity that deals this hit (local fork 2026-12-11, framework review EV #26):
+   * Fribbels' action- plus hit-level `BREAK_EFFICIENCY_BOOST` of the hit's `sourceEntityIndex`, so a memosprite's hit (Evey, Mem,
+   * Netherwing, Ica, ...) carries the memosprite's own and the primary's hits the primary's. Set for hits priced by Fribbels' Crit,
+   * Additional, HealTally and Elation functions; left out otherwise, and then the runner reads `stats.breakEfficiency` (K7).
+   */
+  breakEfficiency?: number
 }
 
 export interface DamageResult {

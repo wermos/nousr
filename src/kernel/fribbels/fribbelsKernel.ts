@@ -154,7 +154,8 @@ export class FribbelsKernel implements ScenarioKernel {
 
     const elationProbe: ElationProbe = new Map()
     const critProbe: CritProbe = new Map()
-    const { x, actionDamage, context, extra } = withElationProbe(elationProbe, critProbe, () => simulate(
+    const breakProbe: BreakProbe = new Map()
+    const { x, actionDamage, context, extra } = withElationProbe(elationProbe, critProbe, breakProbe, () => simulate(
       form, request.build, request.injectedBuffs, request.extraHits, request.attacker.characterId, [request.attacker, ...request.teammates],
     ))
 
@@ -195,12 +196,14 @@ export class FribbelsKernel implements ScenarioKernel {
         const scaling = hitScaling(hit, elationProbe)
         const output = hitOutput(hit)
         const crit = output === undefined ? critProbe.get(hit) : undefined
+        const breakEfficiency = breakProbe.get(hit)
         list.push({
           damage: x.getHitRegisterValue(hit.registerIndex),
           ...(output !== undefined && { output }),
           ...(scaling !== undefined && { scaling }),
           ...(isElationDamage(hit) && { elation: true as const }),
           ...(crit !== undefined && { crit }),
+          ...(breakEfficiency !== undefined && { breakEfficiency }),
         })
       }
     }
@@ -208,7 +211,14 @@ export class FribbelsKernel implements ScenarioKernel {
       hits[EXTRA_ABILITY] = extra.hits.map((hit) => {
         const scaling = hitScaling(hit, elationProbe)
         const crit = hit.outputTag === OutputTag.DAMAGE ? critProbe.get(hit) : undefined
-        return { damage: x.getHitRegisterValue(hit.registerIndex), ...(scaling !== undefined && { scaling }), ...(isElationDamage(hit) && { elation: true as const }), ...(crit !== undefined && { crit }) }
+        const breakEfficiency = breakProbe.get(hit)
+        return {
+          damage: x.getHitRegisterValue(hit.registerIndex),
+          ...(scaling !== undefined && { scaling }),
+          ...(isElationDamage(hit) && { elation: true as const }),
+          ...(crit !== undefined && { crit }),
+          ...(breakEfficiency !== undefined && { breakEfficiency }),
+        }
       })
       damage[EXTRA_ABILITY] = hits[EXTRA_ABILITY].reduce((sum, hit) => sum + hit.damage, 0)
     }
@@ -294,7 +304,7 @@ type ElationProbe = Map<Hit, number>
  * while that hit is being priced: the Crit damage function's `apply` is wrapped for the duration of one synchronous simulation and
  * restored in `finally`, as `withExtraHits` and `withTraceOverrides` do. It only reads; no number changes.
  */
-function withElationProbe<T>(probe: ElationProbe, crits: CritProbe, run: () => T): T {
+function withElationProbe<T>(probe: ElationProbe, crits: CritProbe, breaks: BreakProbe, run: () => T): T {
   // The damage functions whose price has a crit multiplier (damageCalculator.ts: `getCritMultiplier` in Crit, HealTally and Elation,
   // `getAdditionalCritMultiplier` in Additional). The same wrap records each hit's CRIT Rate and CRIT DMG (`HitResult.crit`).
   const wrapped = [DamageFunctionType.Crit, DamageFunctionType.Additional, DamageFunctionType.HealTally, DamageFunctionType.Elation]
@@ -306,6 +316,9 @@ function withElationProbe<T>(probe: ElationProbe, crits: CritProbe, run: () => T
         probe.set(hit, x.getValue(StatKey.ELATION, hitIndex, hit.scalingEntityIndex ?? hit.sourceEntityIndex ?? 0))
       }
       crits.set(hit, critOf(x, hit, hitIndex, type))
+      // The hit's Weakness Break Efficiency: action plus hit level of its SOURCE entity, so a memosprite's hit reads the memosprite's
+      // own (Fribbels' TargetTag.Memosprite buffs; framework review EV #26). Read here because the container is reused per action.
+      breaks.set(hit, x.getValue(StatKey.BREAK_EFFICIENCY_BOOST, hitIndex, hit.sourceEntityIndex ?? 0))
       return original(x, action, hitIndex, context)
     }
   }
@@ -318,6 +331,9 @@ function withElationProbe<T>(probe: ElationProbe, crits: CritProbe, run: () => T
 
 /** Per hit that can crit, the CRIT Rate and CRIT DMG Fribbels priced it with (`HitResult.crit`). */
 type CritProbe = Map<Hit, { rate: number, dmg: number }>
+
+/** Per hit priced by a probed damage function, the Weakness Break Efficiency of its source entity (`HitResult.breakEfficiency`). */
+type BreakProbe = Map<Hit, number>
 
 /**
  * A hit's CRIT Rate (capped at 1) and CRIT DMG exactly as Fribbels reads them while pricing it (damageCalculator.ts

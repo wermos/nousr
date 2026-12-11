@@ -2055,8 +2055,8 @@ export class Battle {
     const booked = [...ids, ...[...multiples.keys(), ...toughness.keys()].filter((e, i, all) => !ids.includes(e) && all.indexOf(e) === i)]
     for (const enemy of booked) {
       const byHit = multiples.get(enemy)
-      const base = toughness.get(enemy)
-      if (byHit === undefined && base === undefined) continue
+      const byPartHit = toughness.get(enemy)
+      if (byHit === undefined && byPartHit === undefined) continue
       // The kernel's state for this enemy as it is when the attack lands: a hit that breaks the enemy is
       // priced as against an enemy that is not yet broken, like every other hit of the same attack.
       const { result } = priced(enemy)
@@ -2086,9 +2086,23 @@ export class Battle {
         const elationHit = [...byHit.keys()].some((i) => hits[i]?.elation === true)
         this.recordDamage(attacker, enemy, spec.ability, scaling, damage, 1 - missChance(enemy), undefined, elation, elationHit)
       }
-      if (base !== undefined && base > 0) {
-        // Weakness Break Efficiency raises what the attack removes (K7). Toughness vulnerability is not modelled.
-        const removed = base * (1 + (result.stats.breakEfficiency ?? 0))
+      // Weakness Break Efficiency raises what the attack removes (K7), each part's by the Break Efficiency of the entity dealing its kernel
+      // hit (`HitResult.breakEfficiency`: a memosprite's own for its hits, framework review EV #26), else the attacker's (`stats`).
+      // Toughness vulnerability is not modelled.
+      // Summed per Break Efficiency in the parts' order, so an attack whose hits share one value removes exactly base x (1 + it).
+      let base = 0
+      let removed = 0
+      if (byPartHit !== undefined) {
+        const own = this.hitsOfOrUndefined(spec.ability, result)
+        const byFactor = new Map<number, number>()
+        for (const [hit, amount] of byPartHit) {
+          base += amount
+          const factor = 1 + (own?.[hit]?.breakEfficiency ?? result.stats.breakEfficiency ?? 0)
+          byFactor.set(factor, (byFactor.get(factor) ?? 0) + amount)
+        }
+        for (const [factor, amount] of byFactor) removed += amount * factor
+      }
+      if (base > 0) {
         const layers = this.enemies.has(enemy) ? this.enemies.toughnessLayersLeft(enemy) : 0
         const broke = this.enemies.reduceToughness(enemy, removed)
         // Every layer emptied before the last is its own countdown and Break DMG (with carry-over one attack can empty several).
@@ -2103,15 +2117,17 @@ export class Battle {
   }
 
   /**
-   * Per enemy, the base toughness (internal units, before Weakness Break Efficiency) the attack's parts remove.
+   * Per enemy, the base toughness (internal units, before Weakness Break Efficiency) each part removes, with the part's kernel hit
+   * (`HitPart.hit`), in the parts' order.
    * A part removes toughness only from an enemy weak to the attacker's element, unless it ignores weakness;
    * with `weaknesses: 'all'` every element is a weakness (S5). A Weakness applied at a chance (`weaknessChance`, an implant)
    * removes that share of the part's toughness. An enemy no part touches has no entry.
    */
-  private toughnessByEnemy(attacker: Member, parts: readonly HitPart[], bounceHits?: ReadonlyMap<HitPart, ReadonlyMap<UnitId, number>>): Map<UnitId, number> {
-    const out = new Map<UnitId, number>()
+  private toughnessByEnemy(attacker: Member, parts: readonly HitPart[], bounceHits?: ReadonlyMap<HitPart, ReadonlyMap<UnitId, number>>): Map<UnitId, Array<[number, number]>> {
+    const out = new Map<UnitId, Array<[number, number]>>()
     const ids = this.enemies.ids
     let ignores = false
+    let hit = 0
     const add = (enemy: UnitId, amount: number | undefined) => {
       if (amount === undefined) return
       if (!(amount >= 0)) throw new Error(`${attacker.key} has a part with negative toughness ${amount}`)
@@ -2119,10 +2135,13 @@ export class Battle {
       // An applied Weakness (an implant) counts at the chance it is there (`weaknessChance`).
       const weak = ignores ? 1 : this.weaknessChance(enemy, attacker.kit.element)
       if (weak === 0) return
-      out.set(enemy, (out.get(enemy) ?? 0) + amount * weak)
+      let list = out.get(enemy)
+      if (list === undefined) out.set(enemy, (list = []))
+      list.push([hit, amount * weak])
     }
     for (const part of parts) {
       ignores = part.ignoresWeakness === true
+      hit = part.hit
       switch (part.shape) {
         case 'single':
           add(this.onFieldOrPrimary(part.target ?? this.primary), part.toughness)
@@ -2913,6 +2932,11 @@ export class Battle {
     }
   }
 
+  /** The kernel's hits for `ability`, or undefined when it has none (a part's toughness then reads the attacker's `stats`). */
+  private hitsOfOrUndefined(ability: string, result: DamageResult): readonly HitResult[] | undefined {
+    return result.hits[ability]
+  }
+
   private hitsOf(attacker: Member, ability: string, result: DamageResult): HitResult[] {
     const hits = result.hits[ability]
     if (hits === undefined) {
@@ -3106,7 +3130,15 @@ function mixResults(parts: ReadonlyArray<readonly [DamageResult, number]>): Dama
       const rate = mean((r) => r.hits[ability]?.[i]?.crit?.rate)
       const dmg = mean((r) => r.hits[ability]?.[i]?.crit?.dmg)
       const crit = rate !== undefined && dmg !== undefined ? { rate, dmg } : undefined
-      return { damage: d, ...(output !== undefined && { output }), ...(scaling !== undefined && { scaling }), ...(elation && { elation: true as const }), ...(crit && { crit }) }
+      const breakEfficiency = mean((r) => r.hits[ability]?.[i]?.breakEfficiency)
+      return {
+        damage: d,
+        ...(output !== undefined && { output }),
+        ...(scaling !== undefined && { scaling }),
+        ...(elation && { elation: true as const }),
+        ...(crit && { crit }),
+        ...(breakEfficiency !== undefined && { breakEfficiency }),
+      }
     })
   }
   const stats = { ...parts[0]![0].stats }

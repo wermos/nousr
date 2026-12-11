@@ -1307,6 +1307,24 @@ Two engine additions for Cerydra (1412, `src/kits/cerydra.ts`; IN-GAME CHECKs CE
 - **Tests.** `src/battle/allyImprisonment.test.ts` ("ally Crowd Control"), the kits' tests (Lynx, Luocha, Gallagher, Evernight),
   `src/battle/globalPassives.test.ts` (the result's counts).
 
+## A hit's Weakness Break Efficiency is its dealer's (local fork, 2026-12-11; framework review EV #26)
+
+- **Why.** The runner multiplied an attack's toughness by 1 + the kernel's `stats.breakEfficiency`, which is the PRIMARY entity's
+  (Fribbels' entity 0). A memosprite's own Break Efficiency (Evernight E4: `StanceBreakAddedRatio` 0.25 on every ally servant, 0.5 on
+  Evey; Fribbels `TargetTag.Memosprite`) never reached its hits; the Evernight kit injected 0.25 on Evey's hits as a stopgap (0.25 of
+  0.5) and a teammate's memosprite got nothing.
+- **What.** The kernel reports each priced hit's Break Efficiency: Fribbels' action- plus hit-level `BREAK_EFFICIENCY_BOOST` of the
+  hit's `sourceEntityIndex`, read while the hit is priced (`HitResult.breakEfficiency`). `Battle.attack` multiplies each part's toughness
+  by 1 + its kernel hit's value, falling back to `stats.breakEfficiency` for a hit without one (fake kernels, unprobed damage functions).
+  Parts are summed per value in order, so an attack whose hits share one value removes exactly base x (1 + it) as before. Debuff-state
+  mixes take the weighted mean. The Evernight injection is gone.
+- **Memosprite kits checked** (Fribbels' memosprite entities: Aglaea, Castorice, Cyrene, Evernight, Hyacine, Robin Summeretto, Trailblazer
+  (Remembrance)): only Evernight has a memosprite-only Break Efficiency buff; team-wide ones (Ruan Mei's Overtone) reach both entities,
+  so no framework scenario moved (49 byte-identical). A hit-level Break Efficiency buff (Feixiao's Ultimate, not ported) now reaches
+  its hits too.
+- **Tests.** `src/kernel/fribbels/memospriteBreakEfficiency.integration.test.ts`, `src/battle/toughness.test.ts` ("each part by its
+  kernel hit's own Break Efficiency"), `src/kits/evernight.test.ts` (E4).
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an
