@@ -136,9 +136,12 @@ Consequence of S6 to keep in mind: with an enemy profile, effects that trigger o
 - **Ability and trace levels (K15, K15a, K18): read from the scan and followed by 12 of the 14 kits; the rest warn.**
   Built 2026-11-16. A member's `levels` (scan by default with an account, else max) reaches `Member.levels`
   and the kits (`LevelView`, `src/levels`); locked minor traces go to Fribbels through its trace override;
-  the result echoes the levels. Level-aware kits (their `levelsModelled` lists what they follow): Cyrene,
+  the result echoes the levels. The scan's ability levels are read as base levels and the eidolon's bonus is added (reading
+  SCAN-BASE, local fork 2026-12-11, `src/levels/resolve.ts`: the user's export has E6 characters at Skill 1 and nobody above the
+  tree's maximum; the K18 proposal had read them as totals); a scenario's `levels` object stays in totals. Level-aware kits (their `levelsModelled` lists what they follow): Cyrene,
   Hyacine, Tribbie, Silver Wolf, Welt, Dan Heng PT, Robin Summeretto, The Herta (Basic ATK only), Anaxa,
-  Sunday, Fu Xuan (Basic, Ultimate, Talent only). Multiples scale by the table's ratio; buffs Fribbels applies
+  Sunday, Fu Xuan (Basic, Ultimate, Talent only), Trailblazer (Remembrance) (every ability, A2 / A4 / A6, and the scan's special
+  trace Unfinished Epilogue through `LevelView.special`; local fork 2026-12-11). Multiples scale by the table's ratio; buffs Fribbels applies
   at the maximum level get the difference injected. Silver Wolf and Welt also switch locked major traces off.
   **Still full strength, with a `levels-not-modelled` warning naming what is below:** Acheron, Castorice and
   Jing Yuan at any level below maximum, every ability a kit does not list (Hyacine's Skill, Ultimate and
@@ -1211,6 +1214,34 @@ Two engine additions for Cerydra (1412, `src/kits/cerydra.ts`; IN-GAME CHECKs CE
   SB-E6 (docs/in-game-checks.md). Light cone A Thankless Coronation (23045): `src/equipment/aThanklessCoronation.ts`.
 - **Tests.** `src/battle/party.test.ts` ("energyOverflow"), `src/kits/saber.test.ts`, `src/equipment/aThanklessCoronation.test.ts`,
   `src/kernel/fribbels/saber.integration.test.ts`, the sweep team `saber_sparkle_robin_hyacine`.
+
+## Character aliases: Caelus runs as Stelle (local fork, 2026-12-10; the user's rule)
+
+- **Why.** The user (2026-12-10): Caelus, the male Trailblazer, needs no code of his own; he runs as Stelle internally and is named
+  as the account has him. The game keeps one id per Trailblazer and Path: Caelus 8001 / 8003 / 8005 / 8007 / 8009, Stelle 8002 /
+  8004 / 8006 / 8008 / 8010; the kits exist for 8008 (Remembrance) and 8010 (Elation).
+- **Data, not code (B2 / B3).** `tools/gamedata/character-aliases.mjs` pairs the ids from AvatarConfig (`AvatarVOTag` playerboy<N> /
+  playergirl<N>) and compares, once both ids and the PlayerBoy / PlayerGirl names are written as one token: AvatarConfig,
+  AvatarPromotionConfig, AvatarSkillConfig (every skill the character or its trace tree names, per level), AvatarSkillTreeConfig,
+  AvatarRankConfig, the memosprite's AvatarServantConfig / AvatarServantSkillConfig rows, AvatarConfigEnhanced, AvatarExRankConfig,
+  the character config, its ElationConfig and every ability and modifier it loads. Text hashes compare by their English text (listed,
+  not blocking); an animation's normalised time (`WaitAnimState`, moving ranges: time on screen, not action value) is listed, not
+  blocking; paths and icons are skipped. It writes `data/character-aliases.json` (`--check` like the other generators); only a pair
+  with `same: true` is an alias. At 957e082: 8007 -> 8008 (one Basic ATK animation time, 0.464 vs 0.459) and 8009 -> 8010 are the
+  same; 8001 / 8003 / 8005 differ in their ability configs (and SkillComboValueDelta) and are not aliases.
+- **What follows the alias** (`src/kits/characterAliases.ts`, `kitCharacter`): the kit (`kitFor`), the kit-options schema and the
+  standard build. **What keeps the member's own id:** the account entry (eidolon, ability and trace levels, light cone, relics),
+  the kernel unit (Fribbels has both ids with one conditionals function and equal data, its trace ids being each id's own), the
+  equipment that names wearers (Fly Into a Pink Tomorrow, the memosprite lists and Cyrene's Chrysos heirs list both ids), and the
+  result's `character`. Level tables are not aliased: a table holds the character's own skill and trace ids, which go to Fribbels
+  as the unit's locked traces, so a Caelus member needs its own generated table; a test keeps the two ids' tables in step. A team
+  may not field both ids of one pair. Tables for 8007 to 8010 exist (2026-12-11; each pair's the same apart from the ids): a
+  Trailblazer below the maximum locks their own minor traces; the Elation kit follows B1..B3, the Remembrance kit no major trace,
+  neither kit an ability level (`levels-not-modelled` warns).
+- **Tests.** `src/kits/characterAliases.test.ts` (the committed file, the lookups, kit options, the account entry, the one-Trailblazer
+  rule, the loader's refusals), `src/kits/characterAliases.generator.test.ts` (the generator on a made-up datamine: what blocks, what
+  is listed, `--check`), `src/kernel/fribbels/characterAlias.integration.test.ts` (Fribbels' data per pair; 8007 and 8009 teams
+  from an account give the same battle as 8008 / 8010, the kernel sees the Caelus id, the result names him; a standard build).
 
 ## Enemy profiles
 

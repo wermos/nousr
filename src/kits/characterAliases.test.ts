@@ -140,6 +140,23 @@ describe('a scenario member "8007"', () => {
     expect(() => parseScenario({ ...file(['8007']), teams: [{ ...file(['8007']).teams[0]!, members: [{ key: 'm0', character: '8007' }, { key: 'm1', character: '8007' }] }] }))
       .toThrow(/character 8007 is in the team more than once/)
   })
+
+  it("checks its levels against its own table (data/levels/8007.json), not Stelle's", () => {
+    const withLevels = (character: string, levels: unknown): ScenarioFile => {
+      const f = file([character])
+      return { ...f, teams: [{ ...f.teams[0]!, members: [{ key: 'm0', character, levels } as ScenarioFile['teams'][number]['members'][number]] }] }
+    }
+    let problems: string[] = []
+    try {
+      parseScenario(withLevels('8007', { base: 'max', abilities: { elation: 5 } }))
+    } catch (error) {
+      problems = (error as ScenarioError).problems
+    }
+    expect(problems).toEqual([expect.stringMatching(/levels\.abilities\.elation: character 8007 has no elation ability$/)])
+    const [m] = parseScenario(withLevels('8007', { base: 'max', traces: { minor: { locked: [10] } } })).teams[0]!.members
+    expect(m!.levels).toMatchObject({ source: 'scenario', abilityVersion: 0 })
+    expect(m!.levels!.minorTraces).toEqual([true, true, true, true, true, true, true, true, true, false])
+  })
 })
 
 describe('loadCharacterAliases', () => {

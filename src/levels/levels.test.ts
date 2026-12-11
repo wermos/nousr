@@ -144,6 +144,41 @@ describe('the scan\'s levels reach the member', () => {
     expect(levels.scanMissing).toBeUndefined()
   })
 
+  // Reading SCAN-BASE: the scan holds base levels (the user's export: E6 characters at Skill 1, nobody above the tree's maximum); the
+  // member's levels are totals, the eidolon's bonus added. Cyrene: E3 adds Ultimate +2, Talent +2, Memosprite Skill +1; E5 adds Basic +1,
+  // Skill +2, Memosprite Talent +1.
+  it('adds the eidolon\'s bonus levels to the scan\'s base levels: a fully built E6 scan (6 / 10 / 10 / 10, 6 / 6) is at maximum', () => {
+    const e6 = (skills: object, memosprite: object) => plan(scenario([cyreneMember()], scan([cyreneScan({ eidolon: 6, skills, memosprite, traces: traces() })])), kitsOf(standIn(CYRENE)))
+    const full = e6({ basic: 6, skill: 10, ult: 10, talent: 10 }, { skill: 6, talent: 6 })
+    expect(full.resolved.teams[0]!.members[0]!.levels!.abilities).toEqual({ basic: 7, skill: 12, ult: 12, talent: 12, memo_skill: 7, memo_talent: 7 })
+    expect(full.levels[0]!.abilities).toEqual(full.levels[0]!.maxAbilities)
+    expect(full.setup.members[0]!.levels!.below('skill')).toBe(false)
+    // Base 1 everywhere at E6: 2 / 3 / 3 / 3, memosprite 2 / 2.
+    const low = e6({ basic: 1, skill: 1, ult: 1, talent: 1 }, { skill: 1, talent: 1 })
+    expect(low.resolved.teams[0]!.members[0]!.levels!.abilities).toEqual({ basic: 2, skill: 3, ult: 3, talent: 3, memo_skill: 2, memo_talent: 2 })
+    // E3 only: Ultimate, Talent and the Memosprite Skill get their bonus, the rest stay at the base level.
+    const e3 = plan(scenario([cyreneMember()], scan([cyreneScan({ eidolon: 3 })])), kitsOf(standIn(CYRENE)))
+    expect(e3.resolved.teams[0]!.members[0]!.levels!.abilities).toEqual({ basic: 1, skill: 10, ult: 3, talent: 12, memo_skill: 7, memo_talent: 1 })
+    // A base level does not depend on the eidolon: overriding the scan's E3 with E0 drops the bonus.
+    const e0 = plan(scenario([cyreneMember({ eidolon: 0 })], scan([cyreneScan({ eidolon: 3 })])), kitsOf(standIn(CYRENE)))
+    expect(e0.resolved.teams[0]!.members[0]!.levels!.abilities).toEqual({ basic: 1, skill: 10, ult: 1, talent: 10, memo_skill: 6, memo_talent: 1 })
+  })
+
+  it("the scan's special trace flag reaches the view; absent, \"max\" or no scan: unlocked", () => {
+    const withFlag = (special: boolean) => plan(scenario([cyreneMember()], scan([cyreneScan({ traces: { ...traces(), special } })])), kitsOf(standIn(CYRENE)))
+    expect(withFlag(false).resolved.teams[0]!.members[0]!.levels!.special).toBe(false)
+    expect(withFlag(false).setup.members[0]!.levels!.special()).toBe(false)
+    expect(withFlag(true).setup.members[0]!.levels!.special()).toBe(true)
+    const absent = plan(scenario([cyreneMember()], scan([cyreneScan()])), kitsOf(standIn(CYRENE)))
+    expect(absent.resolved.teams[0]!.members[0]!.levels!.special).toBeUndefined()
+    expect(absent.setup.members[0]!.levels!.special()).toBe(true)
+    const max = plan(scenario([cyreneMember({ levels: 'max' })], scan([cyreneScan({ traces: { ...traces(), special: false } })])), kitsOf(standIn(CYRENE)))
+    expect(max.setup.members[0]!.levels!.special()).toBe(true)
+    // A levels object on top of the scan keeps the scan's flag.
+    const over = plan(scenario([cyreneMember({ levels: { abilities: { basic: 6 } } })], scan([cyreneScan({ traces: { ...traces(), special: false } })])), kitsOf(standIn(CYRENE)))
+    expect(over.setup.members[0]!.levels!.special()).toBe(false)
+  })
+
   it('gives the kernel unit exactly the locked minor traces, by PointID, and the kit the view', () => {
     const { units, setup } = (() => {
       const p = plan(scenario([cyreneMember()], scan([cyreneScan()])), kitsOf(standIn(CYRENE)))
@@ -273,11 +308,9 @@ describe('illegal levels are reported together, naming the legal range', () => {
     expect(problemsOf(noAccount('scan')).join('\n')).toContain('needs an account')
   })
 
-  it('a stale scan (levels above what an eidolon override allows) is an error with the way out', () => {
-    const stale = scan([cyreneScan({ eidolon: 3, skills: { basic: 1, skill: 10, ult: 12, talent: 12 }, memosprite: { skill: 7, talent: 1 } })])
-    expect(problemsOf(scenario([cyreneMember({ eidolon: 0 })], stale)).join('\n')).toMatch(/goes from 1 up to 10.*Set "eidolon" to match the scan, or "levels": "max"/)
-    // The same scan with its own eidolon is fine.
-    expect(problemsOf(scenario([cyreneMember()], stale))).toEqual([])
+  it('a scan level above the trace tree\'s maximum cannot be a base level: an error with the way out (reading SCAN-BASE)', () => {
+    const bad = scan([cyreneScan({ eidolon: 3, skills: { basic: 1, skill: 10, ult: 12, talent: 12 }, memosprite: { skill: 7, talent: 1 } })])
+    expect(problemsOf(scenario([cyreneMember()], bad)).join('\n')).toMatch(/goes from 1 up to 12.*read as base levels.*"levels": "max"/)
   })
 
   it('a scan that breaks the prerequisite rule (a mapping the loader would otherwise trust blindly)', () => {

@@ -925,6 +925,9 @@ light cone's +100% covers Mem's half of the Enhanced Basic ATK too (Fribbels giv
     hit's `SPHitRatio 1` x SPBase 30); Mem's half also carries `SPHitRatio 1`, read as 0 (its ability belongs to Mem's Talent skill, which
     has no SPBase). Check: with Epic and Mem on the field, note her energy, use the Enhanced Basic ATK (no kill, nobody is hit, no other
     energy source), note it again: +30 x (1 + ERR) = NouSR's reading, +60 x (1 + ERR) = Mem's hit gives her energy too.
+16. **The scan's special trace (RMC-SP; local fork, 2026-12-11).** NouSR reads the account scan's `traces.special` as Unfinished Epilogue
+    (her only `PointSpecial` point, 8008501): locked, she gains no Epic and never uses the Enhanced Basic ATK. Check: on an account
+    whose trace screen shows Unfinished Epilogue locked, the export's `special` is false (and true once it is unlocked).
 
 ## Death risk (local fork, 2026-12-06; framework ledger 68; `nousr run --death-risk`, src/battle/deathRisk.ts)
 
@@ -1461,6 +1464,13 @@ advance to the front (`SetActionDelay 0`), again after each Dream; A6 counts Rem
    end, so a Skill on another ally every turn gains Punchline every other turn. Check: the Punchline count after 3 Skills in a row.
 8. **GMJ-1.** God's Moment of Joy's advance compares the wearer's Elation at battle entry with the battle-start buffs on (Aeon Aha's A6
    Elation +120% at 125 SPD included). Check: an Aeon Aha at 125 SPD or more whose Elation is below 40% before A6's +120%: advanced at battle start or not.
+
+## The scan's ability levels are base levels (local fork, 2026-12-11; reading SCAN-BASE, src/levels/resolve.ts)
+
+1. **Base or total (SCAN-BASE).** Built: the account scan's `skills` and `memosprite` levels are base levels, and NouSR adds the bonus
+   the eidolon gives (E3 / E5: +1 or +2) to get the in-game level. Why: in the user's 2026-12-10 export no character is above its trace
+   tree's maximum, and E6 characters show Skill 1 (a total of 1 is impossible at E6). Check: one E3+ character whose Skill is not at
+   its maximum: the trace screen's Skill level (with the bonus) against the export's `skills.skill`. Base: they differ by the bonus.
 
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 

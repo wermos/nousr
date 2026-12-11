@@ -19,8 +19,9 @@ import { repoPath } from '../paths'
  *   minor-trace ids are the character's own: 8007201.. for 8007), equipment that names wearers (Fly Into a Pink Tomorrow, Cyrene's
  *   Chrysos heirs and the memosprite lists already list both ids), and the result's `character`.
  * - Level tables are not aliased: a table carries the character's own skill and trace point ids (`lockedMinorPoints` sends them to
- *   Fribbels as the unit's deactivated traces), so a Caelus member needs its own generated table (`level-tables.mjs <id>`); the
- *   alias test checks that an aliased pair has tables for both ids or for neither.
+ *   Fribbels as the unit's deactivated traces), so a Caelus member needs its own generated table (`level-tables.mjs <id>`; 8007 to
+ *   8010 all have one); the alias test checks that an aliased pair has tables for both ids or for neither, and the level-table test
+ *   that a pair's tables are the same apart from the ids.
  * A team may not field both ids of a pair (the game has one Trailblazer; the loader refuses it).
  */
 

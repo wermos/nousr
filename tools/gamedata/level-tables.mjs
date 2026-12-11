@@ -29,6 +29,9 @@ export const ROSTER = [
   [1413, 0], // Evernight (local fork)
   [1106, 0], // Pela (local fork, 2026-12-11, kit-pela)
   [1511, 0], // Aeon Aha (kit-aha, local fork)
+  // The Trailblazers, Caelus and Stelle each (local fork 2026-12-11): a table carries the character's own skill and trace ids, so the
+  // alias (data/character-aliases.json) does not share tables; each pair's tables are the same apart from the ids.
+  [8007, 0], [8008, 0], [8009, 0], [8010, 0],
 ]
 
 // The tree's anchor slot says which ability a node levels. Basic/Skill/Ult/Talent are the 4 leveled

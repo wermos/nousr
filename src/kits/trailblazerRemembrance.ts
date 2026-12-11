@@ -1,6 +1,7 @@
 import type { Battle, HitPart, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
 import type { InjectedBuff } from '../kernel/types'
+import { type AbilityKey, levelBuff, levelsOf, type LevelView } from '../levels/levels'
 import type { Kit, KitInstance, TeammateState } from './kit'
 
 /**
@@ -13,8 +14,18 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * 160 energy, ability version 0. Fribbels: `vendor/hsr-optimizer/src/lib/conditionals/character/8000/TrailblazerRemembrance.ts`.
  * All traces are taken as unlocked (the project's max-traces rule; Fribbels does the same) and every ability is at the level the
  * eidolon gives (Fribbels' `SKILL_TALENT_MEMO_TALENT_3_ULT_BASIC_MEMO_SKILL_5`, the same eidolons as the text): Skill, Talent Lv12 and
- * the Memosprite Talent Lv7 from E3; Ultimate Lv12, Basic ATK Lv7 and the Memosprite Skill Lv7 from E5. No level table exists for her,
- * so lower ability levels are not followed (a run warns, K15).
+ * the Memosprite Talent Lv7 from E3; Ultimate Lv12, Basic ATK Lv7 and the Memosprite Skill Lv7 from E5.
+ * Levels (local fork 2026-12-11; data/levels/8008.json, and 8007.json for Caelus): the kit follows every ability level and A2 / A4 / A6
+ * (`levelsModelled`), and the special trace (the scan's `special`). Below an ability's maximum, its numbers come from the member's own
+ * table row (`trailblazerRemembranceLevelled`): Basic ATK 100% and the Enhanced Basic ATK's 120% per part (Basic ATK row, param 0), the
+ * Skill's heal on Mem 60% (Skill, 0), the Ultimate's 240% (Ultimate, 0), Mem's Max HP 80% + 640 (Talent, 1 and 3), Baddies! Trouble!
+ * 36% x 4 + 90% (Memosprite Skill 1800701, 0 and 2), Mem's Support 28% (1800707, 0), Friends! Together! 12% + 24% (Memosprite Talent
+ * 1800703, 0 and 1) (numbers at the trace tree's maximum). The other parameters of those rows (Charges, turns, the 100% advance, Mem's
+ * SPD 130, energy per Charge) are the same at every level. Fribbels applies Mem's Support and the team CRIT DMG at the maximum level
+ * itself, so below it the difference is injected (`supportLevelBuff`, `teamCdLevelBuff`). Traces: B1 = A2 Rhapsode's Scepter (point
+ * 8008101, ascension 2, [30%, 40%]), B2 = A4 Petite Parable (8008102, ascension 4, [5%]), B3 = A6 Magnets and Long Chains (8008103,
+ * ascension 6, [100, 10, 2%, 20%]); the special trace Unfinished Epilogue is point 8008501 (`PointSpecial1`, [2], not in any level
+ * table): locked, she gains no Epic, so the Enhanced Basic ATK never comes. Locked minor traces: the kernel drops their stats.
  *
  * Abilities (numbers at E6; the E0 values are in `trailblazerRemembranceScalings`)
  * - Basic ATK (Leave It to Me!): +20 energy, +1 Skill Point, 110% ATK Ice to one enemy, toughness 30.
@@ -41,7 +52,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *     3 turns; +10 energy for her. The ally is the kit option `support_target` (default: the first other member in party order; the
  *     user plays it on Archer). In game the player picks the target at each cast (config `FriendSelect`), while its timing is forced
  *     (it comes the moment Charge reaches 100%); NouSR keeps one target for the run, so it can land on a turn with no Skill Points
- *     (framework review RMC-R4, a policy question, open).
+ *     (framework review RMC-R4, a policy question, open). The cast declares its target (`Battle.targetAlly(mem, target)`, first in
+ *     the action: the config's Skill11 is `UseType SelectEntity` / `TargetType FriendSelect`, an ability on one ally, which equipment
+ *     listening to `OnBeforeSkillUse` sees, e.g. Victory In a Blink worn by her).
  *   - Mem's Support: each DMG instance the holder deals adds True DMG of 30% of it (A6: +2% per 10 Max Energy above 100, at most
  *     +20%; E4: +6% for a holder with 0 Max Energy). Fribbels' teammate `memsSupport` / `energyTrueDmgValue` / `e4TrueDmgBoost`
  *     (TRUE_DMG_MODIFIER). The A6 bonus is the kit's, injected as TRUE_DMG: `min(floor((Max Energy - 100) / 10) x 2%, 20%)` in the
@@ -108,12 +121,15 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   wave-2 hit of 1,428 on Hoolay (their build); the account's own number at battle start.
  * - E4's +3% before Lemme! Help You! is wiped by its reset (config order: the listener runs before the skill's own tasks).
  * - RMC-E4M: E4 counts Mem's own actions (Mem as an ally with 0 Max Energy; above). RMC-EB: the Enhanced Basic ATK gives +30, not +60.
+ * - RMC-SP: the scan's `traces.special` is Unfinished Epilogue (her only `PointSpecial` point, 8008501; true on the user's fully built
+ *   8008). Locked: no Epic and no Enhanced Basic ATK.
  *
  * NOT MODELLED:
  * - The Enhanced Basic ATK's "dispel all Crowd Control debuffs on Mem" and the Skill's dispel (allies carry no debuffs here).
  * - Lemme! Help You! on Mem itself, or on a memosprite (the option names party members only).
  * - E2's trigger by "insert abilities" of memosprites that are not actions in this engine.
- * - Ability levels below the maximum (no level table for her).
+ * - The team CRIT DMG's injected difference below the Memosprite Talent's maximum is plain CRIT DMG, where Fribbels books its own as
+ *   unconvertible too (only a CRIT DMG conversion would see it), and for her own hits it uses `memCritDmg`, not Fribbels' live Mem.
  * - A target chosen per cast for Lemme! Help You! (the option is one member for the run; review RMC-R4).
  */
 
@@ -185,6 +201,39 @@ export function trailblazerRemembranceScalings(eidolon: number) {
   }
 }
 
+/** Mem's skill rows (servant 18007, shared by Caelus and Stelle): Baddies! Trouble!, Lemme! Help You!, Friends! Together!. */
+const MEM_SKILL_ID = '1800701'
+const MEM_SUPPORT_ID = '1800707'
+const MEM_TALENT_ID = '1800703'
+
+/**
+ * The ability numbers at the member's own levels (K15a, local fork 2026-12-11): an ability below its maximum takes the level table's
+ * row at the member's level (data/levels/<her id>.json; her rows are her own id's, 8008xx or Caelus' 8007xx); at the maximum it is
+ * `trailblazerRemembranceScalings(eidolon)`, the same numbers (the tests check the table against them), so a member at the maximum runs
+ * exactly as before. `delta`: what Fribbels' two level-dependent buffs, which it applies at the eidolon's maximum level itself, are off
+ * by: Mem's Support True DMG (`memsSupport`, trueDmgScaling) and the team CRIT DMG (`teamCdBuff`: share x Mem's CRIT DMG + flat). All 0
+ * at the maximum.
+ */
+export function trailblazerRemembranceLevelled(eidolon: number, lv: LevelView) {
+  const top = trailblazerRemembranceScalings(eidolon)
+  const own = (n: string) => `${lv.table?.character ?? TRAILBLAZER_REMEMBRANCE_ID}${n}`
+  const at = (key: AbilityKey, skill: string, param: number, max: number) => (lv.below(key) ? lv.value(key, skill, param) : max)
+  const trueDmg = at('memo_skill', MEM_SUPPORT_ID, 0, top.trueDmg)
+  const teamCd = { pct: at('memo_talent', MEM_TALENT_ID, 0, top.teamCd.pct), flat: at('memo_talent', MEM_TALENT_ID, 1, top.teamCd.flat) }
+  return {
+    basic: at('basic', own('01'), 0, top.basic),
+    enhanced: at('basic', own('08'), 0, top.enhanced),
+    skillHeal: at('skill', own('02'), 0, top.skillHeal),
+    ult: at('ult', own('03'), 0, top.ult),
+    memHp: { pct: at('talent', own('04'), 1, top.memHp.pct), flat: at('talent', own('04'), 3, top.memHp.flat) },
+    bounce: at('memo_skill', MEM_SKILL_ID, 0, top.bounce),
+    memAoe: at('memo_skill', MEM_SKILL_ID, 2, top.memAoe),
+    trueDmg,
+    teamCd,
+    delta: { trueDmg: trueDmg - top.trueDmg, teamCdPct: teamCd.pct - top.teamCd.pct, teamCdFlat: teamCd.flat - top.teamCd.flat },
+  }
+}
+
 export interface TrailblazerRemembranceOptions {
   /** The member Mem gives "Mem's Support" to with Lemme! Help You!. Left out: the first other member in party order. */
   supportTarget?: string
@@ -198,13 +247,17 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
     maxEnergy: MAX_ENERGY,
     // Fribbels has no buffed version: only the original kit (K13).
     abilityVersions: [0],
+    levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent', 'memo_skill', 'memo_talent'], majorTraces: [1, 2, 3] },
 
     create(battle: Battle, self: Member): KitInstance {
       const { timeline, party } = battle
       const me = self.key
       const e = self.eidolon
-      const s = trailblazerRemembranceScalings(e)
+      const lv = levelsOf(self)
+      const s = trailblazerRemembranceLevelled(e, lv)
       const mem = memId(me)
+      /** A2 Rhapsode's Scepter (B1), A4 Petite Parable (B2), A6 Magnets and Long Chains (B3); the special trace Unfinished Epilogue. */
+      const traces = { a2: lv.major(1), a4: lv.major(2), a6: lv.major(3), epilogue: lv.special() }
       const modifiers = timeline.modifiers
 
       if (options.supportTarget !== undefined && !battle.members.some((m) => m.key === options.supportTarget)) {
@@ -274,7 +327,7 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
         addCharge(SUMMON_CHARGE)
         if (!firstSummonDone) {
           firstSummonDone = true
-          addCharge(FIRST_SUMMON_CHARGE)
+          if (traces.a2) addCharge(FIRST_SUMMON_CHARGE)
         }
       }
 
@@ -298,7 +351,7 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
 
       const baddiesTrouble = () => {
         battle.performAction(mem, 'baddies_trouble', 'skill', () => {
-          addCharge(PARABLE_CHARGE)
+          if (traces.a4) addCharge(PARABLE_CHARGE)
           const parts: HitPart[] = [
             { shape: 'bounce', scaling: s.bounce, hits: MEM_BOUNCES, hit: 0, toughness: TOUGHNESS_BOUNCE },
             { shape: 'aoe', scaling: s.memAoe, hit: 0, toughness: TOUGHNESS_MEM_AOE },
@@ -310,9 +363,12 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
 
       const lemmeHelpYou = () => {
         battle.performAction(mem, 'lemme_help_you', 'skill', () => {
+          const target = supportTarget()
+          // An ability aimed at one ally (Servant_PlayerBoyServant_30_Config Skill11: UseType SelectEntity, TargetType
+          // FriendSelect): declared first, as the game's OnBeforeSkillUse listeners see it (Victory In a Blink's MEquip_21050_Sub1).
+          battle.targetAlly(mem, target)
           charge = 0
           ready = false
-          const target = supportTarget()
           if (timeline.has(target)) timeline.advance(target, SUPPORT_ADVANCE)
           modifiers.apply({ id: SUPPORT_MODIFIER, target, source: me, duration: { turns: SUPPORT_TURNS, tick: 'turnEnd' } })
           party.gainEnergy(me, MEM_SKILL_ENERGY)
@@ -371,11 +427,28 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
        * holder's Max Energy in the party (0 for a character with no energy). Injected as TRUE_DMG, added to Fribbels' 30% (+ E4's 6%).
        */
       const a6Buff = (key: string, target: 'self' | 'team'): InjectedBuff[] => {
-        if (!holds(key)) return []
+        if (!traces.a6 || !holds(key)) return []
         const steps = Math.floor(Math.max(0, party.get(key).maxEnergy - A6.base) / A6.step + EPSILON)
         const value = Math.min(A6.max, steps * A6.per)
         return value > 0 ? [{ stat: 'TRUE_DMG', value, target, label: "Mem's Support: Magnets and Long Chains (A6)" }] : []
       }
+
+      /**
+       * K15a: Fribbels prices Mem's Support at the Memosprite Skill's maximum level for the eidolon (28%, E5 30%); below it, the difference
+       * to the member's level (Lemme! Help You!'s row, parameter 0) for the holder `key`. Nothing at the maximum.
+       */
+      const supportLevelBuff = (key: string, target: 'self' | 'team'): InjectedBuff[] =>
+        holds(key) ? levelBuff('TRUE_DMG', s.delta.trueDmg, target, "Mem's Support") : []
+
+      /**
+       * K15a: Fribbels gives the team CRIT DMG at the Memosprite Talent's maximum level (12% of Mem's CRIT DMG + 24%, E3 13.2% + 26.4%);
+       * below it, the difference: (share at the level - share at the maximum) x Mem's CRIT DMG + (flat at the level - flat at the
+       * maximum). Mem's CRIT DMG as `memCritDmg` (the teammate value Fribbels is told); for her own hits Fribbels reads Mem's live CRIT
+       * DMG itself, so the share's difference there uses the same reading. Fribbels also books the team buff as unconvertible CRIT DMG;
+       * the injected difference is plain CRIT DMG (it matters only for a CRIT DMG conversion). Nothing at the maximum.
+       */
+      const teamCdLevelBuff = (target: 'self' | 'team'): InjectedBuff[] =>
+        onField() && (s.delta.teamCdPct !== 0 || s.delta.teamCdFlat !== 0) ? levelBuff('CRIT_DMG', s.delta.teamCdPct * memCritDmg() + s.delta.teamCdFlat, target, 'Friends! Together!') : []
 
       /**
        * The Technique's hit at a wave it reaches. Config `MAvatar_PlayerBoy_30_Maze_Damage` (OnEnterBattle, behind
@@ -457,7 +530,7 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
                   dealtBy: mem,
                   parts: [{ shape: 'aoe', scaling: s.ult, hit: 0, toughness: TOUGHNESS_ULT }],
                 })
-                epic = Math.min(MAX_EPIC, epic + 1)
+                if (traces.epilogue) epic = Math.min(MAX_EPIC, epic + 1)
               }),
           },
         },
@@ -475,7 +548,7 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
         },
 
         attackerState: () => {
-          const fix = a6Buff(me, 'self')
+          const fix = [...a6Buff(me, 'self'), ...supportLevelBuff(me, 'self'), ...teamCdLevelBuff('self')]
           return {
             characterConditionals: {
               enhancedBasic: enhancing,
@@ -488,7 +561,7 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
         },
 
         teammateState: (attacker: Member): TeammateState => {
-          const fix = a6Buff(attacker.key, 'team')
+          const fix = [...a6Buff(attacker.key, 'team'), ...supportLevelBuff(attacker.key, 'team'), ...teamCdLevelBuff('team')]
           return {
             characterConditionals: {
               teamCdBuff: onField(),
@@ -501,7 +574,7 @@ export function makeTrailblazerRemembrance(options: TrailblazerRemembranceOption
 
         onBattleStart: ({ techniques }) => {
           // Rhapsode's Scepter: first wave only, which the battle start is (config `ByCompareWaveCount Equal 1`).
-          if (timeline.has(me)) timeline.advance(me, BATTLE_START_ADVANCE)
+          if (traces.a2 && timeline.has(me)) timeline.advance(me, BATTLE_START_ADVANCE)
           if (!techniques) return
           for (const enemy of battle.enemies.ids) if (timeline.has(enemy)) timeline.delay(enemy, TECHNIQUE_DELAY)
           // Its 100% ATK Ice hit on all enemies, after every battle-start effect (Archer's Charges are set by then).

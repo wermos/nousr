@@ -82,6 +82,12 @@ export interface MemberLevels {
   abilityVersion: number
   /** `'scan'` was asked for (or the default) but the scan has no levels for this character, so everything was set to maximum. */
   scanMissing?: boolean
+  /**
+   * The scan's `traces.special` flag (the character's special trace, PointSpecial1, which no level table holds): false = locked. Absent
+   * = unlocked (no scan, "max", or a scan without the flag). Only kits that have a special trace read it (`LevelView.special`); the
+   * scan also writes false for a character that has none.
+   */
+  special?: boolean
 }
 
 /** Everything at maximum for this eidolon. */
@@ -196,6 +202,11 @@ export class LevelView {
   /** Whether minor trace S`n` (1 to 10) is unlocked. */
   minor(n: number): boolean {
     return this.levels?.minorTraces[n - 1] ?? true
+  }
+
+  /** Whether the special trace (the scan's `traces.special`) is unlocked; true unless the scan says it is locked. */
+  special(): boolean {
+    return this.levels?.special ?? true
   }
 }
 
