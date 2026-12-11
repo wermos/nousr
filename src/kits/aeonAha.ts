@@ -50,15 +50,16 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - "The True Story of Aha", Elation Debt (151131): 25% of the HP an enemy loses to allies' DMG, capped at 10% of its Max HP, kept
  *   through phase transitions (MDF_PhaseKeepRatio 1). It is the enemy's DirtyHPRatio ("claims part of Max HP; any current HP within the
  *   claimed portion is lost immediately", glossary). Within a phase it never bites (the HP already lost is 4 times the claim). READING
- *   AA-DEBT (IN-GAME CHECK): at a phase change (a multi-phase enemy's next phase, `enemyPhaseChanged`; an Apocalyptic Shadow boss's
- *   refill, `enemyRevived`), whose previous phase lost all its HP, the new phase loses the cap, 10% of its Max HP, at once
- *   (`Enemies.loseHp`, not damage). Only while she is on the field. A Voracity-Corroded enemy (which uses the same DirtyHPRatio): NOT
- *   MODELLED, reported once.
+ *   AA-DEBT (IN-GAME CHECK): at a phase change (a multi-phase enemy's next phase, `enemyPhaseChanged`), whose previous phase lost all
+ *   its HP, the new phase loses the cap, 10% of its Max HP, at once (`Enemies.loseHp`, not damage). Only while she is on the field.
+ *   `enemyRevived` is a Voracity-Corroded enemy's revival (framework review AA #15), which uses the same DirtyHPRatio: NOT MODELLED,
+ *   reported once.
  *
  * Traces (major 1 to 3 in tree order)
  * - A2 A Prank on Aeons: above.
- * - A4 A Carnival in Whimsy: when she receives healing (`healed` with HP restored) or a Shield (`shieldGranted`) from a teammate (a
- *   source other than herself), +1 Wishpower, once until her next Ultimate.
+ * - A4 A Carnival in Whimsy: when she receives healing (`healed`, even at full HP: the data's `OnAfterBeingHeal` has no amount check,
+ *   framework review AA #18) or a Shield (`shieldGranted`) from a teammate (a source other than herself), +1 Wishpower, once until her
+ *   next Ultimate.
  * - A6 A Box of Everything: Elation +120% at SPD >= 125, +150% at >= 150 (Fribbels `traceSpdElation`, from its own SPD); at battle start
  *   her action advances 30%.
  *
@@ -89,6 +90,10 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - The other Elation kits' non-damage Innate Trace effects under Faces of Elation (above). E6's permanent 20% debt.
  * - Crowd Control on her (the Talent's "not controlled" check): allies are never Crowd Controlled in the expected-value run.
  * - MAvatar_Nihilux_10_Skill03_TeamBuff (an Elation DMG Merrymake modifier the file defines but no task adds).
+ * - True DMG a teammate's kernel price folds into an ordinary hit (Fribbels' TRUE_DMG_MODIFIER: Cyrene's Zone, Tribbie E1, the
+ *   Remembrance Trailblazer's Mem, Phainon, the Elation Trailblazer's Plot Armor hit) reaches the tally as non-True DMG, so her True DMG
+ *   is over by 0.2 x that True share (framework review AA #12; a fix needs the kernel's True share per hit). Only `dealFlatDamage`
+ *   'TRUE' is skipped.
  */
 
 const ULT_COST = 8
@@ -263,8 +268,8 @@ export const AeonAha: Kit = {
     })
 
     // ---------------------------------------------------------------- A4
-    timeline.bus.on('healed', ({ unit, amount, source }) => {
-      if (carnival && unit === me && source !== me && amount > 0 && a4Left > 0 && alive()) {
+    timeline.bus.on('healed', ({ unit, source }) => {
+      if (carnival && unit === me && source !== me && a4Left > 0 && alive()) {
         a4Left -= 1
         gainWish(1)
       }

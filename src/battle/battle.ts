@@ -2284,6 +2284,8 @@ export class Battle {
    * `attackResolved`, no action record, and its `damageDealt` carries `kind: 'DOT'` so that what reacts to an enemy being hit skips
    * it. It never crits (the kernel's DoT price has no CRIT). Inside an action its damage is credited to that action like any other
    * (K35); at an enemy's turn start (the usual case) it is unattributed. A defeated or unknown enemy takes nothing. Returns the damage.
+   * The kernel's landing factor (`HitResult.dotLanding`) is divided out, state by state (K22): the debuff that ticks has landed
+   * (framework review JQ #7; DESIGN.md "Damage over time on enemies").
    */
   dealDot(spec: { attacker: string, enemy: UnitId, scaling: number, hit?: number }): number {
     const attacker = this.member(spec.attacker)
@@ -2293,7 +2295,16 @@ export class Battle {
     }
     if (!this.enemies.has(spec.enemy) || spec.scaling === 0) return 0
     const index = spec.hit ?? 0
-    const damage = this.damagePerUnitScaling(attacker, 'DOT', index, this.abilityHits(attacker, 'DOT', spec.enemy)) * spec.scaling
+    let perUnit = 0
+    for (const world of this.kernelWorlds(attacker, spec.enemy)) {
+      const hits = this.hitsOf(attacker, 'DOT', world.result)
+      const landing = hits[index]?.dotLanding ?? 1
+      if (!(landing > 0 && landing <= 1)) {
+        throw new Error(`${spec.attacker}'s DOT hit ${index} has a landing factor of ${landing} from the kernel; it must be above 0 and at most 1`)
+      }
+      perUnit += world.weight * this.damagePerUnitScaling(attacker, 'DOT', index, hits) / landing
+    }
+    const damage = perUnit * spec.scaling
     this.recordDamage(attacker, spec.enemy, 'DOT', spec.scaling, damage, 1, 'DOT')
     return damage
   }

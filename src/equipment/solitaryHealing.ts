@@ -14,7 +14,8 @@ import type { LightConeModule } from './equipment'
  * The energy: data `OnListenCharacterDie` on an enemy whose killer is a valid unit that is not an enemy, and that holds a modifier with
  * the STAT_DOT flag from the wearer: the engine's `enemyDefeated` with a killer (a forced defeat, an enemy leaving, gives nothing) and a
  * modifier flagged `STAT_DOT` (`Modifier.flags`) whose source is the wearer on the enemy (its modifiers are still on it while the event runs). Whoever killed it.
- * IN-GAME CHECK: the energy is scaled by Energy Regeneration Rate (`ModifySPNew` without a fixed flag, as for the kits' trace energy).
+ * The energy is scaled by Energy Regeneration Rate: `ModifySPNew` with `AddValue`, whose fixed form is `FixedAddValue` (framework review
+ * JQ #16; JQ8 closed).
  */
 
 const DOT_BOOST_TURNS = 2

@@ -48,7 +48,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   summon). When Evernight or Evey uses an ability, that unit consumes 5% of its own current HP (`PointB1_Aura` on her,
  *   `PointB1_Servant` on Evey: OnBeforeSkillUse of the modifier's owner), and both get CRIT DMG +15% for 2 turns (`A2_MODIFIER`).
  * - A4 (Rouse the Flame, Lull the Light): battle start (first wave) +70 energy, +1 Memoria; when Evernight or any ally memosprite
- *   uses an ability (OnListenBeforeSkillUse of her or `ServantEntityList`), +5 energy and +1 Memoria for her.
+ *   uses an ability (OnListenBeforeSkillUse of her or `ServantEntityList`), +5 energy and +1 Memoria for her. Read from
+ *   `actionStarted`: a memosprite's out-of-turn ability goes through `Battle.performAction` too (an inserted action), so it starts
+ *   an action and is seen (framework review EV #22: no separate ability-use event needed).
  * - A6 (Kindle the Morn, Drop the Rain): while the Skill buff lasts, every ally memosprite's CRIT DMG +5% / 15% / 50% / 65% with 1 /
  *   2 / 3 / 4+ Remembrance characters alive in the team, counted when the buff is applied (config `SetDynamicValueByCharacterCount`
  *   `ByAvatarBaseType Memory`, AliveOnly, memosprites excluded).
@@ -57,7 +59,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   Weakness Break Efficiency +25%, Evey +25% more (data: `StanceBreakAddedRatio` 0.25 on every ally servant, 0.5 on Evey): Fribbels'
  *   `e4Buffs` gives the memosprite entity 0.25 as her own and 0.25 as a teammate's (both run for her), so Evey's hits carry 0.5 through
  *   the hit's own Break Efficiency (`HitResult.breakEfficiency`, framework review EV #26); her own hits none. E6: all allies' RES PEN +20% (`e6ResPen`);
- *   after a Dream, 30% of the Memoria it consumed comes back (rounded down: UNVERIFIED rounding, the config's operator is unnamed).
+ *   after a Dream, 30% of the Memoria it consumed comes back (rounded down: the call's hash is the game hash of `floor`, framework review EV #11).
  *
  * Memoria per action (E0, every trace): Basic ATK +3 (A2's cost +2, A4 +1); Skill +7 (A2 +2, A4 +1, its 10% cost +2, +2), +19 in
  * Darkest Riddle, which always readies a Dream; Ultimate +3; Evey's memosprite skill +4 (A2 +2, A4 +1, +1 after); Dream: +3 before it
@@ -103,7 +105,8 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *
  * NOT MODELLED:
  * - Memoria from HP lost to DoT ticks or other damage outside an enemy attack (the engine's DoT ticks are chance-weighted with no
- *   per-target event); a hit fully absorbed by a shield still counts (`allyHit` damage is before shields).
+ *   per-target event). A hit a shield takes whole does not trigger the Talent (`allyHit.lost`, review fixes 2026-12-11: EV #7); in
+ *   the expected-value run a shield that takes part of the expected hit still lets it trigger at the hit's full chance.
  * - The Skill's level (its CRIT DMG share is Fribbels' dynamic conversion at the maximum level; a run warns below it).
  * - Evey's target choice ("Evernight's last target"): the battle's primary target.
  * - Evey's Max HP is fixed at the summon (50% of her out-of-combat Max HP); in-battle Max HP buffs on Evernight do not follow.
@@ -281,9 +284,11 @@ export const Evernight: Kit = {
       if (unit === me || (unit === evey && onField())) talentTrigger()
     })
 
-    // A received enemy attack: once per target hit, at the chance it hit that target at all.
-    timeline.bus.on('allyHit', ({ unit, hits, damage, targeted }) => {
-      if ((unit !== me && unit !== evey) || !(damage > 0)) return
+    // A received enemy attack: once per target hit, at the chance it hit that target at all. Only when it cost HP (`lost`, after
+    // shields): a hit a shield takes whole is no HP lost (framework review EV #7; the Talent listens to `OnHPChange` with a loss).
+    // The expected-value hit is one amount: a shield that takes part of it still lets the Talent trigger at the hit's full chance.
+    timeline.bus.on('allyHit', ({ unit, hits, damage, targeted, lost }) => {
+      if ((unit !== me && unit !== evey) || !(damage > 0) || !((lost ?? damage) > 0)) return
       talentTrigger(targeted ?? Math.min(1, hits))
     })
 

@@ -354,6 +354,12 @@ export interface HitResult {
    * Additional, HealTally and Elation functions; left out otherwise, and then the runner reads `stats.breakEfficiency` (K7).
    */
   breakEfficiency?: number
+  /**
+   * For a damage-over-time hit: the landing factor the kernel multiplied its `damage` by (Fribbels' min(1, base chance x (1 + EHR) x
+   * (1 - Effect RES + Effect RES PEN))). `Battle.dealDot` divides it out: a tick is the DoT of a debuff the engine already counts as
+   * landed (local fork 2026-12-11, framework review JQ #7). Left out for every other hit, and by a kernel that does not report it.
+   */
+  dotLanding?: number
 }
 
 export interface DamageResult {

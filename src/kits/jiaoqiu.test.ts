@@ -20,7 +20,8 @@ const HALO = zoneHaloId(JQ)
 /**
  * Prices per 100% ATK, so every price shows the Ashen Roast count it was priced with: Jiaoqiu's BASIC / SKILL / ULT hit 0 is
  * 1,000 + 100 x `ashenRoastStacks`; his DOT hit is 2,000 per 100% at Fribbels' multiple (180%, + 300% with E2), and 0 without a stack
- * (as Fribbels: `atkScaling` 0). Another ally's BASIC is 1,000.
+ * (as Fribbels: `atkScaling` 0), times a landing factor min(1, 1.25 x (1 - the enemy's Effect RES)) as Fribbels' (reported as
+ * `dotLanding`; 1 with no Effect RES). Another ally's BASIC is 1,000.
  */
 function makeKernel(requests: DamageRequest[] = []): DamageKernel {
   return {
@@ -33,11 +34,12 @@ function makeKernel(requests: DamageRequest[] = []): DamageKernel {
       const unit = 1000 + 100 * stacks
       const hit = (scaling: number) => ({ damage: unit * scaling, scaling })
       const dot = stacks > 0 ? s.dot + (e >= 2 ? 3 : 0) : 0
+      const landing = Math.min(1, 1.25 * (1 - (request.enemy?.effectResistance ?? 0)))
       return fakeResult({
         BASIC: [hit(s.basic)],
         SKILL: [hit(s.skill)],
         ULT: [hit(s.ult)],
-        DOT: [{ damage: 2000 * dot, scaling: dot }],
+        DOT: [{ damage: 2000 * dot * landing, scaling: dot, dotLanding: landing }],
         BREAK: [{ damage: 100 }],
       })
     },
@@ -467,6 +469,23 @@ describe('Technique, waves, Seared Scent and E6 (a stage)', () => {
     expect(at.map(([, s]) => s)).toEqual([0, 0, 0])
   })
 
+  it('Technique at E1: 1 stack each, not the Talent\'s 2 (its stack is the Technique\'s own; framework review JQ #26)', () => {
+    const t = setup({ start: { energy: 0, skillPoints: 3, techniques: true }, cycles: 1, eidolon: 1 })
+    const roast: number[] = []
+    t.battle.timeline.bus.on('modifierApplied', ({ modifier }) => { if (modifier.id === ROAST) roast.push(modifier.stacks ?? 0) })
+    t.battle.run()
+    expect(roast.slice(0, 3)).toEqual([1, 1, 1])
+  })
+
+  it('Seared Scent: at least 1 stack, even with a count of 0 since the Ultimate (framework review JQ #26)', () => {
+    const t = setup(stage([[1e9], [1e9]]))
+    // The Zone with no stack seen since an Ultimate (state set directly: the count is 0).
+    t.battle.timeline.modifiers.apply({ id: zoneId(JQ), target: JQ, source: JQ, duration: { turns: 3, tick: 'turnStart' } })
+    t.battle.enemies.takeDamage(t.battle.enemies.ids[0]!, 2e9)
+    t.battle.enemies.settle()
+    expect(t.stacks(t.battle.enemies.ids[0]!)).toBe(1)
+  })
+
   it('Seared Scent: a new wave entering while the Zone exists gets the halo and the highest count since the Ultimate', () => {
     for (const b3 of [true, false]) {
       const table = loadLevelTable('1218', 0)!
@@ -591,5 +610,15 @@ describe('Battle.dealDot (the engine primitive)', () => {
     t.battle.enemies.takeDamage(a, 2e9)
     t.battle.enemies.settle()
     expect(t.battle.dealDot({ attacker: JQ, enemy: a, scaling: 1 })).toBe(0)
+  })
+
+  it('divides the kernel\'s landing factor out: a tick of a debuff already counted as landed (framework review JQ #7)', () => {
+    // Effect RES 60%: the kernel's DOT is 2,000 x 0.5 per 100%; the tick is the full 2,000.
+    const base = stage([[1e9]])
+    const resistant = { ...base, stage: { ...base.stage, waves: [[{ ...base.stage.waves[0]![0]!, effectRes: 0.6 }]] } }
+    const t = setup(resistant)
+    const a = t.battle.enemies.ids[0]!
+    t.battle.timeline.modifiers.apply({ id: ROAST, target: a, source: JQ, stacks: 1, debuff: true, flags: ['STAT_DOT'] })
+    expect(t.battle.dealDot({ attacker: JQ, enemy: a, scaling: 1 })).toBeCloseTo(2000, 9)
   })
 })

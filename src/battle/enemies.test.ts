@@ -177,6 +177,19 @@ describe('other attack shapes', () => {
     expect(party.get('hunter').energy).toBe(10)
   })
 
+  it('allyHit.lost is the HP the ally itself lost, after its shields: 0 behind a shield that takes it all (framework review EV #7)', () => {
+    const { enemies, party, hits, timeline } = setup(only({ target: 'aoe', multiplier: 3 }))
+    const dealt = 625.5 * 3 * DEF_1000
+    party.setShield('tank', 'big', 1e6)
+    party.setShield('bruiser', 'small', 1000)
+    timeline.step((turn) => enemies.takeTurn(turn))
+    const lost = Object.fromEntries(hits.map((h) => [h.unit, h.lost]))
+    expect(lost['tank']).toBe(0)
+    expect(lost['bruiser']).toBeCloseTo(dealt - 1000, 9)
+    expect(lost['support']).toBeCloseTo(dealt, 9)
+    for (const hit of hits) expect(hit.damage).toBeCloseTo(dealt, 9)
+  })
+
   it('bounce is one share per hit', () => {
     const { enemies, hits, timeline } = setup(only({ target: 'bounce', multiplier: 0.6, hits: 5, energy: 5 }))
     timeline.step((turn) => enemies.takeTurn(turn))

@@ -1892,10 +1892,10 @@ export class Enemies {
       if (hits <= 0) continue
       // A memosprite that left earlier in this same attack (its owner downed by an earlier hit) is skipped.
       if (!this.party.has(ally)) continue
-      this.party.takeDamage(ally, damage, enemy)
+      const { lost } = this.party.takeDamage(ally, damage, enemy)
       // A memosprite defeated by this very attack has left the party: it gains no energy.
       if (this.party.has(ally)) this.party.gainEnergy(ally, hits * attack.energy + mainHits * assist.count * assist.energyRatio * attack.energy)
-      this.timeline.bus.emit('allyHit', { unit: ally, enemy, attack: attack.id, hits, damage, targeted })
+      this.timeline.bus.emit('allyHit', { unit: ally, enemy, attack: attack.id, hits, damage, targeted, lost })
       if (attack.dot !== undefined && this.party.has(ally) && !this.party.get(ally).downed) this.addDot(ally, enemy, attack.dot, chance)
       if (attack.allyDelay !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.timeline.delay(ally, attack.allyDelay * chance)
       if (attack.allyImprison !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.imprisonSink?.(ally, enemy, attack.allyImprison, hits)

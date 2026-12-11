@@ -1177,11 +1177,11 @@ Two engine additions for Cerydra (1412, `src/kits/cerydra.ts`; IN-GAME CHECKs CE
 - **Timing.** A kit ticks its DoT from a `turnStart` listener of the enemy; listeners run before the countdown (`Timeline.runTurn`), so
   a DoT whose modifier counts at turn start (`LifeStepMoment ModifierPhase1End`, tick 'turnStart') deals one tick per turn of its
   duration.
-- **Deliberate difference from "debuffs always land".** Fribbels' DoT price includes its landing factor min(1, base chance x (1 + EHR)
-  x (1 - Effect RES)), and the engine passes it through unchanged. For Jiaoqiu (base chance 100%) it is 1 whenever (1 + EHR) x
-  (1 - Effect RES) >= 1, e.g. 2.144 x 0.7 = 1.50 at 114.4% EHR (the kernel's EHR for the build of `jiaoqiu.integration.test.ts`) against 30% Effect
-  RES; below that the tick
-  is scaled down, which the game does not do to an already-landed DoT (a framework design question).
+- **No landing factor on a tick.** Fribbels' DoT price includes its landing factor min(1, base chance x (1 + EHR) x (1 - Effect RES +
+  Effect RES PEN)). The engine counts the debuff that ticks as landed (debuffs always land, or at their own chance as a modifier), so the
+  factor would count the chance twice: the kernel reports it per DOT hit (`HitResult.dotLanding`, read while Fribbels prices the hit)
+  and `Battle.dealDot` divides it out, state by state (local fork 2026-12-11, framework review JQ #7). For Jiaoqiu's builds against MoC
+  enemies the factor is 1 anyway (e.g. 2.144 x 0.7 = 1.50 at 114.4% EHR against 30% Effect RES); a kernel without the field counts 1.
 - **Not modelled.** Other DoT kits (Kafka's detonation, Black Swan, Sampo, Guinaifen, Luka): none on the roster. Break DoTs (Burn,
   Shock, Wind Shear, Bleed from a Weakness Break) stay inside the Break DMG price, as before.
 - **Tests.** `src/kits/jiaoqiu.test.ts` ("Battle.dealDot", the DoT ticks), `src/kernel/fribbels/jiaoqiu.integration.test.ts` (each tick

@@ -160,6 +160,18 @@ describe('Jiaoqiu through the real kernel: each hit and tick at its own price', 
     })
   }
 
+  it('the DOT hit reports Fribbels\' landing factor (dotLanding): below 1 at 90% Effect RES, and the price divided by it is the landed one', () => {
+    const s = { stacks: 1, zone: false, coneBuff: false }
+    const landed = hitsOf(request(0, s), 'DOT')[0]!
+    const r = request(0, s)
+    const resisted = hitsOf({ ...r, enemy: { ...r.enemy, effectResistance: 0.9 } }, 'DOT')[0]!
+    expect(landed.dotLanding).toBe(1)
+    expect(resisted.dotLanding!).toBeGreaterThan(0)
+    expect(resisted.dotLanding!).toBeLessThan(1)
+    expect(resisted.damage / resisted.dotLanding!).toBeCloseTo(landed.damage, 6)
+    expect(hitsOf(r, 'ULT')[0]!.dotLanding).toBeUndefined()
+  })
+
   it('Solitary Healing\'s 24% raises the DoT tick, not the Ultimate', () => {
     const on = { stacks: 1, zone: true, coneBuff: true }
     const off = { ...on, coneBuff: false }

@@ -265,6 +265,18 @@ describe('Evey', () => {
     expect(t.battle.timeline.gauge(EVEY)).toBe(0)
   })
 
+  it(`landing on exactly ${DREAM_THRESHOLD} Memoria readies the Dream (framework review EV #12: 14 + 2 from one received hit)`, () => {
+    const t = setup()
+    use(t, EV, 'skill')
+    stepUntil(t, EVEY)
+    use(t, EV, 'basic')
+    expect(t.q('memoria')).toBe(14)
+    t.battle.timeline.bus.emit('allyHit', { unit: EV, enemy: 'enemy1', attack: 'strike', hits: 1, damage: 100, lost: 100 })
+    expect(t.q('memoria')).toBe(16)
+    expect(t.q('dream_ready')).toBe(true)
+    expect(t.battle.timeline.gauge(EVEY)).toBe(0)
+  })
+
   it('Dream on 3 enemies with 20 Memoria (17 + A2 2 + A4 1): 12% x 20 on the primary (toughness 90), 6% x 20 on the others (60); then 2 Memoria, +1 SP, SPD +30% until her turn', () => {
     const t = setup()
     toDream(t)
@@ -369,6 +381,17 @@ describe('Evey', () => {
 describe('Talent on enemy attacks', () => {
   const hit = (t: Setup, unit: string, hits: number, damage = 100, targeted?: number) =>
     t.battle.timeline.bus.emit('allyHit', { unit, enemy: 'enemy1', attack: 'strike', hits, damage, ...(targeted !== undefined && { targeted }) })
+
+  it('a hit her shield takes whole (no HP lost) does not count; one that costs any HP does (framework review EV #7)', () => {
+    const t = setup()
+    use(t, EV, 'skill')
+    const m0 = t.q('memoria')
+    t.battle.timeline.bus.emit('allyHit', { unit: EV, enemy: 'enemy1', attack: 'strike', hits: 1, damage: 100, lost: 0 })
+    t.battle.timeline.bus.emit('allyHit', { unit: EVEY, enemy: 'enemy1', attack: 'strike', hits: 1, damage: 100, lost: 0 })
+    expect(t.q('memoria')).toBe(m0)
+    t.battle.timeline.bus.emit('allyHit', { unit: EV, enemy: 'enemy1', attack: 'strike', hits: 1, damage: 100, lost: 1 })
+    expect(t.q('memoria')).toBe((m0 as number) + 2)
+  })
 
   it('+2 per target at the chance it was hit (Evernight and Evey each), buffs both; other allies and a hit dealing nothing do not count', () => {
     const t = setup()

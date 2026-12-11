@@ -33,8 +33,10 @@ import type { Kit, KitInstance } from './kit'
  *   2-turn Ashen Roast deals 2 ticks. The modifier ticks at 'turnStart' and the DoT listens to `turnStart` (listeners come before the
  *   countdown, `Timeline.runTurn`). Applying it again sets the new stack count and refreshes it to 2 turns.
  * - Order: Basic ATK, Skill and Ultimate put the Talent's stack on BEFORE their damage (so the hit is priced with it); the Skill's own
- *   stack on the primary comes AFTER its damage. The Ultimate first raises every enemy below the highest count (enemies with none
- *   included, `IncludeLimbo`) to it, if any enemy has one; then the Zone; then the Talent's stack on all; then the damage.
+ *   stack on the primary comes AFTER its damage. The Ultimate first raises every enemy below the highest count to it (enemies with
+ *   none included: the raise reads their count as 0), if any enemy has one; then the Zone; then the Talent's stack on all; then the
+ *   damage. The data takes the highest over the enemies holding Ashen Roast with `IncludeLimbo` (enemies in limbo too); the kit
+ *   reads on-field enemies only (framework review JQ #3, Info: an enemy in limbo holding the most is not counted).
  * - The Zone is an Aura on him with a halo `MAvatar_Jiaoqiu_00_Debuff_Ultra` on every enemy: StatusType Debuff, so a debuff each enemy
  *   carries (modelled as the modifier `jiaoqiu.zone:<key>` on each enemy; counted by every debuff count). Its trigger: an enemy's
  *   `OnBeforeSkillUse` / `OnInsertAbilityStart` (the engine's `enemyAction`), if its own once-per-turn flag is clear and triggers remain:
@@ -50,16 +52,18 @@ import type { Kit, KitInstance } from './kit'
  * tick is `Battle.dealDot` (DESIGN.md "Damage over time on enemies"): the kernel's DOT hit per 100% ATK, times 180% (x the Talent's
  * level ratio, + 300% at E2). The Technique hit is priced per 100% ATK on his Basic ATK request (Fribbels has no Technique hit; his
  * Basic ATK has no Basic-only bonus, so nothing extra applies).
- * The DoT price keeps Fribbels' landing factor min(1, (1 + EHR) x (1 - Effect RES)) (DESIGN.md, a deliberate difference from "debuffs
- * always land"): 1 for his EHR builds against MoC enemies, below 1 only at low EHR.
+ * The DoT tick drops Fribbels' landing factor min(1, (1 + EHR) x (1 - Effect RES)) (`Battle.dealDot` divides out
+ * `HitResult.dotLanding`; review fixes 2026-12-11, framework review JQ #7): Ashen Roast is counted as landed, so its tick is whole.
  *
- * IN-GAME CHECK: Ashen Roast's DoT uses his stats when it ticks (the engine prices it live); the data's `UseSnapshotEntity` may mean
- * the stats when it was applied.
+ * IN-GAME CHECK JQ1: Ashen Roast's DoT uses his stats when it ticks (the engine prices it live). The data leans snapshot:
+ * `Debuff_Flavor` has `UseSnapshotEntity: true` and its callbacks address him as `SnapshotEntityActualOwner`, i.e. his stats when the
+ * stack was (re)applied, the enemy's side read at the tick (framework review JQ #6). Not built: it needs the kernel price split into
+ * attacker and defender terms (a design question for the framework).
  * IN-GAME CHECK: re-applying Ashen Roast refreshes its duration to 2 turns (read as yes, as for the game's stacking debuffs).
  * IN-GAME CHECK: the Zone's 60% base chance (62% at E5) is read as always landing (DESIGN.md: debuffs always land); the game's chance
  * is 0.6 x (1 + EHR) x (1 - Effect RES): 0.6 x 2.144 x 0.7 = 0.90 at 114.4% EHR against 30% Effect RES.
- * IN-GAME CHECK: Pyre Cleanse's 15 energy is scaled by Energy Regeneration Rate (`ModifySPNew` without a fixed flag, as for the
- * other kits' trace energy).
+ * Pyre Cleanse's 15 energy is scaled by Energy Regeneration Rate: the data's `ModifySPNew` uses `AddValue`, whose fixed form is
+ * `FixedAddValue` (framework review JQ #16; JQ4 closed).
  * IN-GAME CHECK: the Zone's halo comes back on an enemy whose debuffs were dispelled while the Zone exists (an Aura keeps its halo
  * on); the dispelled Ashen Roast does not.
  * IN-GAME CHECK: the Technique's hit removes no toughness (the Trailblazer (Remembrance)'s does not either).

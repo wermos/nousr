@@ -301,9 +301,11 @@ export interface EngineEvents {
    * for a single-target attack that is its chance of being the target. `targeted`: the chance that the attack has it among its
    * targets at all (hit at least once): `min(1, hits)` for every shape but a bounce, where k hits at its share s give
    * 1 - (1 - s)^k (an effect "when targeted by an ability", once per ability: Phainon's Coreflame, framework review PH-R17). Optional
-   * so a test may emit the event by hand; read it as `targeted ?? Math.min(1, hits)`.
+   * so a test may emit the event by hand; read it as `targeted ?? Math.min(1, hits)`. `lost`: the HP the ally itself lost to it, after
+   * its shields (`Party.takeDamage`; 0 when a shield took it all, or for a downed ally). An effect "when it loses HP" reads it
+   * (Evernight's Talent, framework review EV #7). Optional so a test may emit the event by hand; read it as `lost ?? damage`.
    */
-  allyHit: { unit: UnitId, enemy: UnitId, attack: string, hits: number, damage: number, targeted?: number }
+  allyHit: { unit: UnitId, enemy: UnitId, attack: string, hits: number, damage: number, targeted?: number, lost?: number }
   /**
    * An enemy attack is about to be applied (src/battle/enemies.ts `act`), before the expected-value shares are dealt: the attack and,
    * for each ally that could be hit (standing and targetable, left to right), its aggro and what ONE hit of each kind would deal to

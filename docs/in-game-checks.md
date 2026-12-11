@@ -1358,17 +1358,21 @@ with a stack count that stays when he is downed; its DoT comes at the enemy's tu
 before the hit, the Skill's own stack after it; the Ultimate raises enemies with no stack too; the Zone's halo on each enemy is a debuff;
 Seared Scent's count is the highest stack count reached since the last Ultimate.
 
-1. **Snapshot (JQ1).** NouSR prices each DoT tick with his stats when it ticks; the config's `UseSnapshotEntity` may mean his stats when
-   Ashen Roast was applied. Check: put Ashen Roast on, then raise his ATK (an ally's ATK buff) before the enemy's turn; does the tick grow?
+1. **Snapshot (JQ1).** NouSR prices each DoT tick with his stats when it ticks; the config's `UseSnapshotEntity: true` (his callbacks
+   address him as `SnapshotEntityActualOwner`) leans to his stats when Ashen Roast was (re)applied (framework review JQ #6). Check: put
+   Ashen Roast on while a teammate's ATK buff is up; the buff ends before the enemy's turn. Does the tick match the buffed ATK (snapshot)
+   or the plain ATK (live)?
 2. **Refresh (JQ2).** A new stack refreshes Ashen Roast to 2 turns. Check: the turn counter on the enemy's Ashen Roast after a second
    Basic ATK.
 3. **Zone chance (JQ3).** The Zone's 60% base chance is read as always landing (debuffs always land). Check: with EHR around 100%, count
    how often an enemy acting in the Zone gains a stack.
-4. **Pyre Cleanse energy (JQ4).** Its 15 energy is scaled by Energy Regeneration Rate. Check: his energy at battle start with an ERR rope.
+4. **Pyre Cleanse energy (JQ4). Closed from data (2026-12-11):** `ModifySPNew AddValue` (the fixed form is `FixedAddValue`): scaled by
+   Energy Regeneration Rate.
 5. **Halo after a dispel (JQ5).** The Zone's halo comes back on an enemy whose debuffs were dispelled while the Zone exists.
 6. **Technique toughness (JQ6).** The Technique's 100% ATK hit removes no toughness.
 7. **E6 transfer (JQ7, E6 only).** A tie for the fewest stacks goes to the first enemy in standing order.
-8. **Solitary Healing energy (JQ8).** Its 4 energy (S1) on a kill is scaled by Energy Regeneration Rate.
+8. **Solitary Healing energy (JQ8). Closed from data (2026-12-11):** `ModifySPNew AddValue`: its 4 energy (S1) on a kill is scaled by
+   Energy Regeneration Rate.
 
 ## Evernight (1413) (local fork, 2026-12-11; checks EV-1 to EV-10)
 
@@ -1456,8 +1460,8 @@ advance to the front (`SetActionDelay 0`), again after each Dream; A6 counts Rem
 2. **AA-A2.** The A2 hit (20% Elation DMG on the Emanator's stats, in her Skill's Follow-up) takes the Emanator's Certified Banger as
    its Punchline. Built: the Emanator's. Check: the A2 number with the Emanator at 20 vs 0 Certified Banger.
 3. **AA-DEBT.** Elation Debt (25% of HP lost, capped at 10% of Max HP, kept through phase transitions): built as a multi-phase enemy's
-   next phase (or an Apocalyptic Shadow boss's refill) starting at 90% of its Max HP while she is on the field, and no effect within a
-   phase. Check: a boss's HP bar right after its phase change with her in the team.
+   next phase starting at 90% of its Max HP while she is on the field, and no effect within a phase (a Voracity-Corroded enemy's
+   revival, `enemyRevived`: not modelled). Check: a boss's HP bar right after its phase change with her in the team.
 4. **AA-BLISS.** Under Faces of Elation, "Bliss recovers 10% of its consumed amount when Aha Instant ends": built as 10% of every
    Punchline consumed (or lost) during the Instant, the natural turn's consumption at its end included. Check: the Punchline count
    right after an Instant with Faces of Elation up.
