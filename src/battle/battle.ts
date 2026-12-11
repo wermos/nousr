@@ -1827,7 +1827,7 @@ export class Battle {
     scaling: number,
     damage: number,
     chance: number,
-    kind?: 'TRUE' | 'FLAT',
+    kind?: EngineEvents['damageDealt']['kind'],
     elationShare = 0,
     elationHit = false,
   ): void {
@@ -1883,6 +1883,27 @@ export class Battle {
     if (spec.amount === 0) return 0
     this.recordDamage(attacker, spec.enemy, spec.label, 0, spec.amount, 1, spec.kind)
     return spec.amount
+  }
+
+  /**
+   * One damage-over-time tick (local fork, 2026-12-11; DESIGN.md "Damage over time on enemies"): `scaling` (1.8 is 180% of the
+   * scaling stat) of the attacker's kernel hit `hit` of ability 'DOT', priced against `enemy` as it stands now (its debuff states
+   * weighted as for any hit, K22) and booked as the attacker's 'DOT' damage. A DoT is not an attack and not a hit: no toughness, no
+   * `attackResolved`, no action record, and its `damageDealt` carries `kind: 'DOT'` so that what reacts to an enemy being hit skips
+   * it. It never crits (the kernel's DoT price has no CRIT). Inside an action its damage is credited to that action like any other
+   * (K35); at an enemy's turn start (the usual case) it is unattributed. A defeated or unknown enemy takes nothing. Returns the damage.
+   */
+  dealDot(spec: { attacker: string, enemy: UnitId, scaling: number, hit?: number }): number {
+    const attacker = this.member(spec.attacker)
+    if (!this.enemies.known(spec.enemy)) throw new Error(`dealDot: "${spec.enemy}" is not an enemy`)
+    if (!Number.isFinite(spec.scaling) || spec.scaling < 0) {
+      throw new Error(`${spec.attacker}'s DOT tick asks for a multiple of ${spec.scaling}; a multiple must be a finite number of 0 or more`)
+    }
+    if (!this.enemies.has(spec.enemy) || spec.scaling === 0) return 0
+    const index = spec.hit ?? 0
+    const damage = this.damagePerUnitScaling(attacker, 'DOT', index, this.abilityHits(attacker, 'DOT', spec.enemy)) * spec.scaling
+    this.recordDamage(attacker, spec.enemy, 'DOT', spec.scaling, damage, 1, 'DOT')
+    return damage
   }
 
   /**

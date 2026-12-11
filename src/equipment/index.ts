@@ -72,6 +72,8 @@ import { SigoniaTheUnclaimedDesolation } from './sigoniaTheUnclaimedDesolation'
 // Ruan Mei's and Bronya's equipment (local fork, 2026-12-06).
 import { ThiefOfShootingMeteor } from './thiefOfShootingMeteor'
 import { ButTheBattleIsntOver } from './butTheBattleIsntOver'
+// Jiaoqiu's light cone (local fork, 2026-12-11).
+import { SolitaryHealing } from './solitaryHealing'
 
 export * from './equipment'
 export { AlongThePassingShore, DanceDanceDance, EternalCalculus, PioneerDiverOfDeadWaters, TodayIsAnotherPeacefulDay }
@@ -134,4 +136,5 @@ export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsnt
   TheAshblazingGrandDuke, RutilantArena, TheWondrousBananAmusementPark, ScholarLostInErudition, GeniusOfBrilliantStars, WarriorGoddessOfSunAndThunder, BrokenKeel, SacerdosRelivedOrdeal, SelfEnshroudedRecluse, LushakaTheSunkenSeas, BoneCollectionsSereneDemesne, PoetOfMourningCollapse, GiantTreeOfRaptBrooding, WorldRemakingDeliverer, AmphoreusTheEternalLand,
   GuardOfWutheringSnow, EagleOfTwilightLine, LongevousDisciple, MessengerTraversingHackerspace, WatchmakerMasterOfDreamMachinations, FleetOfTheAgeless, PanCosmicCommercialEnterprise,
   FlyIntoAPinkTomorrow, HeroOfTriumphantSong,
+  SolitaryHealing,
 ])
