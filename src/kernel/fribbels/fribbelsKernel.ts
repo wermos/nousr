@@ -500,7 +500,9 @@ const EXTRA_HIT_ELEMENTS: Record<string, ElementTag> = {
  * for the duration of that one synchronous call and restored in `finally`.
  *
  * An 'ADDITIONAL' extra hit is a standard Additional DMG hit (`standardAdditional()`), so it is priced with the attacker's own
- * ATK/HP/DEF, CRIT, element and buffs, including the hit-level buffs aimed at Additional DMG. An 'ELATION' extra hit is an Elation
+ * ATK/HP/DEF, CRIT, element and buffs, including the hit-level buffs aimed at Additional DMG; with `source: 'memosprite'` (local fork,
+ * 2026-12-11) its `sourceEntity` is the attacker's memosprite entity (that entity's buffs and CRIT) and its `scalingEntity` the attacker's
+ * primary entity (the stat it scales on). An 'ELATION' extra hit is an Elation
  * DMG hit built as Fribbels' Pearl builds her Elation Skill procs (`HitDefinitionBuilder.elation()`, damage type ELATION, its
  * `elationScaling` and `punchlineStacks`, no toughness), priced by Fribbels' Elation damage function with the attacker's Elation,
  * Merrymake, CRIT and the hit-level buffs aimed at Elation DMG. It is put on the default action of ability
@@ -517,6 +519,9 @@ function withExtraHits<T>(characterId: string, extraHits: readonly ExtraHit[], s
     if (hit.damageType === 'ADDITIONAL') {
       if (hit.scalingStat !== 'ATK' && hit.scalingStat !== 'HP' && hit.scalingStat !== 'DEF') {
         throw new Error(`${name}: scaling stat must be 'ATK', 'HP' or 'DEF', got ${String(hit.scalingStat)}`)
+      }
+      if (hit.source !== undefined && hit.source !== 'memosprite') {
+        throw new Error(`${name}: source must be 'memosprite' or left out, got ${String(hit.source)}`)
       }
     } else if (hit.damageType === 'ELATION') {
       if (typeof hit.punchline !== 'number' || !Number.isFinite(hit.punchline) || hit.punchline < 0) {
@@ -535,7 +540,23 @@ function withExtraHits<T>(characterId: string, extraHits: readonly ExtraHit[], s
 
   const original = characterOptionMapping[characterId as CharacterId]
   if (original === undefined) throw new Error(`Unknown character id "${characterId}"`)
-  const modifier = (): ActionModifier => ({
+  /**
+   * For a hit with `source: 'memosprite'` (local fork, 2026-12-11): the names of the attacker's memosprite entity (the hit's
+   * `sourceEntity`, whose buffs it takes) and of its primary entity (the `scalingEntity`, whose stat it scales on), from the
+   * character's own `entityDefinition`.
+   */
+  const memospriteEntities = (controller: ReturnType<typeof original>, action: Parameters<ActionModifier['modify']>[0], context: Parameters<ActionModifier['modify']>[1]) => {
+    const definitions = Object.entries(controller.entityDefinition(action, context))
+    const memosprites = definitions.filter(([, d]) => d.memosprite === true).map(([n]) => n)
+    const primary = definitions.filter(([, d]) => d.primary === true).map(([n]) => n)
+    if (memosprites.length !== 1 || primary.length !== 1) {
+      throw new Error(
+        `Extra hit with source 'memosprite': character ${characterId} declares ${memosprites.length} memosprite and ${primary.length} primary entities in Fribbels (needs exactly one of each)`,
+      )
+    }
+    return { source: memosprites[0]!, scaling: primary[0]! }
+  }
+  const modifier = (controller: ReturnType<typeof original>): ActionModifier => ({
     modify: (action, context, self) => {
       // The attacker's own actions only (a teammate of the same character gets none), and only the default ones.
       if (self.isTeammate || !action.actionIdentifier.startsWith('Default')) return
@@ -560,6 +581,10 @@ function withExtraHits<T>(characterId: string, extraHits: readonly ExtraHit[], s
             .build() as Hit
         } else {
           const builder = HitDefinitionBuilder.standardAdditional().damageElement(hitElement).recorded(false)
+          if (extraHit.source === 'memosprite') {
+            const entities = memospriteEntities(controller, action, context)
+            builder.sourceEntity(entities.source).scalingEntity(entities.scaling)
+          }
           if (extraHit.scalingStat === 'ATK') builder.atkScaling(extraHit.multiple)
           else if (extraHit.scalingStat === 'HP') builder.hpScaling(extraHit.multiple)
           else builder.defScaling(extraHit.multiple)
@@ -573,7 +598,7 @@ function withExtraHits<T>(characterId: string, extraHits: readonly ExtraHit[], s
   characterOptionMapping[characterId as CharacterId] = (eidolon, withContent, ex) => {
     const controller = original(eidolon, withContent, ex)
     const base = controller.actionModifiers
-    return { ...controller, actionModifiers: () => [...base(), modifier()] }
+    return { ...controller, actionModifiers: () => [...base(), modifier(controller)] }
   }
   try {
     const result = run()

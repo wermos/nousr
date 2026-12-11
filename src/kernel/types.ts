@@ -238,6 +238,13 @@ export interface ExtraAdditionalHit extends ExtraHitBase {
   scalingStat: 'ATK' | 'HP' | 'DEF'
   /** 1.0 is 100% of the stat. A kit that wants a price per 100% asks for 1 and scales the part itself. */
   multiple: number
+  /**
+   * 'memosprite' (local fork, 2026-12-11): the hit is dealt by the attacker's memosprite (the one memosprite entity the attacker's
+   * Fribbels config declares; an error if it declares none or several), so the memosprite's own buffs apply (Hyacine's Talent DMG on
+   * Little Ica, a memosprite-only DMG buff), while it still scales on the ATTACKER's `scalingStat` (Fribbels' `sourceEntity` and
+   * `scalingEntity`). For Additional DMG the game has the memosprite deal (Long May Rainbows Adorn the Sky, 23042). Left out: the attacker's.
+   */
+  source?: 'memosprite'
 }
 
 /**

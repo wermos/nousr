@@ -1,6 +1,6 @@
 import type { Battle, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
-import type { ConditionalValues, InjectedBuff, KernelBuild, KernelUnit } from '../kernel/types'
+import type { ConditionalValues, ExtraHit, InjectedBuff, KernelBuild, KernelUnit } from '../kernel/types'
 import { isScannedBuild } from '../kernel/types'
 
 /**
@@ -38,6 +38,12 @@ export interface AttackerEquipmentState {
   setConditionals?: ConditionalValues
   /** Buffs on top of the kernel's own (K15a) for the wearer's own hits. Every target (`'self'`, `'team'`, ...) reaches the wearer. */
   injectedBuffs?: InjectedBuff[]
+  /**
+   * Extra Additional DMG hits (K23) the wearer's own item gives the wearer (local fork, 2026-12-11: Long May Rainbows Adorn the Sky's
+   * Additional DMG). The battle lists them in the wearer's kernel request before the teammates' (`Battle.extraHitIndex` finds them),
+   * and the module deals one with a bare `battle.attack({ attacker: wearer, ability: 'EXTRA', ... })`, as a kit deals a teammate's.
+   */
+  extraHits?: ExtraHit[]
 }
 
 export interface TeammateEquipmentState {
@@ -257,10 +263,13 @@ export function attackerEquipmentState(instances: readonly EquipmentInstance[], 
   const lightConeConditionals = mergeField(states, (s) => s.lightConeConditionals, owner, 'light cone')
   const setConditionals = mergeField(states, (s) => s.setConditionals, owner, 'sets')
   const injectedBuffs = joinBuffs(states)
+  const extraHits: ExtraHit[] = []
+  for (const s of states) if (s.extraHits !== undefined) for (const h of s.extraHits) extraHits.push(h)
   return {
     ...(lightConeConditionals && { lightConeConditionals }),
     ...(setConditionals && { setConditionals }),
     ...(injectedBuffs.length > 0 && { injectedBuffs }),
+    ...(extraHits.length > 0 && { extraHits }),
   }
 }
 

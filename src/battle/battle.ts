@@ -2524,6 +2524,8 @@ export class Battle {
       // teammates' gifts to the attacker, merged in the same pass. Equipment modules' injected buffs follow the same rule as
       // the kits': all of the attacker's own gear, and a teammate's gear only where aimed at the team (after that teammate's kit).
       injectedBuffs.push(...(state.injectedBuffs ?? []), ...(gear.injectedBuffs ?? []), ...this.fieldBuffs)
+      // The attacker's own gear's extra hits come first, then the teammates' (the order `collectExtraHits` lists them in).
+      extraHits.push(...(gear.extraHits ?? []))
       // The stage mode's rules on this enemy (DMG taken, a Boss's DMG reduction): src/modes. Must not ask the kernel.
       if (this.mode?.injectedBuffs) injectedBuffs.push(...this.mode.injectedBuffs(attacker.key, enemy))
       if (this.enemyMechanics) injectedBuffs.push(...this.enemyMechanics.injectedBuffs(enemy, attacker.kit.element), ...this.enemyMechanics.attackerInjectedBuffs(attacker.key))
@@ -2641,8 +2643,9 @@ export class Battle {
   }
 
   /**
-   * The extra hits `attacker` deals against `enemy` now, in the order a request lists them: its own (`AttackerState.extraHits`), then
-   * the ones the teammates give it (K23).
+   * The extra hits `attacker` deals against `enemy` now, in the order a request lists them (`priceWorld`): its own kit's
+   * (`AttackerState.extraHits`), then its own gear's (`AttackerEquipmentState.extraHits`, local fork 2026-12-11), then the ones the
+   * teammates give it (K23).
    */
   private collectExtraHits(attacker: Member, enemy: UnitId): ExtraHit[] {
     if (this.collectingState) {
@@ -2652,6 +2655,7 @@ export class Battle {
     const extraHits: ExtraHit[] = []
     try {
       extraHits.push(...(attacker.instance.attackerState(enemy).extraHits ?? []))
+      extraHits.push(...(attackerEquipmentState(attacker.equipmentInstances, enemy, attacker.key).extraHits ?? []))
       for (const m of this.members) if (m !== attacker) extraHits.push(...(m.instance.teammateState(attacker, enemy).extraHits ?? []))
     } finally {
       this.collectingState = false
@@ -2663,7 +2667,7 @@ export class Battle {
   private checkExtraHits(attacker: Member, extraHits: readonly ExtraHit[]): void {
     const seen = new Set<string>()
     for (const hit of extraHits) {
-      if (seen.has(hit.id)) throw new Error(`${attacker.key} has more than one extra hit with the id "${hit.id}" (its own or its teammates'): ids must be unique`)
+      if (seen.has(hit.id)) throw new Error(`${attacker.key} has more than one extra hit with the id "${hit.id}" (its own, its items' or its teammates'): ids must be unique`)
       seen.add(hit.id)
     }
   }
