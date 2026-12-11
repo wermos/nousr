@@ -39,7 +39,7 @@ import { FribbelsKernel } from './fribbelsKernel'
  *
  * Budget: the matrix is sampled by a FIXED rotation (no randomness): team i runs, for each of the four stage groups (MoC 1036,
  * MoC 1037, PF, AS; files sorted by name), the node (i + group) mod 3, so each team meets every mode and each stage file gets three
- * teams; plus the generic profile at 2 and 4 enemies: 9 teams, 54 battles, each run twice. Every run is capped at CYCLES cycles,
+ * teams; plus the generic profile at 2 and 4 enemies: 10 teams, 60 battles, each run twice. Every run is capped at CYCLES cycles,
  * which reaches (measured 2026-12-08) wave changes in most stage runs, a stage clear, downed allies (all four on some MoC / AS
  * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits. One kernel serves every battle: its memo
  * (DESIGN.md "Kernel memo across battles") makes the determinism rerun cheap, and an engine that is not deterministic still gives
@@ -84,6 +84,7 @@ const BUILDS: Record<string, BenchmarkBuild> = {
   1101: build(Sets.SacerdosRelivedOrdeal, Sets.LushakaTheSunkenSeas, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 12, [S.SPD]: 10, [S.HP_P]: 2 }),
   1303: build(Sets.ThiefOfShootingMeteor, Sets.SprightlyVonwacq, S.HP_P, S.SPD, S.HP_P, S.BE, { [S.BE]: 12, [S.SPD]: 12 }),
   1306: build(Sets.SacerdosRelivedOrdeal, Sets.LushakaTheSunkenSeas, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 12, [S.SPD]: 8, [S.RES]: 4 }),
+  1413: build(Sets.WorldRemakingDeliverer, Sets.BoneCollectionsSereneDemesne, S.CD, S.SPD, S.HP_P, S.HP_P, { [S.CD]: 10, [S.CR]: 10, [S.HP_P]: 4 }),
   1309: build(Sets.MusketeerOfWildWheat, Sets.SprightlyVonwacq, S.ATK_P, S.ATK_P, S.ATK_P, S.ERR, { [S.ATK_P]: 12, [S.SPD]: 8, [S.ATK]: 4 }),
   1408: build(Sets.WavestriderCaptain, Sets.ArcadiaOfWovenDreams, S.CR, S.ATK_P, S.Physical_DMG, S.ATK_P, { [S.CR]: 10, [S.CD]: 12, [S.ATK_P]: 2 }),
   1501: build(Sets.EverGloriousMagicalGirl, Sets.TengokuLivestream, S.CR, S.SPD, S.ATK_P, S.ATK_P, { [S.CR]: 10, [S.CD]: 12, [S.SPD]: 2 }),
@@ -291,6 +292,24 @@ const TEAMS: TeamDef[] = [
       { unit: 'sunday', use: 'skill', target: 'phainon', when: [sp(1)] }, basic('sunday'),
       { unit: 'sparkle', use: 'skill', target: 'phainon', when: [{ what: 'sparkle.free_skill', is: true }] },
       { unit: 'sparkle', use: 'skill', target: 'phainon', when: [sp(3)] }, basic('sparkle'),
+    ],
+  },
+  {
+    id: 'evernight_rmc_tribbie_hyacine', // the kit's suggested policy (src/kits/evernight.ts; local fork, 2026-12-11)
+    members: [
+      m('evernight', '1413', '24005', 1),
+      m('rmc', '8008', '22006', 5, { kit_options: { support_target: 'evernight' } }),
+      m('tribbie', '1403', '21018', 1),
+      m('hyacine', '1409', '21054', 1),
+    ],
+    policy: [
+      ult('evernight'), ult('rmc'), ult('tribbie'), ult('hyacine'),
+      { unit: 'evernight', use: 'skill', when: [{ what: 'evernight.evey', is: false }] },
+      { unit: 'evernight', use: 'skill', when: [{ what: 'evernight.darkest_riddle', is: true }] },
+      { unit: 'evernight', use: 'skill', when: [{ what: 'evernight.skill_buff', is: false }] }, basic('evernight'),
+      { unit: 'rmc', use: 'skill', when: [{ what: 'rmc.mem', is: false }, sp(1)] }, basic('rmc'),
+      { unit: 'tribbie', use: 'skill', when: [{ what: 'tribbie.numinosity', is: false }, sp(1)] }, basic('tribbie'),
+      { unit: 'hyacine', use: 'skill', when: [sp(2)] }, basic('hyacine'),
     ],
   },
 ]

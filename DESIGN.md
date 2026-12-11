@@ -1246,6 +1246,12 @@ Branch `castorice-team` (not pushed). `main` has everything through PR #3 (Jing 
 - **How waves run:** one branch per wave; Sonnet agents (medium effort) write each kit in its own files, never
   touching battle.ts or the registries; a separate Sonnet reviewer checks each kit against the text and Fribbels,
   with mutation tests; the orchestrator verifies, registers, commits, opens a PR; CI runs on the PR; Auto-fix on.
+- **Evernight (1413) (local fork, 2026-12-11):** `src/kits/evernight.ts`, decoded from her ability configs and the level table
+  (data/levels/1413.json; every ability but the Skill's CRIT DMG share follows the member's level, and all three major traces). Memoria is
+  one number on her (expected value: an enemy hit adds 2 x its chance of hitting Evernight or Evey); 16 readies Evey's Dream and puts Evey
+  at the front. The Talent's and A2's CRIT DMG switches follow the unit dealing the hit (one Fribbels switch covers both entities); A6,
+  which Fribbels applies always, is corrected by an injected CRIT DMG limited to MEMO hits. No CC-immunity primitive exists, so her
+  and Evey's immunity is not modelled. Registered before an independent review (K5 pending). In-game checks EV-1 to EV-10.
 
 ## Planned experiments
 

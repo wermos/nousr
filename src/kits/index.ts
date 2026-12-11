@@ -28,6 +28,7 @@ import { RuanMei } from './ruanMei'
 import { Bronya } from './bronya'
 import { makeTrailblazerRemembrance, TrailblazerRemembrance } from './trailblazerRemembrance'
 import { makeTrailblazerElation, type TechniqueRoll, TrailblazerElation } from './trailblazerElation'
+import { Evernight } from './evernight'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -144,6 +145,9 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
       configure: (o: KitOptions) =>
         makeTrailblazerElation({ ...(o.technique_roll !== undefined && { techniqueRoll: o.technique_roll as TechniqueRoll }) }),
     },
+    // Evernight (1413): local fork 2026-12-11, decoded from the ability configs; not yet independently reviewed (K5). Readings awaiting an
+    // in-game check are marked IN-GAME CHECK (EV-1 to EV-10).
+    { name: 'Evernight', kit: Evernight },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
 
