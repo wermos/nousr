@@ -103,6 +103,9 @@ import type { Kit, KitInstance } from './kit'
  *   entry (two debuffing Techniques: 2 Slashed Dream). The data shows the flag, not how often the battle opens the window.
  * - AC-DT3 (reading, implemented): Trend of the Universal Market's Burn on an attacking enemy, inside that enemy's action, counts.
  * - AC-DT4 (data reading, implemented): an enemy action's knot goes to the acting enemy, not to the enemy with the most knots.
+ * - Downed (data, 2026-12-11 user decision): no Slashed Dream from any use while she is downed, an ally's action included
+ *   (`MAvatar_Acheron_00_PassiveUltra`, the enemies' `OnListenDeBuffAdd`: `RemoveWhenCasterDead`). E2's stack is in the same
+ *   PassiveUltra (`OnPhase1`, her own turn), which a downed unit never reaches.
  *
  * Toughness (K7), internal units from `node tools/gamedata/kit-text.mjs 1308` ("toughness a/b/c": the
  * designated target / every enemy / adjacent): Basic 30/0/0, Skill 60/0/30, each Rainblade 15/15/0, Stygian
@@ -270,8 +273,10 @@ export const Acheron: Kit = {
     }
 
     // Talent: a debuff landing during any ally action. Once per action, on the debuffed enemy with the most knots, at the chance
-    // that a debuff landed (K22, see the header). Not during her own Ultimate (`Skill03_Special` gate, #3).
+    // that a debuff landed (K22, see the header). Not during her own Ultimate (`Skill03_Special` gate, #3). None while she is downed:
+    // `MAvatar_Acheron_00_PassiveUltra` and the enemies' `OnListenDeBuffAdd` are `RemoveWhenCasterDead` (2026-12-11, user decision).
     timeline.bus.on('actionUsed', (action) => {
+      if (battle.party.get(me).downed) return
       if (action.actor === me && action.kind === 'ultimate') return
       talent(action.debuffed, action.debuffChance)
     })

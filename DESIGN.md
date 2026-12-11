@@ -973,7 +973,10 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   landing chances combined as for actions (K22). `applyDebuff` now fails fast on a NaN, infinite or negative chance.
 - **Acheron.** `actionUsed` exactly as before (same order, same K22 shares). `abilityUseEnded`: 'enemyAction' gives the Talent once,
   its knot on the acting enemy (`AcheronPassiveSkillTarget` for a TeamDark actor); 'technique' once per Technique, its knot at once on the
-  enemy with the most knots (`AcheronPassiveModifierTarget`). Nothing while she is downed (`RemoveWhenCasterDead`). Readings the data does
+  enemy with the most knots (`AcheronPassiveModifierTarget`). Nothing while she is downed, from any use, an ally's action included
+  (`MAvatar_Acheron_00_PassiveUltra` and the enemies' `OnListenDeBuffAdd` are `RemoveWhenCasterDead`; the `actionUsed` path checks it
+  too since 2026-12-11, user decision; E2's turn-start stack sits in the same PassiveUltra and needs no check: a downed unit has no
+  turn). Readings the data does
   not settle (the Zone's order against the window, how often the battle opens a Technique window, Trend's Burn): `docs/in-game-checks.md`
   "Acheron's Talent outside an ally action".
 - **Technique entries in kits.** Acheron (her hit: Along the Passing Shore's Mirage Fizzle), Jiaoqiu (Ashen Roast), Welt (Imprisonment),

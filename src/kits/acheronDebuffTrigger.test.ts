@@ -237,6 +237,18 @@ describe('Acheron\'s Talent outside an ally action', () => {
     expect(read('slashed_dream')).toBe(5)
   })
 
+  // `RemoveWhenCasterDead` on `MAvatar_Acheron_00_PassiveUltra` and `OnListenDeBuffAdd` (2026-12-11, user decision): a teammate's
+  // debuffing action gives 1 while she stands (5 -> 6) and nothing once she is downed (still 6).
+  it('a downed Acheron gains nothing from a teammate\'s debuffing action either', () => {
+    const { battle, read, start } = setup({ members: [acheron(), zone()] })
+    start()
+    battle.performAction('zone', 'basic', 'basic', () => debuff(battle, 'enemy1'))
+    expect(read('slashed_dream')).toBe(6)
+    battle.party.knockDown('acheron')
+    battle.performAction('zone', 'basic', 'basic', () => debuff(battle, 'enemy1'))
+    expect(read('slashed_dream')).toBe(6)
+  })
+
   it('at 9 a debuff in an enemy action adds Quadrivalent Ascendance and no knot (review #5)', () => {
     const { battle, read, knots, start } = setup()
     start()
