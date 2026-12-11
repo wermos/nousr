@@ -6,10 +6,13 @@ import { loadEnemyProfile } from '../enemy/profile'
 import type { EnemyProfile } from '../enemy/profile'
 import { fakeResult, ZERO_STATS } from '../kernel/testing'
 import type { DamageKernel, DamageRequest } from '../kernel/types'
+import { stageBattleSetup } from '../run/run'
 import type { Element } from '../scenario/types'
+import { loadStage } from '../stage/stage'
 import { Anaxa, anaxaScalings } from './anaxa'
 import type { Kit } from './kit'
-import { MAX_WEAKNESS_TYPES, scenarioWeaknessTypes, weaknessTypesFor } from './weaknessTypes'
+import { SilverWolf } from './silverWolf'
+import { expectedWeaknessTypes, MAX_WEAKNESS_TYPES, scenarioWeaknessTypes, weaknessTypesFor } from './weaknessTypes'
 
 const profile = loadEnemyProfile('generic-moc')
 const noBuild = { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet: '', planarSphere: '', linkRope: '', substatRolls: {} }
@@ -1131,5 +1134,103 @@ describe('applied Weaknesses for toughness (review AN-3; user 2026-12-09; J3 rec
     s.act.skill!.use()
     expect(s.types()).toBe(7)
     expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(1)
+  })
+})
+
+describe('every applied Weakness counts: Silver Wolf\'s implant on a real stage (user ruling 2026-12-11)', () => {
+  // MoC 1036 node 3, wave 1: enemy1 Ichor Memosprite: Winged Serpent (own Weaknesses Physical, Fire, Ice: 3 Types). Anaxa is first in
+  // the lineup, so his Wind is the Type Silver Wolf's implant prefers; the team's Types are Wind and Quantum.
+  const swMember: MemberSetup = {
+    key: 'sw',
+    kit: SilverWolf,
+    eidolon: 0,
+    affinitiveEidolon: false,
+    stats: { maxHp: 1_000_000, def: 1000, baseSpd: 90 },
+    kernel: { unit: { characterId: '1006b1', lightConeId: '21001', eidolon: 0, superimposition: 5 }, build: noBuild },
+  }
+  function onStage(techniques: boolean) {
+    const requests: DamageRequest[] = []
+    const battle = new Battle({
+      members: [anaxaMember(), swMember],
+      policy: [],
+      profile,
+      enemyCount: 2,
+      weaknesses: ['Physical'],
+      cycles: 3,
+      start: { energy: 0, skillPoints: 9, techniques },
+      kernel: makeKernel(requests),
+      stage: stageBattleSetup({ stage: loadStage('moc-1036-12-node3'), targeting: 'highest-hp', bigHelp: false }),
+    })
+    const actions: string[] = []
+    battle.timeline.bus.on('actionUsed', (a) => actions.push(`${a.actor}:${a.action}`))
+    battle.enemies.setPrimaryOverride('enemy1')
+    battle.member('anaxa').instance.onBattleStart?.({ techniques })
+    const q = (name: string) => battle.member('anaxa').instance.quantities![name]!()
+    const use = (unit: string, action: 'basic' | 'skill') => battle.member(unit).instance.actions[action]!.use()
+    const chances = () => Object.fromEntries(['Wind', 'Lightning', 'Quantum', 'Imaginary'].map((t) => [t, battle.weaknessChance('enemy1', t as Element)]))
+    return { battle, actions, q, use, chances }
+  }
+
+  it('his Technique gives Wind (4 Types); her implant then takes Quantum (Wind is held): 5 Types, Qualitative Disclosure on, and his Basic ATK casts the extra Skill', () => {
+    const s = onStage(true)
+    expect(s.battle.weaknessesOf('enemy1')).toEqual(['Physical', 'Fire', 'Ice'])
+    expect(s.chances()).toEqual({ Wind: 1, Lightning: 0, Quantum: 0, Imaginary: 0 })
+    expect([s.q('weakness_types'), s.q('disclosure')]).toEqual([4, 0])
+    s.use('sw', 'skill')
+    expect(s.chances()).toEqual({ Wind: 1, Lightning: 0, Quantum: 1, Imaginary: 0 })
+    // Every source counts: his count (the Disclosure step, Qualitative Shift) and the generic one (The Great Cosmic Enterprise on anyone).
+    expect([s.q('weakness_types'), s.q('disclosure')]).toEqual([5, 1])
+    expect(weaknessTypesFor(s.battle, 'anaxa', 'enemy1')).toBe(5)
+    expect(weaknessTypesFor(s.battle, 'sw', 'enemy1')).toBe(5)
+    expect(expectedWeaknessTypes(s.battle, 'enemy1')).toBe(5)
+    s.use('anaxa', 'basic')
+    expect(s.actions).toEqual(['sw:skill', 'anaxa:basic', 'anaxa:skill_extra'])
+  })
+
+  it('without her Skill the Serpent stays at 4: no Disclosure, no extra Skill', () => {
+    const s = onStage(true)
+    s.use('anaxa', 'basic')
+    expect(s.actions).toEqual(['anaxa:basic'])
+  })
+
+  it('his implant avoids the Type hers holds (held, not lacking): her Wind, then his Basic ATK adds Lightning, Quantum or Imaginary alike: 5 Types for certain', () => {
+    const s = onStage(false)
+    s.use('sw', 'skill')
+    expect(s.chances()).toEqual({ Wind: 1, Lightning: 0, Quantum: 0, Imaginary: 0 })
+    expect([s.q('weakness_types'), s.q('disclosure')]).toEqual([4, 0])
+    s.use('anaxa', 'basic')
+    // Read before the Basic ATK: 4 Types, no extra Skill. Reading her Wind as lacking would give Wind 1/4: 4.75 Types, Disclosure 0.75.
+    expect(s.actions).toEqual(['sw:skill', 'anaxa:basic'])
+    const c = s.chances()
+    expect(c.Wind).toBe(1)
+    for (const type of ['Lightning', 'Quantum', 'Imaginary']) expect(c[type]).toBeCloseTo(1 / 3, 12)
+    expect([s.q('weakness_types'), s.q('disclosure')]).toEqual([5, 1])
+  })
+
+  it('uncertain Types overlap as independent sources (Battle.weaknessChance): his count and the generic one agree, 4.703125', () => {
+    // His Basic ATK first: Wind, Lightning, Quantum or Imaginary at 1/4 each (4 Types). Her Skill: Wind where it lacks it (3/4), else
+    // Quantum (1/4 x 3/4 = 0.1875). Folded as independent of his: Wind 0.75 x (1 - 1/4) = 0.5625, Quantum 0.1875 x (1 - 1/4) =
+    // 0.140625: E = 4.703125 = 3 + the sum of weaknessChance over the four lacking Types (0.8125 + 0.25 + 0.390625 + 0.25).
+    // (Both kits pick lacking Types, so the game gives 5 here: the independence of sources is the engine's approximation.)
+    const s = onStage(false)
+    s.use('anaxa', 'basic')
+    s.use('sw', 'skill')
+    expect(s.q('weakness_types')).toBeCloseTo(4.703125, 12)
+    expect(expectedWeaknessTypes(s.battle, 'enemy1')).toBeCloseTo(4.703125, 12)
+    expect(s.q('disclosure')).toBeCloseTo(1 - (1 - 0.5625) * (1 - 0.140625), 12)
+  })
+
+  it('a chance-held Weakness from another source: Disclosure is P(5 or more Types), not a step of the expected count', () => {
+    // Her implant on the Serpent at half a chance (a stand-in for one that landed with 50%: a transfer of a chance-held implant),
+    // with his Technique's Wind: 4 Types, or 5 with chance 1/2. Expected 4.5; P(5 or more) = 1/2 (a step of 4.5 would give 0).
+    const s = onStage(true)
+    s.use('sw', 'skill')
+    const id = 'silver_wolf.implant_Quantum:sw'
+    s.battle.timeline.modifiers.remove('enemy1', id)
+    s.battle.timeline.modifiers.apply({ id, target: 'enemy1', source: 'sw', chance: 0.5, debuff: true, duration: { turns: 3, tick: 'turnEnd' } })
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(0.5)
+    expect(s.q('weakness_types')).toBeCloseTo(4.5, 12)
+    expect(s.q('disclosure')).toBeCloseTo(0.5, 12)
+    expect(expectedWeaknessTypes(s.battle, 'enemy1')).toBeCloseTo(4.5, 12)
   })
 })

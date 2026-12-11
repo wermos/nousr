@@ -133,13 +133,14 @@ describe('The Great Cosmic Enterprise', () => {
     expect(counts()).toEqual([7])
   })
 
-  it('another character wearing it reads the scenario, not the implants Anaxa put on the enemy (K28)', () => {
+  it('another character wearing it counts every Weakness, the implants Anaxa put on the enemy too (user ruling 2026-12-11; until then K28: the scenario\'s)', () => {
     const other: MemberSetup = { ...wearing(Wearer, 'wearer'), key: 'o' }
     const { battle, act, requests } = setup(plainAnaxa('a'), ['Ice'], 5, [other])
+    // With 5 enemies his Skill hits each once for certain (the designated hit and 4 covering instances): Ice plus one implant each.
     act.skill!.use()
     battle.member('o').instance.actions.basic!.use()
     const request = requests.find((r) => r.attacker.characterId === 'wearer')!
-    expect(request.attacker.lightConeConditionals).toEqual({ weaknessTypes: 1 })
+    expect(request.attacker.lightConeConditionals).toEqual({ weaknessTypes: 2 })
   })
 
   it('gives nothing to a teammate\'s request: it is the wearer\'s own effect', () => {

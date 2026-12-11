@@ -1009,11 +1009,13 @@ export class Battle {
    * The chance that `enemy` is weak to `element` for toughness: 1 when its own list has it (`isWeakTo`), else the chance that an
    * applied Weakness (`addWeaknessSource`) of that element is on it, the sources taken as independent. A hit removes toughness times
    * this chance (expected value; whole when nothing is random). An invalid chance stops the run (fail fast, ledger 112).
+   * `except`: leave that source out (a kit that counts its own applied Weaknesses itself asks for everyone else's: `weaknessTypes.ts`).
    */
-  weaknessChance(enemy: UnitId, element: Element): number {
+  weaknessChance(enemy: UnitId, element: Element, except?: string): number {
     if (this.isWeakTo(enemy, element)) return 1
     let none = 1
     for (const { source, chance } of this.weaknessSources) {
+      if (source === except) continue
       const p = chance(enemy, element)
       if (!(p >= 0 && p <= 1 + CHANCE_EPSILON)) throw new Error(`Weakness source ${source} gave ${enemy} a ${element} Weakness chance of ${p}`)
       none *= 1 - Math.min(1, p)

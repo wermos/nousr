@@ -119,9 +119,9 @@ import type { Kit, KitInstance } from './kit'
  *   are exact, the chance of "two implants at once" is not zero as in the game.
  *
  * NOT MODELLED:
- * - The implant for Weakness-count effects that keep their own count (Anaxa's Qualitative Disclosure, The Great Cosmic Enterprise:
- *   `weaknessTypes.ts`): they do not see her implant. For a Weakness-count stage trait (`EnemyMechanics.weaknessCount`) see DESIGN.md
- *   "Applied Weaknesses" (the enemy's own list).
+ * - The implant for a Weakness-count stage trait (AS's Tenacious Resolve, `EnemyMechanics.weaknessCount`): it reads the enemy's own
+ *   list (DESIGN.md "Applied Weaknesses"). The kits' and light cones' counts (Anaxa's Qualitative Disclosure and Shift, The Great
+ *   Cosmic Enterprise) do count it since 2026-12-11 (`weaknessTypes.ts`; user ruling).
  * - Her implant's RES cut and her other debuffs for hits no character makes (Aha's "Let There Be Laughter", `registerEnemyDebuffs`):
  *   the kit registers none of them (as before this change).
  * - An attacker's extra hit of another element than its own (K23) reads the switch for the attacker's own element.

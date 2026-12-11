@@ -9,19 +9,17 @@ import type { LightConeModule } from './equipment'
  *
  * Fribbels has one switch, `weaknessTypes` (a slider 0 to 7, default 7), and applies `weaknessTypes x DMG%` as a DMG boost
  * (`vendor/hsr-optimizer/src/lib/conditionals/lightcone/4star/TheGreatCosmicEnterprise.ts`). This module supplies it per enemy and
- * live. The count is the one the wearer's kit keeps when it keeps one (Anaxa's, with his implants and Sublimation, DESIGN.md K28),
- * and the scenario's own count otherwise (7 for the default 'all', else the list's length): see `src/kits/weaknessTypes.ts`. The
- * count may be fractional (implants that landed at a chance); the DMG term is linear in it, so that is its expected value.
+ * live. Every Weakness the enemy holds counts, its own and every applied one (Anaxa's implants and Sublimation, Silver Wolf's
+ * implant; user ruling 2026-12-11): the count the wearer's kit keeps when it keeps one (Anaxa's distribution, DESIGN.md K28), else
+ * the sum of `Battle.weaknessChance` over the seven Types (7 for the default 'all'; the enemy's own list's length when nothing is
+ * applied): see `src/kits/weaknessTypes.ts`. The count may be fractional (Weaknesses applied at a chance); the DMG term is linear
+ * in it, so that is its expected value.
  * Fribbels caps the slider at 7, and so does the count.
  *
  * It is a light cone effect of the wearer only: no teammate content, nothing for a teammate's attack.
  *
- * IN-GAME CHECK: a wearer other than Anaxa reads the scenario's count and not the implants Anaxa put on the enemy (the lead's reading,
- *   K28: the engine has no per-enemy weaknesses yet). Look: any character wearing it, on an enemy after Anaxa's Skill; the DMG
- *   bonus the tooltip shows against the enemy's weakness icons.
- * NOT MODELLED: the weakness Types a teammate's own effects add (Silver Wolf's implant) do not raise the count: the count reads the
- *   scenario's list and Anaxa's implants only (Silver Wolf's implant is a per-enemy applied Weakness since 2026-12-10, local fork,
- *   but nothing counts it).
+ * Until 2026-12-11 a wearer other than Anaxa read the scenario's count (the lead's K28 reading) and nobody counted Silver Wolf's
+ *   implant; the user's ruling counts every Weakness for every wearer.
  */
 
 export const TheGreatCosmicEnterprise: LightConeModule = {
