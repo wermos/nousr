@@ -39,7 +39,7 @@ describe('data/global-passives.json (generated from AvatarGlobalBuffConfig and t
     expect(DATA.map((s) => [s.character, s.maze_buff, s.name, s.effect])).toEqual([
       ['1407', 140703, 'Sanctuary of Mooncocoon', 'mooncocoon'],
       ['1506', 150602, 'McAwolfee 999', 'firewall'],
-      ['1511', 151104, 'Aha Instant Incoming', null],
+      ['1511', 151104, 'Aha Instant Incoming', 'aha-instant'],
     ])
     // AvatarGlobalBuffConfig ParamList: Castorice 0.1 (read by the ability, unused by it), Aeon Aha 30.
     expect(spec('1407').params).toEqual([0.1])
@@ -48,8 +48,9 @@ describe('data/global-passives.json (generated from AvatarGlobalBuffConfig and t
     expect(spec('1407').reading).toEqual({ hp: 1, down_at_turn: 2, memosprites: false, once_per: 'battle' })
     expect(spec('1506').reading).toEqual({ turns: 1, once_per: 'wave', memosprites: true })
     for (const s of DATA) expect(s.blacklist).toEqual({ game_mode: [14, 15], stage_type: [17, 19, 37], team_stage_type: [17, 19, 37], team: [15], trial_stage_type_white: [1] })
-    // Aeon Aha: read (her ability file named, the stub the kit-aha job fills), not modelled.
-    expect([spec('1511').ability_file, spec('1511').effect]).toEqual(['Config/ConfigAbility/Avatar/GlobalSkill/Avatar_GlobalSkill_Nihilux_10_Ability.json', null])
+    // Aeon Aha: battle event 70002's BaseSpeed + max(her BaseSpeed - 80, 0); her base SPD 94 (AvatarPromotionConfig) when not fielded.
+    expect(spec('1511').ability_file).toBe('Config/ConfigAbility/Avatar/GlobalSkill/Avatar_GlobalSkill_Nihilux_10_Ability.json')
+    expect(spec('1511').reading).toEqual({ battle_event: 70002, event_base_spd: 80, base_spd: 94 })
   })
 
   it('refuses a file with an unknown effect or a reading the effect cannot run on', async () => {
@@ -65,7 +66,9 @@ describe('data/global-passives.json (generated from AvatarGlobalBuffConfig and t
     expect(() => loadGlobalPassives(write([{ ...spec('1506'), effect: 'teleport' }]))).toThrow(/unknown effect "teleport"/)
     expect(() => loadGlobalPassives(write([{ ...spec('1407'), reading: { hp: 1, down_at_turn: 0 } }]))).toThrow(/mooncocoon needs/)
     expect(() => loadGlobalPassives(write([{ ...spec('1506'), reading: { turns: 0 } }]))).toThrow(/firewall needs/)
+    expect(() => loadGlobalPassives(write([{ ...spec('1511'), reading: { battle_event: 70002, event_base_spd: 80 } }]))).toThrow(/aha-instant needs/)
     expect(loadGlobalPassives(write([spec('1511')]))).toHaveLength(1)
+    expect(loadGlobalPassives(write([{ ...spec('1511'), effect: null, reading: {} }]))).toHaveLength(1)
   })
 })
 
@@ -97,10 +100,17 @@ describe('which global passives a battle has (resolveGlobalPassives)', () => {
     expect(r.active.map((a) => a.character)).toEqual(['1407', '1506'])
   })
 
-  it('an owned passive the engine does not model is active but says so (Aeon Aha)', () => {
-    const r = resolveGlobalPassives(DATA, { owned: owned('1511'), team: [] })
+  it('an owned passive the engine does not model is active but says so', () => {
+    const unmodelled = DATA.map((s) => (s.character === '1511' ? { ...s, effect: null, reading: {} } : s))
+    const r = resolveGlobalPassives(unmodelled, { owned: owned('1511'), team: [] })
     expect(r.active.map((a) => [a.character, a.effect])).toEqual([['1511', null]])
     expect(r.lines[2]).toMatch(/ACTIVE \(owned \(account export\)\) but NOT MODELLED/)
+  })
+
+  it('Aeon Aha owned: active with its effect', () => {
+    const r = resolveGlobalPassives(DATA, { owned: owned('1511'), team: [] })
+    expect(r.active.map((a) => [a.character, a.effect])).toEqual([['1511', 'aha-instant']])
+    expect(r.lines[2]).toMatch(/Aha Instant Incoming \(Aeon .*Aha, 1511\): active \(owned \(account export\)\), effect aha-instant/)
   })
 })
 
@@ -477,5 +487,43 @@ describe('Mooncocoon in the death-risk replay', () => {
     const aoe: DeathRiskTrace['steps'] = [hitAll(80, 20, 'aoe', ['a', 'b']), { type: 'turn', at: 90, unit: 'b' }, { type: 'heal', at: 95, unit: 'a', amount: 3, maxHp: 10 }]
     const r = run({ units: [unit('a'), unit('b')], steps: aoe, notes: [], mooncocoon: { ...MC, downAtTurn: 1 } })
     expect(r.units.map((u) => [u.unit, u.pDowned])).toEqual([['a', 0], ['b', 1]])
+  })
+})
+
+// ---------------------------------------------------------------- Aha Instant Incoming (Aeon Aha, kit-aha 2026-12-11)
+
+describe("Aha Instant Incoming (Aeon Aha's global passive): Aha's base SPD becomes her BaseSpeed", () => {
+  const AHA = active('1511')
+  const ahaMember = (spd: number): MemberSetup => ({ ...member('aha', spd), kit: { ...plain(), characterId: '1511', path: 'Elation' } })
+  const quietBoss = () => boss([quiet('q1')], { spd: 1 })
+
+  it('owned, not in the team: base SPD 94 (reading.base_spd) instead of 80; no Elation character, so that is all of it', () => {
+    const without = new Battle(setup([member('a', 100)], [[quietBoss()]]))
+    expect([without.elation.ahaBaseSpd(), without.elation.ahaSpd()]).toEqual([80, 80])
+    const on = new Battle(setup([member('a', 100)], [[quietBoss()]], { globalPassives: [AHA] }))
+    expect([on.elation.ahaBaseSpd(), on.elation.ahaSpd()]).toEqual([94, 94])
+  })
+
+  it("fielded: her member's base SPD (character + light cone: 94 + 12 = 106), plus her share as the fastest Elation character", () => {
+    const b = new Battle(setup([ahaMember(106)], [[quietBoss()]], { globalPassives: [{ ...AHA, why: 'team' }] }))
+    expect(b.elation.ahaBaseSpd()).toBe(106)
+    // 106 + 106 / 5 (the fastest Elation character's share).
+    expect(b.elation.ahaSpd()).toBeCloseTo(127.2, 9)
+  })
+
+  it('never below the event\'s own 80 (max(BaseSpeed - 80, 0))', () => {
+    const b = new Battle(setup([ahaMember(70)], [[quietBoss()]], { globalPassives: [{ ...AHA, why: 'team' }] }))
+    expect(b.elation.ahaBaseSpd()).toBe(80)
+  })
+
+  it('is logged once at battle start, with where the BaseSpeed came from', () => {
+    const { result } = play(setup([member('a', 100)], [[quietBoss()]], { globalPassives: [AHA], cycles: 1 }))
+    expect(result.globalPassives![0]!.events.map((e) => e.what)).toEqual(["Aha's base SPD 94 (Aeon ★ Aha's BaseSpeed 94, owned, not in the team: reading AA-GP)"])
+  })
+
+  it('a base SPD that is not a finite number stops the battle when read (fail fast)', () => {
+    const b = new Battle(setup([member('a', 100)], [[quietBoss()]]))
+    b.elation.setAhaBaseSpd(() => Number.NaN)
+    expect(() => b.elation.ahaSpd()).toThrow(/finite number/)
   })
 })

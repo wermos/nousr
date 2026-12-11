@@ -39,9 +39,9 @@ import { FribbelsKernel } from './fribbelsKernel'
  *
  * Budget: the matrix is sampled by a FIXED rotation (no randomness): team i runs, for each of the four stage groups (MoC 1036,
  * MoC 1037, PF, AS; files sorted by name), the node (i + group) mod 3, so each team meets every mode and each stage file gets three
- * teams; plus the generic profile at 2 and 4 enemies: 9 teams, 54 battles, each run twice. Every run is capped at CYCLES cycles,
+ * teams; plus the generic profile at 2 and 4 enemies: 10 teams, 60 battles, each run twice. Every run is capped at CYCLES cycles,
  * which reaches (measured 2026-12-08) wave changes in most stage runs, a stage clear, downed allies (all four on some MoC / AS
- * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits. One kernel serves every battle: its memo
+ * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits registered then (Aeon Aha's team, added 2026-12-11, was not measured). One kernel serves every battle: its memo
  * (DESIGN.md "Kernel memo across battles") makes the determinism rerun cheap, and an engine that is not deterministic still gives
  * a different result file (a random tie-break or state kept across battles fails here). About 40 s on one worker, plus Fribbels'
  * import.
@@ -90,6 +90,7 @@ const BUILDS: Record<string, BenchmarkBuild> = {
   1502: build(Sets.DivinerOfDistantReach, Sets.SprightlyVonwacq, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 10, [S.SPD]: 12, [S.HP_P]: 2 }),
   1503: build(Sets.DreamlitActor, Sets.BrokenKeel, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 10, [S.SPD]: 12, [S.HP_P]: 2 }),
   1506: build(Sets.EverGloriousMagicalGirl, Sets.PunklordeStageZero, S.CR, S.SPD, S.ATK_P, S.ATK_P, { [S.CR]: 10, [S.CD]: 12, [S.SPD]: 2 }),
+  1511: build(Sets.DreamlitActor, Sets.GodsMomentOfJoy, S.CD, S.SPD, S.Quantum_DMG, S.ERR, { [S.SPD]: 12, [S.CR]: 6, [S.CD]: 6 }),
   1508: build(Sets.GeniusOfBrilliantStars, Sets.TengokuLivestream, S.CD, S.SPD, S.ATK_P, S.ATK_P, { [S.CD]: 10, [S.CR]: 10, [S.SPD]: 4 }),
   8008: build(Sets.HeroOfTriumphantSong, Sets.BrokenKeel, S.CD, S.SPD, S.ATK_P, S.ERR, { [S.CD]: 12, [S.SPD]: 10, [S.CR]: 2 }),
   8010: build(Sets.DivinerOfDistantReach, Sets.LushakaTheSunkenSeas, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 10, [S.SPD]: 12, [S.HP_P]: 2 }),
@@ -266,6 +267,23 @@ const TEAMS: TeamDef[] = [
       { unit: 'yaoguang', use: 'skill', when: [{ what: 'yaoguang.zone_active', is: false }] }, basic('yaoguang'),
       { unit: 'pearl', use: 'basic', when: [{ what: 'pearl.deep_learning', is: true }] },
       { unit: 'pearl', use: 'skill', when: [{ what: 'pearl.certified_banger', max: 20 }, sp(4)] }, basic('pearl'),
+      { unit: 'emc', use: 'skill', when: [sp(2)] }, basic('emc'),
+    ],
+  },
+  {
+    id: 'aha_emc_yaoguang_sw', // Aeon Aha (kit-aha) in Pearl's slot of elation_emc; her Emanator is Silver Wolf LV.999
+    members: [
+      m('aha', '1511', '23065', 1),
+      m('emc', '8010', '24006', 5),
+      m('yaoguang', '1502', '23054', 1),
+      m('sw', '1506', '23057', 1),
+    ],
+    policy: [
+      ult('aha'), ult('yaoguang'), ult('sw'), ult('emc', { target: 'sw' }),
+      { unit: 'sw', use: 'basic', when: [{ what: 'sw.godmode', is: true }] },
+      { unit: 'sw', use: 'skill', when: [sp(2)] }, basic('sw'),
+      { unit: 'yaoguang', use: 'skill', when: [{ what: 'yaoguang.zone_active', is: false }] }, basic('yaoguang'),
+      { unit: 'aha', use: 'skill', target: 'sw', when: [{ what: 'aha.has_emanator', is: false }, sp(1)] }, basic('aha'),
       { unit: 'emc', use: 'skill', when: [sp(2)] }, basic('emc'),
     ],
   },

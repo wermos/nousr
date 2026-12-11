@@ -1112,6 +1112,31 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    own turn ended but in the same wave (lands) vs before; a Firewall icon on Mem.
 5. **GP5: Mooncocoon's HP.** Built: 1 HP absolute (the insert's `SetHP FixedValue 1`; ParamList 0.1 is read and unused). Check: the HP
    bar of a cocooned ally.
+6. **AA-GP: Aha's base SPD when Aeon Aha is owned but not in the team.** The data: battle event 70002's `BaseSpeedOverride` reads
+   1511's BaseSpeed. Built: her member's base SPD when fielded (94 + the light cone's: 106 with Upon the First Echo of "Aha" S1), 94
+   when only owned (the engine never sees an unfielded character's light cone). Check: Aha's SPD on the action bar with her owned and
+   not fielded, light cone 23065 on her: 94 + shares (built) or 106 + shares.
+
+## Aeon ★ Aha (1511), Upon the First Echo of "Aha" (23065), God's Moment of Joy (329) (local fork, kit-aha 2026-12-11)
+
+1. **AA-CB.** Her Basic ATK, Follow-up and Ultimate take her own Certified Banger as their Punchline (Fribbels' reading). Check: her
+   Basic ATK's damage with Certified Banger 20 vs 40 (the same Punchline pool).
+2. **AA-A2.** The A2 hit (20% Elation DMG on the Emanator's stats, in her Skill's Follow-up) takes the Emanator's Certified Banger as
+   its Punchline. Built: the Emanator's. Check: the A2 number with the Emanator at 20 vs 0 Certified Banger.
+3. **AA-DEBT.** Elation Debt (25% of HP lost, capped at 10% of Max HP, kept through phase transitions): built as a multi-phase enemy's
+   next phase (or an Apocalyptic Shadow boss's refill) starting at 90% of its Max HP while she is on the field, and no effect within a
+   phase. Check: a boss's HP bar right after its phase change with her in the team.
+4. **AA-BLISS.** Under Faces of Elation, "Bliss recovers 10% of its consumed amount when Aha Instant ends": built as 10% of every
+   Punchline consumed (or lost) during the Instant, the natural turn's consumption at its end included. Check: the Punchline count
+   right after an Instant with Faces of Elation up.
+5. **AA-TAL.** The Talent's CRIT DMG +40% for 3 turns: built as each ally's own 3 turns (ends at each ally's turn end); it re-arms at
+   the end of any Aha turn, extra turns included. Check: the buff's turn counter on two allies; a second trigger after a Technique extra
+   turn.
+6. **AA-WISH.** Wishpower starts each battle at 0 at E0 (no initial value in the data). Check: the Wishpower count at battle start.
+7. **LC-AHA-1.** Upon the First Echo of "Aha": "can trigger at most once after a gap of every 1 turn(s)": built as the wearer's next turn
+   end, so a Skill on another ally every turn gains Punchline every other turn. Check: the Punchline count after 3 Skills in a row.
+8. **GMJ-1.** God's Moment of Joy's advance compares the wearer's Elation at battle entry with the battle-start buffs on (Aeon Aha's A6
+   Elation +120% at 125 SPD included). Check: an Aeon Aha at 125 SPD or more whose Elation is below 40% before A6's +120%: advanced at battle start or not.
 
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 

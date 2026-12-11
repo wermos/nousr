@@ -28,6 +28,7 @@ import { RuanMei } from './ruanMei'
 import { Bronya } from './bronya'
 import { makeTrailblazerRemembrance, TrailblazerRemembrance } from './trailblazerRemembrance'
 import { makeTrailblazerElation, type TechniqueRoll, TrailblazerElation } from './trailblazerElation'
+import { AeonAha } from './aeonAha'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -144,6 +145,9 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
       configure: (o: KitOptions) =>
         makeTrailblazerElation({ ...(o.technique_roll !== undefined && { techniqueRoll: o.technique_roll as TechniqueRoll }) }),
     },
+    // Aeon ★ Aha (1511) on the Elation core: local fork 2026-12-11 (kit-aha), from the game text and the ability config; independent
+    // review pending (framework kit-status). IN-GAME CHECKs AA-* in the kit header and docs/in-game-checks.md.
+    { name: 'Aeon Aha', kit: AeonAha },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
 

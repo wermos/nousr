@@ -126,8 +126,12 @@
         ]
       },
       "ability_file": "Config/ConfigAbility/Avatar/GlobalSkill/Avatar_GlobalSkill_Nihilux_10_Ability.json",
-      "effect": null,
-      "reading": {}
+      "effect": "aha-instant",
+      "reading": {
+        "battle_event": 70002,
+        "event_base_spd": 80,
+        "base_spd": 94
+      }
     }
   ]
 }
