@@ -26,6 +26,7 @@ import { makePearl, Pearl } from './pearl'
 import { Herta } from './herta'
 import { RuanMei } from './ruanMei'
 import { Bronya } from './bronya'
+import { Lynx } from './lynx'
 import { makeTrailblazerRemembrance, TrailblazerRemembrance } from './trailblazerRemembrance'
 import { makeTrailblazerElation, type TechniqueRoll, TrailblazerElation } from './trailblazerElation'
 
@@ -127,6 +128,9 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     // headers, docs/in-game-checks.md and framework/validation/assumptions.md.
     { name: 'Ruan Mei', kit: RuanMei },
     { name: 'Bronya', kit: Bronya },
+    // Lynx (1110): local fork 2026-12-11 (framework job kit-lynx), from the text and her ability config; independent review pending
+    // (K5). IN-GAME CHECKs LX-1 ... LX-5 in the kit header and docs/in-game-checks.md.
+    { name: 'Lynx', kit: Lynx },
     // Trailblazer (Remembrance) (8008, Stelle), with the ability configs decoded (local fork, 2026-12-07); reviewed (framework
     // review-rmc-8008.md; re-review review-rmc-8008-2026-12-08.md).
     // IN-GAME CHECKs in the kit header and docs/in-game-checks.md (RMC-1 ...).

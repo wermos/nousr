@@ -39,9 +39,9 @@ import { FribbelsKernel } from './fribbelsKernel'
  *
  * Budget: the matrix is sampled by a FIXED rotation (no randomness): team i runs, for each of the four stage groups (MoC 1036,
  * MoC 1037, PF, AS; files sorted by name), the node (i + group) mod 3, so each team meets every mode and each stage file gets three
- * teams; plus the generic profile at 2 and 4 enemies: 9 teams, 54 battles, each run twice. Every run is capped at CYCLES cycles,
+ * teams; plus the generic profile at 2 and 4 enemies: 10 teams, 60 battles, each run twice. Every run is capped at CYCLES cycles,
  * which reaches (measured 2026-12-08) wave changes in most stage runs, a stage clear, downed allies (all four on some MoC / AS
- * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits. One kernel serves every battle: its memo
+ * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits (Lynx, added 2026-12-11, not measured). One kernel serves every battle: its memo
  * (DESIGN.md "Kernel memo across battles") makes the determinism rerun cheap, and an engine that is not deterministic still gives
  * a different result file (a random tie-break or state kept across battles fails here). About 40 s on one worker, plus Fribbels'
  * import.
@@ -81,6 +81,7 @@ const BUILDS: Record<string, BenchmarkBuild> = {
   // No standard-build file: the sets the kit's own integration test uses.
   1013: build(Sets.TheAshblazingGrandDuke, Sets.SigoniaTheUnclaimedDesolation, S.CR, S.ATK_P, S.ATK_P, S.ATK_P, { [S.ATK_P]: 8, [S.CR]: 10, [S.CD]: 10 }),
   1015: build(Sets.GeniusOfBrilliantStars, Sets.TengokuLivestream, S.CR, S.SPD, S.Quantum_DMG, S.ATK_P, { [S.CR]: 10, [S.CD]: 12, [S.ATK_P]: 2 }),
+  1110: build(Sets.WarriorGoddessOfSunAndThunder, Sets.BrokenKeel, S.OHB, S.SPD, S.HP_P, S.HP_P, { [S.SPD]: 12, [S.HP_P]: 10, [S.RES]: 2 }),
   1101: build(Sets.SacerdosRelivedOrdeal, Sets.LushakaTheSunkenSeas, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 12, [S.SPD]: 10, [S.HP_P]: 2 }),
   1303: build(Sets.ThiefOfShootingMeteor, Sets.SprightlyVonwacq, S.HP_P, S.SPD, S.HP_P, S.BE, { [S.BE]: 12, [S.SPD]: 12 }),
   1306: build(Sets.SacerdosRelivedOrdeal, Sets.LushakaTheSunkenSeas, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 12, [S.SPD]: 8, [S.RES]: 4 }),
@@ -291,6 +292,24 @@ const TEAMS: TeamDef[] = [
       { unit: 'sunday', use: 'skill', target: 'phainon', when: [sp(1)] }, basic('sunday'),
       { unit: 'sparkle', use: 'skill', target: 'phainon', when: [{ what: 'sparkle.free_skill', is: true }] },
       { unit: 'sparkle', use: 'skill', target: 'phainon', when: [sp(3)] }, basic('sparkle'),
+    ],
+  },
+  {
+    // Lynx (E6) as the sustain of the Archer core. A member needs a light cone with a module: The Story's Next Page (for a wearer
+    // without a memosprite only its Max HP +16%).
+    id: 'archer_rin_sparkle_lynx',
+    members: [
+      m('archer', '1015', '23056', 1, { eidolon: 1 }),
+      m('rin', '1508', '24004', 1),
+      m('sparkle', '1306', '21018', 5, { ability_version: 1 }),
+      m('lynx', '1110', '21054', 1, { eidolon: 6 }),
+    ],
+    policy: [
+      ult('sparkle'), ult('rin'), ult('archer'), ult('lynx'),
+      { unit: 'archer', use: 'skill' }, basic('archer'),
+      { unit: 'rin', use: 'skill' }, basic('rin'),
+      { unit: 'sparkle', use: 'skill', target: 'archer', when: [sp(3)] }, basic('sparkle'),
+      { unit: 'lynx', use: 'skill', target: 'archer', when: [{ what: 'lynx.sr_turns.archer', max: 0 }, sp(2)] }, basic('lynx'),
     ],
   },
 ]

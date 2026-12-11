@@ -1,0 +1,54 @@
+# Lynx (1110)  path Priest  element Quantum  max energy 100
+
+## Abilities
+
+### Ice Crampon Technique [Basic ATK | Single Target] id 111001
+  Lv6 (energy +20, skill points +1, toughness 30/0/0): Deals Quantum DMG equal to 50% of this character's Max HP to one designated enemy.
+  Lv7 (energy +20, skill points +1, toughness 30/0/0): Deals Quantum DMG equal to 55% of this character's Max HP to one designated enemy.
+
+### Salted Camping Cans [Skill | Restore] id 111002
+  Lv10 (energy +30, skill points -1, toughness 0/0/0): Applies "Survival Response" to a single target ally and increases their Max HP by 7.5% of Lynx's Max HP plus 200. If the target ally is a character on the Path of Destruction or Preservation, the chance of them being attacked by enemies will greatly increase. "Survival Response" lasts for 2 turn(s). / Restores the target's HP by 12% of Lynx's Max HP plus 320.
+  Lv12 (energy +30, skill points -1, toughness 0/0/0): Applies "Survival Response" to a single target ally and increases their Max HP by 8% of Lynx's Max HP plus 222.5. If the target ally is a character on the Path of Destruction or Preservation, the chance of them being attacked by enemies will greatly increase. "Survival Response" lasts for 2 turn(s). / Restores the target's HP by 12.8% of Lynx's Max HP plus 356.
+
+### Snowfield <unbreak>First Aid</unbreak> [Ultimate | Restore] id 111003
+  Lv10 (energy +5, costs 100 energy, toughness 0/0/0): Dispels 1 debuff(s) from all allies and immediately restores their respective HP by an amount equal to 13.5% of Lynx's Max HP plus 360.
+  Lv12 (energy +5, costs 100 energy, toughness 0/0/0): Dispels 1 debuff(s) from all allies and immediately restores their respective HP by an amount equal to 14.4% of Lynx's Max HP plus 400.5.
+
+### Outdoor Survival Experience [Talent | Restore] id 111004
+  Lv10 (energy +0, toughness 0/0/0): When using Lynx's Skill or Ultimate, applies continuous healing to the target ally for 2 turn(s), restoring the target ally's HP by an amount equal to 3.6% of Lynx's Max HP plus 96 at the start of each turn. If the target has "Survival Response," the continuous healing effect additionally restores HP by an amount equal to 4.5% of Lynx's Max HP plus 120.
+  Lv12 (energy +0, toughness 0/0/0): When using Lynx's Skill or Ultimate, applies continuous healing to the target ally for 2 turn(s), restoring the target ally's HP by an amount equal to 3.84% of Lynx's Max HP plus 106.8 at the start of each turn. If the target has "Survival Response," the continuous healing effect additionally restores HP by an amount equal to 4.8% of Lynx's Max HP plus 133.5.
+
+### Attack [ | Single Target] id 111006
+  Lv1 (energy +0, toughness 30/0/0): Attacks an enemy, and after entering combat, reduces their Toughness of the corresponding Type.
+
+### Chocolate Energy Bar [Technique | Restore] id 111007
+  Lv1 (energy +0, toughness 0/0/0): After Lynx uses her Technique, at the start of the next battle, all allies are granted her Talent's continuous healing effect, lasting for 2 turn(s).
+
+## Memosprite
+(none)
+
+## Traces
+- Advance Surveying: After a target with "Survival Response" is hit, Lynx regenerates 2 Energy immediately.
+- Exploration Techniques: Increases the chance to resist Crowd Control debuffs by 35%.
+- Survival in the Extreme: Extends the duration of the continuous healing effect granted by Talent for 1 turn(s).
+- stat: HPAddedRatio +0.04
+- stat: DefenceAddedRatio +0.05
+- stat: HPAddedRatio +0.04
+- stat: StatusResistanceBase +0.04
+- stat: HPAddedRatio +0.06
+- stat: DefenceAddedRatio +0.075
+- stat: HPAddedRatio +0.06
+- stat: StatusResistanceBase +0.06
+- stat: DefenceAddedRatio +0.1
+- stat: HPAddedRatio +0.08
+
+## Eidolons
+- E1 Morning of Snow Hike: When healing allies with HP percentage equal to or lower than 50%, Lynx's Outgoing Healing increases by 20%. This effect also works on continuous healing.
+- E2 Noon of Portable Furnace: A target with "Survival Response" can resist debuff application for 1 time(s).
+- E3 Afternoon of Avalanche Beacon: Skill Lv. +2, up to a maximum of Lv. 15. / Basic ATK Lv. +1, up to a maximum of Lv. 10.
+- E4 Dusk of Warm Campfire: When "Survival Response" is gained, increases the target's ATK by an amount equal to 3% of Lynx's Max HP for 1 turn(s).
+- E5 Night of Aurora Tea: Ultimate Lv. +2, up to a maximum of Lv. 15. / Talent Lv. +2, up to a maximum of Lv. 15.
+- E6 Dawn of Explorers' Chart: Additionally boosts the Max HP increasing effect of "Survival Response" by an amount equal to 6% of Lynx's Max HP and increases Effect RES by 30%.
+
+## Affinitive Eidolon
+(none)
