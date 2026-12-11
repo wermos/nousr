@@ -182,7 +182,7 @@ describe('Basic ATK and Skill', () => {
     expect(t.battle.enemies.toughness(target)).toBe(toughness - 30)
     expect(t.dealt.map((d) => [d.enemy, d.ability, d.scaling, d.damage])).toEqual([[target, 'BASIC', 1, 1100]])
     expect(t.stacks(target)).toBe(1)
-    expect(t.battle.timeline.modifiers.get(target, ROAST)).toMatchObject({ debuff: true, dot: true, duration: { turns: 2, tick: 'turnStart' } })
+    expect(t.battle.timeline.modifiers.get(target, ROAST)).toMatchObject({ debuff: true, flags: ['STAT_DOT', 'STAT_DOT_Burn'], duration: { turns: 2, tick: 'turnStart' } })
   })
 
   it('E1: the Talent gives 2 stacks', () => {
@@ -235,7 +235,7 @@ describe('Basic ATK and Skill', () => {
     expect(hit.map((x) => t.stacks(x))).toEqual([4, 2, 2])
     const dots = (x: string) => t.battle.countPresent(x, (m) => m.flags.includes('STAT_DOT'))
     expect(hit.map(dots)).toEqual([1, 1, 1])
-    expect(t.battle.timeline.modifiers.get(target, ROAST)).toMatchObject({ dot: true, flags: ['STAT_DOT'] })
+    expect(t.battle.timeline.modifiers.get(target, ROAST)).toMatchObject({ flags: ['STAT_DOT', 'STAT_DOT_Burn'] })
   })
 
   it('every Ashen Roast he puts on in an action counts as a debuff that action inflicted (Acheron\'s Slashed Dream)', () => {
@@ -251,8 +251,8 @@ describe('Ultimate and the Zone', () => {
   it('raises every enemy to the highest count (0 included), then the Zone, then +1 each, then 100% AoE priced at the new count', () => {
     const t = setup()
     const [a, b, c] = t.battle.enemies.ids as [string, string, string]
-    t.battle.timeline.modifiers.apply({ id: ROAST, target: a, source: JQ, stacks: 3, debuff: true, dot: true })
-    t.battle.timeline.modifiers.apply({ id: ROAST, target: c, source: JQ, stacks: 1, debuff: true, dot: true })
+    t.battle.timeline.modifiers.apply({ id: ROAST, target: a, source: JQ, stacks: 3, debuff: true, flags: ['STAT_DOT'] })
+    t.battle.timeline.modifiers.apply({ id: ROAST, target: c, source: JQ, stacks: 1, debuff: true, flags: ['STAT_DOT'] })
     t.ult()
     expect(t.all()).toEqual([4, 4, 4])
     expect(t.dealt.map((d) => [d.enemy, d.ability, d.damage])).toEqual([[a, 'ULT', 1400], [b, 'ULT', 1400], [c, 'ULT', 1400]])
@@ -397,7 +397,7 @@ describe('traces, levels and conditionals', () => {
   it('the switches per enemy, for his hits and his teammates\': stacks and the Zone\'s halo', () => {
     const t = setup()
     const [a, b] = t.battle.enemies.ids as [string, string]
-    t.battle.timeline.modifiers.apply({ id: ROAST, target: a, source: JQ, stacks: 3, debuff: true, dot: true })
+    t.battle.timeline.modifiers.apply({ id: ROAST, target: a, source: JQ, stacks: 3, debuff: true, flags: ['STAT_DOT'] })
     expect(t.self.attackerState(a).characterConditionals).toEqual({ ashenRoastStacks: 3, ultFieldActive: false, e1DmgBoost: true, e6ResShred: true, ehrToAtkBoost: true, e2Dot: true })
     expect(t.self.teammateState(t.battle.member('ally'), b).characterConditionals).toEqual({ ashenRoastStacks: 0, ultFieldActive: false, e1DmgBoost: true, e6ResShred: true })
     t.ult()
@@ -439,10 +439,10 @@ describe('traces, levels and conditionals', () => {
     const t = setup()
     const x = t.battle.enemies.ids[0]!
     expect(t.battle.enemyDebuffs(x)).toEqual({ vulnerability: 0, defReduction: 0, resReduction: 0 })
-    t.battle.timeline.modifiers.apply({ id: ROAST, target: x, source: JQ, stacks: 5, debuff: true, dot: true })
+    t.battle.timeline.modifiers.apply({ id: ROAST, target: x, source: JQ, stacks: 5, debuff: true, flags: ['STAT_DOT'] })
     close(t.battle.enemyDebuffs(x).vulnerability, 0.35)
     const u = setup({ eidolon: 6 })
-    u.battle.timeline.modifiers.apply({ id: ROAST, target: x, source: JQ, stacks: 9, debuff: true, dot: true })
+    u.battle.timeline.modifiers.apply({ id: ROAST, target: x, source: JQ, stacks: 9, debuff: true, flags: ['STAT_DOT'] })
     close(u.battle.enemyDebuffs(x).vulnerability, 0.165 + 0.055 * 8)
     close(u.battle.enemyDebuffs(x).resReduction, 0.27)
   })
@@ -504,7 +504,7 @@ describe('Technique, waves, Seared Scent and E6 (a stage)', () => {
   it('E6: a defeated enemy\'s stacks go to the enemy with the fewest (first in order on a tie), up to 9; the RES debuff goes with Ashen Roast', () => {
     const t = setup({ ...stage([[1e9, 1e9, 1e9]]), eidolon: 6 })
     const [a, b, c] = t.battle.enemies.ids as [string, string, string]
-    const put = (x: string, n: number) => t.battle.timeline.modifiers.apply({ id: ROAST, target: x, source: JQ, stacks: n, debuff: true, dot: true })
+    const put = (x: string, n: number) => t.battle.timeline.modifiers.apply({ id: ROAST, target: x, source: JQ, stacks: n, debuff: true, flags: ['STAT_DOT'] })
     put(a, 6)
     put(b, 2)
     put(c, 4)
@@ -534,7 +534,7 @@ describe('Solitary Healing (24003)', () => {
     for (const [superimposition, energy] of [[1, 4], [5, 6]] as const) {
       const t = setup({ ...stage([[1e9, 1e9]]), superimposition })
       const [a, b] = t.battle.enemies.ids as [string, string]
-      t.battle.timeline.modifiers.apply({ id: ROAST, target: a, source: JQ, stacks: 1, debuff: true, dot: true })
+      t.battle.timeline.modifiers.apply({ id: ROAST, target: a, source: JQ, stacks: 1, debuff: true, flags: ['STAT_DOT'] })
       t.battle.enemies.takeDamage(a, 2e9, 0, { unit: 'ally', memosprite: false })
       t.battle.enemies.settle()
       close(t.battle.party.get(JQ).energy, energy)
@@ -546,11 +546,28 @@ describe('Solitary Healing (24003)', () => {
     }
     const u = setup({ ...stage([[1e9]]), energyRegen: 0.2 })
     const x = u.battle.enemies.ids[0]!
-    u.battle.timeline.modifiers.apply({ id: ROAST, target: x, source: JQ, stacks: 1, debuff: true, dot: true })
+    u.battle.timeline.modifiers.apply({ id: ROAST, target: x, source: JQ, stacks: 1, debuff: true, flags: ['STAT_DOT'] })
     u.battle.timeline.bus.emit('enemyDefeated', { enemy: x, wave: 1, at: 0, cycle: 1, forced: true })
     expect(u.battle.party.get(JQ).energy).toBe(0)
     u.battle.timeline.bus.emit('enemyDefeated', { enemy: x, wave: 1, at: 0, cycle: 1, killer: { unit: 'ally', memosprite: false } })
     close(u.battle.party.get(JQ).energy, 4.8)
+  })
+
+  it('reads the STAT_DOT flag (one DoT representation): Ashen Roast from the kit counts; another unit\'s DoT does not', () => {
+    const t = setup(stage([[1e9, 1e9]]))
+    const a = t.battle.primary
+    const b = t.battle.enemies.ids.find((x) => x !== a)!
+    // Someone else's Burn on b (Trend of the Universal Market's flags): not his DoT.
+    t.battle.timeline.modifiers.apply({ id: 'other.burn', target: b, source: 'someone', debuff: true, flags: ['STAT_DOT', 'STAT_DOT_Burn'] })
+    t.battle.enemies.takeDamage(b, 2e9, 0, { unit: 'ally', memosprite: false })
+    t.battle.enemies.settle()
+    expect(t.battle.party.get(JQ).energy).toBe(0)
+    t.use('basic')
+    const before = t.battle.party.get(JQ).energy
+    expect(t.battle.timeline.modifiers.get(a, ROAST)?.flags).toEqual(['STAT_DOT', 'STAT_DOT_Burn'])
+    t.battle.enemies.takeDamage(a, 2e9, 0, { unit: 'ally', memosprite: false })
+    t.battle.enemies.settle()
+    close(t.battle.party.get(JQ).energy - before, 4)
   })
 })
 
@@ -558,7 +575,7 @@ describe('Battle.dealDot (the engine primitive)', () => {
   it('a DOT damage event with kind DOT, the multiple times the kernel price per 100%; no attack, nothing on a defeated enemy', () => {
     const t = setup(stage([[1e9, 1e9]]))
     const [a, b] = t.battle.enemies.ids as [string, string]
-    t.battle.timeline.modifiers.apply({ id: ROAST, target: a, source: JQ, stacks: 2, debuff: true, dot: true })
+    t.battle.timeline.modifiers.apply({ id: ROAST, target: a, source: JQ, stacks: 2, debuff: true, flags: ['STAT_DOT'] })
     const resolved: unknown[] = []
     t.battle.timeline.bus.on('attackResolved', (x) => resolved.push(x))
     const hp = t.battle.enemies.hp(a)

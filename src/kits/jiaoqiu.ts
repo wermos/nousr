@@ -27,7 +27,8 @@ import type { Kit, KitInstance } from './kit'
  *
  * Data, read where the text is silent:
  * - Ashen Roast is ONE debuff (`MAvatar_Jiaoqiu_00_Debuff_Flavor`, StatusType Debuff) with a stack count, flagged STAT_DOT (it is the
- *   enemy's DoT: Solitary Healing reads `Modifier.dot`) and KeepOnDeathrattle (no RemoveWhenCasterDead: it stays when he is downed).
+ *   enemy's DoT: Solitary Healing and Prisoner in Deep Confinement read the flag), STAT_DOT_Burn (its own OnStack runs
+ *   AddBehaviorFlagForModifier STAT_DOT_Burn on itself: "also considered as being Burned") and KeepOnDeathrattle (no RemoveWhenCasterDead: it stays when he is downed).
  *   `LifeStepMoment ModifierPhase1End`: its DoT (`OnPhase1`) comes at the enemy's turn start and the turn count drops right after, so a
  *   2-turn Ashen Roast deals 2 ticks. The modifier ticks at 'turnStart' and the DoT listens to `turnStart` (listeners come before the
  *   countdown, `Timeline.runTurn`). Applying it again sets the new stack count and refreshes it to 2 turns.
@@ -109,10 +110,10 @@ export const e4AtkDownId = (me: string) => `jiaoqiu.e4_atk_down:${me}`
 export const e6ResDownId = (me: string) => `jiaoqiu.e6_res_down:${me}`
 
 /**
- * Ashen Roast's behavior flag (`MAvatar_Jiaoqiu_00_Debuff_Flavor` carries STAT_DOT), as `ModifierSpec.flags` for effects that count
- * DoTs by flag (Prisoner in Deep Confinement); `dot: true` is the same flag for Solitary Healing (acct-integration, 2026-12-11).
+ * Ashen Roast's behavior flags: `MAvatar_Jiaoqiu_00_Debuff_Flavor` carries STAT_DOT, and its OnStack adds STAT_DOT_Burn to itself
+ * (`AddBehaviorFlagForModifier`), as `ModifierSpec.flags` for effects that look for DoTs (Prisoner in Deep Confinement, Solitary Healing).
  */
-const ROAST_FLAGS: readonly BehaviorFlag[] = ['STAT_DOT']
+const ROAST_FLAGS: readonly BehaviorFlag[] = ['STAT_DOT', 'STAT_DOT_Burn']
 
 export const Jiaoqiu: Kit = {
   characterId: '1218',
@@ -158,7 +159,7 @@ export const Jiaoqiu: Kit = {
     const setRoast = (enemy: UnitId, stacks: number) => {
       if (!battle.enemies.has(enemy)) return
       const next = Math.min(s.maxStacks, stacks)
-      battle.applyDebuff({ id: id.roast, target: enemy, source: me, stacks: next, dot: true, flags: ROAST_FLAGS, duration: { turns: ROAST_TURNS, tick: 'turnStart' } })
+      battle.applyDebuff({ id: id.roast, target: enemy, source: me, stacks: next, flags: ROAST_FLAGS, duration: { turns: ROAST_TURNS, tick: 'turnStart' } })
       layerTotal = Math.max(layerTotal, next)
       if (e >= 6) battle.applyDebuff({ id: id.e6, target: enemy, source: me })
     }

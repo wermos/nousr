@@ -1169,8 +1169,11 @@ Two engine additions for Cerydra (1412, `src/kits/cerydra.ts`; IN-GAME CHECKs CE
   no toughness, no `attackResolved`, no action record; `damageDealt.kind` is 'DOT', so what reacts to an enemy being hit (retaliation,
   counters, tallies: `enemyMechanics.ts` acts only on `kind === undefined`) skips it. At an enemy's turn start its damage is
   unattributed (K35). It counts for the kill credit like any damage (`enemyDefeated.killer`).
-- **Modifier flag.** `ModifierSpec.dot` marks a damage-over-time status (the game's STAT_DOT flag), for effects that look for "an enemy
-  suffering from DoT imposed by the wearer" (Solitary Healing, 24003).
+- **Modifier flag.** A damage-over-time status carries the game's behavior flag `STAT_DOT` in `ModifierSpec.flags`, with its type flag
+  where the data has one (`STAT_DOT_Burn` on a Burn, Ashen Roast included). Every effect that looks for a DoT reads that flag: "an enemy
+  suffering from DoT imposed by the wearer" (Solitary Healing, 24003), "every DoT the enemy is afflicted with" (Prisoner in Deep
+  Confinement). One representation (local fork, 2026-12-11, framework review JQ #25: a separate `dot` field, from another branch, was
+  dropped).
 - **Timing.** A kit ticks its DoT from a `turnStart` listener of the enemy; listeners run before the countdown (`Timeline.runTurn`), so
   a DoT whose modifier counts at turn start (`LifeStepMoment ModifierPhase1End`, tick 'turnStart') deals one tick per turn of its
   duration.

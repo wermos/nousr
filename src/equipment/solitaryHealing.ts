@@ -13,7 +13,7 @@ import type { LightConeModule } from './equipment'
  * the start of each of the wearer's Ultimates (`actionStarted`), and gives Fribbels' switch `postUltDotDmgBuff` its live value.
  * The energy: data `OnListenCharacterDie` on an enemy whose killer is a valid unit that is not an enemy, and that holds a modifier with
  * the STAT_DOT flag from the wearer: the engine's `enemyDefeated` with a killer (a forced defeat, an enemy leaving, gives nothing) and a
- * `Modifier.dot` modifier whose source is the wearer on the enemy (its modifiers are still on it while the event runs). Whoever killed it.
+ * modifier flagged `STAT_DOT` (`Modifier.flags`) whose source is the wearer on the enemy (its modifiers are still on it while the event runs). Whoever killed it.
  * IN-GAME CHECK: the energy is scaled by Energy Regeneration Rate (`ModifySPNew` without a fixed flag, as for the kits' trace energy).
  */
 
@@ -41,7 +41,7 @@ export const SolitaryHealing: LightConeModule = {
     })
     timeline.bus.on('enemyDefeated', ({ enemy, killer }) => {
       if (killer === undefined || party.get(me).downed) return
-      if (!timeline.modifiers.on(enemy).some((m) => m.dot && m.source === me)) return
+      if (!timeline.modifiers.on(enemy).some((m) => m.flags.includes('STAT_DOT') && m.source === me)) return
       party.gainEnergy(me, energy)
     })
     return {

@@ -20,10 +20,13 @@ export interface TurnDuration {
 /**
  * Behavior flags of the game's modifiers that NouSR reads (`ModifierSpec.flags`): `STAT_DefenceDown` is on every DEF reduction
  * (`MReference_DefenceRatioDown`, Silver Wolf's `Ultra_DefenceRatioDown` and DEF Bug), `STAT_DOT` on every damage over time
- * (`MCommon_DOT_Burn` and the other `MCommon_DOT_*`). Datamine: `Config/ConfigGlobalModifier/GlobalModifier_Reference.json`,
+ * (`MCommon_DOT_Burn` and the other `MCommon_DOT_*`, a kit's own such as Jiaoqiu's Ashen Roast), with its type flag beside it
+ * (`STAT_DOT_Burn` on a Burn: `MCommon_DOT_Burn`, and Ashen Roast through its own OnStack `AddBehaviorFlagForModifier`). A DoT is a modifier
+ * carrying `STAT_DOT`: there is no separate field (local fork, 2026-12-11, framework review JQ #25: the old `dot` field and this flag
+ * were two names for one game flag). Datamine: `Config/ConfigGlobalModifier/GlobalModifier_Reference.json`,
  * `GlobalModifier_Common_Specific.json`.
  */
-export type BehaviorFlag = 'STAT_DefenceDown' | 'STAT_DOT'
+export type BehaviorFlag = 'STAT_DefenceDown' | 'STAT_DOT' | 'STAT_DOT_Burn'
 
 export interface ModifierSpec {
   /** Identity for refresh and lookup. Applying the same id to the same target replaces the old one. */
@@ -47,17 +50,11 @@ export interface ModifierSpec {
   /**
    * The game's behavior flags the modifier carries (its config's `BehaviorFlagList`), for effects that count or look for them
    * (local fork, 2026-12-10): "DEF-reduced enemies" (`STAT_DefenceDown`, Before the Tutorial Mission Starts), "every DoT the enemy
-   * is afflicted with" (`STAT_DOT`, Prisoner in Deep Confinement). Only the flags something reads are listed in `BehaviorFlag`; a kit
+   * is afflicted with" (`STAT_DOT`, Prisoner in Deep Confinement), "an enemy suffering from DoT imposed by the wearer" (`STAT_DOT`,
+   * Solitary Healing). Only the flags something reads are listed in `BehaviorFlag`; a kit
    * tags a modifier when its config carries the flag. Default none.
    */
   flags?: readonly BehaviorFlag[]
-  /**
-   * True for a damage-over-time status (the game's `STAT_DOT` behaviour flag: Burn, Bleed, Shock, Wind Shear, and a kit's own such
-   * as Jiaoqiu's Ashen Roast), which effects such as "an enemy suffering from DoT imposed by the wearer" look for (Solitary
-   * Healing). Default false. Local fork, 2026-12-11. It is the same game flag as `flags: ['STAT_DOT']` (the two came from two
-   * branches, joined on acct-integration 2026-12-11): a DoT status sets both, so effects reading either see it.
-   */
-  dot?: boolean
   /**
    * Presence probability, in (0, 1] (DESIGN.md, K22). The engine is expected value, so a debuff a random-target hit
    * applies is present on each enemy with the chance it landed there. Default 1: deterministic. Applying the same id
@@ -83,8 +80,6 @@ export interface Modifier {
   readonly debuff: boolean
   /** The game's behavior flags it carries (see `ModifierSpec.flags`); empty for none. */
   readonly flags: readonly BehaviorFlag[]
-  /** A damage-over-time status (see `ModifierSpec.dot`). */
-  readonly dot: boolean
   /** Presence probability (see `ModifierSpec.chance`). 1 for a deterministic modifier. */
   readonly chance: number
   readonly duration: Required<TurnDuration> | undefined
@@ -140,7 +135,6 @@ export class ModifierStore {
       stacks: spec.stacks ?? 1,
       debuff: spec.debuff ?? false,
       flags: spec.flags ?? NO_FLAGS,
-      dot: spec.dot ?? false,
       chance,
       duration: d && {
         turns: d.turns,
