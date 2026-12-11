@@ -20,6 +20,7 @@ const ROSTER: [string, number][] = [
   ['1301', 0], // Gallagher (local fork, 2026-12-10, kit-gallagher)
   ['1304', 0], // Aventurine (local fork, 2026-12-10)
   ['1412', 0], // Cerydra (local fork, 2026-12-10)
+  ['1110', 0], // Lynx (local fork, 2026-12-11)
 ]
 const fileFor = (id: string, version: number) => `${id}${version ? `_v${version}` : ''}.json`
 

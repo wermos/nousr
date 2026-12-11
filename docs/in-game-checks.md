@@ -1290,6 +1290,27 @@ Each is the reading the module builds (its header has the config it follows). No
 8. **Moment of Victory, "attacked" (MV-2).** Built: any enemy attack aimed at the wearer (Aventurine) counts, from its first hit.
 9. **Penacony, Land of the Dreams, memosprites (PN-1).** Built as Fribbels: a teammate's memosprite of the wearer's Type also gets DMG +10%.
 
+## Lynx (1110) (local fork, 2026-12-11; framework job kit-lynx; checks LX-1 to LX-5)
+
+Kit `src/kits/lynx.ts` (game text, docs/kit-text/1110.txt, and her decoded ability config `Avatar_Lynx_00_Ability.json`). Settled by
+the data, not listed here: the Skill's order (Survival Response, then E4, then the heal, then the continuous healing); the continuous
+healing heals at the holder's turn start before its turn is counted, its Survival Response part only while the holder holds it then;
+Survival Response's aggro goes only to a Destruction or Preservation target; the Technique is first-wave only.
+
+1. **Advance Surveying's energy (LX-1).** Its 2 energy per enemy attack on a Survival Response holder (`ModifySPNew AddValue`) is scaled
+   by her Energy Regeneration Rate in the sim. Check: with an ERR Rope, her energy before and after an enemy attack on the holder (2 or
+   2.39).
+2. **Max HP up, current HP kept (LX-2).** Survival Response raises the holder's Max HP and leaves its current HP where it was (the
+   party's rule); the Skill's heal then has the room. Check: an ally's HP bar numbers before and after her Skill.
+3. **Memosprites (LX-3).** The Ultimate's heal and continuous healing reach memosprites (`AllTeamMember`); the Skill refuses a memosprite
+   as target in the sim. Check: her Ultimate with a memosprite out (its HP number).
+4. **Turn counting (LX-4).** Survival Response's 2 turns and E4's 1 turn count at the end of the holder's turns, the application turn not
+   counted (as Fu Xuan's Matrix). On herself (cast in her own turn) it covers her next 2 turns. Check: the buff icon's turn number on an
+   ally across its turns.
+5. **The snapshot (LX-5).** The Max HP Survival Response's % part reads is her Max HP minus her own converted HP (`MaxHP - HPConvert`):
+   a recast on herself reads her Max HP with the old Survival Response's flat part but without its % part (6000 base: 7.5% x 6200 + 200 =
+   665, not 650 or 698.75). Check: her Max HP after one cast and after a recast on herself.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,
