@@ -429,6 +429,25 @@ describe('review fixes 2026-12-10', () => {
     expect(read('slashed_dream')).toBe(0)
   })
 
+  // #2 next to the behavior flags (`ModifierSpec.flags`, branch friend-gear; integration acct-integration 2026-12-11). The RES modifier
+  // has no BehaviorFlagList in Avatar_Acheron_00_Ability.json: it is one more debuff for debuff counts (Pioneer Diver), but not a DEF
+  // reduction (Before the Tutorial Mission Starts reads STAT_DefenceDown) and not a DoT (Prisoner in Deep Confinement reads STAT_DOT).
+  // A DEF reduction flagged as Silver Wolf's Ultimate one (Ultra_DefenceRatioDown, STAT_DefenceDown) on enemy1 only: during the
+  // Ultimate enemy1 holds 2 debuffs, 1 DEF reduction, 0 DoTs; enemy2 / enemy3 hold 1, 0, 0.
+  it('#2 with the behavior flags: the RES reduction counts as a debuff, not as a DEF reduction or a DoT', () => {
+    const { battle } = setup({ members: [acheron(1)], enemyCount: 3 })
+    battle.applyDebuff({ id: 'test.def_down', target: 'enemy1', source: 'acheron', flags: ['STAT_DefenceDown'] })
+    const seen = new Set<string>()
+    battle.timeline.bus.on('damageDealt', (d) => {
+      if (d.ability !== 'ULT') return
+      const flagged = (flag: 'STAT_DefenceDown' | 'STAT_DOT') => battle.countPresent(d.enemy, (m) => m.flags.includes(flag))
+      const resDown = battle.countPresent(d.enemy, (m) => m.id === 'acheron.ultimate_res_down' && m.flags.length === 0)
+      seen.add(`${d.enemy} ${battle.debuffCount(d.enemy)} ${flagged('STAT_DefenceDown')} ${flagged('STAT_DOT')} ${resDown}`)
+    })
+    use(battle, 'ultimate')
+    expect(seen).toEqual(new Set(['enemy1 2 1 0 1', 'enemy2 1 0 0 1', 'enemy3 1 0 0 1']))
+  })
+
   // #3: `OnListenDeBuffAdd` / `PassiveUltra` need the caster NOT to hold `Skill03_Special` (her whole Ultimate). Along the Passing Shore's
   // Mirage Fizzle lands on all three enemies during the Ultimate but gives no Slashed Dream and no knot. Her Skill with it: +1 (Skill)
   // and +1 (talent, the Fizzle) = 2 (review #12, right before).

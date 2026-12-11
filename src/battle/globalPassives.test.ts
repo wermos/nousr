@@ -340,6 +340,38 @@ describe('Firewall (Silver Wolf LV.999\'s McAwolfee 999), with enemy Imprisonmen
     expect(acts.slice(0, 2)).toEqual(['150 a', '166.7 b'])
   })
 
+  // With a kit's crowd-control guard (`Battle.addCrowdControlGuard`, Aventurine's Fortified Wager; integration acct-integration
+  // 2026-12-11). A resisted Imprisonment never lands, so it does not trigger Firewall; an ally holding Firewall is immune before its
+  // guard is asked, so the guard's cooldown is not spent.
+  it('a crowd-control guard that resists: nothing lands, Firewall is not triggered, no delay', () => {
+    // Boss at 80 would Imprison 'a' (due at 100); the guard resists, so 'a' plays at 100 and 200, and Firewall stays unspent.
+    const battle = new Battle({ ...setup([member('a', 100)], [[veilOnce()]], mc), globalPassives: [FIREWALL] })
+    battle.addCrowdControlGuard('a', 'test', () => true)
+    const acts: string[] = []
+    battle.timeline.bus.on('actionUsed', (e) => acts.push(`${Math.round(battle.timeline.now * 10) / 10} ${e.actor}`))
+    const result = battle.run()
+    expect(acts.slice(0, 2)).toEqual(['100 a', '200 a'])
+    expect(result.allyCrowdControl).toEqual({ landed: 0, blocked: 0 })
+    expect(battle.allyCrowdControlResisted).toBe(1)
+    expect(result.globalPassives![0]!.events).toEqual([])
+  })
+
+  it('Firewall\'s immunity is asked before a crowd-control guard: the guard is not asked while Firewall holds', () => {
+    // As above (b1 at 80, b2 at 83.3, both AoE). a's guard lets the first land (a cooldown, say) and would resist any later one.
+    // b1's lands on a and b and triggers Firewall; b2's is blocked by Firewall on both, so a's guard is asked once, never resists.
+    const two = [veilOnce({ key: 'b1', target: 'aoe' }), veilOnce({ key: 'b2', spd: 120, target: 'aoe' })]
+    const battle = new Battle({ ...setup([member('a', 100), member('b', 90)], [two], mc), globalPassives: [FIREWALL] })
+    const asked: number[] = []
+    battle.addCrowdControlGuard('a', 'test', () => {
+      asked.push(Math.round(battle.timeline.now * 10) / 10)
+      return asked.length > 1
+    })
+    const result = battle.run()
+    expect(asked).toEqual([80])
+    expect(result.allyCrowdControl).toEqual({ landed: 2, blocked: 2 })
+    expect(battle.allyCrowdControlResisted).toBe(0)
+  })
+
   it('a Crowd Control on a memosprite triggers it too (Mem in the recording): Mem is freed, the delay stays', () => {
     // The kernel gives the character Effect RES 1 (never Imprisoned); a memosprite counts Effect RES 0. The boss's AoE at 80 Imprisons
     // only the memosprite (SPD 50, due at 200): +100 AV -> 300, played there (freed); without Firewall that turn is lost (4 cycles: none).

@@ -946,7 +946,10 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   This effect can trigger again after 2 turn(s)"; data `MAvatar_Aventurine_ResistCtrl`, immune to STAT_CTRL, then
   `MAvatar_Aventurine_ResistCtrlCD`). Asked only after the roll landed (the draw sequence is the same with or without a guard), in the
   order the guards were added; the first that returns true resists it and keeps its own cooldown. `Battle.allyCrowdControlResisted`
-  counts them. Reading: a debuff that would have missed does not spend the guard (IN-GAME CHECK AV-6).
+  counts them. Reading: a debuff that would have missed does not spend the guard (IN-GAME CHECK AV-6). With Firewall (global
+  passives; integration of the account branches, 2026-12-11): an ally holding Firewall is immune before its guards are asked (the
+  guard's cooldown is not spent), and a resisted one never lands, so it does not trigger Firewall. The game's order of Firewall's
+  immunity and Fortified Wager's resistance is not seen; tests in `src/battle/globalPassives.test.ts`.
 - **Tests.** `src/battle/allyImprisonment.test.ts` (delay and lost turn, expected-value and other draws unchanged, delay 0, the
   Ultimate bar, the landing rate with Effect Hit Rate, Effect RES, rolls and bounce hits, no stacking, the runner, a downed ally,
   the drawn list, a crowd-control guard), `src/stage/stage.test.ts` (the field and bad values), `src/cli/args.test.ts` (the flag).
