@@ -1,6 +1,7 @@
 import { certain } from '../battle/battle'
 import type { Battle, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
+import type { BehaviorFlag } from '../engine/modifiers'
 import { levelBuff, levelsOf } from '../levels/levels'
 import type { Kit, KitInstance } from './kit'
 
@@ -107,6 +108,12 @@ export const zoneHaloId = (me: string) => `jiaoqiu.zone_halo:${me}`
 export const e4AtkDownId = (me: string) => `jiaoqiu.e4_atk_down:${me}`
 export const e6ResDownId = (me: string) => `jiaoqiu.e6_res_down:${me}`
 
+/**
+ * Ashen Roast's behavior flag (`MAvatar_Jiaoqiu_00_Debuff_Flavor` carries STAT_DOT), as `ModifierSpec.flags` for effects that count
+ * DoTs by flag (Prisoner in Deep Confinement); `dot: true` is the same flag for Solitary Healing (acct-integration, 2026-12-11).
+ */
+const ROAST_FLAGS: readonly BehaviorFlag[] = ['STAT_DOT']
+
 export const Jiaoqiu: Kit = {
   characterId: '1218',
   path: 'Nihility',
@@ -151,7 +158,7 @@ export const Jiaoqiu: Kit = {
     const setRoast = (enemy: UnitId, stacks: number) => {
       if (!battle.enemies.has(enemy)) return
       const next = Math.min(s.maxStacks, stacks)
-      battle.applyDebuff({ id: id.roast, target: enemy, source: me, stacks: next, dot: true, duration: { turns: ROAST_TURNS, tick: 'turnStart' } })
+      battle.applyDebuff({ id: id.roast, target: enemy, source: me, stacks: next, dot: true, flags: ROAST_FLAGS, duration: { turns: ROAST_TURNS, tick: 'turnStart' } })
       layerTotal = Math.max(layerTotal, next)
       if (e >= 6) battle.applyDebuff({ id: id.e6, target: enemy, source: me })
     }

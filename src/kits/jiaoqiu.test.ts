@@ -223,6 +223,21 @@ describe('Basic ATK and Skill', () => {
     expect(u.stacks(u.battle.primary)).toBe(9)
   })
 
+  // acct-integration (2026-12-11): friend-gear's behavior flags meet kit-jiaoqiu's `dot`. Ashen Roast (`MAvatar_Jiaoqiu_00_Debuff_Flavor`)
+  // carries STAT_DOT, so a DoT count by flag (Prisoner in Deep Confinement: `countPresent` of STAT_DOT) sees it: ONE DoT however many
+  // stacks (one debuff with a stack count). After two Skills the primary holds 4 stacks (2 + 2) and each neighbour 2: 1 DoT each.
+  it('Ashen Roast carries STAT_DOT as well as dot: a DoT count by flag sees one per enemy, whatever the stacks', () => {
+    const t = setup()
+    t.use('skill')
+    t.use('skill')
+    const target = t.battle.primary
+    const hit = [target, ...t.battle.adjacentEnemies(target)]
+    expect(hit.map((x) => t.stacks(x))).toEqual([4, 2, 2])
+    const dots = (x: string) => t.battle.countPresent(x, (m) => m.flags.includes('STAT_DOT'))
+    expect(hit.map(dots)).toEqual([1, 1, 1])
+    expect(t.battle.timeline.modifiers.get(target, ROAST)).toMatchObject({ dot: true, flags: ['STAT_DOT'] })
+  })
+
   it('every Ashen Roast he puts on in an action counts as a debuff that action inflicted (Acheron\'s Slashed Dream)', () => {
     const t = setup()
     const used: EngineEvents['actionUsed'][] = []
