@@ -1,0 +1,84 @@
+﻿# Evernight (1413)  path Memory  element Ice  max energy 240
+
+## Abilities
+
+### Time Thence Blurs [Basic ATK | Single Target] id 141301
+  Lv6 (energy +20, skill points +1, toughness 30/0/0): Deals Ice DMG equal to 50% of Evernight's Max HP to one designated enemy.
+  Lv7 (energy +20, skill points +1, toughness 30/0/0): Deals Ice DMG equal to 55% of Evernight's Max HP to one designated enemy.
+
+### Day Gently Slips [Skill | Summon] id 141302
+  Lv10 (energy +30, toughness 0/0/0): Consumes 10% of Evernight's current HP to summon memosprite Evey and increases CRIT DMG of all ally memosprites by an amount equal to 24% of Evernight's CRIT DMG for 2 turn(s). This duration decreases by 1 at the start of Evernight's every turn. If Evey is already on the field, restores its HP by 50% of its Max HP. When using this, gains 2 point(s) of "Memoria." If in the "Darkest Riddle" state, gains 12 additional point(s) of "Memoria."
+  Lv12 (energy +30, toughness 0/0/0): Consumes 10% of Evernight's current HP to summon memosprite Evey and increases CRIT DMG of all ally memosprites by an amount equal to 26.4% of Evernight's CRIT DMG for 2 turn(s). This duration decreases by 1 at the start of Evernight's every turn. If Evey is already on the field, restores its HP by 50% of its Max HP. When using this, gains 2 point(s) of "Memoria." If in the "Darkest Riddle" state, gains 12 additional point(s) of "Memoria."
+
+### O Wakeful World, Goodnight [Ultimate | AoE] id 141303
+  Lv10 (energy +5, costs 240 energy, toughness 0/90/0): Summons memosprite Evey. Then Evey deals Ice DMG to all enemies equal to 200% of Evey's Max HP and Evernight enters the "Darkest Riddle" state. During this state, all enemies take 30% increased DMG while both Evernight and Evey deal 60% increased DMG and are immune to Crowd Control debuffs. Gains 2 point(s) of Charge for "Darkest Riddle." And Evey consumes 1 point after it uses "Dream, Dissolving, as Dew." At the start of Evernight's turn, if no Charge remains, exits the "Darkest Riddle" state.
+  Lv12 (energy +5, costs 240 energy, toughness 0/90/0): Summons memosprite Evey. Then Evey deals Ice DMG to all enemies equal to 220% of Evey's Max HP and Evernight enters the "Darkest Riddle" state. During this state, all enemies take 33% increased DMG while both Evernight and Evey deal 66% increased DMG and are immune to Crowd Control debuffs. Gains 2 point(s) of Charge for "Darkest Riddle." And Evey consumes 1 point after it uses "Dream, Dissolving, as Dew." At the start of Evernight's turn, if no Charge remains, exits the "Darkest Riddle" state.
+
+### With Me, This Night [Talent | Enhance] id 141304
+  Lv10 (energy +0, toughness 0/0/0): When entering combat, summons memosprite Evey. Evey has an initial SPD of 160 and its Max HP equals to 50% of that of Evernight's. Each time Evernight or Evey loses HP, increases CRIT DMG for Evernight and Evey by 60% for 2 turn(s), and gains 2 "Memoria." This effect can trigger only once per target for each received attack. / When Evernight has 16 or more points of "Memoria," dispels Crowd Control debuffs and becomes immune to them. If Evey is on the field, it immediately takes action. The immediate action effect can only trigger again after Evey uses "Dream, Dissolving, as Dew."
+  Lv12 (energy +0, toughness 0/0/0): When entering combat, summons memosprite Evey. Evey has an initial SPD of 160 and its Max HP equals to 50% of that of Evernight's. Each time Evernight or Evey loses HP, increases CRIT DMG for Evernight and Evey by 66% for 2 turn(s), and gains 2 "Memoria." This effect can trigger only once per target for each received attack. / When Evernight has 16 or more points of "Memoria," dispels Crowd Control debuffs and becomes immune to them. If Evey is on the field, it immediately takes action. The immediate action effect can only trigger again after Evey uses "Dream, Dissolving, as Dew."
+
+### Attack [ | ] id 141306
+  Lv1 (energy +0, toughness 30/0/0): Attacks an enemy, and after entering combat, reduces their Toughness of the corresponding Type.
+
+### Let it Rain Cold On Thee [Technique | Support] id 141307
+  Lv1 (energy +0, toughness 0/0/0): After using Technique, at the start of the next battle, obtains the same effect as the one from Skill that increases CRIT DMG for all ally memosprites, and gains 1 "Memoria."
+
+### Day Gently Slips [Skill | Support] id 141309
+  Lv10 (energy +30, toughness 0/0/0): (text not found)
+  Lv12 (energy +30, toughness 0/0/0): (text not found)
+
+## Memosprite
+
+### Evey, memosprite id 11413
+- SPD: SpeedBase = parameter #4 of ability 141304: Lv10 160, Lv12 160; SpeedInherit 0
+- HP: HPBase 0; HPInherit = parameter #5 of ability 141304: Lv10 0.5, Lv12 0.5
+- base aggro: 125
+
+### Remembrance, Whirling, Like Rain [Memosprite Skill | Single Target] id 1141301
+  Lv6 (energy +20, toughness 30/0/0): This ability automatically selects a target, prioritizing the enemy target that Evernight last attacked. Deals Ice DMG equal to 50% of Evey's Max HP to one enemy. For every 4 point(s) of "Memoria" Evernight currently has, additionally deals Ice DMG equal to 10% of Evey's Max HP. Gains 1 point(s) of "Memoria" after use.
+  Lv7 (energy +20, toughness 30/0/0): This ability automatically selects a target, prioritizing the enemy target that Evernight last attacked. Deals Ice DMG equal to 55% of Evey's Max HP to one enemy. For every 4 point(s) of "Memoria" Evernight currently has, additionally deals Ice DMG equal to 11% of Evey's Max HP. Gains 1 point(s) of "Memoria" after use.
+
+### Solitude, Drifting, In Murk [Memosprite Talent | Support] id 1141303
+  Lv6 (energy +0, toughness 0/0/0): Evey is immune to Crowd Control debuffs and has an increased chance of getting attacked. While Evey is on the field, Evernight and Evey deal 50% increased DMG.
+  Lv7 (energy +0, toughness 0/0/0): Evey is immune to Crowd Control debuffs and has an increased chance of getting attacked. While Evey is on the field, Evernight and Evey deal 55% increased DMG.
+
+### Night, Trailing, In Step [Memosprite Talent | Enhance] id 1141305
+  Lv6 (energy +0, toughness 0/0/0): When summoned, this unit immediately takes action.
+  Lv7 (energy +0, toughness 0/0/0): When summoned, this unit immediately takes action.
+
+### You, Parting, Beyond Reach [Memosprite Talent | Enhance] id 1141306
+  Lv6 (energy +0, toughness 0/0/0): Upon disappearing, increases Evernight's SPD by 10%. If the disappearance is due to using "Dream, Dissolving, as Dew," then, for every 1 "Memoria" point consumed by the attack, additionally increases Evernight's SPD by 1%. Up to 40 "Memoria" points can be taken into account for this. The SPD Boost effect cannot stack and is removed at the start of Evernight's next turn.
+  Lv7 (energy +0, toughness 0/0/0): Upon disappearing, increases Evernight's SPD by 10%. If the disappearance is due to using "Dream, Dissolving, as Dew," then, for every 1 "Memoria" point consumed by the attack, additionally increases Evernight's SPD by 1%. Up to 40 "Memoria" points can be taken into account for this. The SPD Boost effect cannot stack and is removed at the start of Evernight's next turn.
+
+### Dream, Dissolving, as Dew [Memosprite Skill | AoE] id 1141307
+  Lv6 (energy +10, toughness 90/60/0): This ability is used when Evernight's "Memoria" is greater than or equal to 16 and she is not affected by Crowd Control. For every 1 "Memoria" point currently held, deals Ice DMG equal to 12% of Evey's Max HP to the primary target, and Ice DMG equal to 6% of Evey's Max HP to the other enemy targets. After use, consumes all "Memoria" and HP, and makes Evey disappear.
+  Lv7 (energy +10, toughness 90/60/0): This ability is used when Evernight's "Memoria" is greater than or equal to 16 and she is not affected by Crowd Control. For every 1 "Memoria" point currently held, deals Ice DMG equal to 13.2% of Evey's Max HP to the primary target, and Ice DMG equal to 6.6% of Evey's Max HP to the other enemy targets. After use, consumes all "Memoria" and HP, and makes Evey disappear.
+
+## Traces
+- Dark the Night, Still the Moon: Increases Evernight's and the memosprite Evey's CRIT Rate by 35%. When using an ability, consumes 5% of this unit's current HP to increase CRIT DMG for both of them by 15%, lasting for 2 turn(s). After Evey uses "Dream, Dissolving, as Dew," recovers 1 Skill Point for allies.
+- Rouse the Flame, Lull the Light: When combat starts, Evernight regenerates 70 Energy and gains 1 "Memoria." When Evernight or an ally memosprite uses an ability, Evernight regenerates 5 Energy and gains 1 "Memoria."
+- Kindle the Morn, Drop the Rain: When there are 1/2/3/≥4 Remembrance characters in the team, increases CRIT DMG for all ally memosprites by 5%/15%/50%/65% respectively while Evernight's Skill lasts.
+- stat: CriticalChanceBase +0.027
+- stat: HPAddedRatio +0.04
+- stat: CriticalChanceBase +0.027
+- stat: CriticalDamageBase +0.053
+- stat: CriticalChanceBase +0.04
+- stat: HPAddedRatio +0.06
+- stat: CriticalChanceBase +0.04
+- stat: CriticalDamageBase +0.08
+- stat: HPAddedRatio +0.08
+- stat: CriticalChanceBase +0.053
+- Remembrance, Whirling, Like Rain: (text not found)
+- Solitude, Drifting, In Murk: (text not found)
+
+## Eidolons
+- E1 Sleep Tight, the Night Dreams Long: When Evernight is on the field, if there are (≥4)/3/2/1 enemy targets on the field, ally memosprites deal DMG equal to 120%/125%/130%/150% of their original DMG respectively.
+- E2 Listen Up, the Slumber Speaks Soft: Increases Evernight's and the memosprite Evey's CRIT DMG by 40%. Each time Evernight gains "Memoria," increases the amount of "Memoria" gain by 2 point(s). When using Ultimate, additionally gains 2 Charge for "Darkest Riddle."
+- E3 Fear Not, the Nightmare Lies Past: Skill Lv. +2, up to a maximum of Lv. 15. / Basic ATK Lv. +1, up to a maximum of Lv. 10. / Memosprite Talent Lv. +1, up to a maximum of Lv. 10.
+- E4 Wake Up, the Tomorrow is Yours: While Evernight is on the field, ally memosprites' Weakness Break Efficiency increases by 25%, and the memosprite Evey's Weakness Break Efficiency additionally increases by 25%.
+- E5 Let Go, the "Me" in Memories: Ultimate Lv. +2, up to a maximum of Lv. 15. / Talent Lv. +2, up to a maximum of Lv. 15. / Memosprite Skill Lv. +1, up to a maximum of Lv. 10.
+- E6 Like This, Always: While Evernight is on the field, all ally targets' All-Type RES PEN increases by 20%. After the memosprite Evey uses "Dream, Dissolving, as Dew," Evernight gains 30% of the amount of "Memoria" consumed in this attack.
+
+## Affinitive Eidolon
+(none)

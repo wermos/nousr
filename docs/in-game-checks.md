@@ -1357,6 +1357,33 @@ Seared Scent's count is the highest stack count reached since the last Ultimate.
 7. **E6 transfer (JQ7, E6 only).** A tie for the fewest stacks goes to the first enemy in standing order.
 8. **Solitary Healing energy (JQ8).** Its 4 energy (S1) on a kill is scaled by Energy Regeneration Rate.
 
+## Evernight (1413) (local fork, 2026-12-11; checks EV-1 to EV-10)
+
+Kit `src/kits/evernight.ts` (game text `docs/kit-text/1413.txt` + the decoded ability configs `Avatar_Evernight_00_Ability.json` /
+`Servant_EvernightServant_00_Ability.json`, parameters through `Avatar_Evernight_00_Config.json`). Settled by the data, not listed here:
+Memoria is kept on Evernight while Evey is away; the Talent counts every HP decrease that is not a heal, once per target per received
+attack (`MAvatar_Evernight_00_HPChange`); A2's cost is the acting unit's own HP (her aura, Evey's `PointB1_Servant`); "acts at once" is an
+advance to the front (`SetActionDelay 0`), again after each Dream; A6 counts Remembrance characters alive when the Skill buff is applied.
+
+1. **Skill Point cost (EV-1).** The Skill costs none (AvatarSkillConfig 141302 has no `BPNeed`). Check: Skill Points before and after her
+   Skill.
+2. **Memoria per action (EV-2).** Basic ATK +3, Skill +7 (+19 in Darkest Riddle), Ultimate +3, Evey's memosprite skill +4 (self-inflicted
+   HP costs count for the Talent). Check: the Memoria counter across one of each, with no enemy turn between.
+3. **After a Dream (EV-3).** She holds 2 Memoria (Evey's 100% HP loss triggers the Talent after the reset), and her SPD buff is +10% +1%
+   per Memoria consumed, the count including A2's and A4's gains just before the Dream. Check: Memoria and her SPD right after a Dream.
+4. **Evey's energy (EV-4).** Each memosprite skill gives Evernight +20 energy (x her ERR) and the Dream +10, besides A4's +5. Check: her
+   energy across one Evey turn.
+5. **Ultimate order (EV-5).** Darkest Riddle (DMG +60%, vulnerability +30%) already applies to the Ultimate's own hit (config: the
+   `UltraMode` modifier before the hit). Check: the Ultimate's numbers against a Fribbels price with and without `enhancedState`.
+6. **Evey's aggro (EV-6).** 125 x (1 + 3): Evey draws about 5 times a Remembrance character's single-target attacks. Check: who enemies hit.
+7. **Buff durations (EV-7).** The Talent's and A2's CRIT DMG buffs last 2 of the holder's turns, counted at its turn end.
+8. **The Dream's second +10 energy (EV-8).** `MServant_EvernightServant_00_TriggerDeathrattle` adds 10 energy if a deathrattle triggers
+   during the Dream's hits: read as an enemy defeated by the Dream; NOT MODELLED. Check: her energy after a Dream that defeats an enemy.
+9. **A6's count (EV-9).** Counted when the Skill (or the Technique) applies its buff, not live. Check: a teammate's memosprite CRIT DMG
+   when a Remembrance ally falls while the buff lasts.
+10. **A4 on her own Ultimate (EV-10).** The +5 comes after the 240 are paid: 10 x (1 + ERR) energy right after the Ultimate, not
+    5 x (1 + ERR). Check: her energy right after the Ultimate.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,

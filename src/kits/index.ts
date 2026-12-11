@@ -35,6 +35,7 @@ import { Aventurine, makeAventurine, type TechniqueDef } from './aventurine'
 import { Cerydra } from './cerydra'
 import { Luocha } from './luocha'
 import { Jiaoqiu } from './jiaoqiu'
+import { Evernight } from './evernight'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -173,6 +174,9 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     { name: 'Luocha', kit: Luocha },
     // Jiaoqiu (1218): local fork 2026-12-11, with the ability configs decoded; not yet independently reviewed (AGENTS.md K5).
     { name: 'Jiaoqiu', kit: Jiaoqiu },
+    // Evernight (1413): local fork 2026-12-11, decoded from the ability configs; not yet independently reviewed (K5). Readings awaiting an
+    // in-game check are marked IN-GAME CHECK (EV-1 to EV-10).
+    { name: 'Evernight', kit: Evernight },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
 
