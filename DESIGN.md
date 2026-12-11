@@ -976,7 +976,9 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   enemy with the most knots (`AcheronPassiveModifierTarget`). Nothing while she is downed, from any use, an ally's action included
   (`MAvatar_Acheron_00_PassiveUltra` and the enemies' `OnListenDeBuffAdd` are `RemoveWhenCasterDead`; the `actionUsed` path checks it
   too since 2026-12-11, user decision; E2's turn-start stack sits in the same PassiveUltra and needs no check: a downed unit has no
-  turn). Readings the data does
+  turn). Her knots leave every enemy when she is downed (`MAvatar_Acheron_00_PassiveFlag01`: `RemoveWhenCasterDead`), waiting
+  ones too (`Acheron_LimboTransfer` is in PassiveUltra), and nothing re-adds them; a unit held up by a knockdown guard, a backup or
+  negative HP is not dead and keeps them. Readings the data does
   not settle (the Zone's order against the window, how often the battle opens a Technique window, Trend's Burn): `docs/in-game-checks.md`
   "Acheron's Talent outside an ally action".
 - **Technique entries in kits.** Acheron (her hit: Along the Passing Shore's Mirage Fizzle), Jiaoqiu (Ashen Roast), Welt (Imprisonment),

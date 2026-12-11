@@ -249,6 +249,23 @@ describe('Acheron\'s Talent outside an ally action', () => {
     expect(read('slashed_dream')).toBe(6)
   })
 
+  // `MAvatar_Acheron_00_PassiveFlag01` is `RemoveWhenCasterDead`: downed, every knot goes (Red Oni's 5 on enemy2 and enemy1's 1), and a
+  // later enemy action's debuff adds none. A fatal hit a knockdown guard holds at 1 HP is not a death: the knots stay.
+  it('a downed Acheron\'s knots leave every enemy; held up by a guard she keeps them', () => {
+    const { battle, knots, start } = setup()
+    start()
+    battle.abilityUse('enemyAction', 'enemy1', () => debuff(battle, 'enemy1'))
+    expect([knots('enemy1'), knots('enemy2'), knots('enemy3')]).toEqual([1, 5, 0])
+    battle.party.addKnockdownGuard('test.guard', () => 1)
+    battle.party.takeDamage('acheron', 1e12, 'enemy1')
+    expect(battle.party.get('acheron').downed).toBe(false)
+    expect([knots('enemy1'), knots('enemy2'), knots('enemy3')]).toEqual([1, 5, 0])
+    battle.party.knockDown('acheron')
+    expect([knots('enemy1'), knots('enemy2'), knots('enemy3')]).toEqual([0, 0, 0])
+    battle.abilityUse('enemyAction', 'enemy3', () => debuff(battle, 'enemy3'))
+    expect(knots('enemy3')).toBe(0)
+  })
+
   it('at 9 a debuff in an enemy action adds Quadrivalent Ascendance and no knot (review #5)', () => {
     const { battle, read, knots, start } = setup()
     start()

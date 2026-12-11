@@ -105,7 +105,11 @@ import type { Kit, KitInstance } from './kit'
  * - AC-DT4 (data reading, implemented): an enemy action's knot goes to the acting enemy, not to the enemy with the most knots.
  * - Downed (data, 2026-12-11 user decision): no Slashed Dream from any use while she is downed, an ally's action included
  *   (`MAvatar_Acheron_00_PassiveUltra`, the enemies' `OnListenDeBuffAdd`: `RemoveWhenCasterDead`). E2's stack is in the same
- *   PassiveUltra (`OnPhase1`, her own turn), which a downed unit never reaches.
+ *   PassiveUltra (`OnPhase1`, her own turn), which a downed unit never reaches. Her knots go from every enemy when she is downed
+ *   (`MAvatar_Acheron_00_PassiveFlag01`: `RemoveWhenCasterDead`), waiting ones too (`Acheron_LimboTransfer` is in PassiveUltra), and
+ *   do not come back (no callback re-adds them; the engine has no ally revive). Held at 1 HP or below 0 (guards, a backup, negative
+ *   HP) she is not dead and keeps them. Open review item: the Affinitive Eidolon listener (`ExRank01_Listener`, not
+ *   `RemoveWhenCasterDead`) has no downed check of its own; it reads the knots, so with them gone it no longer fires.
  *
  * Toughness (K7), internal units from `node tools/gamedata/kit-text.mjs 1308` ("toughness a/b/c": the
  * designated target / every enemy / adjacent): Basic 30/0/0, Skill 60/0/30, each Rainblade 15/15/0, Stygian
@@ -305,6 +309,16 @@ export const Acheron: Kit = {
       if (battle.party.get(me).downed) return
       limboKnots += held
       placeLimboKnots()
+    })
+
+    // Downed: every Crimson Knot goes (`MAvatar_Acheron_00_PassiveFlag01` is `RemoveWhenCasterDead`), and so do knots waiting
+    // for new enemies (`Acheron_LimboTransfer` runs only from `MAvatar_Acheron_00_PassiveUltra`, also `RemoveWhenCasterDead`).
+    // Nothing brings them back: the modifier has no callback that re-adds them. A unit held up by a knockdown guard, a backup or
+    // negative HP is not dead and keeps them (2026-12-11, user decision).
+    timeline.bus.on('unitDowned', ({ unit }) => {
+      if (unit !== me) return
+      for (const enemy of battle.enemies.ids) setKnots(enemy, 0)
+      limboKnots = 0
     })
 
     timeline.bus.on('waveStarted', ({ wave }) => {
