@@ -284,6 +284,10 @@ describe('Bloom! Winner Takes All', () => {
     expect(bloomRequest.attacker.characterConditionals).toMatchObject({ engagementFarmingStacks: 2, certifiedBanger: true, certifiedBangerStacks: 20 })
     // The Talent's random instances: each attacked enemy hit with chance 1 - (2/3)^2, but the Bloom's blast hits all three anyway.
     expect(dealt.every((d) => d.chance === 1)).toBe(true)
+    // Toughness (data, review-fixes): the Bloom 30 / 15, the Talent's target / adjacent hits none, each instance 15 on a random attacked
+    // enemy: 2 x 15 / 3 = 10 expected on each. Target 30 + 10 = 40, adjacent 15 + 10 = 25 (was 30 + 15 = 45 and 15).
+    expect(battle.enemies.toughness(battle.primary)).toBeCloseTo(profile.toughness - 40, 9)
+    expect(battle.enemies.toughness(left!)).toBeCloseTo(profile.toughness - 25, 9)
   })
 })
 

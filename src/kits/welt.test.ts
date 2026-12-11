@@ -235,6 +235,17 @@ describe('Ultimate (Synthetic Black Hole)', () => {
     for (const id of battle.enemies.ids) expect(battle.enemies.toughness(id)).toBe(profile.toughness - 60)
   })
 
+  it('the Ultimate\'s toughness follows its two hits\' HitSplitRatio: 6 on the 10% hit, 54 on the 90% hit (data; review-fixes)', () => {
+    const { battle, use } = setup([weltMember()], { enemyCount: 1 })
+    const parts: number[][] = []
+    battle.timeline.bus.on('attackResolved', (a) => {
+      if (a.attacker === 'welt' && a.ability === 'ULT') parts.push(a.parts.map((p) => p.toughness ?? 0))
+    })
+    battle.party.setEnergy('welt', 120)
+    use('welt', 'ultimate')
+    expect(parts[0]).toEqual([6, 54])
+  })
+
   for (const [eidolon, delay] of [[0, 0.12], [5, 0.132]] as const) {
     it(`E${eidolon}: Imprison delays every enemy ${delay * 100}% once, SPD -10% for 1 turn`, () => {
       const { battle, use, delays, endTurn } = setup([weltMember(eidolon)], { enemyCount: 3 })
