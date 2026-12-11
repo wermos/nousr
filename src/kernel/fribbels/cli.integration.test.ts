@@ -96,7 +96,8 @@ describe('nousr run on the example, in process', FULL_RUN, () => {
       expect(run.by_member.reduce((sum, m) => sum + m.share, 0)).toBeCloseTo(1, 12)
       // Reaction damage (Tribbie's Additional DMG) is credited to the action that set it off (K35): the log adds up to the total.
       const inActions = run.actions!.reduce((sum, a) => sum + a.damage, 0) + (run.unattributed ?? 0)
-      expect(run.unattributed).toBeUndefined() // the example has no damage outside an action and its reactions
+      // Outside every action: only Acheron's Technique hit at battle start (2026-12-10, framework review-acheron-1308 #7; K35).
+      expect(run.unattributed).toBeGreaterThan(0)
       expect(Math.abs(inActions - run.total)).toBeLessThan(1e-9 * run.total)
       expect(run.window).toEqual({ cycles: 5, action_value: 550 })
     }

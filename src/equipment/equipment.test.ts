@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Battle } from '../battle/battle'
-import type { BattleSetup, MemberSetup } from '../battle/battle'
+import type { BattleSetup, HitPart, MemberSetup } from '../battle/battle'
 import { loadEnemyProfile } from '../enemy/profile'
 import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest, KernelBuild, KernelUnit } from '../kernel/types'
@@ -185,6 +185,87 @@ describe('Along the Passing Shore', () => {
       // 3 hits split over 3 enemies: 1000 per enemy, and 1.24 times that in both actions.
       expect(dealt[0]).toBeCloseTo(1240, 6)
       expect(dealt[1]).toBeCloseTo(1240, 6)
+    })
+  })
+
+  describe('before the hit (OnBeforeHit, framework review-acheron-1308-2026-12 #15)', () => {
+    /** Basic ATK: the attacks in `plan[n]` on its n-th use (the last one repeated). */
+    const planned = (plan: Array<Array<{ parts: HitPart[], chance?: number }>>): Kit => ({
+      characterId: 'planned',
+      path: 'Hunt',
+      element: 'Fire',
+      maxEnergy: 0,
+      create: (battle, self) => {
+        let used = 0
+        return {
+          actions: {
+            basic: {
+              kind: 'basic',
+              canUse: () => true,
+              use: () =>
+                battle.performAction(self.key, 'basic', 'basic', () => {
+                  for (const attack of plan[Math.min(used, plan.length - 1)]!) {
+                    battle.attack({ attacker: self.key, ability: 'BASIC', parts: attack.parts, ...(attack.chance !== undefined && { chance: attack.chance }) })
+                  }
+                  used++
+                }),
+            },
+          },
+          attackerState: () => ({}),
+          teammateState: () => ({}),
+        }
+      },
+    })
+    const FIZZLE = 'lightcone.23024.mirage_fizzle:a'
+
+    it('a deterministic part: on the enemy before its hit is priced, at the chance the attack happens', () => {
+      const { kernel } = recordingKernel()
+      const battle = battleOf([member('a', planned([[{ parts: [{ shape: 'blast', scaling: 1, adjacent: 0.5, hit: 0 }], chance: 0.4 }]]), lc(AlongThePassingShore))], [rule('a', 'basic')], kernel, { cycles: 1, enemyCount: 3 })
+      const seenAtHit: Record<string, number> = {}
+      battle.timeline.bus.on('damageDealt', (d) => {
+        seenAtHit[d.enemy] ??= battle.presence(d.enemy, FIZZLE)
+      })
+      const actions: Array<{ debuffChance: Record<string, number> }> = []
+      battle.timeline.bus.on('actionUsed', (a) => actions.push(a))
+      battle.member('a').instance.actions.basic!.use()
+      // The blast on the middle enemy reaches all three: each carries it, at 0.4, by the time its damage is dealt.
+      expect(Object.keys(seenAtHit).sort()).toEqual(['enemy1', 'enemy2', 'enemy3'])
+      for (const enemy of battle.enemies.ids) {
+        expect(seenAtHit[enemy]).toBeCloseTo(0.4, 12)
+        expect(actions[0]!.debuffChance[enemy]).toBeCloseTo(0.4, 12)
+      }
+    })
+
+    it('only for the wearer\'s attacks: a teammate\'s hit puts nothing on', () => {
+      const { kernel } = recordingKernel()
+      const battle = battleOf([member('a', prober(1), undefined), member('b', prober(1), lc(AlongThePassingShore))], [rule('a', 'basic')], kernel, { cycles: 1 })
+      battle.member('a').instance.actions.basic!.use()
+      expect(battle.debuffCount('enemy1')).toBe(0)
+    })
+
+    it('only the enemies a deterministic part reaches', () => {
+      const { kernel } = recordingKernel()
+      const battle = battleOf([member('a', planned([[{ parts: [{ shape: 'single', scaling: 1, hit: 0 }] }]]), lc(AlongThePassingShore))], [rule('a', 'basic')], kernel, { cycles: 1, enemyCount: 2 })
+      battle.member('a').instance.actions.basic!.use()
+      for (const enemy of battle.enemies.ids) expect(battle.presence(enemy, FIZZLE)).toBe(enemy === battle.primary ? 1 : 0)
+    })
+
+    it('an enemy an earlier attack reached before its hit still gets it from a later bounce (the attack\'s list is cleared)', () => {
+      const { kernel } = recordingKernel()
+      const battle = battleOf(
+        [member('a', planned([[{ parts: [{ shape: 'aoe', scaling: 1, hit: 0 }] }], [{ parts: [{ shape: 'bounce', scaling: 1, hits: 3, hit: 0 }] }]]), lc(AlongThePassingShore), 1000)],
+        [rule('a', 'basic')],
+        kernel,
+        { cycles: 1, enemyCount: 3 },
+      )
+      const actions: Array<{ debuffed: string[], debuffChance: Record<string, number> }> = []
+      battle.timeline.bus.on('actionUsed', (a) => actions.push(a))
+      const basic = battle.member('a').instance.actions.basic!
+      basic.use()
+      basic.use()
+      // Second action: the bounce alone, each enemy hit at least once with 1 - (2/3)^3; the refresh is an application.
+      expect(actions[1]!.debuffed.sort()).toEqual(['enemy1', 'enemy2', 'enemy3'])
+      for (const enemy of battle.enemies.ids) expect(actions[1]!.debuffChance[enemy]).toBeCloseTo(1 - (2 / 3) ** 3, 12)
     })
   })
 
@@ -376,10 +457,11 @@ describe('Pioneer Diver of Dead Waters', () => {
     const both: MemberEquipment = { lightCone: AlongThePassingShore, sets: [{ module: PioneerDiverOfDeadWaters, pieces: 4 }] }
     const { kernel, requests } = recordingKernel()
     battleOf([member('wearer', prober(2), both, 100)], [rule('wearer', 'basic')], kernel, { cycles: 1 }).run()
-    // First part: no debuff yet. Second part: Mirage Fizzle is the one debuff, and it was inflicted by the wearer
-    // (doubling needs two debuffs for the menu's doubled states, so it reads as 0).
-    expect(requests.map(value)).toEqual([-1, 0])
-    expect(requests[1]!.attacker.lightConeConditionals).toEqual({ emptyBubblesDebuff: true })
+    // Mirage Fizzle goes on before the hit (`OnBeforeHit`, framework review-acheron-1308-2026-12 #15; was [-1, 0]: the first part
+    // without it): both parts see it as the one debuff, inflicted by the wearer (doubling needs two debuffs for the menu's doubled
+    // states, so it reads as 0). The two requests are identical, so the kernel is asked once.
+    expect(requests.map(value)).toEqual([0])
+    expect(requests[0]!.attacker.lightConeConditionals).toEqual({ emptyBubblesDebuff: true })
   })
 
   it('does not reach the kernel as a teammate flag: Pioneer is not on Fribbels\' team list', () => {

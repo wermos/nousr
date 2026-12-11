@@ -206,6 +206,13 @@ export interface EngineEvents {
    * (local fork, 2026-12-05: Apocalyptic Shadow's Finality's Axiom). `owner` as in `actionUsed`. Nothing has resolved yet.
    */
   actionStarted: { actor: UnitId, owner?: UnitId, action: string, kind: EngineEvents['actionUsed']['kind'], serial: number, at: number }
+  /**
+   * One `Battle.attack` call is about to price its hits (local fork, 2026-12-10): `enemies` are the enemies a deterministic part (single,
+   * blast, AoE) reaches, `chance` the chance the attack happens at all (`AttackSpec.chance`, default 1). For effects the game applies
+   * `OnBeforeHit` (Along the Passing Shore's Mirage Fizzle: framework review-acheron-1308-2026-12 #15), so the hit already sees them.
+   * Enemies only a random-target part (a bounce) reaches are not listed: who they are is known only once the hits are shared out.
+   */
+  attackLanding: { attacker: UnitId, ability: string, enemies: UnitId[], chance: number }
   /** `dealtBy`: the memosprite that dealt it, when the attack names one (`AttackSpec.dealtBy`). */
   attackResolved: { attacker: UnitId, ability: string, parts: readonly HitPart[], dealtBy?: UnitId }
   /** One enemy's damage from one part of an attack. `scaling` is the ATK multiple that produced it. */

@@ -3,6 +3,8 @@ import { Battle } from '../battle/battle'
 import type { BattleSetup, MemberSetup } from '../battle/battle'
 import type { EngineEvents } from '../engine'
 import { loadEnemyProfile } from '../enemy/profile'
+import { AlongThePassingShore } from '../equipment/alongThePassingShore'
+import type { ConditionalValues } from '../kernel/types'
 import { fakeResult } from '../kernel/testing'
 import type { DamageKernel } from '../kernel/types'
 import type { Rule } from '../scenario/types'
@@ -26,14 +28,17 @@ function fribbelsMultiples(eidolon: number, enemyCount: number): Record<string, 
   }
 }
 
-/** 1,000 damage per 100% ATK, times 1 + 0.3 per Thunder Core stack, times 1.18 against a debuffed enemy. */
+/**
+ * 1,000 damage per 100% ATK, times 1 + 0.3 per Thunder Core stack, times 1.18 against a debuffed enemy from E1 (Fribbels:
+ * `(e >= 1 && r.e1EnemyDebuffed) ? 0.18 : 0` CRIT Rate).
+ */
 const kernel: DamageKernel = {
   actionDamage(request) {
     const c = request.attacker.characterConditionals ?? {}
     const multiples = request.attacker.characterId === '1308'
       ? fribbelsMultiples(request.attacker.eidolon, request.enemy?.count ?? 1)
       : { BASIC: 1 }
-    const boost = (1 + 0.3 * Number(c.thunderCoreStacks ?? 0)) * (c.e1EnemyDebuffed ? 1.18 : 1)
+    const boost = (1 + 0.3 * Number(c.thunderCoreStacks ?? 0)) * (c.e1EnemyDebuffed && request.attacker.eidolon >= 1 ? 1.18 : 1)
     return fakeResult(
       Object.fromEntries(Object.entries(multiples).map(([ability, scaling]) => [ability, [{ damage: 1000 * scaling * boost, scaling }]])),
     )
@@ -144,7 +149,7 @@ describe('Slashed Dream and Crimson Knot', () => {
     expect(read('slashed_dream')).toBe(5)
   })
 
-  it('points past 9 become Quadrivalent Ascendance, up to 3, and knots stop at 9', () => {
+  it('points past 9 become Quadrivalent Ascendance, up to 3, and a point cut at 9 adds no knot (review #5)', () => {
     const { battle, read } = setup({
       members: [acheron(), teammate(true, 160)],
       cycles: 4,
@@ -170,7 +175,8 @@ describe('the Ultimate', () => {
     expect(ult.map((d) => +d.scaling.toFixed(4))).toEqual([0.24, 0.6, 0.24, 0.6, 0.24, 0.6, 1.2, 1.5])
     // The same total Fribbels uses for 9 knots and 6 Thunder Core hits on the target.
     expect(ult.reduce((sum, d) => sum + d.scaling, 0)).toBeCloseTo(3 * 0.24 + 3 * 0.15 + 0.15 * 9 + 1.2 + 6 * 0.25, 12)
-    // Thunder Core: +30% from the hit after each Rainblade that struck a knotted enemy.
+    // Thunder Core: +30% from the hit after each Rainblade that struck a knotted enemy (DESIGN.md, settled by Smitty in game 2026-11-15;
+    // the ability config would add the stack before the Rainblade's own damage: framework review #6, a design question).
     const boost = ult.map((d) => +(d.damage / (1000 * d.scaling)).toFixed(4))
     expect(boost).toEqual([1, 1.3, 1.3, 1.6, 1.6, 1.9, 1.9, 1.9])
     expect(read('thunder_core')).toBe(3)
@@ -345,7 +351,7 @@ describe('toughness (K7)', () => {
     expect(bars(battle)).toEqual([480 - 105])
   })
 
-  it('the Affinitive Eidolon follow-up removes 30 from every enemy (IN-GAME CHECK reading)', () => {
+  it('the Affinitive Eidolon follow-up removes 30 from every enemy (data: `ExRank01_Insert_Phase02` StanceValue 30, review #9)', () => {
     const { battle } = setup({
       members: [acheron(0, true), teammate(false, 90)],
       policy: skillPolicy,
@@ -355,5 +361,194 @@ describe('toughness (K7)', () => {
     use(battle, 'helper', 'basic')
     // The helper's hit has no toughness of its own; the follow-up that its hit on a knotted enemy triggers does.
     expect(bars(battle)).toEqual([450, 450, 450])
+  })
+})
+
+/**
+ * Fixes from the independent review (framework/validation/review-acheron-1308-2026-12.md, 2026-12-10). Each expectation is read from
+ * the game text and the ability config (`Avatar_Acheron_00_Ability.json`), not from the kit's output; the row is named in each test.
+ */
+describe('review fixes 2026-12-10', () => {
+  const KNOT = 'acheron.crimson_knot'
+  const enemy = (name: string, hp: number, rank: 'minion' | 'elite' | 'boss' = 'elite') => ({
+    profile: { ...profile, id: name, hp }, name, weaknesses: ['Ice' as const], rank,
+  })
+  const knotsOn = (battle: Battle, id: string) => battle.timeline.modifiers.get(id, KNOT)?.stacks ?? 0
+  const kill = (battle: Battle, id: string) => {
+    battle.enemies.takeDamage(id, 1e15)
+    battle.enemies.settle()
+  }
+  const use = (battle: Battle, action: string) => battle.member('acheron').instance.actions[action]!.use()
+  const withAlong = (eidolon = 0): MemberSetup => ({ ...acheron(eidolon), equipment: { lightCone: AlongThePassingShore, sets: [] } })
+
+  // #1 and #13. Talent: "After an enemy target exits the field or gets defeated ... their Crimson Knot stacks will be transferred to the
+  // enemy target with the most Crimson Knot stacks on the whole field." `PassiveFlag01` has no MaxLayer, so no cap: 6 + 4 = 10.
+  // The primary target (enemy3, the highest HP) is not the one with the most knots.
+  it('#1 / #13: a defeated enemy\'s knots go to the enemy with the most knots, with no cap at 9', () => {
+    const { battle } = setup({
+      enemyCount: 3,
+      stage: { id: 'test', targeting: 'highest-hp', waves: [[enemy('a', 1e9), enemy('b', 1e9), enemy('c', 2e9)], [enemy('d', 1e9)]] },
+    })
+    expect(battle.primary).toBe('enemy3')
+    battle.timeline.modifiers.apply({ id: KNOT, target: 'enemy1', source: 'acheron', stacks: 6 })
+    battle.timeline.modifiers.apply({ id: KNOT, target: 'enemy2', source: 'acheron', stacks: 4 })
+    kill(battle, 'enemy2')
+    expect([knotsOn(battle, 'enemy1'), knotsOn(battle, 'enemy3')]).toEqual([10, 0])
+  })
+
+  // #1: `Acheron_LimboTransfer` at `OnWaveMonster`: the last enemy's knots wait in `Limbo_Count` and go to the new wave (on the
+  // primary target among equals, K2: the boss, which highest-hp targeting picks by rank).
+  it('#1: the last enemy of a wave takes its knots into the next wave', () => {
+    const { battle, read } = setup({
+      enemyCount: 2,
+      stage: { id: 'test', targeting: 'highest-hp', waves: [[enemy('a', 1e9)], [enemy('minion', 1e9, 'minion'), enemy('boss', 1e9, 'boss')]] },
+    })
+    battle.member('acheron').instance.onBattleStart!({ techniques: false })
+    expect(knotsOn(battle, 'enemy1')).toBe(5) // Red Oni
+    kill(battle, 'enemy1')
+    expect(battle.enemies.ids).toEqual(['enemy2', 'enemy3'])
+    expect([knotsOn(battle, 'enemy2'), knotsOn(battle, 'enemy3')]).toEqual([0, 5])
+    expect(read('crimson_knots')).toBe(5)
+  })
+
+  // #2: `Skill03_Phase02` puts `MAvatar_Acheron_00_AllDamageTypeResistance` (AvatarStatusConfig 10013082, StatusType Debuff) on every
+  // enemy until the end of `Skill34_Phase02`. So every Ultimate hit is on a debuffed enemy: E1's +18% CRIT Rate (the fake kernel's
+  // x1.18) on all of them, one debuff more for debuff counts; gone after the Ultimate. It feeds no talent (#3): Slashed Dream stays 0.
+  it('#2: the Ultimate\'s RES reduction is a debuff on every enemy for the whole Ultimate (E1 on every hit), and only then', () => {
+    const { battle, dealt, read } = setup({ members: [acheron(1)], enemyCount: 3 })
+    const counts: number[] = []
+    battle.timeline.bus.on('damageDealt', (d) => {
+      if (d.ability === 'ULT') counts.push(battle.debuffCount(d.enemy))
+    })
+    use(battle, 'ultimate')
+    const ult = dealt.filter((d) => d.ability === 'ULT')
+    expect(ult.length).toBeGreaterThan(0)
+    for (const d of ult) expect(d.damage / (1000 * d.scaling)).toBeCloseTo(1.18, 12)
+    expect(new Set(counts)).toEqual(new Set([1]))
+    expect(battle.enemies.ids.map((id) => battle.debuffChance(id))).toEqual([0, 0, 0])
+    expect(read('slashed_dream')).toBe(0)
+  })
+
+  // #3: `OnListenDeBuffAdd` / `PassiveUltra` need the caster NOT to hold `Skill03_Special` (her whole Ultimate). Along the Passing Shore's
+  // Mirage Fizzle lands on all three enemies during the Ultimate but gives no Slashed Dream and no knot. Her Skill with it: +1 (Skill)
+  // and +1 (talent, the Fizzle) = 2 (review #12, right before).
+  it('#3: her own Ultimate\'s Mirage Fizzle feeds no talent; her Skill\'s still does', () => {
+    const { battle, read } = setup({ members: [withAlong()], enemyCount: 3 })
+    use(battle, 'ultimate')
+    expect(battle.enemies.ids.map((id) => battle.debuffChance(id))).toEqual([1, 1, 1]) // the Fizzle landed
+    expect(read('slashed_dream')).toBe(0)
+    expect(battle.enemies.ids.map((id) => knotsOn(battle, id))).toEqual([0, 0, 0])
+    use(battle, 'skill')
+    expect(read('slashed_dream')).toBe(2)
+  })
+
+  // #15: `MEquip_23024_Main` `OnBeforeHit` adds Mirage Fizzle before the hit, so the hit that applies it is on a debuffed enemy: at E1
+  // her first Basic ATK on a fresh enemy already has +18% CRIT Rate (the fake kernel's x1.18: 1,000 x 1.0 x 1.18 = 1,180). The Fizzle
+  // still counts for her talent (+1 Slashed Dream).
+  it('#15: Along the Passing Shore\'s Fizzle is on before the hit that applies it (E1 on the first Basic ATK)', () => {
+    const { battle, dealt, read } = setup({ members: [withAlong(1)], enemyCount: 1 })
+    use(battle, 'basic')
+    expect(dealt.filter((d) => d.ability === 'BASIC').map((d) => d.damage)).toEqual([1180])
+    expect(read('slashed_dream')).toBe(1)
+  })
+
+  // #4: `UltraSkillSpareCount_PointB1` `OnDestroy`: ModifySpecialSP + its layer count, removed at the Ultimate's settle. Three stacks: 3
+  // Slashed Dream and 3 knots (on a random enemy: the primary, K2) after one Ultimate, none left.
+  it('#4: three Quadrivalent Ascendance stacks all pay out after one Ultimate', () => {
+    const { battle, read } = setup({
+      members: [acheron(), teammate(true, 160)],
+      cycles: 4,
+      policy: basicPolicy.filter((r) => r.use !== 'ultimate'),
+    })
+    battle.run()
+    expect([read('slashed_dream'), read('quadrivalent_ascendance')]).toEqual([9, 3])
+    use(battle, 'ultimate')
+    expect([read('slashed_dream'), read('crimson_knots'), read('quadrivalent_ascendance')]).toEqual([3, 3, 0])
+  })
+
+  // #5 on her own Skill: its +1 Slashed Dream goes through the same clamp (`Acheron_CheckCurrentSpecialSPChange`): at 9 it becomes a
+  // Quadrivalent Ascendance stack and puts no knot. Red Oni 5 + four Skills = 9 knots; the fifth Skill leaves them at 9.
+  it('#5: her Skill at 9 Slashed Dream adds Quadrivalent Ascendance and no knot', () => {
+    const { battle, read } = setup({ cycles: 1 })
+    battle.member('acheron').instance.onBattleStart!({ techniques: false })
+    battle.gainSkillPoints(2)
+    for (let i = 0; i < 4; i++) use(battle, 'skill')
+    expect([read('slashed_dream'), read('crimson_knots'), read('quadrivalent_ascendance')]).toEqual([9, 9, 0])
+    use(battle, 'skill')
+    expect([read('slashed_dream'), read('crimson_knots'), read('quadrivalent_ascendance')]).toEqual([9, 9, 1])
+  })
+
+  // #7: `SkillMaze_Acheron_Modifier` `OnEnterBattle` at every wave: a Quadrivalent Ascendance stack and 200% ATK to all enemies; Toughness
+  // only from wave 2 (`ByCompareWaveCount Greater 1`), `Stance_One` = the Technique's 60, forced (the enemies here are weak to Ice only).
+  // AttackType Maze: priced without The Abyss and E6 (switches off for that request only).
+  it('#7: the Technique hits at every wave (Toughness 60 from wave 2, whatever the weakness) and gives a stack each time', () => {
+    const seen: ConditionalValues[] = []
+    const recording: DamageKernel = {
+      actionDamage(request) {
+        if (request.attacker.characterId === '1308') seen.push({ ...request.attacker.characterConditionals })
+        return kernel.actionDamage(request)
+      },
+    }
+    const { battle, dealt, read } = setup({
+      kernel: recording,
+      cycles: 1,
+      enemyCount: 1,
+      policy: [{ unit: 'acheron', use: 'basic', when: [] }],
+      stage: { id: 'test', targeting: 'highest-hp', waves: [[enemy('a', 1)], [enemy('b', 1e12)]] },
+    })
+    const conditionalsAtTechnique: ConditionalValues[] = []
+    battle.timeline.bus.on('damageDealt', (d) => {
+      if (d.ability === 'BASIC' && d.scaling === 2) conditionalsAtTechnique.push(seen.at(-1)!)
+    })
+    const waves: number[] = []
+    battle.timeline.bus.on('techniqueAttack', ({ wave }) => waves.push(wave))
+    battle.run()
+    expect(waves).toEqual([1, 2])
+    expect(dealt.filter((d) => d.scaling === 2).map((d) => d.enemy)).toEqual(['enemy1', 'enemy2'])
+    // Wave 2's enemy lost 60 to the Technique and nothing to her Basic ATKs (Lightning, not a weakness).
+    expect(battle.enemies.toughness('enemy2')).toBe(480 - 60)
+    expect(read('quadrivalent_ascendance')).toBe(2)
+    expect(conditionalsAtTechnique.map((c) => [c.nihilityTeammatesBuff, c.e6UltBuffs])).toEqual([[false, false], [false, false]])
+    expect(seen.at(-1)).toMatchObject({ nihilityTeammatesBuff: true, e6UltBuffs: true })
+
+    // Wave 1's hit has no Toughness (the FailedTaskList has no StanceValue): a one-wave stage keeps its full bar.
+    const one = setup({
+      cycles: 1,
+      enemyCount: 1,
+      policy: [{ unit: 'acheron', use: 'basic', when: [] }],
+      stage: { id: 'test', targeting: 'highest-hp', waves: [[enemy('a', 1e12)]] },
+    })
+    one.battle.run()
+    expect(one.dealt.filter((d) => d.scaling === 2)).toHaveLength(1)
+    expect(one.battle.enemies.toughness('enemy1')).toBe(480)
+  })
+
+  // #16: `Rank04_Listen_OnCharacterCreate`: every enemy that enters later gets the vulnerability too.
+  it('#16: E4\'s vulnerability is on the next wave\'s enemies too', () => {
+    const { battle } = setup({
+      members: [acheron(4)],
+      enemyCount: 1,
+      stage: { id: 'test', targeting: 'highest-hp', waves: [[enemy('a', 1e9)], [enemy('b', 1e9)]] },
+    })
+    battle.member('acheron').instance.onBattleStart!({ techniques: false })
+    kill(battle, 'enemy1')
+    expect(battle.presence('enemy2', 'acheron.e4_ultimate_vulnerability')).toBe(1)
+  })
+
+  // #17: Thunder Core lasts 3 turns (PointB3 param 2). E2 alone: the Ultimate on her 4th turn gives 3 stacks; they are up at the start
+  // of her turns 5, 6 and 7 (the turn it was given in does not count) and gone at turn 8.
+  it('#17: Thunder Core lasts 3 of her turns', () => {
+    const { battle } = setup({
+      members: [acheron(2)],
+      cycles: 8,
+      start: { energy: 0.5, skillPoints: 0, techniques: false },
+      policy: [{ unit: 'acheron', use: 'ultimate', when: [] }, { unit: 'acheron', use: 'basic', when: [] }],
+    })
+    const atTurn: number[] = []
+    battle.timeline.bus.on('turnStart', (turn) => {
+      if (turn.unit === 'acheron') atTurn.push(battle.member('acheron').instance.quantities!.thunder_core!() as number)
+    })
+    battle.run()
+    expect(atTurn.slice(4, 8)).toEqual([3, 3, 3, 0])
   })
 })
