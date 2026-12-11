@@ -317,7 +317,7 @@ describe('what cannot be run yet is refused clearly', () => {
     const file = scenarioFile()
     file.teams[0]!.members[0]!.character = '1102' // no kit
     const { scenario, options } = setup(file)
-    expect(() => buildBattleSetup(scenario, 'solo', 1, { ...options, kits: undefined })).toThrow(/Kits that exist: 1308 \(Acheron\), 1403 \(Tribbie\), 1204 \(Jing Yuan\), 1006 \(Silver Wolf\), 1004 \(Welt\), 1414 \(Dan Heng • Permansor Terrae\), 1313 \(Sunday\), 1208 \(Fu Xuan\), 1512 \(Robin • Summeretto\), 1407 \(Castorice\), 1409 \(Hyacine\), 1415 \(Cyrene\), 1401 \(The Herta\), 1405 \(Anaxa\), 1306 \(Sparkle\), 1015 \(Archer\), 1508 \(Rin Tohsaka\), 1309 \(Robin\), 1501 \(Sparxie\), 1408 \(Phainon\), 1506 \(Silver Wolf LV\.999\), 1502 \(Yao Guang\), 1503 \(Pearl\), 1013 \(Herta\), 1303 \(Ruan Mei\), 1101 \(Bronya\), 1110 \(Lynx\), 8008 \(Trailblazer \(Remembrance\)\), 8010 \(Trailblazer \(Elation\)\), 1301 \(Gallagher\), 1304 \(Aventurine\), 1412 \(Cerydra\), 1203 \(Luocha\), 1218 \(Jiaoqiu\), 1413 \(Evernight\), 1106 \(Pela\), 1014 \(Saber\)$/m)
+    expect(() => buildBattleSetup(scenario, 'solo', 1, { ...options, kits: undefined })).toThrow(/Kits that exist: 1308 \(Acheron\), 1403 \(Tribbie\), 1204 \(Jing Yuan\), 1006 \(Silver Wolf\), 1004 \(Welt\), 1414 \(Dan Heng • Permansor Terrae\), 1313 \(Sunday\), 1208 \(Fu Xuan\), 1512 \(Robin • Summeretto\), 1407 \(Castorice\), 1409 \(Hyacine\), 1415 \(Cyrene\), 1401 \(The Herta\), 1405 \(Anaxa\), 1306 \(Sparkle\), 1015 \(Archer\), 1508 \(Rin Tohsaka\), 1309 \(Robin\), 1501 \(Sparxie\), 1408 \(Phainon\), 1506 \(Silver Wolf LV\.999\), 1502 \(Yao Guang\), 1503 \(Pearl\), 1013 \(Herta\), 1303 \(Ruan Mei\), 1101 \(Bronya\), 1110 \(Lynx\), 8008 \(Trailblazer \(Remembrance\)\), 8010 \(Trailblazer \(Elation\)\), 1301 \(Gallagher\), 1304 \(Aventurine\), 1412 \(Cerydra\), 1203 \(Luocha\), 1218 \(Jiaoqiu\), 1413 \(Evernight\), 1106 \(Pela\), 1014 \(Saber\), 1511 \(Aeon Aha\)$/m)
   })
 
   describe('scanned relics', () => {
@@ -619,6 +619,29 @@ describe('global passives (DESIGN.md "Global passives")', () => {
     expect(info[0]).toMatchObject({ severity: 'info', team: 'solo' })
     expect(info[0]!.message).toMatch(/McAwolfee 999 \(Silver Wolf LV.999, 1506\): active \(owned \(account export\)\), effect firewall/)
     expect(info[0]!.message).toMatch(/Sanctuary of Mooncocoon \(Castorice, 1407\): off \(not owned, not in the team\)/)
+  })
+
+  it('the scan\'s light cone on each owned character is kept (as a member\'s: by location, superimposition 1 if absent)', () => {
+    const scan: AccountScan = {
+      ...account('1511', '1506'),
+      light_cones: [
+        { id: '23065', superimposition: 3, location: '1511' },
+        { id: '23057', location: '1506' },
+        { id: '21064', superimposition: 5, location: '' },
+        { id: '24006', superimposition: 5, location: '9999' },
+      ],
+    }
+    const { scenario } = setup(scenarioFile({ account: scan }))
+    expect(scenario.ownedLightCones).toEqual({ 1511: { id: '23065', superimposition: 3 }, 1506: { id: '23057', superimposition: 1 } })
+    expect(setup().scenario.ownedLightCones).toBeUndefined()
+  })
+
+  it('an effect that reads no owner build (Firewall) asks the kernel nothing for the owned character', () => {
+    const scan: AccountScan = { ...account('1506'), light_cones: [{ id: '23057', superimposition: 1, location: '1506' }] }
+    const { scenario, options, calls } = setup(scenarioFile({ account: scan }))
+    const plan = planTeam(scenario, 'solo', 1, options)
+    expect(plan.setup.globalPassives?.map((p) => [p.character, p.owner])).toEqual([['1506', undefined]])
+    expect(calls.basicStats.some((c) => c.unit.lightConeId === '23057')).toBe(false)
   })
 
   it('no account and no such character in the team: no passive, no line, no result field', () => {

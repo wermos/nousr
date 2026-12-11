@@ -102,6 +102,8 @@ import { PasserbyOfWanderingCloud } from './passerbyOfWanderingCloud'
 import { SolitaryHealing } from './solitaryHealing'
 // Pela's light cone (local fork, 2026-12-11, kit-pela).
 import { ResolutionShinesAsPearlsOfSweat } from './resolutionShinesAsPearlsOfSweat'
+import { UponTheFirstEchoOfAha } from './uponTheFirstEchoOfAha'
+import { GodsMomentOfJoy } from './godsMomentOfJoy'
 
 export * from './equipment'
 export { AlongThePassingShore, DanceDanceDance, EternalCalculus, PioneerDiverOfDeadWaters, TodayIsAnotherPeacefulDay }
@@ -193,4 +195,6 @@ export const EQUIPMENT = createRegistry([LongMayRainbowsAdornTheSky, WeAreWildfi
   QuidProQuo, PerfectTiming, PasserbyOfWanderingCloud,
   SolitaryHealing,
   ResolutionShinesAsPearlsOfSweat, BelobogOfTheArchitects,
+  // Aeon Aha's light cone and planar set (kit-aha, 2026-12-11).
+  UponTheFirstEchoOfAha, GodsMomentOfJoy,
 ])

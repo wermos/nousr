@@ -133,8 +133,24 @@ export function parseScenario(input: unknown, options: ParseOptions = {}): Scena
     },
     enemies: enemies!,
     teams,
-    ...(account !== undefined && { scanSource: account.source, ownedCharacters: account.characters.map((c) => String(c.id)) }),
+    ...(account !== undefined && {
+      scanSource: account.source,
+      ownedCharacters: account.characters.map((c) => String(c.id)),
+      ownedLightCones: ownedLightCones(account),
+    }),
   }
+}
+
+/** The light cone on each owned character in the scan, read as a member's is (`resolveTeam`: `location`, superimposition 1 if absent). */
+function ownedLightCones(account: AccountScan): Record<string, { id: string, superimposition: number }> {
+  const owned = new Set(account.characters.map((c) => String(c.id)))
+  const worn: Record<string, { id: string, superimposition: number }> = {}
+  for (const lc of account.light_cones) {
+    const holder = lc.location
+    if (holder === undefined || holder === '' || !owned.has(holder) || worn[holder] !== undefined) continue
+    worn[holder] = { id: lc.id, superimposition: lc.superimposition ?? 1 }
+  }
+  return worn
 }
 
 /**

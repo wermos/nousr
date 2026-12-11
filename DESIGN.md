@@ -1059,8 +1059,7 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   which are active and why; the battle's own `global-passive` line and `BattleResult.globalPassives` say what each did. No line: none.
 - **Primitive.** `GlobalPassives` (src/battle/globalPassives.ts), attached after the kits, the period, the mode and the enemy
   mechanics: one effect per active row, from the registry `GLOBAL_PASSIVE_EFFECTS` keyed by `effect` (each entry attaches its listeners
-  and returns optional hooks: `crowdControlLanded`, `blocks`). Aeon Aha (1511) has a stub in the generator's READINGS (her ability file,
-  effect null) and a note at the registry for the kit-aha job, which adds her effect there. Both effects are inserted abilities in the game, so they
+  and returns optional hooks: `crowdControlLanded`, `blocks`). Mooncocoon and Firewall are inserted abilities in the game, so they
   share one "after the action" queue: after an enemy attack (`enemyAttackDone`), after the outermost ally action, else at turn end;
   at once outside any turn and action.
 - **Mooncocoon** (`effect: mooncocoon`; reading hp 1, down_at_turn 2). A knockdown guard after every kit guard (so Fu Xuan's E2 or
@@ -1091,8 +1090,18 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
 - **Paths.** Expected value: Firewall never triggers (the expected-value run has no enemy Crowd Control on allies); Mooncocoon as
   above. Death-risk replay (`--death-risk`): Mooncocoon is replayed per trial (`DeathRiskTrace.mooncocoon` and `turn` steps; one step =
   one action); Firewall has nothing to act on. Monte Carlo (`--random`, `--random-draw ally-cc`): both, per seed.
-- **Not modelled.** Aeon Aha's row (effect null: an active one says so in the info line; read: the Aha Instant's base SPD 80 becomes
-  Aeon Aha's 94 and her Elation Skills can be fast-forwarded; owned by a framework account, so the kit-aha job adds it). Crowd Control other than the drawn Imprisonment (Strong Reverberation,
+- **Aha Instant Incoming** (`effect: aha-instant`; reading battle_event 70002, event_base_spd 80, base_spd 94; kit-aha 2026-12-11).
+  While the passive is on, the stage creates Aha as battle event 70002 (`StageAbility_Elation`), whose `BaseSpeedOverride` stacks
+  max(BaseSpeed of 1511 - 80, 0) onto its BaseSpeed 80: Aha's base SPD becomes Aeon Aha's BaseSpeed. The effect sets it through
+  `Elation.setAhaBaseSpd`: her member's `stats.baseSpd` when fielded (94 + a light cone's base SPD: 106 with Upon the First Echo of
+  "Aha" S1); when she is not in the team, her base SPD with the light cone she wears in the account export (`Scenario.ownedLightCones`,
+  read like a member's light cone; the run asks the kernel's `basicStats` for the base SPD and passes it as
+  `ActiveGlobalPassive.owner`), so 106 with 23065 S1 and 94 with a light cone without base SPD; 94 (the reading) with no light cone in
+  the export. READING AA-GP (IN-GAME CHECK; follows the data's AppendAvatarToBattle as the Phainon countdown reads his BaseSpeed
+  property, review PH-H). The log line names that light cone. Aha's SPD is that
+  base plus the shares of the Elation characters' SPD (`Elation.ahaSpd`, `AHA_SPD_SHARES`). The data's SkipSkillAnim (her Elation
+  Skills fast-forwarded) is animation only. The battle's `global-passive` line names the base SPD and its source.
+- **Not modelled.** Crowd Control other than the drawn Imprisonment (Strong Reverberation,
   Terrified, Freeze, Happiness Puppet, Phantom Illusion are not engine states yet: each, when built, checks `GlobalPassives.blocks`
   and calls `crowdControlLanded` as `imprisonAlly` does, and `Battle.enemyCrowdControlled` / `removeEnemyCrowdControl` cover it).
   HP gained without a heal (`Party.gainHp`); a negative-HP fall (`Party.knockDown`); Mooncocoon's limbo (here the held ally is at 1 HP

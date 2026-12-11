@@ -170,5 +170,7 @@ downed. Decoded from `BattleEventAbility_Elation_00_Skill41_Phase2` (StageAbilit
 - The Rocking Rebel / any "Aha Instant starts" listener does not fire on "Let There Be Laughter" (it is not an Instant: the data
   inserts it with no StartElationTime). Random spreads of the 10 hits are priced as their expectation.
 - Crowd Control dispel at the Instant's start (allies are never crowd-controlled in NouSR); waves, kills, enemies entering.
-- Aeon Aha (1511) as a teammate, and every kit's "Faces of Elation" ascension that depends on it (no kit).
+- Aeon Aha (1511) has a kit (src/kits/aeonAha.ts, 2026-12-11): what the other Elation kits' "Faces of Elation" Innate Traces do
+  outside the damage formula (Fribbels prices the damage part through her teammate `facesOfElation`) is not modelled; the kit reports
+  it once per battle.
 - Ability levels below maximum for Sparxie (no level table for 1501 yet).

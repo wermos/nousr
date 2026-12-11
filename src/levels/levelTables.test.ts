@@ -26,6 +26,7 @@ const ROSTER: [string, number][] = [
   ['1413', 0], // Evernight (local fork)
   ['1106', 0], // Pela (local fork, 2026-12-11, kit-pela)
   ['1014', 0], // Saber (local fork, 2026-12-11): a collab character, only in the merged tables (.gamedata-merged; not in the generator's ROSTER)
+  ['1511', 0], // Aeon Aha (kit-aha, local fork)
 ]
 /** Characters the default .gamedata/ lacks: regenerated from .gamedata-merged/ (`node tools/gamedata/level-tables.mjs <id> --data .gamedata-merged`). */
 const MERGED_ONLY = new Set(['1014'])

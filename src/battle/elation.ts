@@ -74,8 +74,11 @@ import { elationBasicLevelDamage, punchlineFactor } from './elationLevels'
  * - Wave changes, kills, and enemies entering mid-Instant are only partly modelled: with an enemy profile nothing dies (DESIGN.md S6); in a
  *   stage run each Elation Skill is its own action, so enemies it defeats are settled before the next one, and an Instant that
  *   clears a wave goes on against the next wave.
- * - Aeon Aha (1511) as a teammate ("Faces of Elation" ascension of every Elation kit): no kit; Fribbels reads it from the team, so it is
- *   off whenever 1511 is not a member.
+ * - Aeon Aha (1511, src/kits/aeonAha.ts): the kit gives Fribbels "Faces of Elation" (the ascension of every Elation kit's Innate Trace)
+ *   while she holds it; the kit-side halves of the other Elation kits' Innate Traces are not modelled (her kit's header).
+ *
+ * Aha's base SPD (local fork, 2026-12-11): `AHA_BASE_SPD` unless a global passive sets it (`setAhaBaseSpd`: Aeon Aha's "Aha Instant
+ * Incoming", src/battle/globalPassives.ts, makes it her own BaseSpeed).
  */
 
 /** Aha's timeline unit id. A dotted id, so no scenario member key (a slug) can collide with it. */
@@ -94,6 +97,9 @@ export const PARTICIPANT_ID: Readonly<Record<string, number>> = {
   '1503': 104, // Pearl
   '1505': 146,
   '1506': 999, // Silver Wolf LV.999 (150620 and 150621)
+  // Aeon Aha (151120 has no PriorityValue): her Elation Skill "is always used last" in an Aha Instant (her kit's text). After every
+  // listed id and every unlisted one (src/kits/aeonAha.ts).
+  '1511': 100_000,
   '1513': 156,
   '8009': 120, // Trailblazer (Elation)
   '8010': 120,
@@ -232,6 +238,8 @@ export class Elation {
   stageElationSkill: StageElationSkill | undefined
   /** Fixed Punchline amounts of the extra turns granted to Aha and not yet taken, in order. */
   private readonly pendingExtra: { fixedPunchline: number, source: string }[] = []
+  /** Aha's base SPD now (`setAhaBaseSpd`); `AHA_BASE_SPD` by default. */
+  private baseSpdOf: () => number = () => AHA_BASE_SPD
 
   constructor(private readonly battle: Battle) {
     battle.addBattleEvent({
@@ -316,14 +324,31 @@ export class Elation {
 
   // ---------------------------------------------------------------- Aha
 
-  /** Aha's SPD now: 80 plus shares of the Elation characters' SPD, fastest first (the timeline's SPD of each). */
+  /** Aha's SPD now: its base SPD (80, or `setAhaBaseSpd`'s) plus shares of the Elation characters' SPD, fastest first (the timeline's SPD of each). */
   ahaSpd(): number {
     const { timeline } = this.battle
     const speeds = this.elationCharacters()
       .filter((m) => timeline.has(m.key))
       .map((m) => timeline.spd(m.key))
       .sort((a, b) => b - a)
-    return AHA_BASE_SPD + speeds.reduce((sum, spd, i) => sum + spd * (AHA_SPD_SHARES[i] ?? 0), 0)
+    return this.ahaBaseSpd() + speeds.reduce((sum, spd, i) => sum + spd * (AHA_SPD_SHARES[i] ?? 0), 0)
+  }
+
+  /** Aha's base SPD now: `AHA_BASE_SPD` unless `setAhaBaseSpd` changed it. */
+  ahaBaseSpd(): number {
+    return this.baseSpdOf()
+  }
+
+  /**
+   * Replaces Aha's base SPD with a live value (read every time Aha's SPD is: Aeon Aha's global passive "Aha Instant Incoming",
+   * src/battle/globalPassives.ts). A value that is not a finite number of at least 0 stops the battle when read (fail fast).
+   */
+  setAhaBaseSpd(baseSpd: () => number): void {
+    this.baseSpdOf = () => {
+      const v = baseSpd()
+      if (!(Number.isFinite(v) && v >= 0)) throw new Error(`Aha's base SPD must be a finite number >= 0, got ${v}`)
+      return v
+    }
   }
 
   /** Whether Aha is on the action bar now. */

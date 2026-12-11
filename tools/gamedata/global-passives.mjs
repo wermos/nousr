@@ -114,15 +114,37 @@ const READINGS = {
       expect(immune?.BehaviorFlagList?.includes(501) && immune.LifeStepMoment === undefined, 'ImmuneCTRL flag 501, default LifeStepMoment')
     },
   },
-  // Aeon Aha (1511), Aha Instant Incoming. Avatar_GlobalSkill_Nihilux_10_Ability.json. Read, not modelled (effect null): the kit-aha job
-  // sets `effect` (and its engine entry in GLOBAL_PASSIVE_EFFECTS), the reading (BaseSpeedOverride: the Aha Instant's base SPD 80 + her
-  // BaseSpeed - 80; SkipSkillAnim during an Elation Instant; ParamList [30]) and `verify` for those numbers.
+  // Aeon Aha (1511), Aha Instant Incoming. Avatar_GlobalSkill_Nihilux_10_Ability.json (kit-aha, 2026-12-11).
+  // - While the passive is on (the level entity holds MAvatar_GlobalSkill_Nihilux_10_Main), StageAbility_Elation creates Aha as battle
+  //   event 70002 (else 70001), and the passive's OnListenBattleEventCreate puts MAvatar_GlobalSkill_Nihilux_10_Main_BaseSpeedOverride
+  //   on 70002: its OnStack reads character 1511's BaseSpeed into _NihiluxCurrentBaseSpeed and stacks max(BaseSpeed - 80, 0) (OpCodes
+  //   AQABAQAAAwABEAIR, FixedValues [80, 0]: push it, push 80, subtract, push 0, max) onto the event's BaseSpeed. So Aha's base SPD 80
+  //   becomes Aeon Aha's BaseSpeed: her base SPD 94 (AvatarPromotionConfig SpeedBase) plus her light cone's base SPD (BaseSpeed, as
+  //   Phainon's countdown reads it).
+  // - SkipSkillAnim / _NihiluxSelf: the Elation Skills' animations are shortened during an Elation Instant (skip-to times per
+  //   character): presentation only, no effect on the battle.
+  // Reading: `base_spd` is Aeon Aha's bare BaseSpeed (94), used when she is not in the team and the account export shows no light cone
+  // on her; with one, the run reads her base SPD with it (READING AA-GP, IN-GAME CHECK); fielded, her member's base SPD (character +
+  // light cone).
   151104: {
     file: 'Avatar_GlobalSkill_Nihilux_10_Ability',
-    effect: null,
-    reading: {},
+    effect: 'aha-instant',
+    reading: {
+      battle_event: 70002,
+      event_base_spd: 80,
+      base_spd: 94,
+    },
     verify(a) {
-      expect(Array.isArray(a.AbilityList) && a.AbilityList.length > 0, 'its abilities')
+      const override = a.GlobalModifiers?.MAvatar_GlobalSkill_Nihilux_10_Main_BaseSpeedOverride
+      expect(override !== undefined, 'MAvatar_GlobalSkill_Nihilux_10_Main_BaseSpeedOverride')
+      expect(find(override, (o) => o.$type === 'RPG.GameCore.StackProperty' && o.Property === 'BaseSpeed').length === 1, 'StackProperty BaseSpeed')
+      const expr = find(override, (o) => o.PostfixExpr?.OpCodes === 'AQABAQAAAwABEAIR')
+      expect(expr.length === 1 && expr[0].PostfixExpr.FixedValues.map((v) => v.Value).join() === '80,0', 'max(BaseSpeed - 80, 0)')
+      expect(find(override, (o) => o.FODBMMCKAEN === 'BaseSpeed' && fixed(o.ACCJKGEKHKP) === 1511).length === 1, "character 1511's BaseSpeed read")
+      expect(find(a, (o) => o.$type === 'RPG.GameCore.ByCompareBattleEventID' && fixed(o.TargetBattleEventID) === 70002).length === 1, 'battle event 70002')
+      expect(find(a, (o) => o.$type === 'RPG.GameCore.AddModifier' && o.ModifierName?.Value === 'MAvatar_GlobalSkill_Nihilux_10_Main_BaseSpeedOverride').length === 1, 'the override added to it')
+      const promotion = table('AvatarPromotionConfig').filter((x) => x.AvatarID === 1511).map((x) => x.SpeedBase?.Value)
+      expect(promotion.length > 0 && promotion.every((v) => v === 94), 'Aeon Aha SpeedBase 94 (AvatarPromotionConfig)')
     },
   },
 }

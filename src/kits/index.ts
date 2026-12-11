@@ -38,6 +38,7 @@ import { Jiaoqiu } from './jiaoqiu'
 import { Evernight } from './evernight'
 import { Pela } from './pela'
 import { Saber } from './saber'
+import { AeonAha } from './aeonAha'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -185,6 +186,9 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     // Saber (1014), from the in-game text and her ability config (local fork, 2026-12-11; overflow energy on the engine's
     // energyOverflow). Tested and mutation-checked; independent review (K5) not done yet. IN-GAME CHECKs SB-1 ... SB-E6 in the kit header.
     { name: 'Saber', kit: Saber },
+    // Aeon ★ Aha (1511) on the Elation core: local fork 2026-12-11 (kit-aha), from the game text and the ability config; independent
+    // review pending (framework kit-status). IN-GAME CHECKs AA-* in the kit header and docs/in-game-checks.md.
+    { name: 'Aeon Aha', kit: AeonAha },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
 
