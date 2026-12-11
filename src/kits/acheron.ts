@@ -352,7 +352,7 @@ export const Acheron: Kit = {
     // Affinitive Eidolon: after a teammate attacks an enemy that has Crimson Knot. Once per turn of hers.
     if (self.affinitiveEidolon) {
       timeline.bus.on('actionUsed', (action) => {
-        if (followUpUsed >= 1 - EPSILON || action.actor === me || !battle.isAlly(action.actor)) return
+        if (followUpUsed >= 1 - EPSILON || action.actor === me || !battle.isAlly(action.actor) || battle.isDeparted(me)) return
         // The chance that some enemy the attack hit had a knot (a knot count below 1 is the chance of one being there).
         let none = 1
         for (const enemy of action.enemiesHit) none *= 1 - (action.hitChance[enemy] ?? 0) * Math.min(1, knots(enemy))

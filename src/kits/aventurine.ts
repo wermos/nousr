@@ -290,7 +290,7 @@ export function makeAventurine(options: AventurineOptions = {}): Kit {
       // ---------------------------------------------------------------- the Talent's Follow-Up
 
       const tryFollowUp = () => {
-        if (inFollowUp || blindBet < BLIND_BET_COST - EPSILON || downed() || battle.isImprisoned(me) || battle.enemies.ids.length === 0) return
+        if (inFollowUp || blindBet < BLIND_BET_COST - EPSILON || downed() || battle.isImprisoned(me) || battle.isDeparted(me) || battle.enemies.ids.length === 0) return
         followUp()
       }
 

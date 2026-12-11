@@ -134,9 +134,35 @@ describe('buildResult', () => {
 
   it('a team with no damage has shares of 0', () => {
     const { scenario, runs, content } = runFake()
-    const zeroed: TeamRun[] = runs.map((r) => ({ ...r, result: { ...r.result, totalDamage: 0 } }))
+    const zeroed: TeamRun[] = runs.map((r) => ({
+      ...r,
+      result: { ...r.result, totalDamage: 0, damageByMember: Object.fromEntries(Object.keys(r.result.damageByMember).map((k) => [k, 0])) },
+    }))
     const r = buildResult({ runs: zeroed, scenario, content, scenarioSha256: HASH, generator: { nousr: '1', nousr_commit: null, kernel: 'k' } })
     expect(r.runs[0]!.by_member.every((m) => m.share === 0)).toBe(true)
+  })
+
+  it('one member dealing everything has a share of exactly 1 when the total differs in the last bits (review-fixes E2)', () => {
+    // The numbers of the failing run: the member's sum 20,336,582.003154084, the cycles' sum 20,336,582.003154077 (the same hits
+    // added in another order). Shares were damage / total = 1.0000000000000004 and the result failed its schema (share <= 1).
+    const { scenario, runs, content } = runFake()
+    const edited: TeamRun[] = runs.map((r) => {
+      if (r.team !== 'pair') return r
+      const keys = Object.keys(r.result.damageByMember)
+      return {
+        ...r,
+        result: {
+          ...r.result,
+          totalDamage: 20336582.003154077,
+          damageByMember: Object.fromEntries(keys.map((k, i) => [k, i === 0 ? 20336582.003154084 : 0])),
+        },
+      }
+    })
+    expect(20336582.003154084 / 20336582.003154077).toBeGreaterThan(1)
+    const r = buildResult({ runs: edited, scenario, content, scenarioSha256: HASH, generator: { nousr: '1', nousr_commit: null, kernel: 'k' } })
+    const pair = r.runs.filter((x) => x.team === 'pair')
+    for (const run of pair) expect(run.by_member.map((m) => m.share)).toEqual([1, 0])
+    expect(resultProblems(r)).toEqual([])
   })
 
   it('writes the run only for the teams that ran (the filters)', () => {

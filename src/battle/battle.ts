@@ -1255,6 +1255,17 @@ export class Battle {
    * action; `actionUsed` is emitted when it has fully resolved.
    */
   performAction(actor: string, action: string, kind: EngineEvents['actionUsed']['kind'], body: () => void): void {
+    // A departed unit takes no action (`setDeparted`, review-fixes E1): a kit that triggers one anyway is a bug, stopped before the body.
+    const departedHint = this.departedUnits.get(actor)
+    // A summon that stayed on the field acts in its own turn as its owner (Dan Heng PT's Souldragon with Phainon as the Bondmate).
+    const turnUnit = this.timeline.activeTurn?.unit
+    const stayedSummon = turnUnit !== undefined && turnUnit !== actor && this.isSummon(turnUnit) && this.ownerOf(turnUnit) === actor && !this.departedUnits.has(turnUnit)
+    if (departedHint !== undefined && !stayedSummon) {
+      throw new Error(
+        `${actor} used "${action}" while it has departed the field (departed units take no action, inserted ones included)` +
+          (departedHint === '' ? '' : `: ${departedHint}`),
+      )
+    }
     const outer = this.current
     const outerFrame = this.useFrame
     const serial = ++this.actionSerial
@@ -1788,6 +1799,34 @@ export class Battle {
     return this.imprisonedAllies.has(unit)
   }
 
+  /** Allies that have departed the field (`setDeparted`), with the hint the error names when one acts anyway. */
+  private readonly departedUnits = new Map<UnitId, string>()
+
+  /**
+   * Marks an ally (a character or a memosprite) as departed from the field, or back on it (local fork, review-fixes 2026-12-11, E1).
+   * The game's `AttachEntityDeparted` with the config group `MuteEntityAction` (Phainon's transformation,
+   * `MAvatar_Phainon_00_Ultra_TeamStealth`; GameCoreConstValue `DepartedConfigGroups.MuteEntityAction` = { HideEntity, MuteEntityAction }):
+   * a departed unit takes no action, inserted ones included. A kit whose abilities run outside its own turn (an automatic Skill, a
+   * Follow-Up ATK on a trigger) checks `isDeparted` and drops the trigger (READING DEP-1: dropped, not queued until the unit returns;
+   * IN-GAME CHECK DEP-1); an insert the data makes wait (`DisableActionInsertMark`, Luocha's Zone) waits for `allyDeparted` with
+   * `departed: false`. `performAction` stops the run when a departed unit acts anyway, naming `hint` (what to guard), so a kit that misses
+   * the check fails before the action rather than after it. Emits `allyDeparted` when the state changes.
+   */
+  setDeparted(unit: UnitId, departed: boolean, hint = ''): void {
+    if (departed === this.departedUnits.has(unit)) {
+      if (departed) this.departedUnits.set(unit, hint)
+      return
+    }
+    if (departed) this.departedUnits.set(unit, hint)
+    else this.departedUnits.delete(unit)
+    this.timeline.bus.emit('allyDeparted', { unit, departed, at: this.timeline.now })
+  }
+
+  /** Whether an ally (a character or a memosprite) has departed the field (see `setDeparted`). */
+  isDeparted(unit: UnitId): boolean {
+    return this.departedUnits.has(unit)
+  }
+
   /**
    * An enemy attack's Imprisonment roll on an ally it hit `hits` times (`EnemyAttack.allyImprison`, the game's MCommon_Confine; framework
    * ledger 162). Each roll lands at min(1, chance x (1 + the enemy's Effect Hit Rate) x (1 - the ally's Effect RES) x (1 - its Crowd
@@ -2179,6 +2218,11 @@ export class Battle {
     elationShare = 0,
     elationHit = false,
   ): void {
+    // Fail fast (user, 2026-12-08; framework ledger 112): a negative or non-finite amount booked as damage is a bug upstream (a kit's
+    // injection, a kernel price), never "less damage". It would lower the member's and the run's totals silently (review-fixes E2).
+    if (!Number.isFinite(damage) || damage < 0) {
+      throw new Error(`${attacker.key}'s ${ability} damage on ${enemy} is ${damage}; damage must be a finite number of 0 or more`)
+    }
     // `enemyHpChanged` (HP-threshold effects): only for an enemy whose profile has HP.
     const hpBefore = this.enemies.specOf(this.enemies.hpHolder(enemy)).profile.hp === undefined ? undefined : this.enemies.hp(enemy)
     this.enemies.takeDamage(enemy, damage, elationShare, { unit: attacker.key, memosprite: ability.startsWith('MEMO_') || this.attackSpecInProgress?.dealtBy !== undefined })

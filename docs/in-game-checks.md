@@ -1513,6 +1513,14 @@ Gallagher's E2 dispel 1 debuff (`DispelStatus` LastAdded) before their heals.
    roll landed, as Aventurine's AV-6. Check: Lynx E2's Skill on an ally, let the Decaying Shadow hit that ally until a "Resist" text
    shows: does the E2 block's icon stay through hits that showed nothing (the sim) or go with the first hit?
 
+## Departed allies (local fork, 2026-12-11, review-fixes E1; DESIGN.md "Departed allies take no action")
+
+1. **An insert triggered while departed (DEP-1).** During Phainon's transformation the teammates are departed (`MuteEntityAction`). Read
+   as: an automatic or triggered ability of a departed teammate is dropped, not held until the transformation ends. Check: Phainon with
+   Luocha, an ally (Khaslana) falls to 50% HP during the transformation: does Luocha's automatic Skill fire right after Khaslana's final
+   hit (queued) or only at the next HP loss after it (dropped, the sim)? Or Tribbie: does Khaslana's Ultimate-kind attack give her
+   Follow-Up when the transformation ends?
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,

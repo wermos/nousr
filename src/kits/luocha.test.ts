@@ -364,6 +364,21 @@ describe('Luocha: the automatic Skill', () => {
     expect(battle.timeline.modifiers.has('lc', AUTO_COOLDOWN_MODIFIER)).toBe(true)
   })
 
+  it('departed (Phainon\'s transformation): an HP loss to 50% does not fire it, no cooldown; back on the field the next HP loss does (DEP-1)', () => {
+    const { battle, healed, log, q } = setup()
+    battle.setDeparted('lc', true)
+    hurt(battle, 'a', 5000)
+    expect(healed).toEqual([])
+    expect(log).not.toContain('lc:auto_skill')
+    expect(q('auto_skill_ready')).toBe(true)
+    // Dropped, not queued: coming back does not fire it by itself.
+    battle.setDeparted('lc', false)
+    expect(log).not.toContain('lc:auto_skill')
+    hurt(battle, 'a', 1)
+    expect(log).toContain('lc:auto_skill')
+    expect(amounts(healed, 'a')).toEqual([expect.closeTo(3120, 6)])
+  })
+
   it('heals the ally with the lowest HP ratio, not the one that lost HP', () => {
     const { battle, healed } = setup()
     // b at 45% first would trigger; block with the cooldown, then move it.

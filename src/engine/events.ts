@@ -137,6 +137,8 @@ export interface EngineEvents {
    * `unitDowned`: a memosprite is not a character, so it never fails the "no downed characters" objective.
    */
   memospriteDefeated: { unit: UnitId, at: number }
+  /** An ally departed the field or came back (`Battle.setDeparted`: Phainon's transformation). */
+  allyDeparted: { unit: UnitId, departed: boolean, at: number }
   /** A memosprite joined the field (`Battle.addMemosprite`). */
   memospriteAdded: { unit: UnitId, owner: UnitId, at: number }
   /** A memosprite left the field: its HP reached 0, its owner was downed, or its kit removed it. */

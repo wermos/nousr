@@ -293,8 +293,22 @@ function resultStage(s: StageResult): ResultStage {
   }
 }
 
+/**
+ * The denominator of the members' shares: every member's damage, summed from the same numbers the shares' numerators are (review-fixes
+ * E2, 2026-12-11). `totalDamage` is the same hits added in cycle order (`Battle.recordDamage` books each hit to both), so it can differ
+ * in the last bits: one member dealing everything got 20,336,582.003154084 / 20,336,582.003154077 = 1.0000000000000004, which broke
+ * the result schema's share <= 1. A sum of numbers of 0 or more is never below any of them (damage is never negative: the battle
+ * stops on one), so a share is at most 1 by construction, not by a clamp.
+ */
+function shareDenominator(r: BattleResult): number {
+  let sum = 0
+  for (const key of Object.keys(r.damageByMember)) sum += r.damageByMember[key]!
+  return sum
+}
+
 function memberRun(key: string, r: BattleResult): ResultMemberRun {
   const damage = r.damageByMember[key] ?? 0
+  const denominator = shareDenominator(r)
   const actions: ResultMemberRun['actions'] = { basic: 0, skill: 0, ultimate: 0, follow_up: 0 }
   // A memosprite's actions count under its owner, as its damage does (K6). Elation Skills (docs/elation.md) only appear when used.
   for (const a of r.actions) {
@@ -305,7 +319,7 @@ function memberRun(key: string, r: BattleResult): ResultMemberRun {
   return {
     member: key,
     damage,
-    share: r.totalDamage > 0 ? damage / r.totalDamage : 0,
+    share: denominator > 0 ? damage / denominator : 0,
     actions,
     by_ability: { ...r.damageByAbility[key] },
   }

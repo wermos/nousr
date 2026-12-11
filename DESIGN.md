@@ -1328,6 +1328,26 @@ Two engine additions for Cerydra (1412, `src/kits/cerydra.ts`; IN-GAME CHECKs CE
 - **Tests.** `src/kernel/fribbels/memospriteBreakEfficiency.integration.test.ts`, `src/battle/toughness.test.ts` ("each part by its
   kernel hit's own Break Efficiency"), `src/kits/evernight.test.ts` (E4).
 
+## Departed allies take no action (local fork, 2026-12-11; framework job review-fixes, topic E1)
+
+- **Data.** Phainon's transformation puts `MAvatar_Phainon_00_Ultra_TeamStealth` on the teammates and their battle events:
+  `AttachEntityDeparted` with the config group `MuteEntityAction`, which GameCoreConstValue's `DepartedConfigGroups` defines as
+  `{ HideEntity: true, MuteEntityAction: true }`. A departed unit takes no action, inserted ones (an automatic Skill, a triggered
+  Follow-Up ATK) included. Luocha's automatic Skill is a `TurnInsertAbility` whose `AbortBehaviorFlags` are STAT_CTRL / DisableAction.
+- **Built.** The departed state lives on the battle (`Battle.setDeparted` / `isDeparted`; `allyAbilities.setDeparted` delegates; event
+  `allyDeparted`). Kits whose abilities run outside their own turn check it and drop the trigger: Luocha's automatic Skill (no cooldown; his
+  Zone insert cannot be pending while he is away: his flowers come only from his own actions), Aventurine's Follow-Up (Blind Bet kept;
+  the next gain checks again), Tribbie's Talent (no Follow-Up and the ally's one is not used up), Herta's Talent, Archer's Talent, Rin's
+  Joint ATK, Acheron's Affinitive Follow-Up. `performAction` stops the run before the body when a departed unit acts anyway, with the
+  departing kit's hint (Phainon: hold the rules with `<phainon>.transformed`), so a kit that misses the check fails loudly. Turn-based
+  actions need nothing: departed units are suspended (Phainon's kit).
+- **READING DEP-1 (IN-GAME CHECK DEP-1).** An insert triggered while its unit is departed is dropped, not queued until it returns (the
+  data does not say whether `MuteEntityAction` aborts it like DisableAction or holds it like `DisableActionInsertMark`).
+- **Result shares (topic E2).** A member's share is its damage over the sum of the members' damage, the same numbers (`result/build.ts`
+  `shareDenominator`); dividing by the run's total (the same hits added in cycle order) gave 1.0000000000000004 for a member dealing
+  everything and broke the result schema. Damage booked to an enemy that is not a finite number of 0 or more stops the battle
+  (`Battle.recordDamage`, fail fast).
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an

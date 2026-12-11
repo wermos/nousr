@@ -252,7 +252,8 @@ export const Tribbie: Kit = {
       if (action.actor === me || !battle.isAlly(action.actor)) return
       allyZoneAdditional(action)
       battle.party.gainEnergy(me, PEBBLE_PER_HIT * action.expectedEnemiesHit)
-      if (action.kind === 'ultimate' && !talentUsedBy.has(action.actor)) {
+      // Departed (Phainon's transformation): no Follow-Up, and the ally's one is not used up (READING DEP-1, review-fixes E1).
+      if (action.kind === 'ultimate' && !talentUsedBy.has(action.actor) && !battle.isDeparted(me)) {
         talentUsedBy.add(action.actor)
         talentFollowUp()
       }

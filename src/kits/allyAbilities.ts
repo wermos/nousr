@@ -91,20 +91,13 @@ export function watchAllyAbilities(battle: Battle, listener: (ability: AllyAbili
   })
 }
 
-const departures = new WeakMap<Battle, Set<UnitId>>()
-
-/** Marks an ally as departed from the field (or back on it). For the kit that sends allies away. */
-export function setDeparted(battle: Battle, unit: UnitId, departed: boolean): void {
-  let set = departures.get(battle)
-  if (!set) {
-    set = new Set()
-    departures.set(battle, set)
-  }
-  if (departed) set.add(unit)
-  else set.delete(unit)
+/** Marks an ally as departed from the field (or back on it). For the kit that sends allies away. Kept here for callers; the state lives
+ * on the battle (`Battle.setDeparted`, review-fixes 2026-12-11), so `performAction` and the kits' automatic abilities can read it. */
+export function setDeparted(battle: Battle, unit: UnitId, departed: boolean, hint = ''): void {
+  battle.setDeparted(unit, departed, hint)
 }
 
-/** Whether an ally has departed the field (see `setDeparted`). */
+/** Whether an ally has departed the field (see `Battle.setDeparted`). */
 export function isDeparted(battle: Battle, unit: UnitId): boolean {
-  return departures.get(battle)?.has(unit) ?? false
+  return battle.isDeparted(unit)
 }

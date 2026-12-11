@@ -172,7 +172,8 @@ export const Luocha: Kit = {
     const zoneUp = () => modifiers.has(me, ZONE_MODIFIER)
     const cooldownUp = () => modifiers.has(me, AUTO_COOLDOWN_MODIFIER)
     /** He cannot act: knocked down, or Imprisoned (the data's `STAT_CTRL` / `DisableAction` checks). */
-    const disabled = () => !alive(me) || battle.isImprisoned(me)
+    // Departed (Phainon's transformation, `Battle.setDeparted`): MuteEntityAction, so no insert either (READING DEP-1, review-fixes E1).
+    const disabled = () => !alive(me) || battle.isImprisoned(me) || battle.isDeparted(me)
 
     /** Every ally: the party's characters and the memosprites on the field (IN-GAME CHECK LU-5). */
     const allies = (): UnitId[] => battle.members.flatMap((m) => [m.key, ...battle.memospritesOf(m.key)]).filter(alive)
@@ -304,6 +305,8 @@ export const Luocha: Kit = {
       if (actionDepth === 0) resolve()
     })
     timeline.bus.on('turnEnd', () => resolve())
+    // Departed: an automatic Skill triggered while he is away is dropped (READING DEP-1), the next HP loss checks again. His Zone insert
+    // cannot be pending then: his flowers come only from his own actions, which a departed unit does not take.
 
     timeline.bus.on('unitDowned', ({ unit }) => {
       if (unit !== me) return

@@ -89,6 +89,28 @@ describe('Battle.attack fails fast on a non-finite or negative number', () => {
     expect(battle.enemies.hp(battle.primary)).toBe(hp)
   })
 
+  it('booked damage that is not a finite number of 0 or more stops the battle (review-fixes E2: never a silent change to the totals)', () => {
+    const { battle } = setup()
+    // dealFlatDamage refuses a negative amount itself; Infinity passes its check and reaches the booking, which refuses it.
+    expect(() => battle.dealFlatDamage({ attacker: 'a', enemy: battle.primary, amount: Infinity, kind: 'FLAT', label: 'TEST' }))
+      .toThrow(/a's TEST damage on .* is Infinity; damage must be a finite number of 0 or more/)
+  })
+
+  it('a departed unit (Battle.setDeparted) that acts stops the run before the action, naming the hint; back on the field it acts (E1)', () => {
+    const { battle, dealt } = setup()
+    const departed: Array<[string, boolean]> = []
+    battle.timeline.bus.on('allyDeparted', ({ unit, departed: d }) => departed.push([unit, d]))
+    battle.setDeparted('a', true, 'hold its rules')
+    expect(battle.isDeparted('a')).toBe(true)
+    const act = () => battle.performAction('a', 'auto', 'followUp', () => battle.attack({ attacker: 'a', ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0 }] }))
+    expect(act).toThrow(/a used "auto" while it has departed the field .*: hold its rules/)
+    expect(dealt).toEqual([])
+    battle.setDeparted('a', false)
+    act()
+    expect(dealt).toHaveLength(1)
+    expect(departed).toEqual([['a', true], ['a', false]])
+  })
+
   it('a normal part is unchanged: 150% at 1,000 per 100% deals 1,500', () => {
     const { attack } = setup()
     expect(attack({ shape: 'single', scaling: 1.5, hit: 0 })).toBeCloseTo(1500, 9)
