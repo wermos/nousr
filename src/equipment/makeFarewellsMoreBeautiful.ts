@@ -13,10 +13,12 @@ import type { LightConeModule } from './equipment'
  * Death Flower is one modifier on the wearer (the wearer's own turns count it down, ticking at the end of each, the application turn
  * not counted: it is up for the wearer's next two turns). It covers the wearer's memosprite's hits too, which are priced as the wearer's.
  *
- * IN-GAME CHECK: "during their own turn" is read as the turn of the unit that loses the HP: the wearer losing HP in its turn, or
- * the memosprite losing HP in its own turn (Netherwing paying for Breath). HP lost in any other unit's turn (an enemy's hit) does not
- * give it. The Death Flower is already up for the hit that follows the HP loss within the same action (Castorice's Skill takes the
- * HP first, then hits).
+ * "During their own turn" (settled by the data, `Equip32.json` `MEquip_23040_Main` `OnListenHPChange`; review-castorice-1407-2026-12
+ * row 15): the unit losing HP is the wearer or its memosprite, AND the current turn is the wearer's or its memosprite's, so the
+ * wearer losing HP in the memosprite's turn counts too, and the memosprite losing HP in the wearer's turn. HP lost in any other
+ * unit's turn (an enemy's hit) does not give it. The config's once-per-turn cooldown (reset at either one's turn start) is not
+ * modelled: a second application in the same turn changes nothing (same duration, same turn). The Death Flower is already up for the
+ * hit that follows the HP loss within the same action (Castorice's Skill takes the HP first, then hits).
  * IN-GAME CHECK: the 12% advance is given when the memosprite leaves for any reason (its turns, 0 HP, or the owner being downed is
  * skipped because a downed wearer takes no turn), and once per Ultimate use of the wearer (the Ultimate is any action of kind
  * 'ultimate' by the wearer).
@@ -41,9 +43,10 @@ export const MakeFarewellsMoreBeautiful: LightConeModule = {
     if (advance === undefined) throw new Error(`Make Farewells More Beautiful: superimposition must be 1 to 5, got ${level}`)
     let advanced = false
 
+    const mine = (unit: string | undefined) => unit !== undefined && (unit === me || (battle.isMemosprite(unit) && battle.ownerOf(unit) === me))
     timeline.bus.on('hpLost', ({ unit }) => {
-      const mine = unit === me || (battle.isMemosprite(unit) && battle.ownerOf(unit) === me)
-      if (!mine || timeline.activeTurn?.unit !== unit) return
+      // `MEquip_23040_Main` OnListenHPChange: the loser is the wearer or its memosprite AND the turn owner is the wearer or its memosprite.
+      if (!mine(unit) || !mine(timeline.activeTurn?.unit)) return
       timeline.modifiers.apply({ id: DEATH_FLOWER_MODIFIER, target: me, source: me, duration: { turns: FLOWER_TURNS, tick: 'turnEnd' } })
     })
 

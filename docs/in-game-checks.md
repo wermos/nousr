@@ -1113,6 +1113,24 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
 5. **GP5: Mooncocoon's HP.** Built: 1 HP absolute (the insert's `SetHP FixedValue 1`; ParamList 0.1 is read and unused). Check: the HP
    bar of a cocooned ally.
 
+## Castorice (1407) re-review fixes (local fork, 2026-12-10; framework review-castorice-1407-2026-12.md; checks IG-1 to IG-5)
+
+The data settled rows 2-6, 8, 10, 11 and 15 of the review; the code follows the data (`src/kits/castorice.ts` header). These checks
+confirm it in game, or settle what the data leaves open.
+
+1. **IG-1, Wings Sweep's heal and Newbud.** Let Netherwing finish (Wings Sweep) with every ally at full HP and no other HP change before
+   the next action; right after the heal numbers read Castorice's Newbud bar. Sim (data): 0%. Before the fix: about 12-15%.
+2. **IG-2, Newbud without the Technique.** Enter a fight without Castorice's Technique; read the Newbud bar before anyone acts. Sim
+   (data): 30%.
+3. **IG-3, a wave cleared during the Breath loop.** In a multi-wave MoC stage, a Netherwing turn (not its third) whose first Breath kills
+   the last enemy of a wave: does the turn end at once, does Netherwing keep its HP and stay into the next wave, and does it act sooner
+   (SPD +100%, its next turn about 30 AV after the wave change)? Also, on its third turn: does the Breath loop go on after the wave dies,
+   and does the next wave come in before the loop ends?
+4. **IG-4, hold mode only.** On Netherwing's first turn, after one Breath, is Claw Splits the Veil selectable, and does using it end the
+   turn? Sim: a held turn just stops after its last Breath above 25% (no Claw then).
+5. **IG-5, Wings Sweep's heal size.** Is Castorice's Outgoing Healing Boost applied to the heal (Netherwing casts it)? Sim: yes,
+   (6% of her Max HP + 800) x (1 + her Outgoing Healing Boost).
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,
