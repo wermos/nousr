@@ -201,14 +201,18 @@ describe('applied Weaknesses (Battle.addWeaknessSource, local fork 2026-12-09)',
     expect(s.bar()).toBe(442.5)
   })
 
-  it('two sources are independent: 1 - (1 - 0.5)(1 - 0.5) = 0.75; the own list wins over any source', () => {
+  it('sources are disjoint (each adds a lacking Type, 2026-12-11): min(1, 0.25 + 0.5) = 0.75, capped at 1; except leaves one out; the own list wins', () => {
     const s = setup({ element: 'Fire', weaknesses: ['Ice'] })
-    s.battle.addWeaknessSource('one', () => 0.5)
+    s.battle.addWeaknessSource('one', () => 0.25)
     s.battle.addWeaknessSource('two', (_e, element) => (element === 'Ice' ? 0 : 0.5))
     expect(s.battle.weaknessChance('enemy1', 'Fire')).toBe(0.75)
+    expect(s.battle.weaknessChance('enemy1', 'Fire', 'two')).toBe(0.25)
     expect(s.battle.weaknessChance('enemy1', 'Ice')).toBe(1)
+    expect(s.battle.appliedWeaknessChances('enemy1', 'Fire')).toEqual([{ source: 'one', chance: 0.25 }, { source: 'two', chance: 0.5 }])
     s.attack()
     expect(s.bar()).toBe(480 - 22.5)
+    s.battle.addWeaknessSource('three', () => 0.5)
+    expect(s.battle.weaknessChance('enemy1', 'Fire')).toBe(1)
   })
 
   it('a part that ignores weakness is whole whatever the chance; a source giving an invalid chance stops the run', () => {

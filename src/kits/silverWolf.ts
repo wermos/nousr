@@ -98,8 +98,9 @@ import type { Kit, KitInstance } from './kit'
  * not downed) that the enemy lacks now, its own Weaknesses and other applied ones (`Battle.weaknessChance`; her own old implant is
  * replaced first, so it does not count); the first lineup member's Type when it is one of them; else one of the others, each alike;
  * none when it lacks none (no implant, no debuff, no RES: the "already has" case of the text). As expected values (K22): with
- * applied Weaknesses held at a chance (Anaxa's implants) the preferred Type is taken with the chance it is lacking, the rest spread
- * over the other lacking Types by their chances (exact when those are whole, as on every enemy without Anaxa).
+ * applied Weaknesses held at a chance (Anaxa's implants) the preferred Type is taken with the chance it is lacking, the rest, up to
+ * the other lacking Types' chances summed (applied Weaknesses disjoint: `Battle.weaknessChance`, 2026-12-11), spread over them by
+ * their chances (exact when those are whole, as on every enemy without Anaxa).
  * IN-GAME CHECK SW-I1: when the first lineup member's Type is already a Weakness of the enemy (and another team Type is not), the
  *   Skill implants another team Type (read so: "prioritizing" an implant) rather than nothing. Look: Silver Wolf's Skill on an enemy
  *   weak to the first character's Type, with a teammate of a Type it lacks: an "Additional <Type> Weakness" status or none.
@@ -120,9 +121,9 @@ import type { Kit, KitInstance } from './kit'
  *   are exact, the chance of "two implants at once" is not zero as in the game.
  *
  * NOT MODELLED:
- * - The implant for Weakness-count effects that keep their own count (Anaxa's Qualitative Disclosure, The Great Cosmic Enterprise:
- *   `weaknessTypes.ts`): they do not see her implant. For a Weakness-count stage trait (`EnemyMechanics.weaknessCount`) see DESIGN.md
- *   "Applied Weaknesses" (the enemy's own list).
+ * - The implant for a Weakness-count stage trait (AS's Tenacious Resolve, `EnemyMechanics.weaknessCount`): it reads the enemy's own
+ *   list (DESIGN.md "Applied Weaknesses"). The kits' and light cones' counts (Anaxa's Qualitative Disclosure and Shift, The Great
+ *   Cosmic Enterprise) do count it since 2026-12-11 (`weaknessTypes.ts`; user ruling).
  * - Her implant's RES cut and her other debuffs for hits no character makes (Aha's "Let There Be Laughter", `registerEnemyDebuffs`):
  *   the kit registers none of them (as before this change).
  * - An attacker's extra hit of another element than its own (K23) reads the switch for the attacker's own element.
@@ -270,7 +271,9 @@ export const SilverWolf: Kit = {
 
     /**
      * Per Type, the chance an implant on `enemy` that prefers `prefer` takes it (`AddWeakByTeamAttackType`): the on-field allies'
-     * Types the enemy lacks; `prefer` when it is one of them; else the other lacking ones alike. Sums to the chance any is lacking.
+     * Types the enemy lacks; `prefer` when it is one of them; else the other lacking ones alike. Sums to the chance any is lacking,
+     * applied Weaknesses read as disjoint (`Battle.weaknessChance`, 2026-12-11): min(1, the lacking chances' sum), so the others share
+     * min(1 - P(prefer lacking), their lacking sum) (exact when the chances are whole; until 2026-12-11 the rest times min(1, sum)).
      */
     const implantTypes = (enemy: UnitId, prefer: Element): Map<Element, number> => {
       const team = [...new Set(battle.members.filter((m) => !battle.party.get(m.key).downed).map((m) => m.kit.element))]
@@ -286,7 +289,7 @@ export const SilverWolf: Kit = {
       const total = others.reduce((sum, type) => sum + lacking(type), 0)
       if (rest > EPSILON && total > EPSILON) {
         for (const type of others) {
-          const mass = (rest * Math.min(1, total) * lacking(type)) / total
+          const mass = (Math.min(rest, total) * lacking(type)) / total
           if (mass > EPSILON) out.set(type, mass)
         }
       }

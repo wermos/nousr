@@ -808,7 +808,7 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   framework review AN-3).
 - **What.** `Battle.addWeaknessSource(source, chance)`: a kit registers the chance (0 to 1) that an enemy holds an applied Weakness
   of an element now. `Battle.weaknessChance(enemy, element)` is 1 when the enemy's own list (`weaknessesOf`) has the element, else
-  1 - prod(1 - p) over the sources (independent). Toughness reads it: `Battle.attack` removes a part's toughness times the chance
+  min(1, the sum of the sources' chances) (disjoint, below; independent, 1 - prod(1 - p), until 2026-12-11). Toughness reads it: `Battle.attack` removes a part's toughness times the chance
   (expected value; a part that `ignoresWeakness` stays whole), and so do the stage mechanics that deal toughness of a Type (an ally
   helper's hit, a death blast). A chance outside [0, 1] stops the run (fail fast).
 - **What does not read it.** RES and the kernel's weakness flag (`elementalWeak`, Fribbels' RES 0) keep the enemy's own list
@@ -827,10 +827,29 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   `skillWeaknessResShredDebuff`, which the kit turns on only for an attacker of that Type; the weakness flag still keeps the own list
   (stage RES 20% - 20% = 0, the same as a Weakness). Readings and checks SW-I1 to SW-I5: kit header "WEAKNESS IMPLANT",
   `docs/in-game-checks.md`. The kit no longer refuses any weakness list.
+- **Weakness counts (local fork, 2026-12-11, user ruling "Yes, count it"; branch weakness-count).** The kits' and light cones' counts
+  of an enemy's Weakness Types count every applied Weakness (`src/kits/weaknessTypes.ts`): the expected count, for an effect
+  linear in it (The Great Cosmic Enterprise on any wearer), is the sum of `weaknessChance` over the seven Types (exact by
+  linearity); a step in the count (Anaxa's Qualitative Disclosure at 5 or more) is P(count >= 5) from a distribution: his own
+  (the enemy's list plus his live implants, a Poisson-binomial) with every other source folded in (`foldOtherSources`;
+  `weaknessChance(enemy, element, except)` leaves his own source out). His implant's Type choice treats a Type another source
+  holds as held. Battles without another source are unchanged to the bit (framework herta-anaxa scenarios, compared).
+  Weakness-count stage traits still read the own list (above; not part of the ruling).
+- **Disjoint sources (local fork, 2026-12-11, same branch).** Every source adds only a Type the enemy lacks, reading the others'
+  as held (Anaxa's talent; Silver Wolf's implant; Sublimation gives all seven, so the sum caps at 1), so applied Weaknesses of
+  one Type exclude each other and every live implant is one more Type. `weaknessChance` sums the sources' chances (capped at 1),
+  for toughness and the counts alike; `foldOtherSources` adds each other source as its own number of Types (the sum of its
+  chances over the Types the enemy lacks innately: whole part plus a Bernoulli of the fraction), so the distribution's mean is
+  the sum of `weaknessChance`; a kit choosing a lacking Type reads P(some lacking) = min(1, the lacking chances' sum) (Anaxa
+  already did; Silver Wolf's fallback share is min(rest, sum)). Worked number: his Basic ATK (a lacking Type, 1/4 each), then her
+  Skill on a 3-Type enemy: 5 Types for certain, Disclosure 1, Wind 1 (independent: 4.703125, 0.624, 0.8125). With one source
+  or none the value is computed as before, to the bit. A future source that does not pick lacking Types must not be summed.
 - **Monte Carlo.** Not a draw site: under `--random` the implant Type stays expected value inside each seeded battle.
 - **Tests.** `src/battle/toughness.test.ts` ("applied Weaknesses"), `src/kits/anaxa.test.ts` ("applied Weaknesses for toughness",
   including the J3 93.5 s break), `src/kits/silverWolf.test.ts` (generic profile, and MoC 1036 node 3: waves, deaths, the Serpent's
-  revive, the Judge's dispelling phase change), `src/kernel/fribbels/silverWolf.integration.test.ts` (the RES switch, x1.25).
+  revive, the Judge's dispelling phase change), `src/kernel/fribbels/silverWolf.integration.test.ts` (the RES switch, x1.25);
+  the counts: `src/kits/anaxa.test.ts` ("every applied Weakness counts": her implant takes the Serpent from 4 to 5 Types),
+  `src/equipment/theGreatCosmicEnterprise.test.ts`.
 
 ## Random targets on crowds: the Monte Carlo option (local fork, 2026-12-09; framework job crowd-random)
 
@@ -1210,7 +1229,7 @@ Affinitive Eidolon. This is the text kits are transcribed from. Game text is not
 | K25 | Netherwing burn or hold (2026-11-15) | Both are modelled and the user picks per scenario: burn (Breath into the finisher on Netherwing's first turn, what the game's auto-battle does, the default) or hold (Breath only above 25% HP until a chosen turn 2 or 3, Claw Splits the Veil on held turns with no HP above 25%, finish on that turn). Built as Castorice's `finishOnTurn`, set from a scenario with `kit_options.netherwing_finish_turn` (K27). Purpose: the experiment under "Planned experiments" |
 | K26 | Demiurge's order (2026-11-15) | Demiurge's choice turns follow a user-set order (an ally key per Ode, or attack), as part of the rotation, e.g. Hyacine, Castorice, Robin (never Cyrene herself: the Ode cannot target her, settled 2026-11-15). Every option like this has a finite, schema-declared domain so the optimizer can search it. Scenario field `kit_options.demiurge_order` / `after_order` (K27); the order's default (every other member in party order, then attack) is a placeholder that raises `kit-option-default-used`, to be replaced by a priority derived from runs before anyone outside the private beta relies on it; running past the list raises `kit-option-list-exhausted` |
 | K27 | Kit options (2026-11-15) | A scenario member may carry `kit_options`, checked against `schema/kit-options/<character id>.schema.json` (`src/scenario/kitOptions.ts`). Every option has a finite domain and a default, enforced by a test, so an optimizer enumerates any kit's options from its schema; values naming members are checked against the team (`x-nousr-domain`; `exclude_self: true` also refuses the member's own key, which Cyrene's `demiurge_order` uses). Kits take them through `RegisteredKit.configure`; the run result echoes the options used and which were defaulted. Parallel search needs nothing more; branching on shared prefixes later needs kit state that can be snapshotted (kit state lives in closures today). Proposal: `docs/proposals/scenario-kit-options.md` |
-| K28 | Anaxa's weaknesses (2026-11-15) | His kit counts each enemy's weakness types itself, as expected values, starting from the scenario's setting (S5): his implants and Sublimation raise the count, which drives Qualitative Disclosure, Qualitative Shift and The Great Cosmic Enterprise. Teammates' RES and toughness keep the scenario's list (a documented approximation). Under the default `"all"` every enemy has 7 types from the start, so default runs are unaffected. Per-enemy weaknesses in the engine are a roadmap item. hsr-simulator implements them per enemy. **(local fork, 2026-12-09, user decision):** implants and Sublimation now count for every attacker's toughness ("Applied Weaknesses"); RES keeps the enemy's own list (the data gives no RES change) |
+| K28 | Anaxa's weaknesses (2026-11-15) | His kit counts each enemy's weakness types itself, as expected values, starting from the scenario's setting (S5): his implants and Sublimation raise the count, which drives Qualitative Disclosure, Qualitative Shift and The Great Cosmic Enterprise. Teammates' RES and toughness keep the scenario's list (a documented approximation). Under the default `"all"` every enemy has 7 types from the start, so default runs are unaffected. Per-enemy weaknesses in the engine are a roadmap item. hsr-simulator implements them per enemy. **(local fork, 2026-12-09, user decision):** implants and Sublimation now count for every attacker's toughness ("Applied Weaknesses"); RES keeps the enemy's own list (the data gives no RES change). **(2026-12-11, user ruling):** the count reads every applied Weakness, other kits' too (Silver Wolf's implant), for every wearer ("Applied Weaknesses", "Weakness counts") |
 | K29 | Enemy Control RES (2026-11-15) | Enemies are entities built from a template, as characters are (real bosses later: a template plus a behaviour module, like a kit). The enemy profile gains `control_res` (a fraction, the game data's `STAT_CTRL`; optional, 0 when left out); the generic enemy has 0, since floor 12 Elites have none (Computed: 0 of 22 Elites over the last 9 periods; 9 of 13 bosses have 0.5, 1 has 1.0). So Anaxa's Sublimation stops the generic enemy from acting: its next turn passes (`Enemies.skipNextTurn`, no thaw advance). **Superseded 2026-12-07:** Sublimation ends at the start of the enemy's turn, before its action (data `MAvatar_Anaxa_00_UltraDebuff` `OnPhase1` `RemoveSelfModifier`; the J3 recording shows every enemy acting after his Ultimate), so the kit skips no turn; `skipNextTurn` stays as an engine primitive with no caller (`anaxa.ts` header, SUBLIMATION ENDS BEFORE THE ACTION) |
 | K30 | The Herta's aim (2026-11-15) | Her Enhanced Skill aims at the enemy with the most Interpretation, ties to the middle enemy; her other actions and her teammates keep the middle (K3). Every generic enemy is Elite-level, so the Ultimate's rearrangement changes nothing. Choosing Basic ATK over her Skill in Skill Point-heavy teams is the team policy's job (`team.skill_points` conditions); planning Skill Points ahead is an optimizer item |
 | K31 | Techniques per member (2026-11-15) | Every member's pre-fight Technique has its own switch: a scenario member's `technique` (true/false) overrides `battle.start.techniques`, which stays the default for everyone. Every kit's technique honours it, and the optimizer can search it (some niche teams skip a technique). Hyacine's Technique is modelled: at battle start all allies healed 30% of her Max HP + 600, and all allies +20% Max HP for 2 turns (numbered K31 because the Herta/Anaxa branch uses K28-K30). **Built 2026-11-15:** `technique` on a member, resolved at load (`Member.technique`, `techniqueGiven`), `MemberSetup.technique`, echoed per member in the run result (`techniques`); Hyacine heals characters first (an overheal at full HP, counted in her tally), then Max HP +20% as a timeline modifier on each, counted by that ally's own turns, injected into the kernel as HP% (five in-game checks in `docs/in-game-checks.md` item 7) |
@@ -1390,7 +1409,8 @@ Branch `castorice-team` (not pushed). `main` has everything through PR #3 (Jing 
   - **Open for Smitty (small, not decided):** (1) The Herta's tie rules when the middle enemy is not among the tied (aim and
     Message stack: nearest the middle, then standing order); (2) Anaxa's own Wind RES and toughness after a Wind implant outside
     Sublimation (today only Sublimation removes it; matters only with a weakness list without Wind); (3) The Great Cosmic
-    Enterprise on a non-Anaxa wearer reads the scenario's count, not Anaxa's per-enemy count.
+    Enterprise on a non-Anaxa wearer reads the scenario's count, not Anaxa's per-enemy count (settled 2026-12-11, user ruling: it
+    counts every Weakness, "Applied Weaknesses").
 - **Next:** settle the standard-build SPD question and fix 1415.json, then one PR for the Castorice team and this one for The
   Herta and Anaxa. The period module (step 7) is built; the results report (K8) is built.
 - **How waves run:** one branch per wave; Sonnet agents (medium effort) write each kit in its own files, never
