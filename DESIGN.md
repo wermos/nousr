@@ -1086,6 +1086,31 @@ Two engine additions for Cerydra (1412, `src/kits/cerydra.ts`; IN-GAME CHECKs CE
 - **Coup de Main** is her `actionUsed` listener using the holder's action again (`instance.actions[action.action].use()`), not an
   engine feature: an approximation of order for listeners registered after hers (they see the original's `actionUsed` after the copy).
 
+## Damage over time on enemies (local fork, 2026-12-11; Jiaoqiu's Ashen Roast)
+
+- **Why.** Jiaoqiu (1218) is the first kit whose debuff deals damage over time: Ashen Roast is a Burn that deals Fire DoT of 180% ATK
+  at the start of each of the enemy's turns. Fribbels prices a DoT (`DotDamageFunction`), with no CRIT and with its own landing factor.
+- **Primitive.** `Battle.dealDot({ attacker, enemy, scaling, hit? })`: `scaling` times the attacker's kernel hit `hit` of ability 'DOT'
+  per 100% (`hitScaling` in `fribbelsKernel.ts` now gives the Dot damage function a multiple: the function is linear in it), priced
+  against the enemy as it stands (its debuff states weighted, K22), booked as the attacker's 'DOT' damage. Not an attack and not a hit:
+  no toughness, no `attackResolved`, no action record; `damageDealt.kind` is 'DOT', so what reacts to an enemy being hit (retaliation,
+  counters, tallies: `enemyMechanics.ts` acts only on `kind === undefined`) skips it. At an enemy's turn start its damage is
+  unattributed (K35). It counts for the kill credit like any damage (`enemyDefeated.killer`).
+- **Modifier flag.** `ModifierSpec.dot` marks a damage-over-time status (the game's STAT_DOT flag), for effects that look for "an enemy
+  suffering from DoT imposed by the wearer" (Solitary Healing, 24003).
+- **Timing.** A kit ticks its DoT from a `turnStart` listener of the enemy; listeners run before the countdown (`Timeline.runTurn`), so
+  a DoT whose modifier counts at turn start (`LifeStepMoment ModifierPhase1End`, tick 'turnStart') deals one tick per turn of its
+  duration.
+- **Deliberate difference from "debuffs always land".** Fribbels' DoT price includes its landing factor min(1, base chance x (1 + EHR)
+  x (1 - Effect RES)), and the engine passes it through unchanged. For Jiaoqiu (base chance 100%) it is 1 whenever (1 + EHR) x
+  (1 - Effect RES) >= 1, e.g. 2.144 x 0.7 = 1.50 at 114.4% EHR (the kernel's EHR for the build of `jiaoqiu.integration.test.ts`) against 30% Effect
+  RES; below that the tick
+  is scaled down, which the game does not do to an already-landed DoT (a framework design question).
+- **Not modelled.** Other DoT kits (Kafka's detonation, Black Swan, Sampo, Guinaifen, Luka): none on the roster. Break DoTs (Burn,
+  Shock, Wind Shear, Bleed from a Weakness Break) stay inside the Break DMG price, as before.
+- **Tests.** `src/kits/jiaoqiu.test.ts` ("Battle.dealDot", the DoT ticks), `src/kernel/fribbels/jiaoqiu.integration.test.ts` (each tick
+  at Fribbels' DOT price).
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an

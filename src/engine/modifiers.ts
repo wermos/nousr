@@ -52,6 +52,13 @@ export interface ModifierSpec {
    */
   flags?: readonly BehaviorFlag[]
   /**
+   * True for a damage-over-time status (the game's `STAT_DOT` behaviour flag: Burn, Bleed, Shock, Wind Shear, and a kit's own such
+   * as Jiaoqiu's Ashen Roast), which effects such as "an enemy suffering from DoT imposed by the wearer" look for (Solitary
+   * Healing). Default false. Local fork, 2026-12-11. It is the same game flag as `flags: ['STAT_DOT']` (the two came from two
+   * branches, joined on acct-integration 2026-12-11): a DoT status sets both, so effects reading either see it.
+   */
+  dot?: boolean
+  /**
    * Presence probability, in (0, 1] (DESIGN.md, K22). The engine is expected value, so a debuff a random-target hit
    * applies is present on each enemy with the chance it landed there. Default 1: deterministic. Applying the same id
    * again combines the two as independent applications, 1 - (1 - old)(1 - new), with the new application's other fields
@@ -76,6 +83,8 @@ export interface Modifier {
   readonly debuff: boolean
   /** The game's behavior flags it carries (see `ModifierSpec.flags`); empty for none. */
   readonly flags: readonly BehaviorFlag[]
+  /** A damage-over-time status (see `ModifierSpec.dot`). */
+  readonly dot: boolean
   /** Presence probability (see `ModifierSpec.chance`). 1 for a deterministic modifier. */
   readonly chance: number
   readonly duration: Required<TurnDuration> | undefined
@@ -131,6 +140,7 @@ export class ModifierStore {
       stacks: spec.stacks ?? 1,
       debuff: spec.debuff ?? false,
       flags: spec.flags ?? NO_FLAGS,
+      dot: spec.dot ?? false,
       chance,
       duration: d && {
         turns: d.turns,

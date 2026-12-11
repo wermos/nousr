@@ -97,6 +97,8 @@ import { MomentOfVictory } from './momentOfVictory'
 import { QuidProQuo } from './quidProQuo'
 import { PerfectTiming } from './perfectTiming'
 import { PasserbyOfWanderingCloud } from './passerbyOfWanderingCloud'
+// Jiaoqiu's light cone (local fork, 2026-12-11).
+import { SolitaryHealing } from './solitaryHealing'
 
 export * from './equipment'
 export { AlongThePassingShore, DanceDanceDance, EternalCalculus, PioneerDiverOfDeadWaters, TodayIsAnotherPeacefulDay }
@@ -172,4 +174,5 @@ export const EQUIPMENT = createRegistry([LongMayRainbowsAdornTheSky, WeAreWildfi
   KnightOfPurityPalace,
   TheForeverVictual,
   QuidProQuo, PerfectTiming, PasserbyOfWanderingCloud,
+  SolitaryHealing,
 ])

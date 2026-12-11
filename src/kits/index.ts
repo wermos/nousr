@@ -34,6 +34,7 @@ import { Gallagher } from './gallagher'
 import { Aventurine, makeAventurine, type TechniqueDef } from './aventurine'
 import { Cerydra } from './cerydra'
 import { Luocha } from './luocha'
+import { Jiaoqiu } from './jiaoqiu'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -170,6 +171,8 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     // Luocha (1203, E0-E3; E4+ refused): local fork 2026-12-11, from the ability config; independent review pending. IN-GAME CHECKs
     // in the kit header and docs/in-game-checks.md (LU-1 ...).
     { name: 'Luocha', kit: Luocha },
+    // Jiaoqiu (1218): local fork 2026-12-11, with the ability configs decoded; not yet independently reviewed (AGENTS.md K5).
+    { name: 'Jiaoqiu', kit: Jiaoqiu },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
 

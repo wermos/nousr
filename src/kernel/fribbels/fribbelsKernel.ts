@@ -236,8 +236,8 @@ function hitOutput(hit: Hit): HitResult['output'] {
 
 /**
  * The multiple of ATK, HP and DEF Fribbels multiplies this hit by (damageCalculator.ts,
- * calculateInitialDamage), with the tick coefficient Additional DMG hits carry. Only the Crit and
- * Additional damage functions are priced this way. A hit that adds a Break Effect term to
+ * calculateInitialDamage), with the tick coefficient Additional DMG hits carry. Only the Crit,
+ * Additional and (local fork, 2026-12-11) Dot damage functions are priced this way. A hit that adds a Break Effect term to
  * its ATK multiple, or that is not damage, has no plain multiple: undefined.
  *
  * Elation (docs/elation.md):
@@ -267,6 +267,11 @@ function hitScaling(hit: Hit, elationProbe?: ElationProbe): number | undefined {
       return ((hit.atkScaling ?? 0) + hit.elationAtkScaling * elation) * tick + (hit.hpScaling ?? 0) + (hit.defScaling ?? 0)
     }
   } else if (hit.damageFunctionType === DamageFunctionType.Additional) {
+    tick = hit.tickCoefficient ?? 1
+  } else if (hit.damageFunctionType === DamageFunctionType.Dot) {
+    // Local fork, 2026-12-11 (Jiaoqiu's Ashen Roast, DESIGN.md "Damage over time on enemies"): Fribbels' `DotDamageFunction`
+    // (damageCalculator.ts ~211-235) is the multipliers x `calculateInitialDamage` (ATK x atkScaling + HP x hpScaling + DEF x
+    // defScaling) x its landing chance x the tick coefficient, so it is linear in the multiple too.
     tick = hit.tickCoefficient ?? 1
   } else if (hit.damageFunctionType === DamageFunctionType.HealTally) {
     // Damage = a referenced heal hit's value x healTallyScaling x the damage multipliers (Fribbels'

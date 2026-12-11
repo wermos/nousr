@@ -38,12 +38,12 @@ import { FribbelsKernel } from './fribbelsKernel'
  * pieces of it here.
  *
  * Budget: the matrix is sampled by a FIXED rotation (no randomness): team i runs, for each of the four stage groups (MoC 1036,
- * MoC 1037, PF, AS; files sorted by name), the node (i + group) mod 3, so each team meets every mode and each stage file gets four or five
- * teams; plus the generic profile at 2 and 4 enemies: 13 teams, 78 battles, each run twice. Every run is capped at CYCLES cycles,
- * which reaches (measured 2026-12-08) wave changes in most stage runs, a stage clear, downed allies (all four on some MoC / AS
- * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits then (Gallagher's, Aventurine's, Cerydra's
- * and Lynx's teams added 2026-12-10 / 11, Luocha in Hyacine's slot 2026-12-11: not measured). One kernel serves every battle:
- * its memo
+ * MoC 1037, PF, AS; files sorted by name), the node (i + group) mod 3, so each team meets every mode and each stage file gets
+ * four or five teams; plus the generic profile at 2 and 4 enemies: 14 teams, 84 battles, each run twice. Every run is capped at
+ * CYCLES cycles, which reaches (measured 2026-12-08) wave changes in most stage runs, a stage clear, downed allies (all four on
+ * some MoC / AS nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits then (Gallagher's, Aventurine's,
+ * Cerydra's, Lynx's and Jiaoqiu's teams added 2026-12-10 / 11, Luocha in Hyacine's slot 2026-12-11: not measured). One kernel
+ * serves every battle: its memo
  * (DESIGN.md "Kernel memo across battles") makes the determinism rerun cheap, and an engine that is not deterministic still gives
  * a different result file (a random tie-break or state kept across battles fails here). About 40 s on one worker, plus Fribbels'
  * import.
@@ -82,6 +82,7 @@ const BUILDS: Record<string, BenchmarkBuild> = {
   1512: build(Sets.WorldRemakingDeliverer, Sets.AmphoreusTheEternalLand, S.CD, S.SPD, S.Wind_DMG, S.HP_P, { [S.CD]: 10, [S.CR]: 12, [S.HP_P]: 2 }),
   // No standard-build file: the sets the kit's own integration test uses.
   1013: build(Sets.TheAshblazingGrandDuke, Sets.SigoniaTheUnclaimedDesolation, S.CR, S.ATK_P, S.ATK_P, S.ATK_P, { [S.ATK_P]: 8, [S.CR]: 10, [S.CD]: 10 }),
+  1218: build(Sets.EagleOfTwilightLine, Sets.SprightlyVonwacq, S.EHR, S.SPD, S.Fire_DMG, S.ERR, { [S.EHR]: 10, [S.SPD]: 10, [S.ATK_P]: 4 }),
   1015: build(Sets.GeniusOfBrilliantStars, Sets.TengokuLivestream, S.CR, S.SPD, S.Quantum_DMG, S.ATK_P, { [S.CR]: 10, [S.CD]: 12, [S.ATK_P]: 2 }),
   1304: build(Sets.KnightOfPurityPalace, Sets.InertSalsotto, S.DEF_P, S.SPD, S.DEF_P, S.DEF_P, { [S.DEF_P]: 10, [S.DEF]: 4, [S.SPD]: 6, [S.CD]: 4 }),
   1110: build(Sets.WarriorGoddessOfSunAndThunder, Sets.BrokenKeel, S.OHB, S.SPD, S.HP_P, S.HP_P, { [S.SPD]: 12, [S.HP_P]: 10, [S.RES]: 2 }),
@@ -358,6 +359,22 @@ const TEAMS: TeamDef[] = [
       { unit: 'rin', use: 'skill' }, basic('rin'),
       { unit: 'sparkle', use: 'skill', target: 'archer', when: [sp(3)] }, basic('sparkle'),
       { unit: 'lynx', use: 'skill', target: 'archer', when: [{ what: 'lynx.sr_turns.archer', max: 0 }, sp(2)] }, basic('lynx'),
+    ],
+  },
+  {
+    id: 'acheron_jiaoqiu_welt_fuxuan', // Jiaoqiu (local fork, 2026-12-11) with Solitary Healing; Welt in Pela's slot (no Pela kit)
+    members: [
+      m('acheron', '1308', '23024', 1, { eidolon: 1, affinitive_eidolon: true }),
+      m('jiaoqiu', '1218', '24003', 1),
+      m('welt', '1004', '23004', 1, { ability_version: 1 }),
+      m('fuxuan', '1208', '21016', 1),
+    ],
+    policy: [
+      ult('jiaoqiu', { when: [{ what: 'jiaoqiu.zone_active', is: false }] }), ult('acheron'), ult('welt'), ult('fuxuan'),
+      { unit: 'acheron', use: 'skill', when: [sp(1)] }, basic('acheron'),
+      { unit: 'jiaoqiu', use: 'skill', when: [sp(2)] }, basic('jiaoqiu'),
+      { unit: 'welt', use: 'skill', when: [sp(3)] }, basic('welt'),
+      { unit: 'fuxuan', use: 'skill', when: [{ what: 'fuxuan.matrix_turns_left', max: 2 }] }, basic('fuxuan'),
     ],
   },
 ]
