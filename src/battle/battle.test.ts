@@ -1223,3 +1223,45 @@ describe('a turn the kit keeps open (KitInstance.continuesTurn, Archer)', () => 
     expect(() => b.run()).toThrow(/more than 50 actions in one turn/)
   })
 })
+
+describe('a character downed in the Ultimate window at the start of its own turn', () => {
+  // Game: a downed character takes no turn. The timeline drops a unit downed before its turn body (`removeDownedFromTimeline`,
+  // `Timeline.runTurn`), and a character downed by its own action's window ends its turn quietly; a character downed in the window that
+  // opens its turn did not (account2 smoke run on MoC 1036-12 Node 3: an enemy's attack set off by an ally's Ultimate downed Silver
+  // Wolf there, and the run stopped with "No policy rule applies on silver_wolf's turn 7").
+  /** A Striker whose Ultimate downs 'v', usable only in the window at the start of v's turn. */
+  const killer: Kit = {
+    ...Striker,
+    characterId: 'killer',
+    create: (b, self) => {
+      const base = Striker.create(b, self)
+      return {
+        ...base,
+        actions: {
+          ...base.actions,
+          ultimate: {
+            kind: 'ultimate',
+            canUse: () => b.timeline.activeTurn?.unit === 'v' && !b.party.get('v').downed,
+            use: () => b.performAction(self.key, 'ultimate', 'ultimate', () => b.party.knockDown('v')),
+          },
+        },
+      }
+    },
+  }
+
+  it('takes no turn: no action and no turn end for it, no error, and the others play on', () => {
+    // v (SPD 120) is first at 83.3 AV; k (SPD 100) acts at 100 and 200 AV (cycles of 150 and 100 AV).
+    const { b } = battle({
+      members: [striker('v', 120), { ...striker('k'), kit: killer }],
+      policy: [{ unit: 'k', use: 'ultimate', when: [] }, { unit: 'v', use: 'basic', when: [] }, { unit: 'k', use: 'basic', when: [] }],
+      cycles: 2,
+    })
+    const ends: string[] = []
+    b.timeline.bus.on('turnEnd', (t) => { if (t.unit === 'v' || t.unit === 'k') ends.push(t.unit) })
+    const result = b.run()
+    expect(result.actions.map((x) => `${x.actor}:${x.action}`)).toEqual(['k:ultimate', 'k:basic', 'k:basic'])
+    expect(result.downed).toEqual(['v'])
+    expect(ends).toEqual(['k', 'k'])
+    expect(b.timeline.has('v')).toBe(false)
+  })
+})

@@ -2430,6 +2430,9 @@ export class Battle {
     }
     const member = this.member(turn.unit)
     this.ultimateWindow()
+    // A character downed in the window that opens its turn (an enemy's attack set off by an ally's Ultimate) takes no turn: the
+    // timeline has dropped it (`removeDownedFromTimeline`), and the turn ends quietly, as after an action below.
+    if (this.party.get(member.key).downed || !this.timeline.has(member.key)) return
     // A kit may keep its turn open after an action (`KitInstance.continuesTurn`, Archer's Circuit Connection): the policy is read
     // again for the same turn, with the Ultimate window between, until the kit lets the turn end.
     for (let taken = 0; ; taken++) {
