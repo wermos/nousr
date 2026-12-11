@@ -879,6 +879,35 @@ describe('extra hits for teammates (K23)', () => {
       })
       expect(() => b.member('a').instance.actions.basic!.use()).toThrow(/extra hit with the id "x"/)
     })
+
+    // With the wearer's own gear's extra hits (AttackerEquipmentState.extraHits, branch acc3-gear: Long May Rainbows Adorn the Sky).
+    // Integration acct-integration 2026-12-11: the request and Battle.extraHitIndex list the same order, kit's own, gear's, teammates'.
+    const gearWith = (hits: ExtraHit[]): NonNullable<MemberSetup['equipment']> => ({
+      lightCone: { kind: 'lightCone', id: 'gear', name: 'gear', create: () => ({ attackerState: () => ({ extraHits: hits }) }) },
+      sets: [],
+    })
+
+    it('with the wearer\'s gear\'s extra hits: kit\'s own, then gear\'s, then teammates\', in the request and in extraHitIndex', () => {
+      const requests: DamageRequest[] = []
+      const { b } = battle({
+        members: [
+          { ...striker('a'), kit: owning([hit('a.own')]), equipment: gearWith([hit('a.gear', 2)]) },
+          { ...striker('b', 90), kit: giving([hit('b.one')]) },
+        ],
+        kernel: extraKernel(requests),
+      })
+      b.member('a').instance.actions.basic!.use()
+      expect(requests[0]!.extraHits!.map((h) => h.id)).toEqual(['a.own', 'a.gear', 'b.one'])
+      expect(['a.own', 'a.gear', 'b.one'].map((id) => b.extraHitIndex('a', id))).toEqual([0, 1, 2])
+      // The gear's hit at 50%: the kernel's 1,400 for multiple 2 is 700 per 100%, so 350, credited to the wearer.
+      const total = b.attack({ attacker: 'a', ability: 'EXTRA', parts: [{ shape: 'single', scaling: 0.5, hit: b.extraHitIndex('a', 'a.gear'), additional: true }] })
+      expect(total).toBeCloseTo(350, 9)
+    })
+
+    it('the same id from the kit and its gear is an error', () => {
+      const { b } = battle({ members: [{ ...striker('a'), kit: owning([hit('x')]), equipment: gearWith([hit('x')]) }], kernel: extraKernel() })
+      expect(() => b.member('a').instance.actions.basic!.use()).toThrow(/extra hit with the id "x"/)
+    })
   })
 
   describe('an extra hit of another element than the attacker\'s is priced against the weakness to ITS element', () => {
