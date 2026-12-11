@@ -9,6 +9,7 @@ import type { Kit } from '../../kits/kit'
 import { Pela, pelaScalings, TECHNIQUE_DEF_MODIFIER } from '../../kits/pela'
 import { LevelView, loadLevelTable, maxLevels } from '../../levels/levels'
 import type { MemberLevels } from '../../levels/levels'
+import { levelsFromScan } from '../../levels/resolve'
 import type { DamageRequest, InjectedBuff, KernelBuild, KernelTeammate } from '../types'
 import { FribbelsKernel } from './fribbelsKernel'
 
@@ -234,9 +235,9 @@ describe('Pela through the real kernel: a teammate\'s hits carry her debuffs', (
 })
 
 describe('Pela through the real kernel: levels below the maximum and locked traces', () => {
-  it('the account (E6, Ultimate Lv10): a teammate\'s hit on an Exposed enemy is priced at DEF -40%, which is Fribbels\' E4 number (Lv10 there)', () => {
-    const account = levelsWith(6, (l) => ({ ...l, abilities: { basic: 2, skill: 6, ult: 10, talent: 10 } }))
-    const { ult, use, calls } = battleOf([pelaMember(6, account), strikerMember])
+  it('E6 at Ultimate Lv10 (a total): a teammate\'s hit on an Exposed enemy is priced at DEF -40%, which is Fribbels\' E4 number (Lv10 there)', () => {
+    const low = levelsWith(6, (l) => ({ ...l, abilities: { basic: 2, skill: 6, ult: 10, talent: 10 } }))
+    const { ult, use, calls } = battleOf([pelaMember(6, low), strikerMember])
     ult()
     use('striker', 'basic')
     // Fribbels prices Exposed by eidolon alone: E5+ = Lv12 (-42%), E4 = Lv10 (-40%); her other teammate switches are the same at E4 and E6.
@@ -246,13 +247,28 @@ describe('Pela through the real kernel: levels below the maximum and locked trac
     expect(calls('striker', 'BASIC')[0]!.damage).toBeCloseTo(atE4, 6)
   })
 
-  it('the account\'s multiples: Basic ATK Lv2 60%, Skill Lv6 157.5%, Ultimate Lv10 100%: Fribbels\' max-level hit times the ratio', () => {
-    const account = levelsWith(6, (l) => ({ ...l, abilities: { basic: 2, skill: 6, ult: 10, talent: 10 } }))
-    const { use, calls } = battleOf([pelaMember(6, account)])
+  it('E6 at totals Basic ATK Lv2 60%, Skill Lv6 157.5%, Ultimate Lv10 100%: Fribbels\' max-level hit times the ratio', () => {
+    const low = levelsWith(6, (l) => ({ ...l, abilities: { basic: 2, skill: 6, ult: 10, talent: 10 } }))
+    const { use, calls } = battleOf([pelaMember(6, low)])
     use('pela', 'basic')
     const max = hitsOf(pelaRequest(6, { debuffed: false }), 'BASIC')[0]!
     expect(calls('pela', 'BASIC')[0]!.scaling).toBeCloseTo(0.6, 12)
     expect(calls('pela', 'BASIC')[0]!.damage).toBeCloseTo(max.damage * 0.6 / 1.1, 6)
+  })
+
+  it('the account\'s scan (E6; base Basic 2 / Skill 6 / Ultimate 10 / Talent 10, reading SCAN-BASE) is totals 3 / 8 / 12 / 12: Exposed at Fribbels\' own E6 DEF -42%, Basic ATK Lv3 70%', () => {
+    const traces = Object.fromEntries([...[1, 2, 3].map((n) => `ability_${n}`), ...Array.from({ length: 10 }, (_, i) => `stat_${i + 1}`)].map((k) => [k, true]))
+    const fromScan = levelsFromScan(table, { skills: { basic: 2, skill: 6, ult: 10, talent: 10 }, traces }, 6)!
+    expect(fromScan.abilities).toEqual({ basic: 3, skill: 8, ult: 12, talent: 12 })
+    const account = new LevelView(table, fromScan, 6)
+    const { ult, use, calls } = battleOf([pelaMember(6, account), strikerMember])
+    ult()
+    use('striker', 'basic')
+    expect(calls('striker', 'BASIC')[0]!.damage).toBeCloseTo(hitsOf(allyRequest(6, { debuffed: true, exposed: true, ensnared: true }), 'BASIC')[0]!.damage, 6)
+    use('pela', 'basic')
+    const max = hitsOf(pelaRequest(6, { debuffed: true, exposed: true, ensnared: true }), 'BASIC')[0]!
+    expect(calls('pela', 'BASIC')[0]!.scaling).toBeCloseTo(0.7, 12)
+    expect(calls('pela', 'BASIC')[0]!.damage).toBeCloseTo(max.damage * 0.7 / 1.1, 6)
   })
 
   it('Bash (B1) locked: her hit on a debuffed enemy equals Fribbels\' hit with `enemyDebuffed` off (E0, where it only gates B1)', () => {

@@ -8,6 +8,7 @@ import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest } from '../kernel/types'
 import { LevelView, loadLevelTable, maxLevels } from '../levels/levels'
 import type { MemberLevels } from '../levels/levels'
+import { levelsFromScan } from '../levels/resolve'
 import type { Kit } from './kit'
 import { E4_RES_MODIFIER, EXPOSED_MODIFIER, Pela, pelaScalings, TECHNIQUE_DEF_MODIFIER } from './pela'
 
@@ -426,11 +427,11 @@ describe('Pela: traces, E6', () => {
 
 // ---------------------------------------------------------------- levels
 
-describe('Pela: levels below the maximum (the account: E6, Basic 2 / Skill 6 / Ultimate 10 / Talent 10)', () => {
-  const account = levelsWith(6, (l) => ({ ...l, abilities: { basic: 2, skill: 6, ult: 10, talent: 10 } }))
+describe('Pela: levels below the maximum (E6 at totals Basic 2 / Skill 6 / Ultimate 10 / Talent 10)', () => {
+  const low = levelsWith(6, (l) => ({ ...l, abilities: { basic: 2, skill: 6, ult: 10, talent: 10 } }))
 
   it('multiples from the table: Basic 0.6 (Lv2), Skill 1.575 (Lv6), Ultimate 1.0 (Lv10); E6 stays 40%', () => {
-    const t = setup({ eidolon: 6, enemyCount: 1, levels: account })
+    const t = setup({ eidolon: 6, enemyCount: 1, levels: low })
     t.use('basic')
     t.use('skill')
     t.ult()
@@ -441,7 +442,7 @@ describe('Pela: levels below the maximum (the account: E6, Basic 2 / Skill 6 / U
   })
 
   it('Exposed at Ultimate Lv10 is -40%: Fribbels\' -42% (E5+) plus an injected +2% DEF_PEN back, for her hits and a teammate\'s', () => {
-    const t = setup({ eidolon: 6, levels: account })
+    const t = setup({ eidolon: 6, levels: low })
     t.ult()
     const expected = { stat: 'DEF_PEN', value: expect.closeTo(-0.02, 12), target: 'team', label: 'Pela Exposed (level)' }
     expect(t.own('ULT')[0]!.injectedBuffs).toContainEqual(expected)
@@ -451,9 +452,37 @@ describe('Pela: levels below the maximum (the account: E6, Basic 2 / Skill 6 / U
   })
 
   it('Talent Lv10 gives 10 energy (11 at its E5+ maximum Lv12)', () => {
-    const t = setup({ eidolon: 6, levels: account })
+    const t = setup({ eidolon: 6, levels: low })
     t.ult()
     expect(t.energy()).toBeCloseTo(5 + 10, 12)
+  })
+})
+
+describe('Pela: the account\'s scan (E6; base Basic 2 / Skill 6 / Ultimate 10 / Talent 10, reading SCAN-BASE)', () => {
+  const traces = Object.fromEntries([...[1, 2, 3].map((n) => `ability_${n}`), ...Array.from({ length: 10 }, (_, i) => `stat_${i + 1}`)].map((k) => [k, true]))
+  const fromScan = levelsFromScan(table, { skills: { basic: 2, skill: 6, ult: 10, talent: 10 }, traces }, 6)!
+  const account = new LevelView(table, fromScan, 6)
+
+  it('reads as totals Basic 3 / Skill 8 / Ultimate 12 / Talent 12 (E3: Basic +1, Skill +2; E5: Ultimate and Talent +2)', () => {
+    expect(fromScan.abilities).toEqual({ basic: 3, skill: 8, ult: 12, talent: 12 })
+  })
+
+  it('multiples: Basic 0.7 (Lv3), Skill 1.8375 (Lv8), Ultimate 1.08 (Lv12); Exposed -42% with no level correction; Talent 11 energy', () => {
+    const t = setup({ eidolon: 6, enemyCount: 1, levels: account })
+    t.use('basic')
+    t.use('skill')
+    t.ult()
+    expect(t.pelaDealt('BASIC')[0]!.scaling).toBeCloseTo(0.7, 12)
+    expect(t.pelaDealt('SKILL')[0]!.scaling).toBeCloseTo(1.8375, 12)
+    expect(t.pelaDealt('ULT')[0]!.scaling).toBeCloseTo(1.08, 12)
+    expect((t.own('ULT').at(-1)!.injectedBuffs ?? []).filter((b) => b.label === 'Pela Exposed (level)')).toEqual([])
+    expect(t.battle.enemyDebuffs(t.ids[0]!).defReduction).toBeCloseTo(0.42, 12)
+  })
+
+  it('Talent Lv12 gives 11 energy', () => {
+    const t = setup({ eidolon: 6, levels: account })
+    t.ult()
+    expect(t.energy()).toBeCloseTo(5 + 11, 12)
   })
 })
 
