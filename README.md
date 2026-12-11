@@ -85,7 +85,8 @@ npm run test:fribbels -- src/lib/simulations/tests/statSim   # run some of Fribb
   and `src/enemy` loads them.
 - `src/battle` is the allied side's HP, shields, energy and aggro, the enemy turns that hit it, and the
   battle runner that plays a team's policy against the enemies.
-- `src/kits` holds the character kits: 14 of the roster in DESIGN.md's "Scope (v1 roster)" (all but Pela and Jiaoqiu).
+- `src/kits` holds the character kits: 14 of the roster in DESIGN.md's "Scope (v1 roster)" (all but Pela and Jiaoqiu), plus the
+  local fork's kits (`src/kits/index.ts` lists every registered kit; the latest is Luocha, 1203).
   `src/equipment` holds their light cones and relic sets.
 - `tools/gamedata` reads the game's own data tables: `fetch.mjs` downloads them into `.gamedata/`
   (git-ignored, about 110 MB, plain HTTPS; `--stages` / `--extra` for the stage tools; `--full` checks out the whole datamine into

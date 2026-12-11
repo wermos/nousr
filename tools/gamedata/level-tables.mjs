@@ -24,6 +24,7 @@ export const ROSTER = [
   [1304, 0], // Aventurine (local fork, 2026-12-10)
   [1412, 0], // Cerydra (local fork, 2026-12-10; added at the integration merge: the kit-cerydra branch had it only in the test's ROSTER)
   [1110, 0], // Lynx (local fork, 2026-12-11)
+  [1203, 0], // Luocha (local fork, 2026-12-11)
 ]
 
 // The tree's anchor slot says which ability a node levels. Basic/Skill/Ult/Talent are the 4 leveled

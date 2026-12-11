@@ -93,6 +93,10 @@ import { WeAreWildfire } from './weAreWildfire'
 import { MemoriesOfThePast } from './memoriesOfThePast'
 import { PenaconyLandOfTheDreams } from './penaconyLandOfTheDreams'
 import { MomentOfVictory } from './momentOfVictory'
+// Luocha's (1203) light cones and relic set (local fork, 2026-12-11).
+import { QuidProQuo } from './quidProQuo'
+import { PerfectTiming } from './perfectTiming'
+import { PasserbyOfWanderingCloud } from './passerbyOfWanderingCloud'
 
 export * from './equipment'
 export { AlongThePassingShore, DanceDanceDance, EternalCalculus, PioneerDiverOfDeadWaters, TodayIsAnotherPeacefulDay }
@@ -167,4 +171,5 @@ export const EQUIPMENT = createRegistry([LongMayRainbowsAdornTheSky, WeAreWildfi
   WhatIsReal,
   KnightOfPurityPalace,
   TheForeverVictual,
+  QuidProQuo, PerfectTiming, PasserbyOfWanderingCloud,
 ])

@@ -1,0 +1,54 @@
+# Luocha (1203)  path Priest  element Imaginary  max energy 100
+
+## Abilities
+
+### Thorns of the Abyss [Basic ATK | Single Target] id 120301
+  Lv6 (energy +20, skill points +1, toughness 30/0/0): Deals Imaginary DMG equal to 100% of Luocha's ATK to one designated enemy.
+  Lv7 (energy +20, skill points +1, toughness 30/0/0): Deals Imaginary DMG equal to 110% of Luocha's ATK to one designated enemy.
+
+### Prayer of Abyss Flower [Skill | Restore] id 120302
+  Lv10 (energy +30, skill points -1, toughness 0/0/0): After using his Skill, Luocha immediately restores the target ally's HP equal to 60% of Luocha's ATK plus 800. Meanwhile, Luocha gains 1 stack of Abyss Flower. / When any ally's HP percentage drops to 50% or lower, an effect equivalent to Luocha's Skill will immediately be triggered and applied to this ally for one time (without consuming Skill Points). This effect can be triggered again after 2 turn(s).
+  Lv12 (energy +30, skill points -1, toughness 0/0/0): After using his Skill, Luocha immediately restores the target ally's HP equal to 64% of Luocha's ATK plus 890. Meanwhile, Luocha gains 1 stack of Abyss Flower. / When any ally's HP percentage drops to 50% or lower, an effect equivalent to Luocha's Skill will immediately be triggered and applied to this ally for one time (without consuming Skill Points). This effect can be triggered again after 2 turn(s).
+
+### Death Wish [Ultimate | AoE] id 120303
+  Lv10 (energy +5, costs 100 energy, toughness 0/60/0): Removes 1 buff(s) from all enemies and deals all enemies Imaginary DMG equal to 200% of Luocha's ATK. At the same time, Luocha gains 1 stack of Abyss Flower.
+  Lv12 (energy +5, costs 100 energy, toughness 0/60/0): Removes 1 buff(s) from all enemies and deals all enemies Imaginary DMG equal to 216% of Luocha's ATK. At the same time, Luocha gains 1 stack of Abyss Flower.
+
+### Cycle of Life [Talent | Restore] id 120304
+  Lv10 (energy +0, toughness 0/0/0): When Abyss Flower reaches 2 stacks, Luocha consumes all stacks of Abyss Flower to deploy a Zone against the enemy. / When any enemy in the Zone is attacked by an ally, the attacking ally's HP is immediately restored by an amount equal to 18% of Luocha's ATK plus 240. / The Zone's effect lasts for 2 turns. When Luocha is knocked down, the Zone will be dispelled.
+  Lv12 (energy +0, toughness 0/0/0): When Abyss Flower reaches 2 stacks, Luocha consumes all stacks of Abyss Flower to deploy a Zone against the enemy. / When any enemy in the Zone is attacked by an ally, the attacking ally's HP is immediately restored by an amount equal to 19.2% of Luocha's ATK plus 267. / The Zone's effect lasts for 2 turns. When Luocha is knocked down, the Zone will be dispelled.
+
+### Attack [ | ] id 120306
+  Lv1 (energy +0, toughness 30/0/0): Attacks an enemy, and after entering combat, reduces their Toughness of the corresponding Type.
+
+### Mercy of a Fool [Technique | Restore] id 120307
+  Lv1 (energy +0, toughness 0/0/0): After the Technique is used, the Talent will be immediately triggered at the start of the next battle.
+
+## Memosprite
+(none)
+
+## Traces
+- Cleansing Revival: When Skill's effect is triggered, dispel 1 debuff(s) from one designated ally.
+- Sanctified: When any enemy in the Zone is attacked by an ally, all allies (except the attacker) restore HP equal to 7% of Luocha's ATK plus 93.
+- Through the Valley: Increases the chance to resist Crowd Control debuffs by 70%.
+- stat: AttackAddedRatio +0.04
+- stat: HPAddedRatio +0.04
+- stat: AttackAddedRatio +0.04
+- stat: DefenceAddedRatio +0.05
+- stat: AttackAddedRatio +0.06
+- stat: HPAddedRatio +0.06
+- stat: AttackAddedRatio +0.06
+- stat: DefenceAddedRatio +0.075
+- stat: HPAddedRatio +0.08
+- stat: AttackAddedRatio +0.08
+
+## Eidolons
+- E1 Ablution of the Quick: While the Zone is active, ATK of all allies increases by 20%.
+- E2 Bestowal From the Pure: When his Skill is triggered, if the target ally's HP percentage is lower than 50%, Luocha's Outgoing Healing increases by 30%. If the target ally's HP percentage is at 50% or higher, the ally receives a Shield that can absorb DMG equal to 18% of Luocha's ATK plus 240, lasting for 2 turns.
+- E3 Surveyal by the Fool: Skill Lv. +2, up to a maximum of Lv. 15. / Basic ATK Lv. +1, up to a maximum of Lv. 10.
+- E4 Heavy Lies the Crown: When Luocha's Zone is active, enemies become Weakened and deal 12% less DMG.
+- E5 Cicatrix 'Neath the Pain: Ultimate Lv. +2, up to a maximum of Lv. 15. / Talent Lv. +2, up to a maximum of Lv. 15.
+- E6 Reunion With the Dust: When Ultimate is used, there is a 100% fixed chance to reduce all enemies' All-Type RES by 20% for 2 turn(s).
+
+## Affinitive Eidolon
+(none)

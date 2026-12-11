@@ -42,7 +42,8 @@ import { FribbelsKernel } from './fribbelsKernel'
  * teams; plus the generic profile at 2 and 4 enemies: 13 teams, 78 battles, each run twice. Every run is capped at CYCLES cycles,
  * which reaches (measured 2026-12-08) wave changes in most stage runs, a stage clear, downed allies (all four on some MoC / AS
  * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits then (Gallagher's, Aventurine's, Cerydra's
- * and Lynx's teams added 2026-12-10 / 11, not measured). One kernel serves every battle: its memo
+ * and Lynx's teams added 2026-12-10 / 11, Luocha in Hyacine's slot 2026-12-11: not measured). One kernel serves every battle:
+ * its memo
  * (DESIGN.md "Kernel memo across battles") makes the determinism rerun cheap, and an engine that is not deterministic still gives
  * a different result file (a random tie-break or state kept across battles fails here). About 40 s on one worker, plus Fribbels'
  * import.
@@ -99,6 +100,8 @@ const BUILDS: Record<string, BenchmarkBuild> = {
   // Cerydra (local fork, 2026-12-10): no standard build file; a support build of her usual sets.
   1412: build(Sets.SacerdosRelivedOrdeal, Sets.LushakaTheSunkenSeas, S.ATK_P, S.SPD, S.ATK_P, S.ERR, { [S.ATK_P]: 10, [S.SPD]: 12, [S.CR]: 2 }),
   8010: build(Sets.DivinerOfDistantReach, Sets.LushakaTheSunkenSeas, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 10, [S.SPD]: 12, [S.HP_P]: 2 }),
+  // Luocha: his integration test's Passerby of Wandering Cloud (here 4 pieces, one set per build) and Broken Keel.
+  1203: build(Sets.PasserbyOfWanderingCloud, Sets.BrokenKeel, S.OHB, S.SPD, S.ATK_P, S.ERR, { [S.ATK_P]: 8, [S.SPD]: 10, [S.RES]: 4 }),
 }
 
 interface TeamDef {
@@ -184,19 +187,22 @@ const TEAMS: TeamDef[] = [
     ],
   },
   {
-    id: 'the_herta_herta_tribbie_hyacine', // framework herta_herta; Herta wears The Ashblazing Grand Duke (ledger 58)
+    // framework herta_herta; Herta wears The Ashblazing Grand Duke (ledger 58). Luocha in Hyacine's slot (2026-12-11: Hyacine is
+    // fielded by the Castorice team), wearing Quid Pro Quo S5 as on the second account.
+    id: 'the_herta_herta_tribbie_luocha',
     members: [
       m('the_herta', '1401', '21034', 4, { eidolon: 2 }),
       m('herta', '1013', '21006', 5),
       m('tribbie', '1403', '21018', 1),
-      m('hyacine', '1409', '21054', 1),
+      m('luocha', '1203', '21021', 5),
     ],
     policy: [
-      ult('tribbie'), ult('hyacine'), ult('the_herta'), ult('herta'),
+      ult('tribbie'), ult('luocha'), ult('the_herta'), ult('herta'),
       { unit: 'the_herta', use: 'skill', when: [sp(1)] }, basic('the_herta'),
       { unit: 'herta', use: 'skill', when: [sp(2)] }, basic('herta'),
       { unit: 'tribbie', use: 'skill', when: [sp(2)] }, basic('tribbie'),
-      { unit: 'hyacine', use: 'skill', when: [sp(2)] }, basic('hyacine'),
+      { unit: 'luocha', use: 'skill', when: [{ what: 'luocha.lowest_hp_ratio', max: 0.6 }, { what: 'luocha.auto_skill_ready', is: false }] },
+      { unit: 'luocha', use: 'skill', when: [{ what: 'luocha.zone', is: false }, { what: 'luocha.abyss_flower', min: 1 }, sp(3)] }, basic('luocha'),
     ],
   },
   {
