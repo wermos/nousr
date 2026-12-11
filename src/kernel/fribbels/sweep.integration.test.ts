@@ -39,9 +39,9 @@ import { FribbelsKernel } from './fribbelsKernel'
  *
  * Budget: the matrix is sampled by a FIXED rotation (no randomness): team i runs, for each of the four stage groups (MoC 1036,
  * MoC 1037, PF, AS; files sorted by name), the node (i + group) mod 3, so each team meets every mode and each stage file gets three
- * teams; plus the generic profile at 2 and 4 enemies: 9 teams, 54 battles, each run twice. Every run is capped at CYCLES cycles,
+ * teams; plus the generic profile at 2 and 4 enemies: 10 teams, 60 battles, each run twice. Every run is capped at CYCLES cycles,
  * which reaches (measured 2026-12-08) wave changes in most stage runs, a stage clear, downed allies (all four on some MoC / AS
- * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits. One kernel serves every battle: its memo
+ * nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits (Gallagher, added 2026-12-10, not measured). One kernel serves every battle: its memo
  * (DESIGN.md "Kernel memo across battles") makes the determinism rerun cheap, and an engine that is not deterministic still gives
  * a different result file (a random tie-break or state kept across battles fails here). About 40 s on one worker, plus Fribbels'
  * import.
@@ -82,6 +82,7 @@ const BUILDS: Record<string, BenchmarkBuild> = {
   1013: build(Sets.TheAshblazingGrandDuke, Sets.SigoniaTheUnclaimedDesolation, S.CR, S.ATK_P, S.ATK_P, S.ATK_P, { [S.ATK_P]: 8, [S.CR]: 10, [S.CD]: 10 }),
   1015: build(Sets.GeniusOfBrilliantStars, Sets.TengokuLivestream, S.CR, S.SPD, S.Quantum_DMG, S.ATK_P, { [S.CR]: 10, [S.CD]: 12, [S.ATK_P]: 2 }),
   1101: build(Sets.SacerdosRelivedOrdeal, Sets.LushakaTheSunkenSeas, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 12, [S.SPD]: 10, [S.HP_P]: 2 }),
+  1301: build(Sets.ThiefOfShootingMeteor, Sets.BrokenKeel, S.OHB, S.SPD, S.HP_P, S.BE, { [S.BE]: 12, [S.SPD]: 10, [S.RES]: 2 }),
   1303: build(Sets.ThiefOfShootingMeteor, Sets.SprightlyVonwacq, S.HP_P, S.SPD, S.HP_P, S.BE, { [S.BE]: 12, [S.SPD]: 12 }),
   1306: build(Sets.SacerdosRelivedOrdeal, Sets.LushakaTheSunkenSeas, S.CD, S.SPD, S.HP_P, S.ERR, { [S.CD]: 12, [S.SPD]: 8, [S.RES]: 4 }),
   1309: build(Sets.MusketeerOfWildWheat, Sets.SprightlyVonwacq, S.ATK_P, S.ATK_P, S.ATK_P, S.ERR, { [S.ATK_P]: 12, [S.SPD]: 8, [S.ATK]: 4 }),
@@ -270,6 +271,24 @@ const TEAMS: TeamDef[] = [
       { unit: 'sunday', use: 'skill', target: 'phainon', when: [sp(1)] }, basic('sunday'),
       { unit: 'sparkle', use: 'skill', target: 'phainon', when: [{ what: 'sparkle.free_skill', is: true }] },
       { unit: 'sparkle', use: 'skill', target: 'phainon', when: [sp(3)] }, basic('sparkle'),
+    ],
+  },
+  {
+    // Gallagher (local fork 2026-12-10, E6 with What Is Real? as on the account) with Break Effect and follow-up teammates.
+    id: 'herta_ruanmei_bronya_gallagher',
+    members: [
+      m('herta', '1013', '21006', 5),
+      m('ruanmei', '1303', '21025', 5),
+      m('bronya', '1101', '23003', 1),
+      m('gallagher', '1301', '21035', 1, { eidolon: 6 }),
+    ],
+    policy: [
+      ult('ruanmei'), ult('bronya'), ult('herta'), ult('gallagher'),
+      { unit: 'herta', use: 'skill', when: [sp(2)] }, basic('herta'),
+      { unit: 'ruanmei', use: 'skill', when: [{ what: 'ruanmei.overtone_turns', max: 0 }] }, basic('ruanmei'),
+      { unit: 'bronya', use: 'skill', target: 'herta', when: [sp(3)] }, basic('bronya'),
+      { unit: 'gallagher', use: 'basic', when: [{ what: 'gallagher.nectar_blitz', is: true }] },
+      { unit: 'gallagher', use: 'skill', when: [{ what: 'gallagher.lowest_ally_hp_share', max: 0.5 }, sp(1)] }, basic('gallagher'),
     ],
   },
 ]

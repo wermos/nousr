@@ -82,6 +82,8 @@ import { SpaceSealingStation } from './spaceSealingStation'
 import { WastelanderOfBanditryDesert } from './wastelanderOfBanditryDesert'
 import { PrisonerInDeepConfinement } from './prisonerInDeepConfinement'
 import { HunterOfGlacialForest } from './hunterOfGlacialForest'
+// Gallagher's light cone (local fork, 2026-12-10, kit-gallagher).
+import { WhatIsReal } from './whatIsReal'
 
 export * from './equipment'
 export { AlongThePassingShore, DanceDanceDance, EternalCalculus, PioneerDiverOfDeadWaters, TodayIsAnotherPeacefulDay }
@@ -138,6 +140,7 @@ export { TheFinaleOfALie, TheHellWhereIdealsBurn, FlickeringStars, TengokuLivest
 export { TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation }
 export { BeforeTheTutorialMissionStarts, ThoughWorldsApart, CruisingInTheStellarSea, ForTomorrowsJourney, VictoryInABlink }
 export { SpaceSealingStation, WastelanderOfBanditryDesert, PrisonerInDeepConfinement, HunterOfGlacialForest }
+export { WhatIsReal }
 
 export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsntOver, TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation, WhenSheDecidedToSee, DivinerOfDistantReach, ColorsForTomorrow, DreamlitActor, WelcomeToTheCosmicCity, PunklordeStageZero, ThusBurnsTheDawn, AGroundedAscent, WavestriderCaptain, ArcadiaOfWovenDreams, MushyShroomysAdventures, ElationBrimmingWithBlessings, TomorrowTogether, EverGloriousMagicalGirl, TheFinaleOfALie, TheHellWhereIdealsBurn, FlickeringStars, TengokuLivestream, AsNavigatorIseeSeesIt, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
   GoodNightAndSleepWell, InTheNameOfTheWorld, TextureOfMemories,
@@ -148,4 +151,5 @@ export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsnt
   FlyIntoAPinkTomorrow, HeroOfTriumphantSong,
   BeforeTheTutorialMissionStarts, ThoughWorldsApart, CruisingInTheStellarSea, ForTomorrowsJourney, VictoryInABlink,
   SpaceSealingStation, WastelanderOfBanditryDesert, PrisonerInDeepConfinement, HunterOfGlacialForest,
+  WhatIsReal,
 ])
