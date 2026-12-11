@@ -72,6 +72,12 @@ import { SigoniaTheUnclaimedDesolation } from './sigoniaTheUnclaimedDesolation'
 // Ruan Mei's and Bronya's equipment (local fork, 2026-12-06).
 import { ThiefOfShootingMeteor } from './thiefOfShootingMeteor'
 import { ButTheBattleIsntOver } from './butTheBattleIsntOver'
+// Account 3's gear for characters that have kits (local fork, 2026-12-11).
+import { LongMayRainbowsAdornTheSky } from './longMayRainbowsAdornTheSky'
+import { WeAreWildfire } from './weAreWildfire'
+import { MemoriesOfThePast } from './memoriesOfThePast'
+import { PenaconyLandOfTheDreams } from './penaconyLandOfTheDreams'
+import { MomentOfVictory } from './momentOfVictory'
 
 export * from './equipment'
 export { AlongThePassingShore, DanceDanceDance, EternalCalculus, PioneerDiverOfDeadWaters, TodayIsAnotherPeacefulDay }
@@ -127,7 +133,9 @@ export { TheFinaleOfALie, TheHellWhereIdealsBurn, FlickeringStars, TengokuLivest
 
 export { TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation }
 
-export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsntOver, TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation, WhenSheDecidedToSee, DivinerOfDistantReach, ColorsForTomorrow, DreamlitActor, WelcomeToTheCosmicCity, PunklordeStageZero, ThusBurnsTheDawn, AGroundedAscent, WavestriderCaptain, ArcadiaOfWovenDreams, MushyShroomysAdventures, ElationBrimmingWithBlessings, TomorrowTogether, EverGloriousMagicalGirl, TheFinaleOfALie, TheHellWhereIdealsBurn, FlickeringStars, TengokuLivestream, AsNavigatorIseeSeesIt, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
+export { LongMayRainbowsAdornTheSky, WeAreWildfire, MemoriesOfThePast, PenaconyLandOfTheDreams, MomentOfVictory }
+
+export const EQUIPMENT = createRegistry([LongMayRainbowsAdornTheSky, WeAreWildfire, MemoriesOfThePast, PenaconyLandOfTheDreams, MomentOfVictory, ThiefOfShootingMeteor, ButTheBattleIsntOver, TheBirthOfTheSelf, GeniusesRepose, TheSeriousnessOfBreakfast, SigoniaTheUnclaimedDesolation, WhenSheDecidedToSee, DivinerOfDistantReach, ColorsForTomorrow, DreamlitActor, WelcomeToTheCosmicCity, PunklordeStageZero, ThusBurnsTheDawn, AGroundedAscent, WavestriderCaptain, ArcadiaOfWovenDreams, MushyShroomysAdventures, ElationBrimmingWithBlessings, TomorrowTogether, EverGloriousMagicalGirl, TheFinaleOfALie, TheHellWhereIdealsBurn, FlickeringStars, TengokuLivestream, AsNavigatorIseeSeesIt, FlowingNightglow, SprightlyVonwacq, TheWindSoaringValorous, IntoTheUnreachableVeil, IfTimeWereAFlower, AlongThePassingShore, DanceDanceDance, EternalCalculus, TodayIsAnotherPeacefulDay, PioneerDiverOfDeadWaters, IzumoGensei, MusketeerOfWildWheat, InertSalsotto,
   GoodNightAndSleepWell, InTheNameOfTheWorld, TextureOfMemories,
   MemorysCurtainNeverFalls, PastAndFuture, TrendOfTheUniversalMarket,
   MakeFarewellsMoreBeautiful, TheStorysNextPage, ThisLoveForever, TheGreatCosmicEnterprise,

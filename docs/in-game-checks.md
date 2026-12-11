@@ -1094,6 +1094,29 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    in her own turn with no buff added to Archer (his buff row unchanged); at his next turn's Skill 2 two CRIT DMG buffs land together, as
    in the MoC recording where this buff is known to land at Skill 2. Changed in the sim: only the wearer's own consumption counts.
 
+## Third account's light cones and sets (local fork, 2026-12-11)
+
+Each is the reading the module builds (its header has the config it follows). None has been seen in the game yet.
+
+1. **Long May Rainbows Adorn the Sky, targets (RB-1).** Built: after Little Ica's attack every enemy it hit takes the Additional DMG, each
+   for the full 250% (S1) of the HP consumed (the config's `AttackTargetList`; the text says "the attacked target"). Check: one Rainclouds
+   on 3 enemies after a Hyacine Skill: one Additional DMG number or three?
+2. **Long May Rainbows Adorn the Sky, memosprites' HP (RB-2).** Built: Little Ica (and any memosprite) also loses 1% (S1) of its current
+   HP at Hyacine's Basic ATK / Skill / Ultimate, and it counts in the total. Check: Ica's HP before and after a Hyacine Basic ATK.
+3. **Long May Rainbows Adorn the Sky, whose damage (RB-3).** Built: the Additional DMG is Little Ica's (her DMG buffs, Hyacine's Talent
+   stacks on Ica included, and her CRIT). Check: with Ica at 3 Talent stacks, the Additional DMG number against the HP consumed (Claude does
+   the arithmetic: about x3.4 the stack-free number).
+4. **We Are Wildfire, memosprites (WW-1).** Built: the start-of-battle heal and DMG reduction go to the characters only. Matters only for a
+   memosprite on the field at battle entry.
+5. **We Are Wildfire, Outgoing Healing (WW-2).** Built: the heal is 30% (S1) of the missing HP, not raised by the wearer's Outgoing
+   Healing Boost. Check: enter a battle with an ally at a known HP below max and the wearer's Outgoing Healing known.
+6. **Memories of the Past, re-arm (MP-1).** Built: the once-per-turn Energy re-arms at the end of any unit's turn, so a wearer's attack in
+   an enemy's turn can give it again. No current wearer attacks out of turn.
+7. **Moment of Victory, which turn ends it (MV-1).** Built: the DEF from being attacked ends at the end of any turn of the wearer, extra
+   turns included.
+8. **Moment of Victory, "attacked" (MV-2).** Built: any enemy attack aimed at the wearer (Aventurine) counts, from its first hit.
+9. **Penacony, Land of the Dreams, memosprites (PN-1).** Built as Fribbels: a teammate's memosprite of the wearer's Type also gets DMG +10%.
+
 ## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
 
 Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,
