@@ -1,5 +1,7 @@
 import type { Battle, Member } from '../battle/battle'
 import type { EngineEvents, UnitId } from '../engine/events'
+import type { InjectedBuff } from '../kernel/types'
+import { levelBuff, levelsOf } from '../levels/levels'
 import type { Kit, KitInstance, TeammateState } from './kit'
 
 /*
@@ -11,10 +13,19 @@ import type { Kit, KitInstance, TeammateState } from './kit'
 /**
  * Robin (the original kit, game id 1309; not Robin • Summeretto, 1512), from the 4.7.0 in-game text
  * (`node tools/gamedata/kit-text.mjs 1309`) and Fribbels' `Robin.ts` (vendor/hsr-optimizer/src/lib/conditionals/character/1300/
- * Robin.ts). Harmony, Physical, 160 energy, ability version 0. All traces are taken as unlocked, as Fribbels does, and every ability
- * is at the level the eidolon gives (Fribbels' `SKILL_ULT_3_BASIC_TALENT_5`, the same eidolons as the text): Skill and Ultimate
- * Lv12 from E3, Basic ATK Lv7 and Talent Lv12 from E5. There is no level table for her (data/levels), so lower ability levels are
- * not followed (a run warns for them).
+ * Robin.ts). Harmony, Physical, 160 energy, ability version 0. Fribbels prices every ability at the level the eidolon gives
+ * (`SKILL_ULT_3_BASIC_TALENT_5`, the same eidolons as the text): Skill and Ultimate Lv12 from E3, Basic ATK Lv7 and Talent Lv12 from E5.
+ *
+ * Levels (K15, K15a; local fork 2026-12-11, data/levels/1309.json): every ability and the three major traces follow the member's
+ * levels (`levelsModelled`). Below an ability's maximum: the Basic ATK multiple times the table's ratio (130901 parameter 0) and the
+ * Concerto Additional DMG multiple times its ratio (130903 parameter 3); for the buffs Fribbels applies at the maximum, the difference
+ * is injected on everyone they reach: the Skill's DMG (130902 parameter 0, `DMG_PERCENT`), the Talent's CRIT DMG (130904 parameter 0,
+ * `CRIT_DMG`), and the Concerto ATK (130903 parameter 0, the share of her ATK, and parameter 2, the flat part: `ATK` and
+ * `UNCONVERTIBLE_ATK`, as Fribbels adds it, the share taken of her ATK without the Concerto ATK, the value her teammates' price gets).
+ * The countdown's SPD 90 (parameter 1), the fixed CRIT (parameters 4 / 5) and the Talent's energy are the same at every level. Major
+ * traces (AvatarSkillTreeConfig 1309101..1309103, the text's order): B1 Coloratura Cadenza (the 25% advance at the start), B2 Impromptu
+ * Flourish (`traceFuaCdBoost` off when locked), B3 Sequential Passage (the Skill's +5 energy). Minor traces: the kernel drops a locked
+ * one's stat.
  *
  * Abilities
  * - Basic ATK (Wingflip White Noise): +20 energy, +1 Skill Point, 100% (E5: 110%) ATK Physical to one enemy, toughness 30. Fribbels'
@@ -78,7 +89,6 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Crowd Control immunity in Concerto and E4's dispel: allies are never crowd-controlled here.
  * - The Skill's DMG buff when she is downed: it is a modifier on her, so it leaves with her (the game's behaviour is not known).
  * - The Technique's out-of-combat dimension (only its energy is modelled).
- * - Ability levels below the maximum: there is no level table for her yet.
  */
 
 const MAX_ENERGY = 160
@@ -131,13 +141,31 @@ export const Robin: Kit = {
   maxEnergy: MAX_ENERGY,
   // Fribbels has no buffed version of her: only the original kit (K13).
   abilityVersions: [0],
+  // Ability levels and major traces (K15, K15a): every ability, and Coloratura Cadenza (B1), Impromptu Flourish (B2), Sequential
+  // Passage (B3).
+  levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent'], majorTraces: [1, 2, 3] },
 
   create(battle: Battle, self: Member): KitInstance {
     const { timeline, party } = battle
     const { modifiers } = timeline
     const me = self.key
     const e = self.eidolon
-    const s = robinScalings(e)
+    const lv = levelsOf(self)
+    const base = robinScalings(e)
+    // Below the maximum level the multiples scale by the table's ratio (1 at the maximum: nothing changes).
+    const s = {
+      ...base,
+      basic: base.basic * lv.ratio('basic', '130901', 0),
+      concertoAdditional: base.concertoAdditional * lv.ratio('ult', '130903', 3),
+    }
+    // The buffs Fribbels applies at the maximum level: the differences to inject (K15a; 0 at the maximum).
+    const skillDmgDelta = lv.delta('skill', '130902', 0)
+    const talentCdDelta = lv.delta('talent', '130904', 0)
+    const concertoShareDelta = lv.delta('ult', '130903', 0)
+    const concertoFlatDelta = lv.delta('ult', '130903', 2)
+    const coloratura = lv.major(1)
+    const impromptu = lv.major(2)
+    const sequentialPassage = lv.major(3)
     const countdown = concertoCountdownId(me)
 
     let concerto = false
@@ -228,6 +256,14 @@ export const Robin: Kit = {
       if (concerto) concertoAdditional(action)
     })
 
+    /** Below the maximum level (K15a): the differences for the buffs that are on in this price (Fribbels applied the maximum). */
+    const levelBuffs = (concertoOn: boolean, skillOn: boolean, talentOn: boolean): InjectedBuff[] => [
+      ...(skillOn ? levelBuff('DMG_PERCENT', skillDmgDelta, 'team', 'Robin Skill DMG') : []),
+      ...(talentOn ? levelBuff('CRIT_DMG', talentCdDelta, 'team', 'Robin Talent CRIT DMG') : []),
+      ...(concertoOn ? levelBuff('ATK', concertoShareDelta * atk + concertoFlatDelta, 'team', 'Robin Concerto ATK') : []),
+      ...(concertoOn ? levelBuff('UNCONVERTIBLE_ATK', concertoShareDelta * atk + concertoFlatDelta, 'team', 'Robin Concerto ATK') : []),
+    ]
+
     // ---------------------------------------------------------------- the kit
 
     return {
@@ -252,7 +288,7 @@ export const Robin: Kit = {
           use: () =>
             battle.performAction(me, 'skill', 'skill', () => {
               battle.spendSkillPoints(1)
-              party.gainEnergy(me, SKILL_ENERGY + SEQUENTIAL_PASSAGE_ENERGY)
+              party.gainEnergy(me, SKILL_ENERGY + (sequentialPassage ? SEQUENTIAL_PASSAGE_ENERGY : 0))
               modifiers.apply({ id: SKILL_MODIFIER, target: me, source: me, duration: { turns: SKILL_TURNS, tick: 'turnStart' } })
             }),
         },
@@ -299,6 +335,7 @@ export const Robin: Kit = {
           e4TeamResBuff: e >= 4 && concerto,
           e6UltCDBoost: e >= 6 && concerto && e6Left > 0,
         },
+        injectedBuffs: levelBuffs(concerto && !reading, modifiers.has(me, SKILL_MODIFIER), true),
       }),
 
       teammateState: (): TeammateState => ({
@@ -307,16 +344,17 @@ export const Robin: Kit = {
           teammateATKValue: concerto ? atk : 0,
           skillDmgBuff: modifiers.has(me, SKILL_MODIFIER),
           talentCdBuff: alive(),
-          traceFuaCdBoost: concerto,
+          traceFuaCdBoost: impromptu && concerto,
           e1UltResPen: e >= 1 && concerto,
           e2UltSpdBuff: e >= 2 && concerto,
           e4TeamResBuff: e >= 4 && concerto,
         },
+        injectedBuffs: levelBuffs(concerto, modifiers.has(me, SKILL_MODIFIER), alive()),
       }),
 
       onBattleStart: ({ techniques }) => {
         // Coloratura Cadenza.
-        timeline.advance(me, START_ADVANCE)
+        if (coloratura) timeline.advance(me, START_ADVANCE)
         if (techniques) party.gainEnergy(me, TECHNIQUE_ENERGY)
         // "regenerates 5 Energy at the start of each wave": a stage's later waves too.
         if (techniques) {

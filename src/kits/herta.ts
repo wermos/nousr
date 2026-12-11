@@ -2,6 +2,7 @@ import type { Battle, HitPart, Member } from '../battle/battle'
 import { certain, FROZEN } from '../battle/battle'
 import type { EngineEvents, UnitId } from '../engine/events'
 import { hpFellTo } from '../engine/events'
+import { levelsOf } from '../levels/levels'
 import type { Kit, KitInstance } from './kit'
 
 /**
@@ -10,8 +11,17 @@ import type { Kit, KitInstance } from './kit'
  * - her ability config (`node tools/gamedata/fetch.mjs --extra Config/ConfigAbility/Avatar/Avatar_Herta_00_Ability.json`), read for
  *   what the text leaves open (hit split, when the HP checks happen, how Talent triggers add up); quoted below as "data";
  * - Fribbels' `vendor/hsr-optimizer/src/lib/conditionals/character/1000/Herta.ts` (the kernel prices every hit).
- * Ice, 110 energy. All traces taken as unlocked (max traces rule), abilities at the levels her eidolon gives (E3: Skill Lv12,
- * Basic ATK Lv7; E5: Ultimate Lv12, Talent Lv12).
+ * Ice, 110 energy. Fribbels prices the abilities at the levels her eidolon gives (E3: Skill Lv12, Basic ATK Lv7; E5: Ultimate Lv12,
+ * Talent Lv12).
+ *
+ * Levels (K15, K15a; local fork 2026-12-11, data/levels/1013.json): every ability and the three major traces follow the member's
+ * levels (`levelsModelled`). Below an ability's maximum its multiple is the one below times the table's ratio (Basic ATK 101301
+ * parameter 0, Skill 101302 parameter 0, Ultimate 101303 parameter 0, Talent 101304 parameter 1; the Skill's +20% DMG, parameter 2,
+ * and the 50% HP line, Talent parameter 0, are the same at every level). Major traces (AvatarSkillTreeConfig 1013101..1013103, the
+ * text's order): B1 Efficiency (Skill DMG +25% more at >= 50% HP: Fribbels adds it with the Skill's own 20% on `enemyHpGte50`, so a
+ * locked Efficiency injects -25% `DMG_PERCENT` on her Skill where that switch is on), B2 Puppet (Crowd Control resistance: not modelled
+ * either way, so locked changes nothing), B3 Icing (Ultimate DMG +20% to Frozen enemies: `targetFrozen` gates only it in Fribbels, so it
+ * stays off when locked). Minor traces: the kernel drops a locked one's stat.
  *
  * Numbers (kit text; base -> raised level): Basic 100% -> 110% (E3). Skill 100% -> 110% (E3), +20% DMG to an enemy at >= 50% HP,
  * +25% more with the trace Efficiency. Ultimate 200% -> 216% (E5), +20% DMG to Frozen enemies (trace Icing). Talent 40% -> 43% (E5).
@@ -66,7 +76,6 @@ import type { Kit, KitInstance } from './kit'
  * - Puppet (+35% chance to resist Crowd Control debuffs) and the data's check that Herta is not crowd-controlled when a trigger
  *   happens: no ally CC in the engine.
  * - The Technique's own Attack hit (no toughness-only hit in the engine).
- * - Lower ability levels / locked traces (max traces rule): Fribbels prices the maximum-level text; the run warns for anything lower.
  */
 
 const MAX_ENERGY = 110
@@ -78,6 +87,8 @@ const TALENT_ENERGY = 5
 const HP_LINE = 0.5
 const SKILL_SPLIT = [0.3, 0.7] as const
 const E1_ADDITIONAL = 0.4
+/** Efficiency (B1): the Skill's DMG boost "increases by an extra 25%" (AvatarSkillTreeConfig 1013101 ParamList [0.25]). */
+const EFFICIENCY_DMG = 0.25
 const E2_MAX_STACKS = 5
 const TECHNIQUE_TURNS = 3
 const E6_TURNS = 1
@@ -111,13 +122,24 @@ export const Herta: Kit = {
   element: 'Ice',
   maxEnergy: MAX_ENERGY,
   abilityVersions: [0],
-  levelsModelled: { abilities: [], majorTraces: [] },
+  // Ability levels and major traces (K15, K15a): every ability, and Efficiency (B1), Puppet (B2, not modelled), Icing (B3).
+  levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent'], majorTraces: [1, 2, 3] },
 
   create(battle: Battle, self: Member): KitInstance {
     const { timeline, party } = battle
     const me = self.key
     const e = self.eidolon
-    const s = hertaScalings(e)
+    const lv = levelsOf(self)
+    const base = hertaScalings(e)
+    // Below the maximum level the multiples scale by the table's ratio (1 at the maximum: nothing changes).
+    const s = {
+      basic: base.basic * lv.ratio('basic', '101301', 0),
+      skill: base.skill * lv.ratio('skill', '101302', 0),
+      ult: base.ult * lv.ratio('ult', '101303', 0),
+      talent: base.talent * lv.ratio('talent', '101304', 1),
+    }
+    const efficiency = lv.major(1)
+    const icing = lv.major(3)
     const modifiers = timeline.modifiers
     const enemies = battle.enemies
 
@@ -246,18 +268,21 @@ export const Herta: Kit = {
 
       attackerState: (enemy) => {
         const share = hpShare(enemy)
+        const hpGte50 = share >= HP_LINE
         return {
           characterConditionals: {
             // Each Talent hit is its own attack (see the header); Fribbels multiplies its lumped hit's multiple by this, which NouSR
             // normalises away (K11). Ashblazing comes from the set module's stack count, not from this.
             fuaStacks: 1,
             techniqueBuff: modifiers.has(me, TECHNIQUE_MODIFIER),
-            targetFrozen: certain(battle.presence(enemy, FROZEN)),
+            targetFrozen: icing && certain(battle.presence(enemy, FROZEN)),
             e2TalentCritStacks: e2Stacks,
             e6UltAtkBuff: modifiers.has(me, E6_MODIFIER),
-            enemyHpGte50: share >= HP_LINE,
+            enemyHpGte50: hpGte50,
             enemyHpLte50: e >= 1 && share <= HP_LINE,
           },
+          // Efficiency locked: Fribbels' `enemyHpGte50` still adds its 25%, so take it back on her Skill.
+          injectedBuffs: hpGte50 && !efficiency ? [{ stat: 'DMG_PERCENT', value: -EFFICIENCY_DMG, target: 'self', abilityKind: 'SKILL', label: 'Herta Efficiency locked' }] : [],
         }
       },
 

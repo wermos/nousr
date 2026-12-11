@@ -2,14 +2,22 @@ import type { Battle, Member } from '../battle/battle'
 import { certain } from '../battle/battle'
 import type { EngineEvents, UnitId } from '../engine/events'
 import type { HitPart } from '../battle/battle'
+import { levelBuff, levelsOf } from '../levels/levels'
 import type { Kit, KitInstance, TeammateState } from './kit'
 
 /**
  * Archer (1015), from the in-game text (`node tools/gamedata/kit-text.mjs 1015 .gamedata-merged`; the collab characters live in the
  * game's `*LD` tables). The Hunt, Quantum, 220 energy, ability version 0. Fribbels: `vendor/hsr-optimizer/src/lib/conditionals/
- * character/1000/Archer.ts`. All traces are taken as unlocked, as Fribbels does, and every ability is at the level the eidolon gives
- * (Fribbels' `SKILL_BASIC_3_ULT_TALENT_5`, the same eidolons as the text): Basic ATK Lv7 and Skill Lv12 from E3, Ultimate Lv12 and
- * Talent Lv12 from E5. There is no level table for him (data/levels), so lower ability levels are not followed.
+ * character/1000/Archer.ts`. Fribbels prices every ability at the level the eidolon gives (`SKILL_BASIC_3_ULT_TALENT_5`, the same
+ * eidolons as the text): Basic ATK Lv7 and Skill Lv12 from E3, Ultimate Lv12 and Talent Lv12 from E5.
+ *
+ * Levels (K15, K15a; local fork 2026-12-11, data/levels/1015.json): every ability and the three major traces follow the member's
+ * levels (`levelsModelled`). Below an ability's maximum its multiple is the one below times the table's ratio (Basic ATK 101501
+ * parameter 0, Skill 101502 parameter 0, Ultimate 101503 parameter 0, Talent 101504 parameter 0), and the Skill DMG per Circuit
+ * Connection stack (101502 parameter 1: 100% at Lv10, 108% at Lv12), which Fribbels applies at the maximum, gets the difference
+ * injected per stack (`DMG_PERCENT` on his Skill). Major traces (AvatarSkillTreeConfig 1015101..1015103, the text's order): B1
+ * Projection Magecraft (the cap +2), B2 Hero of Justice (+1 Charge at the start), B3 Guardian (the CRIT DMG +120% is never applied
+ * when locked, so `cdBuff` stays off). Minor traces: the kernel drops a locked one's stat.
  *
  * Abilities
  * - Basic ATK (Kanshou and Bakuya): +20 energy, +1 Skill Point, 100% (E3: 110%) ATK to one enemy, toughness 30. Not usable in Circuit
@@ -67,7 +75,6 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - E2's Quantum Weakness implant: an enemy is weak to Quantum only through the scenario's weaknesses. With weaknesses that leave out
  *   Quantum, an E2+ Archer stops with an error rather than price the hits as against a non-weak enemy.
  * - The talent's retarget, and Projection Magecraft's cap being lost when he leaves the field: a downed Archer keeps the raised cap.
- * - Ability levels below the maximum: there is no level table for him yet.
  */
 
 const MAX_ENERGY = 220
@@ -127,12 +134,28 @@ export const Archer: Kit = {
   maxEnergy: MAX_ENERGY,
   // Fribbels has no buffed version of him: only the original kit (K13).
   abilityVersions: [0],
+  // Ability levels and major traces (K15, K15a): every ability, and Projection Magecraft (B1), Hero of Justice (B2), Guardian (B3).
+  levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent'], majorTraces: [1, 2, 3] },
 
   create(battle: Battle, self: Member): KitInstance {
     const { timeline, party } = battle
     const me = self.key
     const e = self.eidolon
-    const s = archerScalings(e)
+    const lv = levelsOf(self)
+    const base = archerScalings(e)
+    // Below the maximum level the multiples scale by the table's ratio (1 at the maximum: nothing changes).
+    const s = {
+      ...base,
+      basic: base.basic * lv.ratio('basic', '101501', 0),
+      skill: base.skill * lv.ratio('skill', '101502', 0),
+      ult: base.ult * lv.ratio('ult', '101503', 0),
+      fua: base.fua * lv.ratio('talent', '101504', 0),
+    }
+    /** The Skill DMG per stack at his level minus Fribbels' (the maximum's): injected per stack (K15a). */
+    const stackDelta = lv.delta('skill', '101502', 1)
+    const magecraft = lv.major(1)
+    const heroOfJustice = lv.major(2)
+    const guardian = lv.major(3)
     const modifiers = timeline.modifiers
 
     if (e >= 2 && battle.weaknesses !== 'all' && !battle.weaknesses.includes('Quantum')) {
@@ -143,7 +166,7 @@ export const Archer: Kit = {
     }
 
     // Projection Magecraft.
-    battle.raiseSkillPointCap(CAP_RAISE)
+    if (magecraft) battle.raiseSkillPointCap(CAP_RAISE)
 
     let charge = 0
     let circuit = false
@@ -191,7 +214,7 @@ export const Archer: Kit = {
 
     // Guardian.
     timeline.bus.on('skillPointsChanged', (change) => {
-      if (!(change.delta > 0) || change.after < GUARDIAN_THRESHOLD || party.get(me).downed) return
+      if (!guardian || !(change.delta > 0) || change.after < GUARDIAN_THRESHOLD || party.get(me).downed) return
       modifiers.apply({ id: GUARDIAN_MODIFIER, target: me, source: me, duration: { turns: GUARDIAN_TURNS, tick: 'turnEnd' } })
     })
 
@@ -310,6 +333,7 @@ export const Archer: Kit = {
           e4UltDmg: e >= 4,
           e6Buffs: e >= 6,
         },
+        injectedBuffs: levelBuff('DMG_PERCENT', pricingStacks * stackDelta, 'self', 'Archer Skill DMG per stack', { abilityKind: 'SKILL' }),
       }),
 
       teammateState: (_attacker: Member, enemy: UnitId): TeammateState => ({
@@ -317,7 +341,7 @@ export const Archer: Kit = {
       }),
 
       onBattleStart: ({ techniques }) => {
-        charge = Math.min(MAX_CHARGE, START_CHARGE + (techniques ? TECHNIQUE_CHARGE : 0))
+        charge = Math.min(MAX_CHARGE, (heroOfJustice ? START_CHARGE : 0) + (techniques ? TECHNIQUE_CHARGE : 0))
       },
     }
   },

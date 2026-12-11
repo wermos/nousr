@@ -3,6 +3,8 @@ import type { TurnInfo, UnitId } from '../engine/events'
 import { ACTION_GAUGE } from '../engine/timeline'
 import type { GaugeChange } from '../engine/timeline'
 import type { TickPhase } from '../engine/modifiers'
+import type { InjectedBuff } from '../kernel/types'
+import { levelBuff, levelsOf } from '../levels/levels'
 import { setDeparted, watchAllyAbilities } from './allyAbilities'
 import { selectsAllies, skillSelection } from './skillTargets'
 import type { Kit, KitInstance, TeammateState } from './kit'
@@ -12,9 +14,21 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * `framework/kit-text-1408.txt`), Fribbels' `vendor/hsr-optimizer/src/lib/conditionals/character/1400/Phainon.ts`, and the
  * design notes `framework/phainon-design.md` (what the account's own in-game recording of 2026-12-04 settled; those override any
  * reading of the text). Destruction, Physical, no energy bar: his Ultimate runs on "Coreflame" (kept by this kit, `maxEnergy` 0).
- * All traces are taken as unlocked, as Fribbels does; ability levels follow the eidolon (Basic ATK and Ultimate one level up at
- * E3, Skill and Talent at E5: Fribbels' `ULT_BASIC_3_SKILL_TALENT_5`). A member below the maximum level gets the run's
- * `levels-not-modelled` warning (no `levelsModelled`).
+ * Fribbels prices the abilities at the levels the eidolon gives (Basic ATK and Ultimate one level up at E3, Skill and Talent at E5:
+ * `ULT_BASIC_3_SKILL_TALENT_5`).
+ *
+ * Levels (K15, K15a; local fork 2026-12-11, data/levels/1408.json): every ability and the three major traces follow the member's
+ * levels (`levelsModelled`). Each ability's level covers Khaslana's ability of the same kind (the table's skill rows under it). Below
+ * an ability's maximum the multiples are the ones below times the table's ratio: Basic ATK 140801 parameter 0 and Bloodthorn Ferry
+ * 140808 parameters 0 / 1 (Basic ATK level); Let There Be Light 140802 parameters 0 / 1, the Counter 140809 parameters 0 (the AoE) / 3
+ * (each bounce), Stardeath Verdict 140811 parameters 1 (each hit) / 0 (the 450% split part) (Skill level); the final hit 140803
+ * parameter 0 (Ultimate level). The buffs Fribbels applies at the maximum get the difference injected on him: Pyric Corpus' CRIT DMG
+ * (140804 parameter 0, `CRIT_DMG`, while `cdBuff` is on) and Divine Vessel's ATK +80% and Max HP +270% (140805 parameters 3 / 4,
+ * `ATK_PERCENT` / `HP_PERCENT`, while transformed; the Max HP the transformation adds is read from the kernel, so it follows). The
+ * rest of those rows (Coreflame 12, ratio 60%, 8 events, Scourge 4, 25% / 12.5% / 15% / 20%, Soulscorch's 75% and 20% per stack) is the
+ * same at every level. Major traces (AvatarSkillTreeConfig 1408101..1408103, the text's order): B1 March to Oblivion (+1 Coreflame at
+ * the start, +3 when the transformation ends), B2 Bide in Flames (the DMG +45% and the +1 Coreflame on a teammate's energy), B3 Shine
+ * with Valor (the ATK +50% stacks: none when locked). Minor traces: the kernel drops a locked one's stat.
  *
  * Abilities (normal form)
  * - Basic ATK (Stride to Deliverance): +1 Skill Point, 100% ATK (110% at E3) to one enemy, toughness 30. Fribbels BASIC hit 0
@@ -169,7 +183,6 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   Skill hit would give it the wrong DMG type.
  * - Stardeath Verdict's debuff dispel (nothing debuffs allies here); Khaslana's CC immunity (enemies apply no CC).
  * - Cyrene's Ode for Phainon (`cyreneSpecialEffect` stays off): the kit stops with an error when a Cyrene is in the team.
- * - Ability levels below the maximum (the run warns).
  * - The Ultimate cast before an ally has acted in its turn ("the current turn ends" without the action): held until after.
  */
 
@@ -273,13 +286,37 @@ export const Phainon: Kit = {
   element: 'Physical',
   maxEnergy: 0,
   abilityVersions: [0],
+  // Ability levels and major traces (K15, K15a): every ability, and March to Oblivion (B1), Bide in Flames (B2), Shine with Valor (B3).
+  levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent'], majorTraces: [1, 2, 3] },
 
   create(battle: Battle, self: Member): KitInstance {
     const { timeline, party } = battle
     const modifiers = timeline.modifiers
     const me = self.key
     const e = self.eidolon
-    const s = phainonScalings(e)
+    const lv = levelsOf(self)
+    const base = phainonScalings(e)
+    // Below the maximum level the multiples scale by the table's ratio (1 at the maximum: nothing changes).
+    const s = {
+      ...base,
+      basic: base.basic * lv.ratio('basic', '140801', 0),
+      ferry: base.ferry * lv.ratio('basic', '140808', 0),
+      ferryAdjacent: base.ferryAdjacent * lv.ratio('basic', '140808', 1),
+      skill: base.skill * lv.ratio('skill', '140802', 0),
+      skillAdjacent: base.skillAdjacent * lv.ratio('skill', '140802', 1),
+      counterAoe: base.counterAoe * lv.ratio('skill', '140809', 0),
+      counterBounce: base.counterBounce * lv.ratio('skill', '140809', 3),
+      verdictHit: base.verdictHit * lv.ratio('skill', '140811', 1),
+      verdictSplit: base.verdictSplit * lv.ratio('skill', '140811', 0),
+      finalHit: base.finalHit * lv.ratio('ult', '140803', 0),
+    }
+    // The buffs Fribbels applies at the maximum level: the differences to inject (K15a; 0 at the maximum).
+    const talentCdDelta = lv.delta('talent', '140804', 0)
+    const vesselAtkDelta = lv.delta('talent', '140805', 3)
+    const vesselHpDelta = lv.delta('talent', '140805', 4)
+    const marchToOblivion = lv.major(1)
+    const bideInFlames = lv.major(2)
+    const shineWithValor = lv.major(3)
     const clock = khaslanaClockId(me)
     /** Phainon's `BaseSpeed` property: base SPD + any light cone `AbilityProperty BaseSpeed` (the countdown's speed; header). */
     const baseSpeed = self.stats.baseSpd
@@ -338,6 +375,14 @@ export const Phainon: Kit = {
       return owner !== undefined && owner !== me
     }
 
+    /** What the kit adds to the kernel's price of his own hits: Bide in Flames, and below the maximum level the differences (K15a). */
+    const injected = (): InjectedBuff[] => [
+      ...(modifiers.has(me, BIDE_MODIFIER) ? [{ stat: 'DMG_PERCENT' as const, value: BIDE_DMG, target: 'self' as const, label: 'Phainon Bide in Flames' }] : []),
+      ...(modifiers.has(me, TALENT_CD_MODIFIER) ? levelBuff('CRIT_DMG', talentCdDelta, 'self', 'Phainon Pyric Corpus CRIT DMG') : []),
+      ...(transformed ? levelBuff('ATK_PERCENT', vesselAtkDelta, 'self', 'Khaslana ATK') : []),
+      ...(transformed ? levelBuff('HP_PERCENT', vesselHpDelta, 'self', 'Khaslana Max HP') : []),
+    ]
+
     // ---------------------------------------------------------------- targeted by abilities (Talent, A4), Bide in Flames
 
     /**
@@ -362,7 +407,7 @@ export const Phainon: Kit = {
         gainCoreflame(1)
         modifiers.apply({ id: TALENT_CD_MODIFIER, target: me, source: me, duration: { turns: TALENT_CD_TURNS, tick: 'turnEnd' } })
       }
-      if (energized.has(me)) gainCoreflame(1)
+      if (bideInFlames && energized.has(me)) gainCoreflame(1)
     })
     timeline.bus.on('energyGained', ({ unit }) => {
       if (unit === me) party.setEnergy(me, 0)
@@ -373,7 +418,7 @@ export const Phainon: Kit = {
       if (unit === me && hits > 0) gainCoreflame(targeted ?? Math.min(1, hits))
     })
     const bide = (unit: UnitId, source: UnitId) => {
-      if (unit !== me || !isTeammateOwned(source) || downed()) return
+      if (!bideInFlames || unit !== me || !isTeammateOwned(source) || downed()) return
       const turn = timeline.activeTurn?.serial
       if (turn !== undefined && turn === bideTurn) return
       bideTurn = turn
@@ -591,7 +636,7 @@ export const Phainon: Kit = {
 
       party.setStats(me, { maxHp: Math.max(1, party.get(me).maxHp - hpAdded) })
       hpAdded = 0
-      atkStacks = Math.min(ATK_STACKS_MAX, atkStacks + 1)
+      if (shineWithValor) atkStacks = Math.min(ATK_STACKS_MAX, atkStacks + 1)
       // "When the transformation ends, increases all allies' SPD by 15% for 1 turn."
       for (const member of battle.members) {
         if (party.get(member.key).downed) continue
@@ -603,7 +648,7 @@ export const Phainon: Kit = {
       const back = overflow
       overflow = 0
       gainCoreflame(back)
-      gainCoreflame(A2_END)
+      if (marchToOblivion) gainCoreflame(A2_END)
     }
 
     /**
@@ -796,7 +841,7 @@ export const Phainon: Kit = {
           e2ResPen: e >= 2,
           e6TrueDmg: e >= 6,
         },
-        ...(modifiers.has(me, BIDE_MODIFIER) && { injectedBuffs: [{ stat: 'DMG_PERCENT' as const, value: BIDE_DMG, target: 'self' as const, label: 'Phainon Bide in Flames' }] }),
+        ...(injected().length > 0 && { injectedBuffs: injected() }),
       }),
 
       // The end-of-transformation SPD buff is Fribbels' team switch; nothing else of his reaches a teammate.
@@ -805,8 +850,8 @@ export const Phainon: Kit = {
       }),
 
       onBattleStart: ({ techniques }) => {
-        gainCoreflame(A2_START + (e >= 6 ? E6_START : 0))
-        atkStacks = 1
+        gainCoreflame((marchToOblivion ? A2_START : 0) + (e >= 6 ? E6_START : 0))
+        atkStacks = shineWithValor ? 1 : 0
         if (!techniques) return
         battle.gainSkillPoints(1, me)
         scourge = Math.min(SCOURGE_MAX, scourge + TECHNIQUE_SCOURGE)
