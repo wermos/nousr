@@ -1,4 +1,4 @@
-﻿# Saber (1014)  path Warrior  element Wind  max energy 360
+# Saber (1014)  path Warrior  element Wind  max energy 360
 
 ## Abilities
 
