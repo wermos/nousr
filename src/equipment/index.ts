@@ -72,6 +72,10 @@ import { SigoniaTheUnclaimedDesolation } from './sigoniaTheUnclaimedDesolation'
 // Ruan Mei's and Bronya's equipment (local fork, 2026-12-06).
 import { ThiefOfShootingMeteor } from './thiefOfShootingMeteor'
 import { ButTheBattleIsntOver } from './butTheBattleIsntOver'
+// Luocha's (1203) light cones and relic set (local fork, 2026-12-11).
+import { QuidProQuo } from './quidProQuo'
+import { PerfectTiming } from './perfectTiming'
+import { PasserbyOfWanderingCloud } from './passerbyOfWanderingCloud'
 
 export * from './equipment'
 export { AlongThePassingShore, DanceDanceDance, EternalCalculus, PioneerDiverOfDeadWaters, TodayIsAnotherPeacefulDay }
@@ -134,4 +138,5 @@ export const EQUIPMENT = createRegistry([ThiefOfShootingMeteor, ButTheBattleIsnt
   TheAshblazingGrandDuke, RutilantArena, TheWondrousBananAmusementPark, ScholarLostInErudition, GeniusOfBrilliantStars, WarriorGoddessOfSunAndThunder, BrokenKeel, SacerdosRelivedOrdeal, SelfEnshroudedRecluse, LushakaTheSunkenSeas, BoneCollectionsSereneDemesne, PoetOfMourningCollapse, GiantTreeOfRaptBrooding, WorldRemakingDeliverer, AmphoreusTheEternalLand,
   GuardOfWutheringSnow, EagleOfTwilightLine, LongevousDisciple, MessengerTraversingHackerspace, WatchmakerMasterOfDreamMachinations, FleetOfTheAgeless, PanCosmicCommercialEnterprise,
   FlyIntoAPinkTomorrow, HeroOfTriumphantSong,
+  QuidProQuo, PerfectTiming, PasserbyOfWanderingCloud,
 ])

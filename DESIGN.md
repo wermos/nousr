@@ -343,6 +343,12 @@ consumption or refill), and `Battle.targetAlly(actor, target)` with the event `a
 Elation Brimming With Blessings; every registered kit's Skill or Ultimate on one ally emits it since review EMC-R1: hers, Pearl's,
 Sparkle's, Sunday's, Bronya's, Dan Heng • Permansor Terrae's and Robin • Summeretto's). Kit option `technique_roll`. Not modelled: Aeon Aha's Plot Armor,
 the insert saved for a newly entering wave.
+**Luocha, 1203 (local fork, 2026-12-11).** Decoded from his ability config (kit header), E0 to E3; E4 and above refused (E4's Weaken
+needs an engine primitive for enemy DMG dealt). No engine change: the automatic Skill and the Zone are inserted abilities on the existing
+events (as Fu Xuan's and Phainon's inserts); heals below the maximum level and B2 Sanctified are priced with the kernel's own heal
+multiplier. New equipment modules: Quid Pro Quo (21021, its random pick as an equal expected-value split), Perfect Timing (21014) and
+Passerby of Wandering Cloud (101). Not modelled: the Ultimate's enemy buff removal, B1's dispel, B3's Crowd Control resistance. Open:
+docs/in-game-checks.md "Luocha" (LU-1 to LU-6, QPQ-1, QPQ-2, PT-1); the default Skill target (the lowest HP ratio) is a reading.
 
 ## Stages (local fork, 2026-12-04)
 

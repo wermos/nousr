@@ -28,6 +28,7 @@ import { RuanMei } from './ruanMei'
 import { Bronya } from './bronya'
 import { makeTrailblazerRemembrance, TrailblazerRemembrance } from './trailblazerRemembrance'
 import { makeTrailblazerElation, type TechniqueRoll, TrailblazerElation } from './trailblazerElation'
+import { Luocha } from './luocha'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -144,6 +145,9 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
       configure: (o: KitOptions) =>
         makeTrailblazerElation({ ...(o.technique_roll !== undefined && { techniqueRoll: o.technique_roll as TechniqueRoll }) }),
     },
+    // Luocha (1203, E0-E3; E4+ refused): local fork 2026-12-11, from the ability config; independent review pending. IN-GAME CHECKs
+    // in the kit header and docs/in-game-checks.md (LU-1 ...).
+    { name: 'Luocha', kit: Luocha },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
 

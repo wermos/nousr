@@ -825,6 +825,32 @@ her; the Technique is first-wave only (framework review 2026-12, RM-1 / RM-2 / B
     kind), and Bronya's all-ally Ultimate counts as "on an ally" (its targets are team members).
 11. **Thief of Shooting Meteor (EQ3).** The 4-piece's 3 energy is ERR-scaled and comes per enemy broken.
 
+## Luocha (1203), Quid Pro Quo, Perfect Timing and Passerby of Wandering Cloud (local fork, 2026-12-11; checks LU-1 to LU-6, QPQ-1, QPQ-2, PT-1)
+
+Kit `src/kits/luocha.ts` (game text + `Avatar_Luocha_00_Ability.json`), E0 to E3 (E4 and above refused). Settled by the data, not
+listed here: the automatic Skill and the Zone are inserted abilities that run after the action or enemy attack in progress; the
+automatic Skill picks the lowest-HP-ratio ally when it runs; no Abyss Flower is gained while the Zone is up; the Technique's 2 flowers
+come on entering wave 1 only; Passerby's 4-piece Skill Point is wave 1 only.
+
+1. **Automatic Skill energy and flower (LU-1).** It runs the same Skill effect as the manual one: 30 energy x ERR and an Abyss Flower.
+   Check: his energy and flower count before and after an automatic Skill.
+2. **Enemy HP loss also checks (LU-2).** The listener skips only battle events, so with an ally already at 50% or less when the cooldown
+   ends, the next hit on an enemy fires it. Check: an ally left at 30% HP through the cooldown; does the heal come at the next ally attack
+   (no ally losing HP)?
+3. **Turn counts (LU-3).** The Zone lasts through his next 2 turns and ends at the end of the second (deployed inside his own turn, that
+   turn is not counted); the automatic Skill's cooldown ends at the start of his 2nd turn after the trigger. Check: the Zone's turn
+   counter, and when the cooldown icon goes.
+4. **Once per attack (LU-4).** The Zone heals the attacker once per attack, not per enemy hit; a memosprite's attack heals the memosprite.
+5. **Memosprites are allies (LU-5).** The automatic Skill's pick, the default Skill target and Sanctified include memosprites.
+6. **Counts as a Skill (LU-6).** The automatic Skill is an action of kind Skill for other effects. Check: a teammate or light cone that
+   reacts to an ally's Skill; does it react to the automatic one?
+7. **Quid Pro Quo energy (QPQ-1).** Its 8-16 Energy is scaled by the receiving ally's Energy Regeneration Rate. Check: an ally with an ERR
+   rope under 50% energy at the wearer's turn start.
+8. **Quid Pro Quo targets (QPQ-2).** Only characters are picked (a memosprite shares its owner's bar). Expected value: every eligible
+   ally gets an equal share (the random pick is not drawn by `--random`).
+9. **Perfect Timing's conversion (PT-1).** The game converts the wearer's `StatusResistanceBase`; Fribbels converts in-combat Effect RES.
+   They differ only under an in-combat Effect RES buff on the wearer and below the cap.
+
 ## Trailblazer (Remembrance) (8008), Fly Into a Pink Tomorrow and Hero of Triumphant Song (local fork, 2026-12-07; checks RMC-1 to RMC-13, RMC-E4M, RMC-EB)
 
 Kit `src/kits/trailblazerRemembrance.ts` (game text + the decoded ability configs `Avatar_PlayerBoy_30_Ability.json` /

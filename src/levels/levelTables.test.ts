@@ -17,6 +17,7 @@ const ROSTER: [string, number][] = [
   ['1308', 0], ['1204', 0], ['1006', 1], ['1004', 1], ['1414', 0], ['1208', 0], ['1313', 0],
   ['1403', 0], ['1512', 0], ['1407', 0], ['1415', 0], ['1409', 0], ['1401', 0], ['1405', 0],
   ['1503', 0], // Pearl (Elation team, local fork)
+  ['1203', 0], // Luocha (local fork, 2026-12-11)
 ]
 const fileFor = (id: string, version: number) => `${id}${version ? `_v${version}` : ''}.json`
 
@@ -101,6 +102,14 @@ describe('level tables: values against the in-game text', () => {
     expect(skill.eidolon_levels).toEqual([{ eidolon: 5, levels: 2 }])
     expect(skill.skills['130802']!.levels[9]![0]).toBeCloseTo(1.6, 9)
     expect(skill.skills['130802']!.levels[11]![0]).toBeCloseTo(1.76, 9)
+  })
+
+  it('Luocha Skill: heal 60% ATK + 800 at level 10, 64% + 890 at level 12, +2 levels from E3', () => {
+    const skill = read('1203.json').abilities.skill!
+    expect(skill.eidolon_levels).toEqual([{ eidolon: 3, levels: 2 }])
+    const levels = skill.skills['120302']!.levels
+    expect(levels[9]!.slice(0, 2)).toEqual([expect.closeTo(0.6, 9), expect.closeTo(800, 9)])
+    expect(levels[11]!.slice(0, 2)).toEqual([expect.closeTo(0.64, 9), expect.closeTo(890, 9)])
   })
 
   it('Cyrene Skill: Zone 12% at level 1, 24% at level 10, 26.4% at level 12', () => {
