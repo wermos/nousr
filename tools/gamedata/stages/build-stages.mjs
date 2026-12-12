@@ -325,7 +325,7 @@ function profile(monsterId, scale, ctx) {
     return w.cycleFrom !== undefined ? { opening: keys(w.turns.slice(0, w.cycleFrom)), pattern: keys(w.turns.slice(w.cycleFrom)) } : { opening: [], pattern: keys(w.turns) }
   }
   const inter = resolveInteractions({
-    templateId: e.template.MonsterTemplateID, skills, summons: summonKeys, summonIds: e.summons, customValues: e.customValues,
+    templateId: e.template.MonsterTemplateID, skills, summons: summonKeys, summonIds: e.summons, customValues: e.customValues, tags: e.tags,
     weaknessesOf: (id) => (id === undefined ? undefined : enemyStats(d, id, scale).weaknesses), ratios: e.ratios,
     traits, summonerSkills: summoner ? enemySkills(d, summoner.monster) : undefined,
     configCustomValues: readConfig(e.template.JsonConfig)?.CustomValues, aiWalk, configDynamic: readConfig(e.template.JsonConfig)?.DynamicValues?.Floats,
@@ -809,7 +809,13 @@ function checks(files) {
     })()],
     ['Hoolay: Moon Rage after the 6th enemy attack (Warhead Moon Rage param 6); Lupine Chase at the Irate threshold', (() => {
       const r = hoolay?.interactions?.find((x) => x.kind === 'rage-state')
-      return r?.trigger_attacks === 6 && r.counter?.attack === 'skill05' && r.pattern?.[0] === 'skill04'
+      return r?.trigger_attacks === 6 && r.counter?.attack === 'skill05'
+    })()],
+    // Recording 2026.12.10 01.38.28.12 (framework job recheck-fixes, MR3): Hoolay's first actions in a phase-1 Moon Rage were Broken
+    // Blades as Fang (skill01), then Severed Iron as Claws (skill02); no Barrenness (skill04).
+    ['Hoolay: a phase-1 Moon Rage restarts his own loop (skill01, skill02, ...); phase 2 starts at Barrenness (skill04)', (() => {
+      const r = hoolay?.interactions?.find((x) => x.kind === 'rage-state')
+      return JSON.stringify(r?.pattern?.[0]) === '["skill01","skill02","skill01","skill03"]' && r.pattern?.[1]?.[0] === 'skill04'
     })()],
   ]
   for (const [what, ok] of seen74) {

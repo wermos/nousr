@@ -357,10 +357,16 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     }
     const s = withInteractions([raw])
     expect(s.enemies.boss!.interactions[0]).toEqual({
-      kind: 'rage-state', triggerAttacks: 6, spdPct: [0.4, 0.8], pattern: ['clamp', 'saw'], countdownSpd: 138.6, summonTimerAfterCountdown: 0.1, summonsExtraActions: 1,
+      kind: 'rage-state', triggerAttacks: 6, spdPct: [0.4, 0.8], patterns: [['clamp', 'saw']], countdownSpd: 138.6, summonTimerAfterCountdown: 0.1, summonsExtraActions: 1,
       counter: { start: 3, max: 8, perEnemyAttack: 1, perOwnAttack: 1, perAllyAttack: 1, attack: 'saw', atZero: { toughness: 180, delay: 0.25, reset: 4 } },
     })
     expect(s.assumptions.some((l) => /after the 6th enemy attack it enters its rage/.test(l) && /Irate 3 -> 8/.test(l))).toBe(true)
+    // A pattern by phase (MR3): one list per phase.
+    const byPhase = withInteractions([{ ...raw, pattern: [['clamp'], ['saw', 'clamp']] }])
+    expect(byPhase.enemies.boss!.interactions[0]).toMatchObject({ patterns: [['clamp'], ['saw', 'clamp']] })
+    expect(byPhase.assumptions.some((l) => /turns clamp \/ saw, clamp \(by phase\)/.test(l))).toBe(true)
+    expect(() => withInteractions([{ ...raw, pattern: [['clamp'], []] }])).toThrow(/pattern must list its attacks/)
+    expect(() => withInteractions([{ ...raw, pattern: [['clamp'], 'saw'] }])).toThrow(/pattern must list its attacks/)
     expect(() => withInteractions([{ ...raw, counter: { ...raw.counter, start: 9 } }])).toThrow(/start and at_zero.reset must not be above max/)
     expect(() => withInteractions([{ ...raw, countdown_spd: 0 }])).toThrow(/countdown_spd must be above 0/)
   })
@@ -542,6 +548,15 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(h.find((x) => x.kind === 'rage-state')).toMatchObject({ countdownSpd: 105 })
     // Three creator clears: its second turn at 96 / ~97 / ~99 AV of wave 2 (it acts at once at 0); a full gauge is 10,000 / SPD.
     expect(10_000 / (timer as { spd: number }).spd).toBeCloseTo(95.24, 2)
+  })
+
+  it('Hoolay (generated): a phase-1 Moon Rage restarts his own loop, a phase-2 one starts at Barrenness (MR3)', () => {
+    // Data: RageStatus OnStack sets AIFlag 5 only with the tag MonsterType_W2_LycanKing_RLBoss (MoC Hoolay has only
+    // MonsterType_W2_Lycan), else 1: AIFlag 1-4 = Skill01, Skill02, Skill01, Skill03. RageStatusPhase2 sets 5: Skill04, 02, 01, 02, 01, 03.
+    // Recording 2026.12.10 01.38.28.12 (two HP bars left = phase 1): Broken Blades as Fang (skill01), then Severed Iron as Claws (skill02).
+    const rage = of('moc-1036-12-node1', 'borisin-warhead-hoolay-2034010').find((x) => x.kind === 'rage-state') as { patterns: readonly (readonly string[])[], spdPct: readonly number[] }
+    expect(rage.patterns).toEqual([['skill01', 'skill02', 'skill01', 'skill03'], ['skill04', 'skill02', 'skill01', 'skill02', 'skill01', 'skill03']])
+    expect(rage.spdPct).toEqual([0.4, 0.8])
   })
 
   it('reads the squad kinds (phase-summons, tally-state, immunity-from-summons) and the boss traits', () => {

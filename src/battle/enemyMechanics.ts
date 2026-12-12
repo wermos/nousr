@@ -710,7 +710,7 @@ export class EnemyMechanics {
     }
     const rage = this.of<RageState>(enemy, 'rage-state')[0]
     if (rage !== undefined && !this.rages.has(enemy)) {
-      for (const id of [...rage.pattern, ...(rage.counter !== undefined ? [rage.counter.attack] : [])]) this.attackOf(enemy, id)
+      for (const id of [...rage.patterns.flat(), ...(rage.counter !== undefined ? [rage.counter.attack] : [])]) this.attackOf(enemy, id)
       this.rages.set(enemy, { def: rage, count: 0, raging: false, ownerRaging: false, irate: 0, pendingAttack: false, pendingZero: false, using: false })
     }
     // A summon that comes while its summoner's rage is on joins it (the game's RageMarkInRage on a new Moon Rage unit).
@@ -873,7 +873,9 @@ export class EnemyMechanics {
     const phase = enemies.phaseOf(owner)
     const spd = run.def.spdPct[Math.min(phase, run.def.spdPct.length) - 1] ?? 0
     if (spd !== 0) timeline.modifiers.apply({ id: RAGE_SPD, target: owner, source: owner, spdPct: spd })
-    enemies.setRotation(owner, { opening: [], pattern: run.def.pattern.map((id) => this.attackOf(owner, id)) })
+    // Its phase's rage loop from the start (MR3: Hoolay's phase-1 rage is his own loop again, AIFlag 1; phase 2 the Barrenness loop).
+    const pattern = run.def.patterns[Math.min(phase, run.def.patterns.length) - 1] ?? []
+    enemies.setRotation(owner, { opening: [], pattern: pattern.map((id) => this.attackOf(owner, id)) })
     run.irate = run.def.counter?.start ?? 0
     // Acts at once (the game's SetActionDelay 0; its current action's delay cost 0 when it is the one acting).
     const gauge = timeline.gauge(owner)

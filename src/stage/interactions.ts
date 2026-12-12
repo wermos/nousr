@@ -443,7 +443,8 @@ export interface ClearSummons {
 /**
  * `rage-state` (2026-12-07, framework ledger 74; Hoolay's "Warhead Moon Rage" / "Moonhowl Lupus"): the enemies' attacks are counted while
  * it stands and no rage is on; after the `triggerAttacks`-th, after that action, it enters the rage: it acts at once, its SPD is up by
- * `spdPct` (by its phase; the last entry for later phases), its turns follow `pattern` from the start, its summons on the field (and
+ * `spdPct` (by its phase; the last entry for later phases), its turns follow its phase's `patterns` entry from the start (by phase like
+ * `spdPct`; local fork 2026-12-13, framework job recheck-fixes, MR3: Hoolay's phase-1 rage restarts his own loop), its summons on the field (and
  * those that come during the rage) take `summonsExtraActions` more actions every turn, and a countdown battle event (SPD `countdownSpd`,
  * first turn after a full gauge) ends the rage at its turn; its summon timer's next turn is then SET to `summonTimerAfterCountdown` AV
  * after the countdown's first turn (local fork 2026-12-09, framework ledger 128: the countdown's OnAdd sets the Pack's ActionDelay to its
@@ -457,7 +458,8 @@ export interface RageState {
   kind: 'rage-state'
   triggerAttacks: number
   spdPct: readonly number[]
-  pattern: readonly string[]
+  /** Its turns in the rage by phase (the last entry for later phases), from the start at each rage. */
+  patterns: readonly (readonly string[])[]
   countdownSpd: number
   summonTimerAfterCountdown: number
   summonsExtraActions: number
@@ -941,9 +943,14 @@ export function parseInteractions(
       }
       case 'rage-state': {
         const spdPct = Array.isArray(raw.spd_pct) ? raw.spd_pct.map(num) : []
-        const pattern = Array.isArray(raw.pattern) ? raw.pattern.filter((x): x is string => typeof x === 'string') : []
+        // `pattern`: one list of attack ids for every phase, or a list of them by phase (the last for later phases; MR3, 2026-12-13).
+        const rawPattern: unknown[] = Array.isArray(raw.pattern) ? raw.pattern : []
+        const byPhase = rawPattern.length > 0 && rawPattern.every(Array.isArray)
+        const patterns = (byPhase ? rawPattern as unknown[][] : [rawPattern]).map((p) => p.filter((x): x is string => typeof x === 'string'))
         if (spdPct.length === 0 || spdPct.some((x) => x === undefined || x < 0)) problems.push(`${where}.spd_pct must be a list of numbers, 0 or more (one per phase)`)
-        if (pattern.length === 0) problems.push(`${where}.pattern must list its attacks in the rage`)
+        if (patterns.some((p, i) => p.length === 0 || p.length !== (byPhase ? (rawPattern[i] as unknown[]) : rawPattern).length)) {
+          problems.push(`${where}.pattern must list its attacks in the rage (attack ids, or one list of them per phase)`)
+        }
         let counter: RageState['counter']
         if (raw.counter !== undefined) {
           const c = isRecord(raw.counter) ? raw.counter : {}
@@ -962,13 +969,13 @@ export function parseInteractions(
           if (counter.start > counter.max || counter.atZero.reset > counter.max) problems.push(`${where}.counter: start and at_zero.reset must not be above max`)
         }
         const e: RageState = {
-          kind: 'rage-state', triggerAttacks: need('trigger_attacks', 1), spdPct: spdPct.map((x) => x ?? 0), pattern, countdownSpd: need('countdown_spd'),
+          kind: 'rage-state', triggerAttacks: need('trigger_attacks', 1), spdPct: spdPct.map((x) => x ?? 0), patterns, countdownSpd: need('countdown_spd'),
           summonTimerAfterCountdown: need('summon_timer_after_countdown'), summonsExtraActions: need('summons_extra_actions'), ...(counter !== undefined && { counter }), ...src,
         }
         if (!(e.countdownSpd > 0)) problems.push(`${where}.countdown_spd must be above 0`)
         out.push(e)
         readings.push(`${key}: after the ${e.triggerAttacks}th enemy attack it enters its rage: acts at once, SPD +${e.spdPct.map((x) => `${round(x * 100)}%`).join(' / ')} (by phase), ` +
-          `turns ${e.pattern.join(', ')}; its summons take ${e.summonsExtraActions} extra action(s) a turn; a countdown (SPD ${round(e.countdownSpd)}) ends it ` +
+          `turns ${e.patterns.map((p) => p.join(', ')).join(' / ')}${e.patterns.length > 1 ? ' (by phase)' : ''}; its summons take ${e.summonsExtraActions} extra action(s) a turn; a countdown (SPD ${round(e.countdownSpd)}) ends it ` +
           `and its summon timer's next turn comes ${round(e.summonTimerAfterCountdown)} AV after the countdown's` +
           (counter !== undefined ? `; Irate ${counter.start} -> ${counter.max}: +${counter.perEnemyAttack} per enemy attack (+${counter.perOwnAttack} its own), -${counter.perAllyAttack} per ally attack; ` +
             `at ${counter.max} it uses ${counter.attack} at once; at 0 by an ally it loses ${counter.atZero.toughness} Toughness, is delayed ${round(counter.atZero.delay * 100)}% and Irate is ${counter.atZero.reset}` : ''))

@@ -927,16 +927,23 @@ Rage after the 6th enemy attack of the wave and later uses Lupine Chase.
    -1 per ally action that attacks (one per action), only below the threshold 8. Lupine Chase sets it to 0 and does not count itself.
    Check: the Irate number above Hoolay's bar through one rage. Seen in part (framework recording 2026.12.08 20.04.39, ledger 127): Irate 3 at the rage start, -1 per attacking ally action
    (RMC's Ultimate, each Archer Skill), at 0 "His Toughness has been reduced!" and 4; the +1 per enemy attack half not seen (no enemy attack in the rage).
+   **Hoolay's own half seen (framework recording 2026.12.10 01.38.28.12, 2026-12-13 recheck):** 3 -> 5 after his Fang, 5 -> 7 after
+   his Severed Iron (+2 each = +1 per enemy attack + 1 more for his own), as built. Still open: a wolftrooper attack in the rage (+1 alone).
 9. **Rage timing (MR3).** The rage starts right after the 6th attack, inside the attacker's turn (review EA-5: the controller's insert at
    MonsterChangeState priority comes before the attacker's next OneMore action); Hoolay then acts at once, and if the 6th attack was his
-   first action of a turn, his extra action is already the rage loop (Barrenness) at the rage SPD. Check: J1-type clip, which attack
-   follows Hoolay's 6th. Seen in part (framework recording 2026.12.08 20.04.39, ledger 127): the 6th was his Decimation (his extra action); after the rage animation the HUD still read
+   first action of a turn, his extra action is already the rage loop at the rage SPD. Check: J1-type clip, which attack
+   follows Hoolay's 6th. **Rage loop by phase (settled 2026-12-13, framework job recheck-fixes):** the phase-1 RageStatus's OnStack sets
+   AIFlag 5 only for the tag MonsterType_W2_LycanKing_RLBoss (custom bool 1131341059) or HeiShengBei_PreAddBEModifier (an event's), else
+   AIFlag 1: MoC Hoolay's phase-1 rage restarts his own loop (Fang, Severed Iron, Fang, Decimation); RageStatusPhase2 sets AIFlag 5 (the
+   Barrenness loop). Seen (framework recording 2026.12.10 01.38.28.12, two HP bars = phase 1, Bloodlust 6/6 at his Decimation): his
+   first rage action Broken Blades as Fang (on RMC), then Severed Iron as Claws as his Extra Action, no Barrenness. Built: the rage
+   pattern is per phase (`rage-state` `pattern` by phase). Still open: a phase-2 rage (Barrenness first, by the data). Seen in part (framework recording 2026.12.08 20.04.39, ledger 127): the 6th was his Decimation (his extra action); after the rage animation the HUD still read
    "Enemy's Turn" (he acts at once), but the player inserted RMC's Ultimate (then Mem's 100% insert and Lemme!'s Archer action) and phase 1 died
    before his action, so which skill comes was not seen. The countdown (BattleEvent 20009, `Speed` 105, not scaled: ST3) ends it after one full gauge.
 10. **Wolftroopers in Moon Rage (MR4).** With Hoolay standing they take an extra action every turn (RageStatusEnhance adds OneMorePerTurn);
    their Bleed (Sableclaw Massacre) and heal (Eclipse Gnaw) are not modelled (run warning).
 11. **Break in Moon Rage (MR5).** Hoolay's Weakness Break ends his own rage (SPD, the rage loop, Irate); the wolftroopers keep theirs until
-   the countdown. Barrenness of Earth Gouged (first action of the rage loop) is an AoE of 50% that delays every ally 20%; its effect on
+   the countdown. Barrenness of Earth Gouged (first action of the phase-2 rage loop) is an AoE of 50% that delays every ally 20%; its effect on
    Hoolay's own side is not modelled.
 12. **Rage start while Hoolay is broken or controlled (MR6).** Data (review EA-1, 2026-12-07): at the 6th attack the count goes to 0;
    Hoolay's Skill07 is inserted only if he is not STAT_CTRL / Break / DisableAction, else the level's `BattleEventAbility_Monster_Lycan_RageStart`
