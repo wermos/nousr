@@ -54,8 +54,15 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *
  * Pricing switches, all live: `talentDmgBuff`, `crBuff`, `cdBuff`, `e1DmgBuff`, `e2Buffs`, `e4ResPen`, `e6ResPen`; `enhancedBasic`,
  * `enhancedSkill` false and `coreResonanceStacks` 0 (the multiples are the kit's; a kernel hit is priced per 100%), `coreResonanceCdBuff`
- * false (injected per CR), `gilgameshFuaBuff` false (no Gilgamesh kit). Injected: CRIT DMG 4% per B3 layer, ATK +35% (Technique), the
- * Talent's level difference (K15a), E2's and E4's missing layers. Nothing for teammates.
+ * false (injected per CR), `gilgameshFuaBuff` false (Fribbels gives the Joint ATK's factor on every Ultimate, at Gilgamesh's maximum
+ * Talent level; his kit injects it on the one Ultimate it covers, at his level). Injected: CRIT DMG 4% per B3 layer, ATK +35%
+ * (Technique), the Talent's level difference (K15a), E2's and E4's missing layers. Nothing for teammates.
+ *
+ * With Gilgamesh (1509, `src/kits/gilgamesh.ts`; all the shared logic is in HIS ability config, Saber's has none): her attacks raise his
+ * attack tally; his Joint ATK has her deal her half (600% of her ATK, Wind, no toughness, a Follow-Up ATK priced on her Fribbels UNIQUE
+ * hit 0 with her own conditionals), gives her a fixed 120 energy (overflow goes to her Blessing of the Lake store and the Mana Burst
+ * check runs, through `energyOverflow` / `energyGained`) and the modifier `GILGAMESH_SABER_ULT_MODIFIER`: her next Ultimate's DMG x 200%
+ * (his kit's teammate state; quantity `gilgamesh_ult_factor`).
  *
  * Order inside her actions (config, and readings where it is silent):
  * - Skill: Skill Point, then (B3) the CRIT DMG buff, then the charged test on the energy before the Skill's 30, then (not charged) +3
@@ -83,7 +90,6 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *
  * NOT MODELLED:
  * - The Talent's own "energy +10" (`SkillP01` SPBase): the Talent is never used as an action.
- * - Gilgamesh's Joint ATK hooks (Fribbels' `UNIQUE` hit, `gilgameshFuaBuff`): no Gilgamesh kit.
  * - The Technique's overworld part; its battle part is modelled.
  */
 
@@ -136,6 +142,11 @@ export const SABER_ID = '1014'
 export const TALENT_MODIFIER = 'saber.talent_dmg'
 export const B3_MODIFIER = 'saber.crown_crit_dmg'
 export const TECHNIQUE_MODIFIER = 'saber.technique_atk'
+/**
+ * Gilgamesh's Joint ATK factor on her next Ultimate (`Avatar_Gilgamesh_00_SaberUltraBuff`): put on her by his kit (`src/kits/gilgamesh.ts`),
+ * priced and removed there. Defined here so the two kits do not import each other.
+ */
+export const GILGAMESH_SABER_ULT_MODIFIER = 'gilgamesh.saber_ult_factor'
 
 /** Skill ids in the level table (data/levels/1014.json). */
 const ID = { basic: '101401', skill: '101402', ult: '101403', talent: '101404', enhanced: '101408' }
@@ -375,6 +386,8 @@ export const Saber: Kit = {
         overflow_energy: () => store,
         crown_layers: () => b3Layers,
         talent_dmg: () => modifiers.has(me, TALENT_MODIFIER),
+        /** Gilgamesh's Joint ATK has set her next Ultimate's DMG factor (his kit). */
+        gilgamesh_ult_factor: () => modifiers.has(me, GILGAMESH_SABER_ULT_MODIFIER),
       },
 
       attackerState: () => {
