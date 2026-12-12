@@ -26,6 +26,7 @@ import { decodeSkillSummons } from './summons.mjs'
 import { decodeDamageReduce } from './damage-reduce.mjs'
 import { decodeWarArmor } from './war-armor.mjs'
 import { decodeKillCount } from './kill-count.mjs'
+import { decodeFirstHitCharm } from './first-hit-charm.mjs'
 import { decodePunchline } from './punchline.mjs'
 import { decodeDeathRattle } from './death-rattle.mjs'
 import { battleEventAbilities, killEnergy } from './kill-energy.mjs'
@@ -380,7 +381,8 @@ function profile(monsterId, scale, ctx) {
   const warArmor = decodeWarArmor({ e, skills })
   // "After a certain number of friendly units are defeated, ... increases the DMG taken" (Laughter's End), decoded for any monster (kill-count.mjs).
   const killCount = decodeKillCount({ e, skills })
-  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle, ...reductions, ...warArmor, ...killCount]
+  const charm = decodeFirstHitCharm({ e, skills })
+  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle, ...reductions, ...warArmor, ...killCount, ...charm]
   const idx = abilityIndex()
   const unresolved = e.template.JsonConfig ? configAbilityNames(readConfig(e.template.JsonConfig)).filter((n) => !idx.abilities.has(n) && !isCameraAbility(n)) : []
   const nonWeak = Object.entries(e.res).filter(([el]) => !e.weaknesses.includes(el)).map(([, r]) => r)

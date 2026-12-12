@@ -126,6 +126,17 @@
  *   `maxLayers`) of DMG taken +`perLayer` per layer, for `turns` of that enemy's own turns (a new layer renews them: Stacking
  *   Replace); with `repeats` the count starts again from 0, and defeats past `count` before the insert runs are lost. Enemies that
  *   appear later do not get it. IN-GAME CHECK LE1-LE4, docs/in-game-checks.md "PF 2028 Node 3 passives".
+ *
+ * First-hit charm (local fork, 2026-12-13; the Autonomous Wand's "Magic of Smiles" / "Happiness Charm", decoded for any monster by
+ * tools/gamedata/stages/first-hit-charm.mjs; framework recording PF 2028 Node 3 Elation 2026-12-13):
+ * - `first-hit-charm`: the end of the first ally attack that hits it (chance >= 0.5, kernel-priced, not a DoT; the War Armor hit) while
+ *   it is not Weakness Broken, Frozen or blocked (`unless`) gives the team `punchline` Punchline and inserts its charm after the action;
+ *   the insert is aborted if it is then Weakness Broken, Frozen or blocked (with `retriesOnAbort` the next attack sets it off again,
+ *   with its Punchline again). The charm runs ONE of `effects` by its chance (RandomUnique): `atk-up` (its own ATK +value, for the rest
+ *   of the battle), `advance-enemies` (every enemy on the field, itself too, advanced by value of a gauge), `stun-teammates` (every other
+ *   enemy on the field delayed by `delay` of a gauge and its next `turns` turn(s) pass without an action). The expected-value run
+ *   applies every effect at its chance, a skipped turn as one more full gauge of delay; the Monte Carlo option draws the effect.
+ *   IN-GAME CHECK WC1-WC4, docs/in-game-checks.md "PF 2028 Node 3 passives".
  */
 
 import type { Element } from '../scenario/types'
@@ -502,6 +513,23 @@ export interface KillCountVulnerability {
   source?: string
 }
 
+/** One effect of a `first-hit-charm` (see the header): `chance` is its share of the random pick. */
+export type CharmEffect =
+  | { effect: 'atk-up', chance: number, value: number }
+  | { effect: 'advance-enemies', chance: number, value: number }
+  | { effect: 'stun-teammates', chance: number, delay: number, turns: number }
+
+/** First-hit charm ("Magic of Smiles"; see the header). */
+export interface FirstHitCharm {
+  kind: 'first-hit-charm'
+  punchline: number
+  /** The game's behaviour flags that keep it from being set off and abort its insert (read for the reading line; the engine checks them). */
+  unless: string[]
+  retriesOnAbort: boolean
+  effects: CharmEffect[]
+  source?: string
+}
+
 /** War Armor ("Polis Protector"; see the header). */
 export interface WarArmor {
   kind: 'war-armor'
@@ -523,7 +551,7 @@ export interface WarArmor {
 
 export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | KillCountVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
-  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor
+  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm
 
 /** The game behaviour flags a `war-armor` refill may name that the engine checks (Weakness Broken, crowd control, a disabled action). */
 export const WAR_ARMOR_REFILL_FLAGS: readonly string[] = ['Break', 'STAT_CTRL', 'DisableAction']
@@ -1053,6 +1081,41 @@ export function parseInteractions(
           `hits it; the attack that takes the last one: its attacker regenerates ${round(e.energyRatio * 100)}% of Max Energy${e.energyScaled ? ' (x (1 + ERR))' : ''}, ` +
           `it is delayed ${round(e.destroyDelay * 100)}% and takes ${round(e.destroyDamage * 100)}% of its Max HP as ${e.element} DMG; with no layer, ` +
           `${round(e.afterDamage * 100)}% per attack; full again at the end of its own turn (not if ${unless.join(' / ') || 'nothing'})`)
+        break
+      }
+      case 'first-hit-charm': {
+        const unless = Array.isArray(raw.unless) ? raw.unless.filter((x): x is string => typeof x === 'string') : []
+        // The engine checks the same three as for War Armor (Weakness Broken, Frozen / crowd control, a disabled action).
+        for (const f of unless) if (!WAR_ARMOR_REFILL_FLAGS.includes(f)) problems.push(`${where}.unless: the engine does not check "${f}"`)
+        const effects: CharmEffect[] = []
+        const list = Array.isArray(raw.effects) ? raw.effects : []
+        if (list.length === 0) problems.push(`${where}.effects must be a non-empty list`)
+        list.forEach((x, j) => {
+          const at = `${where}.effects[${j}]`
+          const val = (r: Record<string, unknown>, f: string, min = 0): number => {
+            const n = num(r[f])
+            if (n === undefined || n < min) problems.push(`${at}.${f} must be a number, ${min} or more`)
+            return n ?? 0
+          }
+          if (!isRecord(x)) { problems.push(`${at} must be an object`); return }
+          const chance = val(x, 'chance')
+          if (x.effect === 'atk-up') effects.push({ effect: 'atk-up', chance, value: val(x, 'value') })
+          else if (x.effect === 'advance-enemies') effects.push({ effect: 'advance-enemies', chance, value: val(x, 'value') })
+          else if (x.effect === 'stun-teammates') {
+            const turns = val(x, 'turns', 1)
+            if (!Number.isInteger(turns)) problems.push(`${at}.turns must be a whole number`)
+            effects.push({ effect: 'stun-teammates', chance, delay: val(x, 'delay'), turns })
+          } else problems.push(`${at}.effect must be atk-up, advance-enemies or stun-teammates`)
+        })
+        if (effects.reduce((t, x) => t + x.chance, 0) > 1 + 1e-9) problems.push(`${where}.effects: the chances sum above 1`)
+        const e: FirstHitCharm = { kind: 'first-hit-charm', punchline: need('punchline'), unless, retriesOnAbort: raw.retries_on_abort === true, effects, ...src }
+        out.push(e)
+        const said = effects.map((x) => `${round(x.chance * 100)}%: ` + (x.effect === 'atk-up' ? `its ATK +${round(x.value * 100)}%`
+          : x.effect === 'advance-enemies' ? `every enemy advanced ${round(x.value * 100)}%`
+          : `the other enemies delayed ${round(x.delay * 100)}% and stunned for ${x.turns} turn(s)`))
+        readings.push(`${key}: the first ally attack that hits it (not if ${unless.join(' / ') || 'nothing'}) gives the team ${e.punchline} Punchline and, after ` +
+          `the action, one random effect (${said.join('; ')})${e.retriesOnAbort ? '; an aborted charm waits for the next attack' : ''}; priced at the chances ` +
+          '(a stunned turn as one more full gauge of delay), drawn in the Monte Carlo option')
         break
       }
       default:

@@ -195,6 +195,37 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "first-hit-charm",
+          "punchline": 3,
+          "unless": [
+            "Break",
+            "DisableAction",
+            "STAT_CTRL"
+          ],
+          "retries_on_abort": true,
+          "effects": [
+            {
+              "effect": "atk-up",
+              "chance": 0.33,
+              "value": 0.5
+            },
+            {
+              "effect": "advance-enemies",
+              "chance": 0.33,
+              "value": 0.5
+            },
+            {
+              "effect": "stun-teammates",
+              "chance": 0.34,
+              "delay": 0.25,
+              "turns": 1
+            }
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W3_TV_03_Ability.json: Monster_W3_TV_03_PassiveSkillInitiate AddModifier MMonster_W3_TV_03_PowerUnlockListener OnAfterBeingAttacked: MDF_isChange Equal 0, not Break / DisableAction / STAT_CTRL: MDF_isChange = 1, Punchline (Punchline = SkillP01[0]), TurnInsertAbility Monster_W3_TV_03_Skill02_Phase01 (abort on Break / DisableAction / STAT_CTRL, MDF_isChange back to 0); Monster_W3_TV_03_Skill02_Phase02 removes MMonster_W3_TV_03_PowerUnlockListener, RandomConfig RandomUnique: odds 1 = Skill02[3]: AddModifier Caster MCommon_AttackRatioUp (ATK = Skill02[0]; read by name); odds 2 = Skill02[4]: Retarget AllDarkTeam ModifyActionDelay (delay = 0 - Skill02[1]); odds 3 = Skill02[5]: AddModifier AllTeammate MMonster_W3_TV_03_Shake (STAT_CTRL DisableAction STAT_CTRL_Shake IdleStun STAT_Stun_Effect; LifeTime 1; OnCreate ModifyActionDelay MDF_ActionDelayRatio = Skill02[2]) (tools/gamedata/stages/first-hit-charm.mjs)"
+        }
+      ],
       "pattern": [
         "skill01"
       ],

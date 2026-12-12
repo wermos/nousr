@@ -1121,3 +1121,22 @@ Readings to check (PF 2028 Node 2 recording 2026-12-12 shows four "destroyed the
    Grin", PassiveSkill01[3..4] = 0.1 / 10 presumably its values) is a note and not run (Wicked Grin itself is not built). Check: an
    AoE kill of 7+ enemies, then count to the next insert (6 more, or fewer); and whether the Archlotus' Wicked Grin icon goes at the
    insert.
+6. **WC1, Autonomous Wand "Magic of Smiles": what sets it off.** Decoded (`first-hit-charm`: MMonster_W3_TV_03_PowerUnlockListener
+   OnAfterBeingAttacked while MDF_isChange is 0 and it has no STAT_CTRL / Break / DisableAction: Punchline SkillP01[0] = 3 and the
+   Happiness Charm insert). Built as: the end of the first ally attack that hits it (the War Armor hit: a kernel-priced, non-DoT
+   `Battle.attack` at chance >= 0.5), not if that attack broke or froze it; the +3 at the attack's end, the charm after the action.
+   Check: the Punchline counter at the Wand's first hit (+3, plus anything else that hit gives) and at a second hit (nothing).
+7. **WC2, an aborted charm.** Decoded: the insert aborts on STAT_CTRL / Break / DisableAction and OnInsertAbilityAbort sets
+   MDF_isChange back to 0, so the next hit gives +3 Punchline again and a new insert. Check: break the Wand with the same action
+   that first hits it after another unit's hit (or a follow-up that breaks it before the insert), then hit it again.
+8. **WC3, the three effects.** Decoded: one of three (RandomUnique, odds Skill02[3..5] = 0.33 / 0.33 / 0.34): its own ATK +50%
+   (MCommon_AttackRatioUp, Skill02[0]; the common modifier is not in the fetched files, so read by its name: ATK, no LifeTime, for
+   the rest of the battle); every enemy (AllDarkTeam, the Wand too) advanced 50% (Skill02[1]); "Strong Reverberation"
+   (MMonster_W3_TV_03_Shake: STAT_CTRL, DisableAction; LifeTime 1) on AllTeammate, read as the OTHER enemies, each delayed 25%
+   (Skill02[2]) with its next turn passing without an action, no Effect RES roll (Chance 1). Check (clip 0:36-0:39, 1:12): which
+   units show the Strong Reverberation icon (the Wand itself or not), the action bar after the advance, the Wand's damage after the
+   ATK effect.
+9. **WC4, pricing (not a game reading).** The expected-value run applies all three at their chances: ATK x (1 + 0.165), every enemy
+   advanced 16.5%, the others delayed 0.34 x (25% + one full gauge for the skipped turn) = 42.5%. A skipped turn and a full gauge of
+   delay move the next action alike, but turn-counted effects tick at a skipped turn and not at a delay. The Monte Carlo option draws
+   one effect and skips the turn.
