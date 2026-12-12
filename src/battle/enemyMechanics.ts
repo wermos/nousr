@@ -4,7 +4,7 @@ import type { InjectedBuff } from '../kernel/types'
 import type { Element } from '../scenario/types'
 import type {
   AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, DeathPunchline, DmgTakenReduction, EnemyCountAura, EnemyInteraction, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
-  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WarArmor, KillCountVulnerability, FirstHitCharm, CharmEffect,
+  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WarArmor, KillCountVulnerability, FirstHitCharm, CharmEffect, KillerBuff,
   WeaknessCountDmg, WeaknessFromSummons,
 } from '../stage/interactions'
 import { DMG_TAKEN_ATTACK_TYPES } from '../stage/interactions'
@@ -119,7 +119,10 @@ interface ChargeRun {
  *   non-DoT DMG to it with a chance of at least one half (the stack counter's cut); it counts once per game attack (the tally's
  *   `tallyAttack` points: the next action / Elation Skill / turn / enemy action start, the action's settle, a standalone attack's end),
  *   so the layer and its effects come after the attack (OnAfterBeingAttacked) and before the Ultimate window after the action. The
- *   attacker credited (who regenerates Energy) is the one of the first such call in that attack. Its self-damage has no killer (the
+ *   attacker credited (who regenerates Energy) is the one of the first such call in that attack. A holder that attack took to 0 HP
+ *   (in limbo until the settle) still counts it: its last layer still gives the attacker the Energy (the controller is
+ *   KeepOnDeathrattle and its ModifySPNew is not gated by ByTargetAliveState; only the floating text is), with no delay or self-hit
+ *   (WA-D). Its self-damage has no killer (the
  *   game's attacker is the enemy itself): no kill Energy, not an ally's DMG. Pure Fiction's Concordant Truce (DMG a mode deals straight
  *   to HP, not an ally attack) neither takes a layer nor gets the reduction. IN-GAME CHECK WA-T1 / WA-T2 (Truce), WA-H (what
  *   counts as a hit), WA-K (no killer), WA-R (refill), docs/in-game-checks.md "War Armor".
@@ -829,23 +832,29 @@ export class EnemyMechanics {
     const { enemies, party, timeline } = this.battle
     for (const [enemy, attacker] of hits) {
       const run = this.armorRun(enemy)
-      if (run === undefined || !enemies.has(enemy)) continue
+      // A holder the attack took to 0 HP (in limbo until the settle) still counts it: the controller keeps through the deathrattle
+      // (BehaviorFlag KeepOnDeathrattle) and its Energy for the attacker is not gated by the holder being alive (WA-D).
+      const standing = enemies.has(enemy)
+      if (run === undefined || !(standing || enemies.inLimbo(enemy))) continue
       if (run.layers > 1) {
         run.layers -= 1
         continue
       }
       if (run.layers === 1) {
         // Data order (MMonster_Heaven_StoneShieldController OnAfterBeingAttacked, Layer 1): ModifySPNew on the attacker, ModifyActionDelay,
-        // the layer to 0, then DamageByAttackProperty on itself (so its hit is not reduced by the armor).
+        // the layer to 0, then DamageByAttackProperty on itself (so its hit is not reduced by the armor). Only the floating text and the
+        // effect check ByTargetAliveState; the Energy does not. A holder at 0 HP has no delay or self-hit that could matter.
         run.layers = 0
         if (party.has(attacker) && !party.get(attacker).downed) {
           party.gainEnergy(attacker, run.def.energyRatio * party.get(attacker).maxEnergy, { fixed: !run.def.energyScaled })
         }
-        if (run.def.destroyDelay > 0 && timeline.has(enemy) && !timeline.isSuspended(enemy)) timeline.delay(enemy, run.def.destroyDelay)
         this.warArmorDestroyed.push({ enemy, by: attacker, at: timeline.now })
+        if (!standing) continue
+        if (run.def.destroyDelay > 0 && timeline.has(enemy) && !timeline.isSuspended(enemy)) timeline.delay(enemy, run.def.destroyDelay)
         this.armorSelfHit(enemy, run.def, run.def.destroyDamage)
         continue
       }
+      if (!standing) continue
       this.armorSelfHit(enemy, run.def, run.def.afterDamage)
     }
   }
@@ -1736,8 +1745,10 @@ export class EnemyMechanics {
   /** Per enemy with a `death-punchline`: the DMG the action in progress (its serial; a blast: its own key) dealt to it so far. */
   private readonly actionDamage = new Map<UnitId, { serial: number | string, total: number }>()
   /** Timed buffs and debuffs these mechanics keep as modifiers (killer buffs, death-blast DEF reduction): modifier id -> value. */
-  private readonly timedBuffs = new Map<string, { stat: 'ELATION' | 'DEF_PEN', value: number, label: string }>()
+  private readonly timedBuffs = new Map<string, { stat: 'ELATION' | 'DEF_PEN' | 'DMG_PERCENT', value: number, label: string }>()
   private deathSerial = 0
+  /** Every `killer-buff` given: by which enemy, to whom, when (for reports and tests). */
+  readonly killerBuffs: { enemy: UnitId, killer: UnitId, at: number }[] = []
 
   /** DMG on an enemy that has a `death-punchline`, summed per action (the killing attack's DMG for its rating). */
   private noteActionDamage(enemy: UnitId, damage: number, serial: number | string): void {
@@ -1771,6 +1782,20 @@ export class EnemyMechanics {
       this.timedBuffs.set(id, { stat: 'DEF_PEN', value: d.value * chance, label: 'Death blast DEF reduction' })
       timeline.modifiers.apply({ id, target: other, source: enemy, debuff: true, duration: { turns: d.turns, tick: 'turnEnd' } })
     }
+  }
+
+  /**
+   * `KillerBuff` (OnBeforeDying, killer on the player's team): SPD +spdPct and DMG dealt +dmg on the killer for `turns` of its own
+   * turns; one modifier per game buff modifier (else per enemy kind) and killer, so another kill replaces it (Stacking Replace).
+   */
+  private killerBuff(enemy: UnitId, def: KillerBuff, killer: UnitId): void {
+    const { enemies, party, timeline } = this.battle
+    if (!party.has(killer) || party.get(killer).downed) return
+    const name = enemies.specOf(enemy).name
+    const id = `killer-buff:${def.modifier ?? name}:${killer}`
+    if (def.dmg > 0) this.timedBuffs.set(id, { stat: 'DMG_PERCENT', value: def.dmg, label: `${name} killer buff (DMG dealt)` })
+    timeline.modifiers.apply({ id, target: killer, source: enemy, ...(def.spdPct !== 0 && { spdPct: def.spdPct }), duration: { turns: def.turns, tick: 'turnEnd' } })
+    this.killerBuffs.push({ enemy, killer, at: timeline.now })
   }
 
   /** `DeathPunchline`: the team's Punchline by the killing action's DMG / Max HP, and the tier's buff for the killer. */
@@ -1808,6 +1833,7 @@ export class EnemyMechanics {
     if (!forced) {
       for (const def of this.of<DeathBlast>(enemy, 'death-blast')) this.deathBlast(enemy, def, wasMarked)
       for (const def of this.of<DeathPunchline>(enemy, 'death-punchline')) this.deathPunchline(enemy, def, killer)
+      if (killer !== undefined) for (const def of this.of<KillerBuff>(enemy, 'killer-buff')) this.killerBuff(enemy, def, killer)
     }
     this.actionDamage.delete(enemy)
     // Count protection ends the first time fewer stand than it needs.

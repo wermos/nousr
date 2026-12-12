@@ -382,7 +382,8 @@
       },
       "mechanics": [
         "crowd-control:reverberation",
-        "conditional:skill04-on-strong-reverberation"
+        "conditional:skill04-on-strong-reverberation",
+        "passive-not-decoded:Soul Warrant (SkillP01)"
       ],
       "passives": [
         {

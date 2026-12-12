@@ -204,7 +204,8 @@
       },
       "mechanics": [
         "charge-cancel:aha-instant",
-        "buff-allies:spd"
+        "buff-allies:spd",
+        "passive-not-decoded:Music Madness (PassiveSkill01)"
       ],
       "passives": [
         {
@@ -901,7 +902,9 @@
         "notes": "AISkillSequence [203201001]: Massacre (blast) every turn.",
         "source": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
-      "mechanics": [],
+      "mechanics": [
+        "passive-not-decoded:Lupine Maw (Skill02)"
+      ],
       "passives": [
         {
           "skill_id": 203201002,
@@ -1011,7 +1014,9 @@
         "notes": "AISkillSequence [203202001]: Gnaw every turn.",
         "source": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
-      "mechanics": [],
+      "mechanics": [
+        "passive-not-decoded:Lupine Maw (Skill02)"
+      ],
       "passives": [
         {
           "skill_id": 203202002,

@@ -799,7 +799,8 @@
       ],
       "mechanics": [
         "summon:frenzied-beasts-seed-germ-503201002",
-        "boss-phases:2"
+        "boss-phases:2",
+        "passive-not-decoded:Blood-Brain Barrier (PassiveSkill04)"
       ],
       "passives": [
         {

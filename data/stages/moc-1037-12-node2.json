@@ -512,7 +512,9 @@
         "notes": "Config/ConfigAI/Monster_W5_Eater_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill04 (else Skill02 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & ByContainBehaviorFlag(Flags=[\"Taunt\"]) & ByTargetListAny(TargetType=TauntOrAggroEnemy.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill04 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & ByContainBehaviorFlag(Flags=[\"Taunt\"]) & NOT ByTargetListAny(TargetType=TauntOrAggroEnemy.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill02 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & NOT ByContainBehaviorFlag(Flags=[\"Taunt\"]) & ByTargetListAny(TargetType=AllLightTeam.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill04 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & NOT ByContainBehaviorFlag(Flags=[\"Taunt\"]) & NOT ByTargetListAny(TargetType=AllLightTeam.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true))). Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W5_Eater_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W5_Eater_00_AI.json"
       },
-      "mechanics": [],
+      "mechanics": [
+        "passive-not-decoded:Sacred Regurgitation (PassiveSkill01)"
+      ],
       "passives": [
         {
           "skill_id": 502302003,
@@ -1084,7 +1086,9 @@
         "notes": "Config/ConfigAI/Monster_W4_Nikadory_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs); phase 1 shown as the pattern, every phase in phases[]: walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill12 | AIFlag=2: Skill13 | AIFlag=3: Skill14 | AIFlag=4: first?skill12!:skill05 | AIFlag=5: Skill06 | AIFlag=6: Skill11. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Nikadory_00_Config_WithHearse.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W4_Nikadory_00_AI.json"
       },
-      "mechanics": [],
+      "mechanics": [
+        "passive-not-decoded:Valorous Death Before Glorious Return (PassiveSkill02)"
+      ],
       "passives": [
         {
           "skill_id": 401401211,
@@ -1195,7 +1199,10 @@
         "notes": "AISkillSequence [401206001] (Monster_Common_SequenceThree_AI uses these in order, repeating). Pattern entries without a matching active skill were dropped: skill01.",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [],
+      "mechanics": [
+        "passive-not-decoded:Tyrant of the Vanquished (Skill01)",
+        "passive-not-decoded:Bearing All Wounds (PassiveSkill01)"
+      ],
       "passives": [
         {
           "skill_id": 401206001,

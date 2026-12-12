@@ -604,7 +604,9 @@
         "notes": "AISkillSequence [501203001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [],
+      "mechanics": [
+        "passive-not-decoded:Curse of Knowledge (SkillP01)"
+      ],
       "passives": [
         {
           "skill_id": 501203002,
@@ -1385,7 +1387,9 @@
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
       "mechanics": [
-        "voracity-corrosion-3"
+        "voracity-corrosion-3",
+        "passive-not-decoded:Curtain Call (PassiveSkill01)",
+        "passive-not-decoded:Comedian Ensemble (Skill01Multi)"
       ],
       "passives": [
         {

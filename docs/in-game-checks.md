@@ -1125,6 +1125,26 @@ Readings to check (PF 2028 Node 2 recording 2026-12-12 shows four "destroyed the
    `CanTriggerLastKill` reads as the game's last-kill flag, not an ally kill). Check: a Philosopher defeated by the destroy hit, the
    destroyer's Energy.
 5. **WA-R: the refill only after a turn it acted in, not Weakness Broken / Frozen / blocked.** Check: the layer count after its turn.
+6. **WA-D: an attack that takes the last layer AND kills the holder still gives the attacker the Energy.** Data: the controller is
+   `KeepOnDeathrattle`, and in its `OnAfterBeingAttacked` Layer-1 branch `ModifySPNew` (the Energy) comes before and outside the
+   `ByTargetAliveState` check; that check only picks how the "Energy Regenerated" text is shown (both branches show it). Built so
+   (with no delay or self-hit on a holder at 0 HP); a kill with 2+ layers left gives no War Armor Energy. Supported by the PF 2028
+   Node 2 clip: an "Energy Regenerated" popup at 0:42 during The Herta's Enhanced Skill, which killed 5 (Points +2,000), and her
+   ring full at ~1:07.7 (the sim, with WA-D, fills it at Tribbie's Basic at 109.0; without it, at 144.8). Check: the destroyer's
+   Energy ring before and after an attack that kills a 1-layer Philosopher (+6% of its Max Energy, plus the kill Energy).
+
+## PF 2028 Node 2 passives (local fork, 2026-12-13; framework recording PF 2028 Node 2, ledger 164)
+
+1. **LF1, Furiae Philosopher "Living Eternal Flame": the killer's 2 turns.** Decoded (`killer-buff`: Monster_W4_Scholar_00_PassiveSkill02
+   adds MModifier_Monster_W4_Scholar_00_BookKillerListener; OnBeforeDying, killer on TeamLight: AddModifier BookKiller, SPD
+   (SpeedAddedRatio) +30% and DMG dealt (AllDamageTypeAddedRatio) +30%, LifeTime 2, Stacking Replace). Built as counted at the
+   killer's turn ends, the turn it was applied in NOT counted (the same rule as the Furbo Journalist's killer buff). Check: the buff
+   icon's turn count on a character that kills a Philosopher on its own turn, and on one that kills it with an Ultimate between turns.
+2. **LF2, who counts as the killer.** Built as the character whose hit took it to 0 HP; a memosprite's kill gives the buff to its
+   owner (the data's ParamEntity would be the memosprite itself); a Philosopher killed by its own War Armor hit (no ally killer) or
+   by Pure Fiction's Concordant Truce gives nothing. Check: a Truce kill of a Philosopher, and the action bar after it.
+3. **LF3, another kill.** Built as Replace: a second Philosopher's kill renews the 2 turns, SPD and DMG not stacked. Check: the SPD
+   shown after two kills by the same character.
 
 ## PF 2028 Node 3 passives (local fork, 2026-12-13; framework recording PF 2028 Node 3 Elation 2026-12-13)
 

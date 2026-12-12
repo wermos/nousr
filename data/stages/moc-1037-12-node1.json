@@ -204,7 +204,8 @@
       },
       "mechanics": [
         "charge-cancel:aha-instant",
-        "buff-allies:spd"
+        "buff-allies:spd",
+        "passive-not-decoded:Music Madness (PassiveSkill01)"
       ],
       "passives": [
         {
@@ -468,7 +469,9 @@
         "notes": "AISkillSequence [403205001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [],
+      "mechanics": [
+        "passive-not-decoded:Fated End (SkillP01)"
+      ],
       "passives": [
         {
           "skill_id": 403205002,
@@ -703,7 +706,10 @@
         "juvenile-sting-8022012"
       ],
       "mechanics": [
-        "summon:juvenile-sting-8022012"
+        "summon:juvenile-sting-8022012",
+        "passive-not-decoded:Whirling Carapace (PassiveSkill01)",
+        "passive-not-decoded:Symbiosis, Swarm, Gnaw (PassiveSkill02)",
+        "passive-not-decoded:Universal Blight, Howl of the Life Eater (PassiveSkill03)"
       ],
       "passives": [
         {
