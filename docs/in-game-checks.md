@@ -1099,3 +1099,10 @@ Readings to check (PF 2028 Node 2 recording 2026-12-12 shows four "destroyed the
    `CanTriggerLastKill` reads as the game's last-kill flag, not an ally kill). Check: a Philosopher defeated by the destroy hit, the
    destroyer's Energy.
 5. **WA-R: the refill only after a turn it acted in, not Weakness Broken / Frozen / blocked.** Check: the layer count after its turn.
+
+## PF 2028 Node 3 passives (local fork, 2026-12-13; framework recording PF 2028 Node 3 Elation 2026-12-13)
+
+1. **FM1, Illwish Lotus "Fatal Mockery": +5 Punchline per Lotus defeated by damage.** Decoded (`death-punchline`, one tier:
+   Monster_W5_RipperPart_00_Deathrattle_Phase01, Punchline PassiveSkill01[0] = 5); the Battle Over tip confirms Punchline, not the
+   amount. Check: the Punchline counter right before and after a Lotus dies to a hit that kills nothing else (+5 plus Concordant
+   Truce's +1 per kill when it applies).
