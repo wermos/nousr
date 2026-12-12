@@ -12,6 +12,13 @@ import { datamineFile } from '../lib.mjs'
 
 const P = (key, index) => ({ param: [key, index] })
 
+// Hoolay's rage status by phase (Monster_W2_LycanKing_00_RageListener OnModifierAdd RageMarkV2): phase 1 without
+// MainStoryPhase2Mark (story only) and without the tag MonsterType_W2_LycanKing_Phase01 -> RageStatus, else RageStatusPhase2.
+// Its loop: the AI walked from the AIFlag the status's OnStack sets for this monster (HeiShengBei_PreAddBEModifier comes only from
+// Activity_FateBoss_Ability, an event, so it is absent on a stage).
+const hoolayRageWalk = (status) => ({ aiWalkFrom: { modifierSets: [LYCANKING, status, 'OnStack', 'AIFlag', ['HeiShengBei_PreAddBEModifier']] } })
+const HOOLAY_PHASE01_TAG = { tag: 'MonsterType_W2_LycanKing_Phase01' }
+
 /** The game's 32-bit string hash (framework/endgame/data-report.md "Enemy mechanics"): names behind DynamicHashes. */
 export function gameHash(s) {
   let h1 = 5381
@@ -140,8 +147,14 @@ export const INTERACTIONS = {
     {
       kind: 'rage-state',
       trigger_attacks: P('SkillP01', 2),
-      spd_pct: [P('SkillP01', 0), P('SkillP01', 3)],
-      pattern: { aiWalkFrom: 5 },
+      // By phase (the last for later phases): RageStatus (SkillP01[0]) in phase 1, RageStatusPhase2 (SkillP01[3]) after (HOOLAY_PHASE01_TAG).
+      spd_pct: [{ if: HOOLAY_PHASE01_TAG, then: P('SkillP01', 3), else: P('SkillP01', 0) }, P('SkillP01', 3)],
+      // Local fork 2026-12-13 (framework job recheck-fixes, MR3; recording 2026.12.10 01.38.28.12): RageStatus OnStack sets AIFlag 5
+      // only for the tag MonsterType_W2_LycanKing_RLBoss (custom bool 1131341059) or HeiShengBei_PreAddBEModifier, else AIFlag 1, so
+      // MoC Hoolay's phase-1 rage restarts his own loop (skill01 Fang, skill02, skill01, skill03: seen, Fang then Severed Iron);
+      // RageStatusPhase2 OnStack sets AIFlag 5 always (skill04 Barrenness, skill02, skill01, skill02, skill01, skill03).
+      pattern: [{ if: HOOLAY_PHASE01_TAG, then: hoolayRageWalk('MMonster_W2_LycanKing_00_RageStatusPhase2'), else: hoolayRageWalk('MMonster_W2_LycanKing_00_RageStatus') },
+        hoolayRageWalk('MMonster_W2_LycanKing_00_RageStatusPhase2')],
       countdown_spd: { battleEventSpeed: 20009 },
       summon_timer_after_countdown: { afterCountdown: [LYCAN, 'BattleEventAbility_Monster_Lycan_Rage'] },
       summons_extra_actions: 1,
@@ -155,8 +168,9 @@ export const INTERACTIONS = {
         `right after that attack) the rank-4 Moon Rage unit if not STAT_CTRL / Break / DisableAction inserts ${LYCANKING} Skill07, else (no rank-3 unit) the level ` +
         `inserts BattleEventAbility_Monster_Lycan_RageStart on the attacker or a random Moon Rage unit; both: RageMarkV2 on every Moon Rage unit (no Break ` +
         `filter), CreateBattleEvent 20009, level RageStatus; Hoolay's RageListener OnModifierAdd RageMarkV2 (no Break check): SetActionDelay 0 ` +
-        `(+ ModifyCurrentSkillDelayCost 0), MMonster_W2_LycanKing_00_RageStatus (SpeedAddedRatio SkillP01[0], phase 2 RageStatusPhase2 SkillP01[3]; AIFlag 5 = the AI's ` +
-        `5-10 loop), BloodRage (Irate: OnStack SkillP02[1]; OnAfterAttack +1 and OnListenAfterAttack TeamDark +1, TeamLight -1 below the max; at ` +
+        `(+ ModifyCurrentSkillDelayCost 0), MMonster_W2_LycanKing_00_RageStatus (SpeedAddedRatio SkillP01[0]; OnStack AIFlag 5 only with the tag MonsterType_W2_LycanKing_RLBoss or ` +
+        `HeiShengBei_PreAddBEModifier, else AIFlag 1 = its own loop from the start), phase 2 (or the tag MonsterType_W2_LycanKing_Phase01) ` +
+        `RageStatusPhase2 (SkillP01[3]; OnStack AIFlag 5 = the AI's 5-10 loop), BloodRage (Irate: OnStack SkillP02[1]; OnAfterAttack +1 and OnListenAfterAttack TeamDark +1, TeamLight -1 below the max; at ` +
         `WolfBoss_BloodRageMaxCount = SkillP02[0] TurnInsertAbility Skill05 at its aggro target if not STAT_CTRL / Break / DisableAction (AbortBehaviorFlags the same; else the count stays at the max and the next enemy attack asks again), which sets the count 0; from above 0 to 0: insert StanceDamage = ` +
         `ModifyActionDelay SkillP02[4], DamageStance SkillP02[2] forced, count SkillP02[3]); BattleEvent 20009 (Speed, not HardLevel scaled: battleEventSpd) BattleEventAbility_Monster_Lycan_Rage: OnAdd ` +
         `SetActionDelay 1 (first turn after a full gauge), then per rank-4 unit (Hoolay, LittleBoss) without custom bool 1131341059 (= the game's string hash of the tag ` +
@@ -493,8 +507,10 @@ export const INTERACTIONS = {
  */
 export function resolveInteractions({
   templateId, skills, summons, summonIds, customValues, weaknessesOf, ratios, traits, summonerSkills, configCustomValues, aiWalk, damageTypes,
-  table = INTERACTIONS[templateId], configDynamic, skillOfAbility,
+  table = INTERACTIONS[templateId], configDynamic, skillOfAbility, tags,
 }) {
+  /** Whether the monster holds a MonsterConfig CustomValueTag (ByCheckCustomValueBool keys are the tags' game hashes). */
+  const tagHashes = new Set((tags ?? []).map(gameHash))
   /** The skill key (lower case) whose abilities (character config SkillAbilityList) include `ability`. */
   const skillOf = (ability, what) => {
     const k = skillOfAbility?.(ability)
@@ -535,6 +551,7 @@ export function resolveInteractions({
       const [k, want] = c.customValue
       return (customValues?.[k] ?? configCustomValues?.[k] ?? 0) === want
     }
+    if (typeof c?.tag === 'string') return tagHashes.has(gameHash(c.tag))
     problems.push(`${what}: unknown condition ${JSON.stringify(c)}`)
     return false
   }
@@ -659,6 +676,39 @@ export function resolveInteractions({
       const n = fixedNum(t?.Value)
       if (typeof n !== 'number') problems.push(`${what}: ${ability} sets no fixed ${key}`)
       return n
+    }
+    if (x?.modifierSets) {
+      // The fixed value a modifier's callback (`event`) leaves in the dynamic value `key` for THIS monster: its SetDynamicValue tasks in
+      // order, the last one wins, with PredicateTaskList branches evaluated (local fork 2026-12-13, framework job recheck-fixes, MR3):
+      // ByCheckCustomValueBool = the monster holds the MonsterConfig CustomValueTag of that hash; ByIsContainModifier = false for a
+      // modifier listed in `absent` (one the stage never gives it); ByAnd / ByAny; Inverse. Any other predicate is a problem (D2).
+      const [file, modifier, event, key, absent = []] = x.modifierSets
+      const cb = findModifier(file, modifier)?._CallbackList?.find((c) => c.Event === event)
+      if (cb === undefined) { problems.push(`${what}: ${modifier} has no ${event} callback`); return undefined }
+      const pred = (p) => {
+        const type = p?.$type?.split('.').pop()
+        let r
+        if (type === 'ByCheckCustomValueBool') r = tagHashes.has(p.Key?.Hash)
+        else if (type === 'ByIsContainModifier' && absent.includes(p.ModifierName?.Value)) r = false
+        else if (type === 'ByAnd') r = (p.PredicateList ?? []).every(pred)
+        else if (type === 'ByAny') r = (p.PredicateList ?? []).some(pred)
+        else { problems.push(`${what}: ${modifier} ${event}: predicate ${type} ${JSON.stringify(p?.ModifierName ?? p?.Key ?? '')} not decoded`); r = false }
+        return p.Inverse === true ? !r : r
+      }
+      let out
+      const run = (list) => {
+        for (const t of list ?? []) {
+          const type = t?.$type?.split('.').pop()
+          if (type === 'SetDynamicValue' && (t.DynamicKey?.Value ?? t.DynamicKey) === key) {
+            const n = fixedNum(t.Value)
+            if (typeof n !== 'number') problems.push(`${what}: ${modifier} ${event} sets ${key} to a non-fixed value`)
+            out = n
+          } else if (type === 'PredicateTaskList') run(pred(t.Predicate) ? t.SuccessTaskList : t.FailedTaskList)
+        }
+      }
+      run(cb.CallbackConfig)
+      if (out === undefined) problems.push(`${what}: ${modifier} ${event} sets no ${key} for this monster`)
+      return out
     }
     if (x?.aiWalkFrom !== undefined) {
       // Its AI walked from a flag value: the turns up to and including `until` (once), or its repeating pattern.

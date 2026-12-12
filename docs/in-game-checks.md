@@ -389,6 +389,15 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
   counted, which the sim leaves out (it adds only Surging Grit and the Cacophony's Elation DMG taken). Its turn in the Instant
   (after Sparxie, before Silver Wolf LV.999, local fork 2026-12-08) is settled by the data and I1. Open: which enemy DMG-taken debuffs
   (Woe's Whisper, Ink Splash, Mushy Shroomy's Elation Vulnerability) it takes.
+- **PF Concordant Truce targets (PF-T1, local fork 2026-12-13).** The data
+  (`BattleEventAbility_ChallengePeakBattle_Elation_01_Skill01_Phase02`): a loop of 15 `Retarget` AllDarkTeam, ByCompareHP > 0,
+  ByRandom, MaxNumber 1, without `IncludeLimbo` (a bounce's `Bounce_SelectTarget` has it). So each hit goes to a random enemy still
+  above 0 HP; built in expected value (shared like a stage bounce; before, 15 / n hits on every enemy at the cast) and in the Monte
+  Carlo (drawn one by one, as before). Conflict: framework recording I1 0:42-0:43 reads 4 hits of 32,157 on the Furbo Journalist
+  (Max HP 525,255 in the sim) from ~12-18% HP, so 1-2 of them after its bar reached 0. The Furbo has a Deathrattle
+  (`MMonster_W5_Limao_00_Deathrattle`, OnBeingLimbo / OnDeathrattle); a Limbo unit should fail both the HP and the Limbo filter.
+  Check (60 fps): the Furbo's HP bar and the Truce hits' popups on it in one Instant where a Truce hit kills it: does a hit land on
+  it after the killing one? If yes, the hit picks among units the Truce started with (or Limbo counts) and the even spread was closer.
 - **PF Surging Grit start.** Starts at once when Grit reaches 100 (the game inserts it after the action). "Each time Punchline is
   gained" counts one gain event (+2 Grit). Check: Grit bar after one kill outside Surging Grit (+5 kill, +2 Punchline = +7?).
   In expected value a gain that only may have happened (Silver Wolf LV.999's Funky Munch Bean box at its chance) counts as that
@@ -653,6 +662,15 @@ Re-review 2026-12-08 (local fork; framework `validation/review-phainon-1408-2026
    action in that turn meets the returned team; no Counter follows even with Soulscorch up (`LimboMark`). Soulscorch gains one stack
    per enemy action. Check (one clip): Khaslana downed by a multi-action enemy (a OneMore boss) during Soulscorch: does the final hit
    come before the enemy's next action, with no Counter, and did the Soulscorch count rise by 1 per action of that turn?
+13. **Targeted by a teammate's ability (PH-SD, SETTLED 2026-12-13; PH-SD2 open).** The Talent's listener
+   (`Avatar_Phainon_00_PassiveSkill01`, OnListenBeforeSkillUse) counts an ally's ability when Phainon is in its
+   `SkillTargetEntityList` / `SubTargetEntityList`, i.e. the skill's selection (character config `SkillList[].TargetInfo`, generated
+   into `data/skill-targets.json` by `tools/gamedata/skill-targets.mjs`). Dan Heng PT's Ultimate selects `AllEnemy`: its Shield on
+   Phainon gives +0 Coreflame, seen in framework recording 2026.12.04 07.16.23.11 ~0:29-0:32 (before: +1 from the Shield). Sparkle's
+   Ultimate (`AllTeamMember`) +1 as before. PH-SD2: an ally action that is not a character's Basic / Skill / Ultimate (a memosprite's,
+   a follow-up, an Elation Skill) still counts when it gave Phainon a buff, a Shield, a heal or energy; the listener's dynamic-target
+   branch (`ByCurrentSkillTargetType IsDynamic` -> `M_Phainon_00_SkillTargetSubListener`) is not decoded. Check: Coreflame before and
+   after such an action that buffs or heals Phainon without picking him.
 
 ## Dan Heng • Permansor Terrae's Technique (local fork, 2026-12-06; framework ledger 64, assumptions DH-T1 to DH-T3)
 
@@ -927,16 +945,23 @@ Rage after the 6th enemy attack of the wave and later uses Lupine Chase.
    -1 per ally action that attacks (one per action), only below the threshold 8. Lupine Chase sets it to 0 and does not count itself.
    Check: the Irate number above Hoolay's bar through one rage. Seen in part (framework recording 2026.12.08 20.04.39, ledger 127): Irate 3 at the rage start, -1 per attacking ally action
    (RMC's Ultimate, each Archer Skill), at 0 "His Toughness has been reduced!" and 4; the +1 per enemy attack half not seen (no enemy attack in the rage).
+   **Hoolay's own half seen (framework recording 2026.12.10 01.38.28.12, 2026-12-13 recheck):** 3 -> 5 after his Fang, 5 -> 7 after
+   his Severed Iron (+2 each = +1 per enemy attack + 1 more for his own), as built. Still open: a wolftrooper attack in the rage (+1 alone).
 9. **Rage timing (MR3).** The rage starts right after the 6th attack, inside the attacker's turn (review EA-5: the controller's insert at
    MonsterChangeState priority comes before the attacker's next OneMore action); Hoolay then acts at once, and if the 6th attack was his
-   first action of a turn, his extra action is already the rage loop (Barrenness) at the rage SPD. Check: J1-type clip, which attack
-   follows Hoolay's 6th. Seen in part (framework recording 2026.12.08 20.04.39, ledger 127): the 6th was his Decimation (his extra action); after the rage animation the HUD still read
+   first action of a turn, his extra action is already the rage loop at the rage SPD. Check: J1-type clip, which attack
+   follows Hoolay's 6th. **Rage loop by phase (settled 2026-12-13, framework job recheck-fixes):** the phase-1 RageStatus's OnStack sets
+   AIFlag 5 only for the tag MonsterType_W2_LycanKing_RLBoss (custom bool 1131341059) or HeiShengBei_PreAddBEModifier (an event's), else
+   AIFlag 1: MoC Hoolay's phase-1 rage restarts his own loop (Fang, Severed Iron, Fang, Decimation); RageStatusPhase2 sets AIFlag 5 (the
+   Barrenness loop). Seen (framework recording 2026.12.10 01.38.28.12, two HP bars = phase 1, Bloodlust 6/6 at his Decimation): his
+   first rage action Broken Blades as Fang (on RMC), then Severed Iron as Claws as his Extra Action, no Barrenness. Built: the rage
+   pattern is per phase (`rage-state` `pattern` by phase). Still open: a phase-2 rage (Barrenness first, by the data). Seen in part (framework recording 2026.12.08 20.04.39, ledger 127): the 6th was his Decimation (his extra action); after the rage animation the HUD still read
    "Enemy's Turn" (he acts at once), but the player inserted RMC's Ultimate (then Mem's 100% insert and Lemme!'s Archer action) and phase 1 died
    before his action, so which skill comes was not seen. The countdown (BattleEvent 20009, `Speed` 105, not scaled: ST3) ends it after one full gauge.
 10. **Wolftroopers in Moon Rage (MR4).** With Hoolay standing they take an extra action every turn (RageStatusEnhance adds OneMorePerTurn);
    their Bleed (Sableclaw Massacre) and heal (Eclipse Gnaw) are not modelled (run warning).
 11. **Break in Moon Rage (MR5).** Hoolay's Weakness Break ends his own rage (SPD, the rage loop, Irate); the wolftroopers keep theirs until
-   the countdown. Barrenness of Earth Gouged (first action of the rage loop) is an AoE of 50% that delays every ally 20%; its effect on
+   the countdown. Barrenness of Earth Gouged (first action of the phase-2 rage loop) is an AoE of 50% that delays every ally 20%; its effect on
    Hoolay's own side is not modelled.
 12. **Rage start while Hoolay is broken or controlled (MR6).** Data (review EA-1, 2026-12-07): at the 6th attack the count goes to 0;
    Hoolay's Skill07 is inserted only if he is not STAT_CTRL / Break / DisableAction, else the level's `BattleEventAbility_Monster_Lycan_RageStart`

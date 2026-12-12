@@ -286,6 +286,37 @@ describe('Pure Fiction in a battle', () => {
     }
   })
 
+  // The data (BattleEventAbility_ChallengePeakBattle_Elation_01_Skill01_Phase02): each of the 15 hits retargets a random enemy with
+  // HP > 0, so a defeated enemy's share goes to the others (local fork 2026-12-13, PF-T1; before: 15 / n hits on every enemy).
+  it('expected value: the Concordant Truce\'s 15 hits are shared among the enemies still above 0 HP, not spread evenly', () => {
+    const tough = { ...ENEMIES, boss: enemy({ rank: 'LittleBoss', hp: 1e9, toughness: 300 }) }
+    const stage = pfStage([{ wave: 1, spawn_queue: ['grunt', 'grunt', 'boss', ...grunts(40)], max_on_field: 5, max_monster_count: 45, wave_ability: { params: [0, 0] }, boss_from_stage_config: 'boss' }], tough, ['boss'])
+    const { battle } = battleOn(stage, skillAt('enemy2'), 2, 300)
+    const instants: Array<Array<{ id: string, amount: number, hpBefore: number }>> = []
+    battle.timeline.bus.on('ahaInstantStarted', () => instants.push([]))
+    const take = battle.enemies.takeDamage.bind(battle.enemies)
+    battle.enemies.takeDamage = (id, amount, elationShare = 0, by) => {
+      if (elationShare === 1 && instants.length > 0) instants[instants.length - 1]!.push({ id, amount, hpBefore: battle.enemies.hp(id) })
+      take(id, amount, elationShare, by)
+    }
+    battle.run()
+    const truces = instants.filter((list) => list.some((x) => x.hpBefore <= 500))
+    expect(truces.length).toBeGreaterThan(0)
+    for (const list of truces) {
+      // Same price P a hit on every enemy (same level and RES, none broken), so the 15 hits deal 15 P in all when the Boss stands.
+      const onGrunts = list.filter((x) => x.hpBefore <= 500)
+      const boss = list.filter((x) => x.hpBefore > 500)
+      expect(boss).toHaveLength(1)
+      const gruntHp = onGrunts.reduce((s, x) => s + x.hpBefore, 0)
+      const P = (gruntHp + boss[0]!.amount) / 15
+      expect(P).toBeGreaterThan(500)
+      // Every grunt takes exactly its HP (no hit wasted on it after it falls); the Boss takes the rest. An even spread would give
+      // every enemy 15 / n hits: 3 P on a 500-HP grunt.
+      for (const x of onGrunts) expect(x.amount).toBeCloseTo(x.hpBefore, 6)
+      expect(boss[0]!.amount).toBeCloseTo(15 * P - gruntHp, 6)
+    }
+  })
+
   it('stops at the cycle limit', () => {
     const stage = pfStage([{ wave: 1, spawn_queue: ['ensemble', ...grunts(24)], max_on_field: 5, max_monster_count: 25, wave_ability: { params: [0, 1000] } }], ENEMIES, grunts(5))
     const { battle } = battleOn(stage, skillAt('enemy3'), 10)

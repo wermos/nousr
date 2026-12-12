@@ -78,7 +78,7 @@ function run(enemy: EnemySpec, cycles: number, member = ally(100, false)) {
 const rageOf = (b: Battle, e: string) => (b as unknown as { enemyMechanics: { rageOf(e: string): { raging: boolean, ownerRaging: boolean, irate: number, count: number } | undefined } }).enemyMechanics.rageOf(e)
 
 const rage = (over: Partial<RageState> = {}): RageState => ({
-  kind: 'rage-state', triggerAttacks: 3, spdPct: [0.5], pattern: ['r1', 'r2'], countdownSpd: 40, summonTimerAfterCountdown: 0.1, summonsExtraActions: 0, ...over,
+  kind: 'rage-state', triggerAttacks: 3, spdPct: [0.5], patterns: [['r1', 'r2']], countdownSpd: 40, summonTimerAfterCountdown: 0.1, summonsExtraActions: 0, ...over,
 })
 
 describe('rage-state', () => {
@@ -96,9 +96,24 @@ describe('rage-state', () => {
     expect(b.timeline.modifiers.on('enemy1').some((m) => m.id === RAGE_SPD)).toBe(false)
   })
 
+  it('its rage loop is its phase\'s: phase 1 one loop, phase 2 another (MR3, Hoolay: own loop in phase 1, Barrenness loop in phase 2)', () => {
+    // Data (framework job recheck-fixes): Hoolay's RageStatus (phase 1) sets AIFlag 1 = his own loop from Skill01; RageStatusPhase2 sets
+    // AIFlag 5 = Skill04 first. Recording 2026.12.10 01.38.28.12: a phase-1 rage began Fang (skill01), Severed Iron (skill02).
+    const [a, r1, r2] = [atk('a'), atk('r1'), atk('r2')]
+    const p = { hpRatio: 1, opening: [], pattern: [a], acts: true }
+    const spec = boss([a, r1, r2], [a], [rage({ triggerAttacks: 1, spdPct: [0, 0], patterns: [['r1'], ['r2']], countdownSpd: 1 })], {
+      maxPhase: 2, phases: [p, { ...p, enter: { trigger: 'hp-zero', dispel: false, killSummons: false, actions: [] } }],
+    }, { hp: 3 })
+    // The ally (SPD 50: AV 200, 400, 600) deals 1 a Basic: phase 1 ends at AV 600. Boss a at 100 starts the rage: r1 at once, then each 100.
+    const { b, log } = run(spec, 8, ally(50, true))
+    b.run()
+    // The phase change at 600 ends the rage (its gauge kept: it acts at 600); its own a (the trigger) starts a phase-2 rage: r2 at once.
+    expect(log.slice(0, 9)).toEqual(['100 a', '100 r1', '200 r1', '300 r1', '400 r1', '500 r1', '600 a', '600 r2', '700 r2'])
+  })
+
   it('attacks in the rage do not count toward the next; actions without damage never count', () => {
     const [a, w, r1] = [atk('a'), quiet('w'), atk('r1')]
-    const { b, log } = run(boss([a, w, r1], [a, w], [rage({ pattern: ['r1'], countdownSpd: 1000 })]), 8)
+    const { b, log } = run(boss([a, w, r1], [a, w], [rage({ patterns: [['r1']], countdownSpd: 1000 })]), 8)
     b.run()
     // a, w, a, w, a: the third attack is at 500. Countdown SPD 1000: ends at 510. Then a (counted 1) ...
     expect(log.slice(0, 6)).toEqual(['100 a', '200 w', '300 a', '400 w', '500 a', '500 r1'])
@@ -111,7 +126,7 @@ describe('rage-state', () => {
   it('counter: +1 per enemy attack, +1 more for its own; at max it uses its attack at once and the counter is 0', () => {
     const [a, r1, chase] = [atk('a'), atk('r1'), atk('chase')]
     const def = rage({
-      triggerAttacks: 1, pattern: ['r1'], countdownSpd: 1,
+      triggerAttacks: 1, patterns: [['r1']], countdownSpd: 1,
       counter: { start: 3, max: 8, perEnemyAttack: 1, perOwnAttack: 1, perAllyAttack: 1, attack: 'chase', atZero: { toughness: 0, delay: 0, reset: 4 } },
     })
     const { b, log } = run(boss([a, r1, chase], [a], [def]), 3)
@@ -126,7 +141,7 @@ describe('rage-state', () => {
   it('counter: each ally action that attacks takes 1 off below the max; taken to 0: Toughness lost, delayed, reset', () => {
     const [a, r1, chase] = [atk('a'), quiet('r1'), atk('chase')]
     const def = rage({
-      triggerAttacks: 1, spdPct: [0], pattern: ['r1'], countdownSpd: 1,
+      triggerAttacks: 1, spdPct: [0], patterns: [['r1']], countdownSpd: 1,
       counter: { start: 3, max: 8, perEnemyAttack: 1, perOwnAttack: 1, perAllyAttack: 1, attack: 'chase', atZero: { toughness: 180, delay: 0.25, reset: 4 } },
     })
     // Ally SPD 200 (AV 50, 100, ...) attacks; the boss's rage turns deal nothing (r1 quiet: no counter gain).
@@ -150,7 +165,7 @@ describe('rage-state', () => {
     const [a, r1] = [atk('a'), atk('r1')]
     const wolf: EnemySpec = { profile: { id: 'wolf', level: 95, atk: 100, spd: 100, hp: 1e9, toughness: 90, res: 0.2, controlRes: 0, attacks: [atk('bite'), atk('gnaw')], pattern: [atk('bite'), atk('gnaw')] }, name: 'wolf', weaknesses: ['Fire'], rank: 'minion' }
     const timer: EnemyInteraction = { kind: 'summon-timer', spd: 1, count: 1, actsOnPhaseChange: false, phases: [{ phase: 1, summons: [{ keys: ['wolf'], odds: [1], delay: 1 }] }] }
-    const spec = boss([a, r1], [a], [rage({ triggerAttacks: 2, pattern: ['r1'], summonsExtraActions: 1, countdownSpd: 20 }), timer], { summons: [{ spec: wolf, count: 1 }] }, { toughness: 60 })
+    const spec = boss([a, r1], [a], [rage({ triggerAttacks: 2, patterns: [['r1']], summonsExtraActions: 1, countdownSpd: 20 }), timer], { summons: [{ spec: wolf, count: 1 }] }, { toughness: 60 })
     // Ally SPD 100 attacks with 30 Toughness: the boss (60) breaks at AV 200.
     const { b, log } = run(spec, 4, ally(100, true, 30))
     b.run()
@@ -168,7 +183,7 @@ describe('rage-state', () => {
     // RageListener gives the owner its part with no Break check (SetActionDelay 0, RageStatus, BloodRage).
     const [a, r1] = [atk('a'), atk('r1')]
     const minion: EnemySpec = { profile: { id: 'wolf', level: 95, atk: 100, spd: 100, hp: 1e6, toughness: 90, res: 0.2, controlRes: 0, attacks: [atk('bite')], pattern: [atk('bite')] }, name: 'wolf', weaknesses: ['Fire'], rank: 'minion' }
-    const spec = boss([a, r1], [a], [rage({ triggerAttacks: 1, pattern: ['r1'], countdownSpd: 1 })], {}, { spd: 50, toughness: 60 })
+    const spec = boss([a, r1], [a], [rage({ triggerAttacks: 1, patterns: [['r1']], countdownSpd: 1 })], {}, { spd: 50, toughness: 60 })
     const b = new Battle({
       members: [ally(200, true, 30)],
       policy: [{ unit: 'a', use: 'basic', when: [] }],
@@ -196,7 +211,7 @@ describe('rage-state', () => {
 
   it("the rage starts right after the attack that reaches the count, before the next action of the attacker's turn (review EA-5)", () => {
     const [a, b2, r1] = [atk('a'), atk('b'), atk('r1')]
-    const { b, log } = run(boss([a, b2, r1], [a, b2], [rage({ triggerAttacks: 1, pattern: ['r1'], countdownSpd: 1 })], { oneMorePerTurn: { extra: 1 } }), 1)
+    const { b, log } = run(boss([a, b2, r1], [a, b2], [rage({ triggerAttacks: 1, patterns: [['r1']], countdownSpd: 1 })], { oneMorePerTurn: { extra: 1 } }), 1)
     const spdAt: number[] = []
     b.timeline.bus.on('enemyAction', () => spdAt.push(b.timeline.spd('enemy1')), { priority: -1 })
     b.run()
@@ -208,7 +223,7 @@ describe('rage-state', () => {
   it('counter at its max while an action block holds it: no Lupine Chase and the count stays at the max; the next enemy attack after the block sets it off (review EA-3)', () => {
     const [a, r1, chase] = [atk('a'), atk('r1'), atk('chase')]
     const def = rage({
-      triggerAttacks: 1, pattern: ['r1'], countdownSpd: 1,
+      triggerAttacks: 1, patterns: [['r1']], countdownSpd: 1,
       counter: { start: 3, max: 8, perEnemyAttack: 1, perOwnAttack: 1, perAllyAttack: 1, attack: 'chase', atZero: { toughness: 0, delay: 0, reset: 4 } },
     })
     const { b, log } = run(boss([a, r1, chase], [a], [def]), 3)
@@ -227,7 +242,7 @@ describe('rage-state', () => {
     const wolf: EnemySpec = { profile: { id: 'wolf', level: 95, atk: 100, spd: 1, hp: 1e9, toughness: 90, res: 0.2, controlRes: 0, attacks: [atk('bite')], pattern: [atk('bite')] }, name: 'wolf', weaknesses: ['Fire'], rank: 'minion' }
     const at = (after: number, timerSpd: number) => {
       const timer: EnemyInteraction = { kind: 'summon-timer', spd: timerSpd, count: 1, actsOnPhaseChange: false, actsAtOnce: false, phases: [{ phase: 1, summons: [{ keys: ['wolf'], odds: [1], delay: 1 }] }] }
-      const { b } = run(boss([a, r1], [a], [rage({ triggerAttacks: 1, pattern: ['r1'], summonTimerAfterCountdown: after, countdownSpd: 50 }), timer], { summons: [{ spec: wolf, count: 1 }] }, { spd: 200 }), 4)
+      const { b } = run(boss([a, r1], [a], [rage({ triggerAttacks: 1, patterns: [['r1']], summonTimerAfterCountdown: after, countdownSpd: 50 }), timer], { summons: [{ spec: wolf, count: 1 }] }, { spd: 200 }), 4)
       const summoned: number[] = []
       const countdown: number[] = []
       b.timeline.bus.on('turnStart', ({ unit }) => {

@@ -162,7 +162,8 @@ Consequence of S6 to keep in mind: with an enemy profile, effects that trigger o
   price and the battle time, so it cannot change numbers silently. The rule itself still needs a decision.
 
 - **Pure Fiction's Concordant Truce and Surging Grit** (`src/modes/pureFiction.ts` header, APPROXIMATIONS; framework review-harsh F-40).
-  The Truce's 15 hits are spread evenly over the enemies on the field (expected value), deal no toughness, and are priced as a level-80
+  The Truce's 15 hits are shared out among the enemies still above 0 HP like a stage bounce (expected value; each hit picks anew in the
+  data, 2026-12-13; before, an even spread over the enemies at the cast; IN-GAME CHECK PF-T1), deal no toughness, and are priced as a level-80
   unit's Elation DMG with no CRIT and no DMG boost (IN-GAME CHECK; framework ledger 67 matched within 0.5%). Surging Grit starts at once
   when the gauge fills; the game inserts it after the action, so the sim's comes up to one action early (slightly optimistic).
   Grit's "+2 each time Punchline is gained" counts gain events: a gain of an expected amount that surely happened (Sparxie's gifts) is
@@ -512,7 +513,9 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   most, so 50/50 alternates), `field_below`, `acts_at_once`; decoded for any monster by `tools/gamedata/stages/summon-events.mjs`
   (CreateBattleEvent -> its OnPhase1 insert -> SummonMonster / RandomConfig per phase). *Moon Rage:* interaction `rage-state` (see
   src/stage/interactions.ts; hand-read structure, every number a skill parameter): the Nth enemy attack starts it after the action
-  (acts at once, SPD up by phase, its rage loop, its summons' extra action, a countdown battle event ends it, and its summon timer's next turn is SET to 0.1 AV after the countdown's first turn: decoded
+  (acts at once, SPD up by phase, its rage loop by phase (local fork 2026-12-13, framework job recheck-fixes, MR3: the loop is the AI
+  walked from the AIFlag the phase's rage status sets for this monster, its CustomValueTags evaluated; MoC Hoolay's phase 1 restarts his
+  own loop, phase 2 starts at Barrenness), its summons' extra action, a countdown battle event ends it, and its summon timer's next turn is SET to 0.1 AV after the countdown's first turn: decoded
   2026-12-09 from the countdown's OnAdd, `SetActionDelay` Value = its own `ActionDelay` + 0.1, framework ledger 128; before it was read as a
   0.1-gauge delay, so a second wolftrooper came ~10 AV into the rage, which the user's recording 2026.12.08 20.04 does not show),
   an Irate counter (enemy attacks up, ally actions down) that launches its attack at the max and costs it Toughness at 0. Enemy attacks may
