@@ -162,7 +162,8 @@ Consequence of S6 to keep in mind: with an enemy profile, effects that trigger o
   price and the battle time, so it cannot change numbers silently. The rule itself still needs a decision.
 
 - **Pure Fiction's Concordant Truce and Surging Grit** (`src/modes/pureFiction.ts` header, APPROXIMATIONS; framework review-harsh F-40).
-  The Truce's 15 hits are spread evenly over the enemies on the field (expected value), deal no toughness, and are priced as a level-80
+  The Truce's 15 hits are shared out among the enemies still above 0 HP like a stage bounce (expected value; each hit picks anew in the
+  data, 2026-12-13; before, an even spread over the enemies at the cast; IN-GAME CHECK PF-T1), deal no toughness, and are priced as a level-80
   unit's Elation DMG with no CRIT and no DMG boost (IN-GAME CHECK; framework ledger 67 matched within 0.5%). Surging Grit starts at once
   when the gauge fills; the game inserts it after the action, so the sim's comes up to one action early (slightly optimistic).
   Grit's "+2 each time Punchline is gained" counts gain events: a gain of an expected amount that surely happened (Sparxie's gifts) is

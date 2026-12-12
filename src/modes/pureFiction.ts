@@ -1,3 +1,4 @@
+import { shareOnStanding } from '../battle/battle'
 import type { Battle } from '../battle/battle'
 import type { EnemySpec, WaveController } from '../battle/enemies'
 import { AHA_ID } from '../battle/elation'
@@ -47,14 +48,15 @@ import { StageEffects } from './stageEffects'
  * Aha's SPD +40, kills return 5 Grit each (capped at 30 = 100 x 0.3), which becomes the Grit when it ends; Aha immediately gains an
  * extra turn with a fixed 20 Punchline in which Elation Skill DMG is 50%.
  * CONCORDANT TRUCE (MazeBuff 3031223 = [15, 3.5, 1], _BeforeFever, battle event 30505): every enemy defeated gives 1 Punchline (any
- * team: Aha appears with Punchline); in every Aha Instant the stage's Elation Skill deals 15 hits of Imaginary Elation DMG to random
- * enemies at "DamagePercentage" 3.5. It takes its turn in the Instant at its Participant ID, 149 (`CONCORDANT_TRUCE_PRIORITY`, local
+ * team: Aha appears with Punchline); in every Aha Instant the stage's Elation Skill deals 15 hits of Imaginary Elation DMG at
+ * "DamagePercentage" 3.5, each to a random enemy still above 0 HP. It takes its turn in the Instant at its Participant ID, 149 (`CONCORDANT_TRUCE_PRIORITY`, local
  * fork 2026-12-08; before: at the Instant's start), priced with the Punchline taken into account then (the live pool on a natural
  * turn, which kills earlier in the Instant have raised); its kills are settled before the next Elation Skill.
  *
  * APPROXIMATIONS (each a run note): the Concordant Truce hit is priced as Elation DMG of a level-80 unit with no Elation, no CRIT and
- * no DMG boost (7535.107 x 3.5 x Punchline factor x DEF x RES x DMG taken x broken), IN-GAME CHECK; its 15 hits are spread evenly
- * over the enemies on the field (expected value) and deal no toughness; Surging Grit starts at once when the gauge fills (the game
+ * no DMG boost (7535.107 x 3.5 x Punchline factor x DEF x RES x DMG taken x broken), IN-GAME CHECK; its 15 hits are shared out
+ * among the enemies still above 0 HP like a stage bounce (expected value; each hit picks anew in the data, see `concordantTruce`;
+ * IN-GAME CHECK PF-T1) and deal no toughness; Surging Grit starts at once when the gauge fills (the game
  * inserts it after the action); "each time Punchline is gained" is one gain event; a gain whose amount is an expected value of an
  * event that surely happened (Sparxie's gifts: one of two amounts) is one event, and a gain that only may have happened (Silver Wolf
  * LV.999's Funky Munch Bean box, `punchlineChanged.chance` < 1) is `chance` of one (local fork 2026-12-09, framework job
@@ -436,24 +438,23 @@ export class PureFictionRun implements StageModeInstance, WaveController {
       })
       return per
     }
+    // The game picks each hit anew (BattleEventAbility_ChallengePeakBattle_Elation_01_Skill01_Phase02: a loop of `Retarget` AllDarkTeam,
+    // ByCompareHP > 0, ByRandom, MaxNumber 1, no IncludeLimbo): a random enemy still above 0 HP. So hits a defeated enemy would have
+    // taken go to the others, as a bounce's do. The hit deals no toughness, so its price on each enemy is fixed for the whole Instant.
+    // Expected value: shared out like a stage bounce (`shareBounces`, room = fatal damage, an enemy its phase change's HP lock holds
+    // stays a target); the Monte Carlo option (DESIGN.md "Random targets on crowds"): drawn one by one (`drawOnStanding`). Local fork
+    // 2026-12-13 (framework job recheck-fixes): the expected value spread the 15 hits evenly over the enemies at the cast, so a
+    // defeated enemy's share was wasted. IN-GAME CHECK PF-T1: the user's recording I1 (0:42-0:43) may show 1-2 hits on a Furbo
+    // Journalist already at 0 HP, which the data rules out.
+    const price = new Map(ids.map((id) => [id, perHit(id)]))
     const draws = this.battle.random
-    if (draws !== undefined) {
-      // The Monte Carlo option (DESIGN.md "Random targets on crowds"): the hits drawn one by one like a bounce (`drawBounces`): each on a
-      // random enemy still standing, and an enemy leaves once the hits it took reach its fatal damage. The hit deals no toughness, so
-      // its price on each enemy is fixed for the whole Instant.
-      const price = new Map(ids.map((id) => [id, perHit(id)]))
-      const landed = drawOnStanding(hits, ids, price, enemies, draws)
-      for (const id of ids) {
-        const n = landed.get(id) ?? 0
-        if (!(n > 0)) continue
-        const amount = price.get(id)! * n
-        this.stageDamage += amount
-        enemies.takeDamage(id, amount, 1)
-      }
-      return
-    }
+    const landed = draws !== undefined
+      ? drawOnStanding(hits, ids, price, enemies, draws)
+      : shareOnStanding(hits, ids, price, enemies)
     for (const id of ids) {
-      const amount = (perHit(id) * hits) / ids.length
+      const n = landed.get(id) ?? 0
+      if (!(n > 0)) continue
+      const amount = price.get(id)! * n
       this.stageDamage += amount
       enemies.takeDamage(id, amount, 1)
     }

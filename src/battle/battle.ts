@@ -2624,6 +2624,22 @@ export function shareBounces(
   return { hits: landed, left: Math.max(0, left) }
 }
 
+/**
+ * `shareBounces` for hits a mode or mechanic deals straight to HP (Pure Fiction's Concordant Truce), the expected-value counterpart of
+ * `drawOnStanding` (src/battle/randomDraws.ts): each enemy's room is its fatal damage for Elation DMG, and an enemy its phase change's HP
+ * lock will hold stays a target. Returns the expected hits per enemy.
+ */
+export function shareOnStanding(
+  hits: number,
+  ids: readonly UnitId[],
+  price: ReadonlyMap<UnitId, number>,
+  enemies: { damageToFatal(id: UnitId, elationShare?: number): number, locksAtZero(id: UnitId): boolean },
+): Map<UnitId, number> {
+  const room = new Map(ids.map((id) => [id, enemies.damageToFatal(id, 1)]))
+  const held = new Set(ids.filter((id) => enemies.locksAtZero(id)))
+  return shareBounces(hits, ids, price, room, held).hits
+}
+
 /** One debuff state of an enemy: its probability, the uncertain modifiers present in it, and the kernel's answer for it. */
 interface KernelWorld {
   weight: number

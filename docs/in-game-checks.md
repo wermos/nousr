@@ -389,6 +389,15 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
   counted, which the sim leaves out (it adds only Surging Grit and the Cacophony's Elation DMG taken). Its turn in the Instant
   (after Sparxie, before Silver Wolf LV.999, local fork 2026-12-08) is settled by the data and I1. Open: which enemy DMG-taken debuffs
   (Woe's Whisper, Ink Splash, Mushy Shroomy's Elation Vulnerability) it takes.
+- **PF Concordant Truce targets (PF-T1, local fork 2026-12-13).** The data
+  (`BattleEventAbility_ChallengePeakBattle_Elation_01_Skill01_Phase02`): a loop of 15 `Retarget` AllDarkTeam, ByCompareHP > 0,
+  ByRandom, MaxNumber 1, without `IncludeLimbo` (a bounce's `Bounce_SelectTarget` has it). So each hit goes to a random enemy still
+  above 0 HP; built in expected value (shared like a stage bounce; before, 15 / n hits on every enemy at the cast) and in the Monte
+  Carlo (drawn one by one, as before). Conflict: framework recording I1 0:42-0:43 reads 4 hits of 32,157 on the Furbo Journalist
+  (Max HP 525,255 in the sim) from ~12-18% HP, so 1-2 of them after its bar reached 0. The Furbo has a Deathrattle
+  (`MMonster_W5_Limao_00_Deathrattle`, OnBeingLimbo / OnDeathrattle); a Limbo unit should fail both the HP and the Limbo filter.
+  Check (60 fps): the Furbo's HP bar and the Truce hits' popups on it in one Instant where a Truce hit kills it: does a hit land on
+  it after the killing one? If yes, the hit picks among units the Truce started with (or Limbo counts) and the even spread was closer.
 - **PF Surging Grit start.** Starts at once when Grit reaches 100 (the game inserts it after the action). "Each time Punchline is
   gained" counts one gain event (+2 Grit). Check: Grit bar after one kill outside Surging Grit (+5 kill, +2 Punchline = +7?).
   In expected value a gain that only may have happened (Silver Wolf LV.999's Funky Munch Bean box at its chance) counts as that
