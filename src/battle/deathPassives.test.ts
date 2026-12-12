@@ -206,7 +206,7 @@ describe('death-punchline', () => {
   })
 
   it('Fatal Mockery (the Illwish Lotus, one tier, no ratio): every kill gives 5 Punchline whatever the killing DMG, no killer buff', () => {
-    const MOCKERY: DeathPunchline = { kind: 'death-punchline', tiers: [{ punchline: 5 }] }
+    const MOCKERY: DeathPunchline = { kind: 'death-punchline', tiers: [{ punchline: 5 }], buffTurns: 0 }
     const { b } = setup([enemy('L', 900, [MOCKERY]), BOSS], 'L', 3)
     const g = gains(b)
     const d = dealt(b)
