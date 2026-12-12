@@ -108,6 +108,16 @@
  * - `leaves-on-turn` (on a summon; The Honored): at its first turn it leaves the field (forced: no "defeated" effects).
  * - `clear-summons`: its summons leave (forced) after its attacks in `onSkills`, after the attack that Weakness Breaks it (`onBreak`),
  *   and at its phase change (`onPhaseChange`).
+ *
+ * War Armor (local fork, 2026-12-13; "Polis Protector", decoded for any monster by tools/gamedata/stages/war-armor.mjs; framework
+ * recording PF 2028 node 2, 2026-12-12 23.55):
+ * - `war-armor`: it has `layers` layers of War Armor from its appearance; while it has any, DMG taken x (1 - `dmgReduction`) (one flat
+ *   reduction, not per layer). After each ally attack that hit it (once per game attack, however many hits), one layer goes. The attack
+ *   that takes the last one destroys it: that attack's attacker regenerates `energyRatio` x its Max Energy (x (1 + ERR) when
+ *   `energyScaled`), it is delayed `destroyDelay` of a full gauge, and it takes `destroyDamage` x its Max HP of `element` DMG from
+ *   itself (mitigated like a hit). Each attack that hits it with no layer left: `afterDamage` x its Max HP of `element` DMG. At the
+ *   end of each of its own turns in which it acted and is not Weakness Broken, Frozen or disabled (`refillUnless`), the layers are full
+ *   again.
  */
 
 import type { Element } from '../scenario/types'
@@ -473,9 +483,31 @@ export interface RageState {
   source?: string
 }
 
+/** War Armor ("Polis Protector"; see the header). */
+export interface WarArmor {
+  kind: 'war-armor'
+  layers: number
+  dmgReduction: number
+  /** Share of the destroying attacker's Max Energy it regenerates; x (1 + ERR) when `energyScaled` (the game's AddMaxSPRatio). */
+  energyRatio: number
+  energyScaled: boolean
+  /** Share of a full action gauge it is delayed when destroyed. */
+  destroyDelay: number
+  /** Shares of its Max HP it deals itself as `element` DMG: when destroyed, and per attack while it has no layer. */
+  destroyDamage: number
+  afterDamage: number
+  element: Element
+  /** The game's behaviour flags that keep the end-of-turn refill from happening (read for the reading line; the engine checks them). */
+  refillUnless: string[]
+  source?: string
+}
+
 export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
-  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState
+  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor
+
+/** The game behaviour flags a `war-armor` refill may name that the engine checks (Weakness Broken, crowd control, a disabled action). */
+export const WAR_ARMOR_REFILL_FLAGS: readonly string[] = ['Break', 'STAT_CTRL', 'DisableAction']
 
 const ELEMENTS: readonly Element[] = ['Physical', 'Fire', 'Ice', 'Lightning', 'Wind', 'Quantum', 'Imaginary']
 const element = (x: unknown): Element | undefined =>
@@ -972,6 +1004,25 @@ export function parseInteractions(
           `and its summon timer's next turn comes ${round(e.summonTimerAfterCountdown)} AV after the countdown's` +
           (counter !== undefined ? `; Irate ${counter.start} -> ${counter.max}: +${counter.perEnemyAttack} per enemy attack (+${counter.perOwnAttack} its own), -${counter.perAllyAttack} per ally attack; ` +
             `at ${counter.max} it uses ${counter.attack} at once; at 0 by an ally it loses ${counter.atZero.toughness} Toughness, is delayed ${round(counter.atZero.delay * 100)}% and Irate is ${counter.atZero.reset}` : ''))
+        break
+      }
+      case 'war-armor': {
+        const el = element(raw.element)
+        if (el === undefined) problems.push(`${where}.element must be an element`)
+        const unless = Array.isArray(raw.refill_unless) ? raw.refill_unless.filter((x): x is string => typeof x === 'string') : []
+        // The engine checks these three (Weakness Broken, Frozen / crowd control, a disabled action); another flag would be unchecked.
+        for (const f of unless) if (!WAR_ARMOR_REFILL_FLAGS.includes(f)) problems.push(`${where}.refill_unless: the engine does not check "${f}"`)
+        const e: WarArmor = {
+          kind: 'war-armor', layers: need('layers', 1), dmgReduction: need('dmg_reduction'), energyRatio: need('energy_ratio'), energyScaled: raw.energy_scaled === true,
+          destroyDelay: need('destroy_delay'), destroyDamage: need('destroy_damage'), afterDamage: need('after_damage'), element: el ?? 'Imaginary', refillUnless: unless, ...src,
+        }
+        if (!Number.isInteger(e.layers)) problems.push(`${where}.layers must be a whole number`)
+        if (e.dmgReduction >= 1) problems.push(`${where}.dmg_reduction must be below 1`)
+        out.push(e)
+        readings.push(`${key}: War Armor, ${e.layers} layers (DMG taken -${round(e.dmgReduction * 100)}% while any is left), one lost after each ally attack that ` +
+          `hits it; the attack that takes the last one: its attacker regenerates ${round(e.energyRatio * 100)}% of Max Energy${e.energyScaled ? ' (x (1 + ERR))' : ''}, ` +
+          `it is delayed ${round(e.destroyDelay * 100)}% and takes ${round(e.destroyDamage * 100)}% of its Max HP as ${e.element} DMG; with no layer, ` +
+          `${round(e.afterDamage * 100)}% per attack; full again at the end of its own turn (not if ${unless.join(' / ') || 'nothing'})`)
         break
       }
       default:

@@ -1079,3 +1079,23 @@ Each stack is +18% DMG on hits of AttackType Ultra / BPSkill.
    Ultimate window after `turnStart`, so Archer's Ultimate pressed when his turn comes up is priced with one stack fewer than it had at the
    end of his last action. Check: Archer at 3 stacks at the end of a chain (the buff icon's count), his next turn comes up, press his
    Ultimate before any Skill: the icon should read 2 before the Ultimate's hit and 1 after it.
+
+## War Armor (local fork, 2026-12-13; `src/battle/enemyMechanics.ts`, `tools/gamedata/stages/war-armor.mjs`; checks WA-*)
+
+Decoded from the configs (`MMonster_Heaven_StoneShieldController` / `MMonster_Heaven_StoneShield`, Monster_W4_Claymore_00_Ability.json;
+the Furiae Philosopher's values [3, 0.3, 0.1, 0.1, 0.06, 0.3] from its PassiveSkillInitiate): 3 layers, DMG taken -10% while any is
+left, one layer lost after each attack that hits it, the last gives the attacker 6% of Max Energy (ERR-scaled), a 30% delay and 30%
+of its Max HP as Imaginary DMG to itself; with no layer, 10% of its Max HP per attack; full again at the end of a turn it acted in.
+Readings to check (PF 2028 Node 2 recording 2026-12-12 shows four "destroyed the War Armor" banners in wave 1):
+
+1. **WA-T1: does Concordant Truce take a layer?** The sim: no (it is the mode's DMG, not an ally attack). Check: the layer count
+   under the Philosopher's HP bar before and after a Truce that hits it.
+2. **WA-T2: is Concordant Truce reduced by the 10%?** The sim: no (no enemy mechanic applies to it, as with super armor). Check: a Truce
+   hit on a Philosopher with layers vs one without, on the same Aha Instant.
+3. **WA-H: "hit" = an attack that dealt it DMG; Additional DMG and DoT do not count.** The sim counts a game attack once if any of its
+   kernel-priced hits landed on it (chance >= 0.5 in the expected-value engine). Check: Tribbie's Additional DMG alone on a 1-layer
+   Philosopher (no banner = right).
+4. **WA-K: its own hit has no killer.** The sim gives no kill Energy when the 30% self-hit defeats it (the config's
+   `CanTriggerLastKill` reads as the game's last-kill flag, not an ally kill). Check: a Philosopher defeated by the destroy hit, the
+   destroyer's Energy.
+5. **WA-R: the refill only after a turn it acted in, not Weakness Broken / Frozen / blocked.** Check: the layer count after its turn.

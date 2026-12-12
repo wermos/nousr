@@ -24,6 +24,7 @@ import { decodeExtraTurns } from './extra-actions.mjs'
 import { decodeSummonEvents } from './summon-events.mjs'
 import { decodeSkillSummons } from './summons.mjs'
 import { decodeDamageReduce } from './damage-reduce.mjs'
+import { decodeWarArmor } from './war-armor.mjs'
 import { decodePunchline } from './punchline.mjs'
 import { decodeDeathRattle } from './death-rattle.mjs'
 import { battleEventAbilities, killEnergy } from './kill-energy.mjs'
@@ -374,7 +375,9 @@ function profile(monsterId, scale, ctx) {
   // Standing DMG-taken reductions gated by attack type (damage-reduce.mjs, decoded for any monster): they cover the hand mechanic tag.
   const reductions = decodeDamageReduce({ e, skills })
   if (reductions.some((x) => x.kind === 'dmg-taken-reduction')) for (const m of [...mechanics]) if (m.startsWith('dmg-reduction:')) mechanics.delete(m)
-  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle, ...reductions]
+  // "War Armor" (Polis Protector: layers lost per attack, Energy for the destroyer, self-damage, delay), decoded for any monster (war-armor.mjs).
+  const warArmor = decodeWarArmor({ e, skills })
+  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle, ...reductions, ...warArmor]
   const idx = abilityIndex()
   const unresolved = e.template.JsonConfig ? configAbilityNames(readConfig(e.template.JsonConfig)).filter((n) => !idx.abilities.has(n) && !isCameraAbility(n)) : []
   const nonWeak = Object.entries(e.res).filter(([el]) => !e.weaknesses.includes(el)).map(([, r]) => r)

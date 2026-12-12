@@ -578,6 +578,17 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   among the 19 no other registered kit with a persistent one: the rest remove themselves (`RemoveSelfModifier`: Aventurine 1304,
   Constance 1321, Trailblazer (Elation) 8009 / 8010; 1510 `HimekoNova` with `RemoveModifier` in the callback), are removed by the Technique Skill they insert (Yao Guang, Dan Heng • Permansor Terrae, Ruan Mei,
   Cerydra), or have no kit (1310 `Sam`'s weakness implant; The Herta's Simulated Universe variant).
+- **War Armor (local fork 2026-12-13; "Polis Protector": the Furiae Philosopher / Warrior / Praetor, the Savage God).** `war-armor`
+  (interaction, decoded for any monster by `tools/gamedata/stages/war-armor.mjs` from a passive that adds
+  `MMonster_Heaven_StoneShieldController`, values by the controller's DynamicValue hashes): `layers` full at its appearance; a flat
+  `dmgReduction` (injected `FINAL_DMG_MULTIPLY`) while any layer is left; each ally game attack that hit it (a non-DoT kernel-priced
+  `Battle.attack` at chance >= 0.5, counted once per game attack at the same flush points as `tally-state`, credited to the first ally
+  that hit it) takes a layer after the attack; the last one gives that ally `energyRatio` x its Max Energy (ERR-scaled unless
+  `energyScaled` is false: `AddMaxSPRatio` vs `FixedAddMaxSPRatio`), delays it by `destroyDelay` gauges and deals it `destroyDamage` x
+  its Max HP of `element` (`plainHit`, no killer); with no layer left each attack deals it `afterDamage` x Max HP; at the end of its own
+  turn, if it acted and is not broken, Frozen or blocked (`refillUnless`), the layers are full again. Concordant Truce takes no layer
+  (no `damageDealt`). The Savage God's EnhanceShield variants are a note. Tests: `src/battle/warArmor.test.ts`; IN-GAME CHECKs:
+  docs/in-game-checks.md "War Armor".
 - **Recorded CRIT DMG buffs (2026-12-07).** `ModifierSpec.critDmgBase`: the CRIT DMG a modifier adds to its target's game property
   `CriticalDamageBase`, summed by `ModifierStore.critDmgBase` at each modifier's presence probability. It prices nothing (the kernel gets
   CRIT DMG from the conditionals); it lets an effect that reads a unit's live `CriticalDamageBase` see buffs without knowing who gave them

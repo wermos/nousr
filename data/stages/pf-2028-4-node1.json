@@ -287,6 +287,25 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "war-armor",
+          "layers": 3,
+          "dmg_reduction": 0.1,
+          "energy_ratio": 0.06,
+          "energy_scaled": true,
+          "destroy_delay": 0.3,
+          "destroy_damage": 0.3,
+          "after_damage": 0.1,
+          "element": "imaginary",
+          "refill_unless": [
+            "Break",
+            "DisableAction",
+            "STAT_CTRL"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Strongman_00_Ability.json: Monster_W4_Strongman_00_PassiveSkillInitiate AddModifier MMonster_Heaven_StoneShieldController (MDF_MaxLayer = PassiveSkillInitiate[0], MDF_DamageResistance = PassiveSkillInitiate[2], MDF_ModifySP = PassiveSkillInitiate[4], MDF_CrackedEffect = PassiveSkillInitiate[1], MDF_CrackedDamage = PassiveSkillInitiate[5], MDF_CrackedDamageAfter = PassiveSkillInitiate[3]); Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: MMonster_Heaven_StoneShield (Stacking Replace, LayerAddWhenStack -1) OnStack StackProperty AllDamageReduce MDF_DamageResistance unless Layer 0; MMonster_Heaven_StoneShieldController OnAfterBeingAttacked: Layer 1 -> ModifySPNew ParamEntity AddMaxSPRatio (Energy Regeneration Rate applies) MDF_ModifySP, ModifyActionDelay MDF_CrackedEffect, Layer 0, DamageByAttackProperty self ByMaxHP MDF_CrackedDamage imaginary Pursued ByBaseDamage; Layer > 1 -> -1 layer; Layer 0 -> DamageByAttackProperty self ByMaxHP MDF_CrackedDamageAfter; OnPhase2 refill to MDF_MaxLayer unless Break / DisableAction / STAT_CTRL / OneMore (tools/gamedata/stages/war-armor.mjs)"
+        }
+      ],
       "pattern": [
         "skill01"
       ],

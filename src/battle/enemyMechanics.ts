@@ -4,8 +4,8 @@ import type { InjectedBuff } from '../kernel/types'
 import type { Element } from '../scenario/types'
 import type {
   AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, DeathPunchline, DmgTakenReduction, EnemyCountAura, EnemyInteraction, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
-  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WeaknessCountDmg,
-  WeaknessFromSummons,
+  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WarArmor,
+  WeaknessCountDmg, WeaknessFromSummons,
 } from '../stage/interactions'
 import { DMG_TAKEN_ATTACK_TYPES } from '../stage/interactions'
 import type { Battle } from './battle'
@@ -47,6 +47,12 @@ interface TallyRun {
   inState: boolean
   tally: number
   debuffTurns: number
+}
+
+/** A `WarArmor` enemy's layers left (created full the first time it is asked for: at its appearance in game). */
+interface ArmorRun {
+  def: WarArmor
+  layers: number
 }
 
 /** A `StackCounter` enemy's run: its stacks, the allies that set off a counter in this turn, the counters due after the attack. */
@@ -109,6 +115,14 @@ interface ChargeRun {
  * - A charge state's gauge counts every HP loss of a party unit (memosprites too; the game's "TeamLight" HP change) as the party
  *   books it (never more than the unit had). Its counter counts the DMG as dealt (after the enemy's own reductions) to it and its
  *   linked summons, Break DMG included.
+ * - War Armor (`WarArmor`; local fork 2026-12-13): an ally attack "hit" it when one of its `Battle.attack` calls dealt kernel-priced,
+ *   non-DoT DMG to it with a chance of at least one half (the stack counter's cut); it counts once per game attack (the tally's
+ *   `tallyAttack` points: the next action / Elation Skill / turn / enemy action start, the action's settle, a standalone attack's end),
+ *   so the layer and its effects come after the attack (OnAfterBeingAttacked) and before the Ultimate window after the action. The
+ *   attacker credited (who regenerates Energy) is the one of the first such call in that attack. Its self-damage has no killer (the
+ *   game's attacker is the enemy itself): no kill Energy, not an ally's DMG. Pure Fiction's Concordant Truce (DMG a mode deals straight
+ *   to HP, not an ally attack) neither takes a layer nor gets the reduction. IN-GAME CHECK WA-T1 / WA-T2 (Truce), WA-H (what
+ *   counts as a hit), WA-K (no killer), WA-R (refill), docs/in-game-checks.md "War Armor".
  */
 export class EnemyMechanics {
   /** Summons defeated (by damage) per summoner since its barrier timer's last turn. */
@@ -139,6 +153,15 @@ export class EnemyMechanics {
   private readonly skillSummoned = new Map<string, UnitId[]>()
   /** Parts broken in the action in progress: their summoner pays after it (`PartBroken`). */
   private partBreaks: { part: UnitId, owner: UnitId, def: PartBroken }[] = []
+  /** Enemies with `WarArmor`: their layers. */
+  private readonly armors = new Map<UnitId, ArmorRun>()
+  /** The attack in progress's hits on War Armor holders (per enemy: the attacker credited); `armorOwn` for a `standalone` attack. */
+  private armorHits = new Map<UnitId, UnitId>()
+  private armorOwn = new Map<UnitId, UnitId>()
+  /** The enemy whose own turn is in progress, and whether it has acted in it (the War Armor refill at its end). */
+  private armorTurn: { unit: UnitId, acted: boolean } | undefined
+  /** Every War Armor destroyed: which enemy, by whom, when (for reports and tests). */
+  readonly warArmorDestroyed: { enemy: UnitId, by: UnitId, at: number }[] = []
 
   /** Whether any enemy the stage can field has an interaction this class or `Enemies` runs, or Toughness layers (`ownLayerBreak`). */
   static needed(battle: Battle): boolean {
@@ -220,6 +243,7 @@ export class EnemyMechanics {
     bus.on('elationSkillStarted', () => this.tallyAttack())
     bus.on('turnStart', ({ unit }) => {
       this.tallyAttack()
+      this.armorTurn = this.armorRun(unit) !== undefined ? { unit, acted: false } : undefined
       // Any unit's turn start clears the marks of who set off a counter (the game's OnListenTurnBegin).
       for (const run of this.counters.values()) run.marked.clear()
       this.negativeTurn(unit)
@@ -227,8 +251,10 @@ export class EnemyMechanics {
       if (tally !== undefined && tally.debuffTurns > 0) tally.debuffTurns -= 1
     })
     bus.on('enemyAttackDone', ({ enemy }) => this.rageEnemyAttack(enemy))
+    bus.on('turnActionsDone', ({ unit }) => this.armorTurnEnd(unit))
     bus.on('enemyAction', ({ enemy, attack }) => {
       this.tallyAttack()
+      if (this.armorTurn?.unit === enemy) this.armorTurn.acted = true
       this.counterAction(enemy, attack)
       this.tallyEntered(enemy, attack)
       this.traitAction(enemy, attack)
@@ -243,8 +269,9 @@ export class EnemyMechanics {
     enemies.setLeaveProbe((enemy) => this.of(enemy, 'leaves-on-turn').length > 0)
     bus.on('toughnessRecovered', ({ enemy }) => this.recovered(enemy))
     bus.on('hpLost', ({ unit, amount }) => this.allyLostHp(unit, amount))
-    bus.on('damageDealt', ({ enemy, damage, attacker, chance, kind, elation }) => {
+    bus.on('damageDealt', ({ enemy, damage, attacker, chance, kind, elation, ability }) => {
       this.damaged(enemy, damage)
+      if (kind === undefined && ability !== 'DOT') this.noteArmorHit(attacker, enemy, chance)
       this.noteActionDamage(enemy, damage, battle.creditedActionSerial ?? -1)
       if (kind === undefined) this.noteRetaliation(attacker, enemy, chance)
       if (kind === undefined) this.noteCounter(attacker, enemy, chance)
@@ -397,6 +424,11 @@ export class EnemyMechanics {
         if (x.brokenDmgTaken > 0) out.push({ stat: 'VULNERABILITY', value: x.brokenDmgTaken, target: 'team', label: 'Enemy super armor (broken)' })
       } else if (x.dmgReduction > 0) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -x.dmgReduction, target: 'team', label: 'Enemy super armor (DMG reduction)' })
     }
+    // War Armor: AllDamageReduce while any layer is left (the StoneShield's OnStack StackProperty; one flat value, not per layer).
+    const armor = this.armorRun(enemy)
+    if (armor !== undefined && armor.layers > 0 && armor.def.dmgReduction > 0) {
+      out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -armor.def.dmgReduction, target: 'team', label: 'War Armor (DMG reduction)' })
+    }
     const run = this.charges.get(enemy)
     if (run?.protections === true && run.def.dmgReduction > 0) {
       out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -run.def.dmgReduction, target: 'team', label: 'Enemy charge state (DMG reduction)' })
@@ -544,6 +576,7 @@ export class EnemyMechanics {
 
   /** The end of an attack (`tallyHits`; `own`: a standalone one): each enemy in its tally state that it hit counts it once; a full tally ends the state. */
   private tallyAttack(own = false): void {
+    this.armorAttack(own)
     const hits = own ? this.tallyOwn : this.tallyHits
     if (hits.size === 0) return
     if (own) this.tallyOwn = new Map()
@@ -574,6 +607,87 @@ export class EnemyMechanics {
       else if (now < target) timeline.delay(enemy, (target - now) / ACTION_GAUGE)
     }
     enemies.setRotation(enemy, { opening: this.attacksOf(enemy, run.def.exitRotation), pattern: this.attacksOf(enemy, run.def.statePattern) })
+  }
+
+  /** The War Armor of `enemy` (`WarArmor`), full the first time it is asked for; undefined for an enemy without one. */
+  private armorRun(enemy: UnitId): ArmorRun | undefined {
+    const known = this.armors.get(enemy)
+    if (known !== undefined) return known
+    if (!this.battle.enemies.known(enemy)) return undefined
+    const def = this.of<WarArmor>(enemy, 'war-armor')[0]
+    if (def === undefined) return undefined
+    const run: ArmorRun = { def, layers: def.layers }
+    this.armors.set(enemy, run)
+    return run
+  }
+
+  /** The War Armor layers `enemy` has left (undefined: it has no War Armor), for reports and tests. */
+  warArmorOf(enemy: UnitId): number | undefined {
+    return this.armorRun(enemy)?.layers
+  }
+
+  /** An ally's hit on a War Armor holder: the attack in progress counts once for it, credited to the first attacker that hit it. */
+  private noteArmorHit(attacker: UnitId, enemy: UnitId, chance: number): void {
+    if (!(chance >= 0.5) || !this.battle.party.has(attacker) || this.armorRun(enemy) === undefined) return
+    const into = this.battle.attackInProgress?.standalone === true ? this.armorOwn : this.armorHits
+    if (!into.has(enemy)) into.set(enemy, attacker)
+  }
+
+  /**
+   * The end of an attack (OnAfterBeingAttacked; `own`: a standalone one): each War Armor holder it hit that still stands loses a layer;
+   * the last one destroys the armor (the attacker's Energy, the delay, then its own hit on itself with no layer left); with none left,
+   * the smaller hit.
+   */
+  private armorAttack(own = false): void {
+    const hits = own ? this.armorOwn : this.armorHits
+    if (hits.size === 0) return
+    if (own) this.armorOwn = new Map()
+    else this.armorHits = new Map()
+    const { enemies, party, timeline } = this.battle
+    for (const [enemy, attacker] of hits) {
+      const run = this.armorRun(enemy)
+      if (run === undefined || !enemies.has(enemy)) continue
+      if (run.layers > 1) {
+        run.layers -= 1
+        continue
+      }
+      if (run.layers === 1) {
+        // Data order (MMonster_Heaven_StoneShieldController OnAfterBeingAttacked, Layer 1): ModifySPNew on the attacker, ModifyActionDelay,
+        // the layer to 0, then DamageByAttackProperty on itself (so its hit is not reduced by the armor).
+        run.layers = 0
+        if (party.has(attacker) && !party.get(attacker).downed) {
+          party.gainEnergy(attacker, run.def.energyRatio * party.get(attacker).maxEnergy, { fixed: !run.def.energyScaled })
+        }
+        if (run.def.destroyDelay > 0 && timeline.has(enemy) && !timeline.isSuspended(enemy)) timeline.delay(enemy, run.def.destroyDelay)
+        this.warArmorDestroyed.push({ enemy, by: attacker, at: timeline.now })
+        this.armorSelfHit(enemy, run.def, run.def.destroyDamage)
+        continue
+      }
+      this.armorSelfHit(enemy, run.def, run.def.afterDamage)
+    }
+  }
+
+  /** War Armor's hit on its own holder: `share` x its Max HP of the armor's Type, mitigated like a hit (`plainHit`); no killer. */
+  private armorSelfHit(enemy: UnitId, def: WarArmor, share: number): void {
+    const { enemies } = this.battle
+    if (!(share > 0) || !enemies.has(enemy)) return
+    const amount = this.plainHit(enemy, def.element, share * enemies.maxHp(enemy))
+    if (amount > 0) enemies.takeDamage(enemy, amount)
+  }
+
+  /**
+   * The end of `unit`'s own turn (OnPhase2): a War Armor holder that acted in it and is not Weakness Broken, Frozen or blocked from
+   * acting (the controller's Break / STAT_CTRL / DisableAction guards) has its layers full again.
+   */
+  private armorTurnEnd(unit: UnitId): void {
+    const turn = this.armorTurn
+    this.armorTurn = undefined
+    if (turn?.unit !== unit || !turn.acted) return
+    const { enemies } = this.battle
+    const run = this.armorRun(unit)
+    if (run === undefined || !enemies.has(unit)) return
+    if (enemies.isBroken(unit) || enemies.isFrozen(unit) || !enemies.canActOutOfTurn(unit)) return
+    run.layers = run.def.layers
   }
 
   /** Its `StackCounter`: its `enteredBy` attack gives the stacks; using its `release` attack ends the state. */
