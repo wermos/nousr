@@ -15,9 +15,15 @@ import type { SetModule } from './equipment'
  * enemy has its own list (`Battle.weaknessesOf`), so a stage that mixes Quantum-weak and other enemies (PF 2028 node 2: Meteoric
  * Eagle next to Furiae Philosopher) gives the flag on the first only; the module used to read the stage's common set (the
  * elements EVERY enemy is weak to), which left it off on both. For an enemy profile the list is the scenario's, as before.
- * NOT MODELLED: a Weakness applied in battle (`Battle.addWeaknessSource`: Anaxa's implants) is a chance in the engine, not a list
- * entry, and does not turn the flag on (in game an implanted Quantum Weakness would count: `ByHasStanceWeak`).
+ * Applied Weaknesses (local fork, 2026-12-13, user): a Quantum Weakness applied in battle (`Battle.addWeaknessSource`: Anaxa's
+ * implants, Silver Wolf's implant) counts in game too (`ByHasStanceWeak` reads the stance list the implant joins). The engine
+ * holds it as a chance p (`Battle.weaknessChance`), not a list entry, so for an enemy not weak to Quantum by its own list the flag
+ * stays off and the module injects DEF_PEN 0.10 x p instead (expected value; whole when p is 0 or 1). The DEF multiplier is not
+ * linear in DEF PEN, so this is the expectation to within ~0.1% of the hit, not exact.
  */
+
+/** The 4-piece's second DEF ignore, for a Quantum Weakness applied in battle. */
+const APPLIED_DEF_PEN = 0.1
 
 export const GeniusOfBrilliantStars: SetModule = {
   kind: 'set',
@@ -28,7 +34,15 @@ export const GeniusOfBrilliantStars: SetModule = {
   create(battle, _wearer, pieces) {
     if (pieces !== 4) return {}
     return {
-      attackerState: (enemy) => ({ setConditionals: { 'Genius of Brilliant Stars': battle.isWeakTo(enemy, 'Quantum') } }),
+      attackerState: (enemy) => {
+        if (battle.isWeakTo(enemy, 'Quantum')) return { setConditionals: { 'Genius of Brilliant Stars': true } }
+        const chance = battle.weaknessChance(enemy, 'Quantum')
+        if (chance === 0) return { setConditionals: { 'Genius of Brilliant Stars': false } }
+        return {
+          setConditionals: { 'Genius of Brilliant Stars': false },
+          injectedBuffs: [{ stat: 'DEF_PEN', value: APPLIED_DEF_PEN * chance, target: 'self', label: 'Genius of Brilliant Stars: applied Quantum Weakness' }],
+        }
+      },
     }
   },
 }

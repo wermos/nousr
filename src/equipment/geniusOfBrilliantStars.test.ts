@@ -126,4 +126,45 @@ describe('Genius of Brilliant Stars: 4 pieces', () => {
     expect(genius.attackerState!('enemy1').setConditionals?.[SET]).toBe(true)
     expect(genius.attackerState!('enemy2').setConditionals?.[SET]).toBe(false)
   })
+
+  describe('a Quantum Weakness applied in battle (addWeaknessSource: implants)', () => {
+    const LABEL = 'Genius of Brilliant Stars: applied Quantum Weakness'
+    const genius = (b: Battle) => b.member('wearer').equipmentInstances[1]!
+    const geniusDefPen = (r: DamageRequest | undefined) => (r?.injectedBuffs ?? []).filter((x) => x.label === LABEL)
+
+    it('prices the second 10% as 10% x the chance the Weakness is on the enemy, the flag left off', () => {
+      const { kernel } = recordingKernel()
+      const b = battleOf([member('wearer', 4)], kernel, { weaknesses: ['Fire', 'Ice'] })
+      b.addWeaknessSource('implant', (_e, element) => (element === 'Quantum' ? 0.4 : 0))
+      const state = genius(b).attackerState!('enemy1')
+      expect(state.setConditionals?.[SET]).toBe(false)
+      expect(state.injectedBuffs).toEqual([{ stat: 'DEF_PEN', value: expect.closeTo(0.04, 12), target: 'self', label: LABEL }])
+    })
+
+    it('a certain applied Weakness gives the whole 10%; none gives nothing', () => {
+      const { kernel } = recordingKernel()
+      const b = battleOf([member('wearer', 4)], kernel, { weaknesses: ['Fire', 'Ice'] })
+      b.addWeaknessSource('implant', (_e, element) => (element === 'Quantum' ? 1 : 0))
+      expect(genius(b).attackerState!('enemy1').injectedBuffs?.[0]?.value).toBeCloseTo(0.1, 12)
+      const none = battleOf([member('wearer', 4)], recordingKernel().kernel, { weaknesses: ['Fire', 'Ice'] })
+      none.addWeaknessSource('implant', (_e, element) => (element === 'Fire' ? 1 : 0))
+      expect(genius(none).attackerState!('enemy1')).toEqual({ setConditionals: { [SET]: false } })
+    })
+
+    it('an enemy weak to Quantum by its own list takes the flag only, never the injected share on top', () => {
+      const { kernel } = recordingKernel()
+      const b = battleOf([member('wearer', 4)], kernel, { weaknesses: ['Quantum'] })
+      b.addWeaknessSource('implant', () => 0.5)
+      expect(genius(b).attackerState!('enemy1')).toEqual({ setConditionals: { [SET]: true } })
+    })
+
+    it('the share reaches the damage requests of a run', () => {
+      const { kernel, requests } = recordingKernel()
+      const b = battleOf([member('wearer', 4)], kernel, { weaknesses: ['Fire', 'Ice'] })
+      b.addWeaknessSource('implant', (_e, element) => (element === 'Quantum' ? 0.5 : 0))
+      b.run()
+      expect(requests.length).toBeGreaterThan(0)
+      for (const r of requests) expect(geniusDefPen(r).map((x) => x.value)).toEqual([expect.closeTo(0.05, 12)])
+    })
+  })
 })
