@@ -29,6 +29,7 @@ const ROSTER: [string, number][] = [
   ['1511', 0], // Aeon Aha (kit-aha, local fork)
   ['8007', 0], ['8008', 0], ['8009', 0], ['8010', 0], // the Trailblazers, Caelus and Stelle (local fork)
   ['1013', 0], ['1306', 1], ['1015', 0], ['1309', 0], ['1408', 0], // Herta, Sparkle, Archer, Robin, Phainon (kit-levels-7, local fork)
+  ['1502', 0], ['1303', 0], // Yao Guang, Ruan Mei (kit-levels-acc3, local fork)
 ]
 /** Characters the default .gamedata/ lacks: regenerated from .gamedata-merged/ (`node tools/gamedata/level-tables.mjs <id> --data .gamedata-merged`). */
 const MERGED_ONLY = new Set(['1014', '1015', '1309', '1408'])

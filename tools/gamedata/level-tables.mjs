@@ -36,6 +36,8 @@ export const ROSTER = [
   // kit-levels-7 (local fork, 2026-12-11): Herta, Sparkle (buffed), and Archer, Robin, Phainon, which only the merged tables have
   // (.gamedata-merged): the roster run then needs `--data .gamedata-merged` (it rebuilds every other roster file byte for byte too).
   [1013, 0], [1306, 1], [1015, 0], [1309, 0], [1408, 0],
+  // kit-levels-acc3 (local fork, 2026-12-12): Yao Guang and Ruan Mei (the plain .gamedata has both too).
+  [1502, 0], [1303, 0],
 ]
 
 // The tree's anchor slot says which ability a node levels. Basic/Skill/Ult/Talent are the 4 leveled
