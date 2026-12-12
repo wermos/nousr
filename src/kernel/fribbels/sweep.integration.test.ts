@@ -42,7 +42,7 @@ import { FribbelsKernel } from './fribbelsKernel'
  * six teams; plus the generic profile at 2 and 4 enemies: 18 teams, 108 battles, each run twice. Every run is capped at
  * CYCLES cycles, which reaches (measured 2026-12-08) wave changes in most stage runs, a stage clear, downed allies (all four on
  * some MoC / AS nodes), the AS node 2 negative HP, and an Ultimate from every one of the 28 kits then (Gallagher's, Aventurine's,
- * Cerydra's, Lynx's, Jiaoqiu's, Evernight's, Pela's, Saber's and Aeon Aha's teams added 2026-12-10 / 11, Luocha in Hyacine's slot 2026-12-11: not
+ * Cerydra's, Lynx's, Jiaoqiu's, Evernight's, Pela's, Saber's, Aeon Aha's and Gilgamesh's teams added 2026-12-10 / 11 / 13, Luocha in Hyacine's slot 2026-12-11: not
  * measured). One kernel serves every battle: its memo
  * (DESIGN.md "Kernel memo across battles") makes the determinism rerun cheap, and an engine that is not deterministic still gives
  * a different result file (a random tie-break or state kept across battles fails here). About 40 s on one worker, plus Fribbels'
@@ -83,6 +83,8 @@ const BUILDS: Record<string, BenchmarkBuild> = {
   // No standard-build file: the sets the kit's own integration test uses.
   // Saber: the account's sets (Wavestrider Captain 4, Inert Salsotto 2), no standard-build file.
   1014: build(Sets.WavestriderCaptain, Sets.InertSalsotto, S.CR, S.ATK_P, S.Wind_DMG, S.ERR, { [S.CR]: 10, [S.CD]: 12, [S.ATK_P]: 2 }),
+  // Gilgamesh (kit-gilgamesh, 2026-12-13): the sets of his kit's integration test, no standard-build file.
+  1509: build(Sets.MusketeerOfWildWheat, Sets.SpaceSealingStation, S.CD, S.ATK_P, S.Lightning_DMG, S.ATK_P, { [S.ATK_P]: 8, [S.CR]: 12, [S.CD]: 10 }),
   1013: build(Sets.TheAshblazingGrandDuke, Sets.SigoniaTheUnclaimedDesolation, S.CR, S.ATK_P, S.ATK_P, S.ATK_P, { [S.ATK_P]: 8, [S.CR]: 10, [S.CD]: 10 }),
   1218: build(Sets.EagleOfTwilightLine, Sets.SprightlyVonwacq, S.EHR, S.SPD, S.Fire_DMG, S.ERR, { [S.EHR]: 10, [S.SPD]: 10, [S.ATK_P]: 4 }),
   1015: build(Sets.GeniusOfBrilliantStars, Sets.TengokuLivestream, S.CR, S.SPD, S.Quantum_DMG, S.ATK_P, { [S.CR]: 10, [S.CD]: 12, [S.ATK_P]: 2 }),
@@ -429,6 +431,22 @@ const TEAMS: TeamDef[] = [
       ult('robin'), ult('sparkle'), ult('hyacine'), ult('saber'),
       { unit: 'saber', use: 'skill', when: [sp(1)] }, basic('saber'),
       { unit: 'sparkle', use: 'skill', target: 'saber', when: [sp(3)] }, basic('sparkle'),
+      { unit: 'robin', use: 'skill', when: [{ what: 'robin.skill_turns', max: 0 }, sp(3)] }, basic('robin'),
+      { unit: 'hyacine', use: 'skill', when: [sp(2)] }, basic('hyacine'),
+    ],
+  },
+  {
+    id: 'gilgamesh_saber_robin_hyacine', // Gilgamesh (kit-gilgamesh, 2026-12-13): the Joint ATK with Saber; Skill only in Interest Piqued
+    members: [
+      m('gil', '1509', '23062', 1),
+      m('saber', '1014', '23045', 1),
+      m('robin', '1309', '23026', 1),
+      m('hyacine', '1409', '21054', 1),
+    ],
+    policy: [
+      ult('robin'), ult('hyacine'), ult('saber'), ult('gil'),
+      { unit: 'gil', use: 'skill', when: [] }, basic('gil'),
+      { unit: 'saber', use: 'skill', when: [sp(1)] }, basic('saber'),
       { unit: 'robin', use: 'skill', when: [{ what: 'robin.skill_turns', max: 0 }, sp(3)] }, basic('robin'),
       { unit: 'hyacine', use: 'skill', when: [sp(2)] }, basic('hyacine'),
     ],

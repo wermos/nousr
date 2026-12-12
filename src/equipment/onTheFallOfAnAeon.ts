@@ -14,7 +14,7 @@ import type { LightConeModule } from './equipment'
  *   layers x 8% from then on). So the k-th attack of the wearer is priced with min(k, 4) stacks and every later hit with 4. Counted at
  *   `attackLanding` (before the hits are priced), once per action (an action's attacks are one attack in the game); a part list that is
  *   only Additional DMG is not an attack. A Technique hit is an attack (AttackType Maze; `OnBeforeAttack` has no type filter). Fribbels'
- *   slider `atkBoostStacks` (0-4).
+ *   slider `atkBoostStacks` (0-4). IN-GAME CHECK LC24-1 (docs/in-game-checks.md).
  * - DMG +12% (`OnTriggerBreak`: the wearer breaks a Weakness, `weaknessBroken` with the wearer as breaker): `MEquip_24000_DamageAddedRatio`
  *   for 2 of the wearer's turns, counted at their ends. Fribbels' switch `weaknessBreakDmgBuff`.
  * Nothing for teammates.

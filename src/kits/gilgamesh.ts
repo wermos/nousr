@@ -59,7 +59,7 @@ import { GILGAMESH_SABER_ULT_MODIFIER, SABER_ID } from './saber'
  *     Lv1 needs the level.
  *   If there is no enemy standing when it would insert (the attack that reached 8 cleared the wave), the config's
  *   `MAvatar_Gilgamesh_00_InsertCheckSelf` inserts it when the next wave appears (`OnWaveMonster`): the kit holds it until the field
- *   settles with enemies standing.
+ *   settles with enemies standing (IN-GAME CHECK GG-H).
  * - Technique (Enkidu): techniques on, wave 1 entry (`SkillMaze_Avatar_Gilgamesh_00_Modifier`, `ByCompareWaveCount Equal 1`): 200%
  *   (SkillMaze[1]) ATK Lightning to all enemies, no toughness, AttackType Maze (`Battle.techniqueAttack`, priced per 100% ATK on his plain
  *   BASIC hit 0 as Gallagher's and the Trailblazer (Remembrance)'s; Basic ATK DMG bonuses would wrongly apply, none in his kit), then +3
@@ -67,7 +67,8 @@ import { GILGAMESH_SABER_ULT_MODIFIER, SABER_ID } from './saber'
  * - Epic's Opening (B1, PointB1 [2, 0.3, 2]): his own Ultimate +2 Interest (before its hits); another ally CHARACTER's Ultimate
  *   (`AllTeammateWithUnselectable.RemoveServant`): +2 Interest and fixed energy = 30% of the energy that Ultimate consumed
  *   (`Avatar_Gilgamesh_00_UltraSPListener`: the Ultimate's cost; 0 for a unit with a special energy (`MaxSpecialSP` > 0), which our kits
- *   declare as `maxEnergy` 0). Built as 30% of that member's Max Energy (`Party.maxEnergy`): every kit's Ultimate costs its full bar.
+ *   declare as `maxEnergy` 0). Built as 30% of that member's Max Energy (`Party.maxEnergy`): every kit's Ultimate costs its full bar
+ *   (IN-GAME CHECK GG-B1).
  * - Hero's Hauteur (B2, PointB2 [0.25, 6]): each Interest gained adds a layer of CRIT DMG +25%, at most 6, for the battle
  *   (`Avatar_Gilgamesh_TreeBuff2`, layers added by the raw positive change of Interest). Fribbels `herosHauteurStacks`.
  * - Hegemon's Strife (B3, PointB3 [0.2, 0.2, 140, 0.01, 1]): while he is on the field (`RemoveWhenCasterDead`), every ally

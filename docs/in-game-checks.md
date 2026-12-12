@@ -1537,6 +1537,36 @@ Each stack is +18% DMG on hits of AttackType Ultra / BPSkill.
    end of his last action. Check: Archer at 3 stacks at the end of a chain (the buff icon's count), his next turn comes up, press his
    Ultimate before any Skill: the icon should read 2 before the Ultimate's hit and 1 after it.
 
+## Gilgamesh (1509), his Joint ATK with Saber, On the Fall of an Aeon (24000), I Am As You Behold (23062) (local fork, 2026-12-13, branch kit-gilgamesh; `src/kits/gilgamesh.ts`; checks GG-A, GG-T, GG-R, GG-U, GG-E, GG-H, GG-B1, LC24-1)
+
+Decoded from his ability config (`Avatar_Gilgamesh_00_Ability.json`; Saber's own config has no Gilgamesh logic). What the text and
+config leave open:
+
+1. **GG-A: which teammate actions give Interest.** The text: "When another ally target takes action"; the config listens
+   `OnListenBeforeAction` of an allied unit other than him. Built: a Basic ATK or Skill of another ally (a character or a memosprite);
+   an Ultimate, a follow-up (the Joint ATK's Saber half is his action) or an Elation Skill gives none, nor does a summon's action. Check:
+   the Interest counter on his bar before and after a teammate's Ultimate with Epic's Opening locked or accounted for (+2 from it, +1
+   more if an Ultimate counts), and after a follow-up such as Saber's Joint ATK half.
+2. **GG-T: his Technique's hit counts for the attack tally.** Built: yes (the tally's `OnListenBeforeAttack` has no attack-type filter,
+   as Archer's Talent reacts to Technique hits in the MoC 1036 creator clears). Check: enter a fight with his Technique and Saber in the
+   team: her attack-tally counter reads 1 before anyone acts (built) or 0.
+3. **GG-R: the tally after the Joint ATK.** The two halves run in parallel in the config and the reset is in his half; built: 0 after
+   both (neither half adds). Check: Saber's tally counter right after a Joint ATK: 0 (built) or 1.
+4. **GG-U: his Ultimate before Interest Piqued.** Built: usable whenever the bar is full (the "Lazy" state only takes the AI's own
+   Ultimate away and disables his Skill). Check: the Ultimate button is usable with a full bar before Interest reaches 10.
+5. **GG-E: Saber's x2 Ultimate.** Built: her whole next Ultimate (the AoE and the 10 bounces) is doubled, not the Break DMG or
+   Additional DMG it sets off; a second Joint ATK before it does not make x4. Check: her Ultimate's damage numbers with and without the
+   factor against the same enemy (x2 on each hit), and after two Joint ATKs (still x2).
+6. **GG-H: a Joint ATK due while no enemy stands.** When the attack that brings the tally to 8 defeats the last enemy of a wave, the
+   config's `InsertCheckSelf` waits for the next wave (`OnWaveMonster`). Built: it comes when the field settles with enemies standing,
+   before the next turn. Check: in a multi-wave stage, the tally at 8 at a wave's last kill: does the Joint ATK open the next wave?
+7. **GG-B1: Epic's Opening's energy "30% of the Energy consumed this time".** Built: 30% of the teammate's Max Energy (every Ultimate
+   costs its whole bar), nothing for a special-energy character (the config skips `MaxSpecialSP` > 0). Check: his energy after
+   Saber's Ultimate: +108 fixed.
+8. **LC24-1: On the Fall of an Aeon's stack is in the attack that adds it.** Built from `ModifyDamageData` before the layer is added:
+   the k-th attack has min(k, 4) stacks; one action is one attack. Check: his first Basic ATK's damage in a fight, with no other
+   buffs, against the sim's number with 1 stack (built) and with 0.
+
 ## War Armor (local fork, 2026-12-13; `src/battle/enemyMechanics.ts`, `tools/gamedata/stages/war-armor.mjs`; checks WA-*)
 
 Decoded from the configs (`MMonster_Heaven_StoneShieldController` / `MMonster_Heaven_StoneShield`, Monster_W4_Claymore_00_Ability.json;
