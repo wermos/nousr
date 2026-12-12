@@ -119,7 +119,10 @@ interface ChargeRun {
  *   non-DoT DMG to it with a chance of at least one half (the stack counter's cut); it counts once per game attack (the tally's
  *   `tallyAttack` points: the next action / Elation Skill / turn / enemy action start, the action's settle, a standalone attack's end),
  *   so the layer and its effects come after the attack (OnAfterBeingAttacked) and before the Ultimate window after the action. The
- *   attacker credited (who regenerates Energy) is the one of the first such call in that attack. Its self-damage has no killer (the
+ *   attacker credited (who regenerates Energy) is the one of the first such call in that attack. A holder that attack took to 0 HP
+ *   (in limbo until the settle) still counts it: its last layer still gives the attacker the Energy (the controller is
+ *   KeepOnDeathrattle and its ModifySPNew is not gated by ByTargetAliveState; only the floating text is), with no delay or self-hit
+ *   (WA-D). Its self-damage has no killer (the
  *   game's attacker is the enemy itself): no kill Energy, not an ally's DMG. Pure Fiction's Concordant Truce (DMG a mode deals straight
  *   to HP, not an ally attack) neither takes a layer nor gets the reduction. IN-GAME CHECK WA-T1 / WA-T2 (Truce), WA-H (what
  *   counts as a hit), WA-K (no killer), WA-R (refill), docs/in-game-checks.md "War Armor".
@@ -829,23 +832,29 @@ export class EnemyMechanics {
     const { enemies, party, timeline } = this.battle
     for (const [enemy, attacker] of hits) {
       const run = this.armorRun(enemy)
-      if (run === undefined || !enemies.has(enemy)) continue
+      // A holder the attack took to 0 HP (in limbo until the settle) still counts it: the controller keeps through the deathrattle
+      // (BehaviorFlag KeepOnDeathrattle) and its Energy for the attacker is not gated by the holder being alive (WA-D).
+      const standing = enemies.has(enemy)
+      if (run === undefined || !(standing || enemies.inLimbo(enemy))) continue
       if (run.layers > 1) {
         run.layers -= 1
         continue
       }
       if (run.layers === 1) {
         // Data order (MMonster_Heaven_StoneShieldController OnAfterBeingAttacked, Layer 1): ModifySPNew on the attacker, ModifyActionDelay,
-        // the layer to 0, then DamageByAttackProperty on itself (so its hit is not reduced by the armor).
+        // the layer to 0, then DamageByAttackProperty on itself (so its hit is not reduced by the armor). Only the floating text and the
+        // effect check ByTargetAliveState; the Energy does not. A holder at 0 HP has no delay or self-hit that could matter.
         run.layers = 0
         if (party.has(attacker) && !party.get(attacker).downed) {
           party.gainEnergy(attacker, run.def.energyRatio * party.get(attacker).maxEnergy, { fixed: !run.def.energyScaled })
         }
-        if (run.def.destroyDelay > 0 && timeline.has(enemy) && !timeline.isSuspended(enemy)) timeline.delay(enemy, run.def.destroyDelay)
         this.warArmorDestroyed.push({ enemy, by: attacker, at: timeline.now })
+        if (!standing) continue
+        if (run.def.destroyDelay > 0 && timeline.has(enemy) && !timeline.isSuspended(enemy)) timeline.delay(enemy, run.def.destroyDelay)
         this.armorSelfHit(enemy, run.def, run.def.destroyDamage)
         continue
       }
+      if (!standing) continue
       this.armorSelfHit(enemy, run.def, run.def.afterDamage)
     }
   }

@@ -204,6 +204,24 @@ describe('war-armor', () => {
     expect(result.actions.filter((x) => x.actor === 'a').map((x) => `${x.kind}@${x.at}`)).toEqual(['basic@100', 'basic@200', 'basic@300', 'ultimate@300'])
   })
 
+  it('WA-D: an attack that takes its last layer AND its last HP still gives the attacker the Energy (KeepOnDeathrattle; ModifySPNew not alive-gated)', () => {
+    // 2,500 HP: 900 + 900 leave 700; the third Basic (layer 1) kills it. 6 (War Armor) + 10 (kill, ERR 0).
+    const b = battle([armored('P', { hp: 2_500 })], [memberOf('a', striker('a'))])
+    const { after } = play(b, ['a'], ['enemy1'])
+    expect(after(300).alive['enemy1']).toBe(false)
+    expect(mechanics(b).warArmorDestroyed).toEqual([{ enemy: 'enemy1', by: 'a', at: 300 }])
+    expect(after(300).energy['a']).toBeCloseTo(16, 9)
+  })
+
+  it('WA-D: a holder killed with two layers left gives no War Armor Energy (only the kill Energy)', () => {
+    // 1,500 HP: 900, then the second Basic (layer 2 -> 1) kills it.
+    const b = battle([armored('P', { hp: 1_500 })], [memberOf('a', striker('a'))])
+    const { after } = play(b, ['a'], ['enemy1'])
+    expect(after(200).alive['enemy1']).toBe(false)
+    expect(mechanics(b).warArmorDestroyed).toEqual([])
+    expect(after(200).energy['a']).toBeCloseTo(10, 9)
+  })
+
   it('the Energy goes to the attacker that destroyed it, not to the one that took the first layers', () => {
     const b = battle([armored('P')], [memberOf('a', striker('a'), 100), memberOf('b', striker('b'), 99)])
     const { after } = play(b, ['a', 'b'], ['enemy1'])

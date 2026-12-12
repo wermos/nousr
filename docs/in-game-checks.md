@@ -1100,6 +1100,13 @@ Readings to check (PF 2028 Node 2 recording 2026-12-12 shows four "destroyed the
    `CanTriggerLastKill` reads as the game's last-kill flag, not an ally kill). Check: a Philosopher defeated by the destroy hit, the
    destroyer's Energy.
 5. **WA-R: the refill only after a turn it acted in, not Weakness Broken / Frozen / blocked.** Check: the layer count after its turn.
+6. **WA-D: an attack that takes the last layer AND kills the holder still gives the attacker the Energy.** Data: the controller is
+   `KeepOnDeathrattle`, and in its `OnAfterBeingAttacked` Layer-1 branch `ModifySPNew` (the Energy) comes before and outside the
+   `ByTargetAliveState` check; that check only picks how the "Energy Regenerated" text is shown (both branches show it). Built so
+   (with no delay or self-hit on a holder at 0 HP); a kill with 2+ layers left gives no War Armor Energy. Supported by the PF 2028
+   Node 2 clip: an "Energy Regenerated" popup at 0:42 during The Herta's Enhanced Skill, which killed 5 (Points +2,000), and her
+   ring full at ~1:07.7 (the sim, with WA-D, fills it at Tribbie's Basic at 109.0; without it, at 144.8). Check: the destroyer's
+   Energy ring before and after an attack that kills a 1-layer Philosopher (+6% of its Max Energy, plus the kill Energy).
 
 ## PF 2028 Node 2 passives (local fork, 2026-12-13; framework recording PF 2028 Node 2, ledger 164)
 

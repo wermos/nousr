@@ -585,7 +585,8 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   `Battle.attack` at chance >= 0.5, counted once per game attack at the same flush points as `tally-state`, credited to the first ally
   that hit it) takes a layer after the attack; the last one gives that ally `energyRatio` x its Max Energy (ERR-scaled unless
   `energyScaled` is false: `AddMaxSPRatio` vs `FixedAddMaxSPRatio`), delays it by `destroyDelay` gauges and deals it `destroyDamage` x
-  its Max HP of `element` (`plainHit`, no killer); with no layer left each attack deals it `afterDamage` x Max HP; at the end of its own
+  its Max HP of `element` (`plainHit`, no killer); an attack that also took it to 0 HP (in limbo) still takes the layer and, at the
+  last one, gives the Energy, with no delay or self-hit (the controller is `KeepOnDeathrattle`; WA-D); with no layer left each attack deals it `afterDamage` x Max HP; at the end of its own
   turn, if it acted and is not broken, Frozen or blocked (`refillUnless`), the layers are full again. Concordant Truce takes no layer
   (no `damageDealt`). The Savage God's EnhanceShield variants are a note. Tests: `src/battle/warArmor.test.ts`; IN-GAME CHECKs:
   docs/in-game-checks.md "War Armor".
