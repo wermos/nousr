@@ -4,8 +4,8 @@ import type { InjectedBuff } from '../kernel/types'
 import type { Element } from '../scenario/types'
 import type {
   AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, DeathPunchline, DmgTakenReduction, EnemyCountAura, EnemyInteraction, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
-  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WeaknessCountDmg,
-  WeaknessFromSummons,
+  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WarArmor, KillCountVulnerability, FirstHitCharm, CharmEffect,
+  WeaknessCountDmg, WeaknessFromSummons,
 } from '../stage/interactions'
 import { DMG_TAKEN_ATTACK_TYPES } from '../stage/interactions'
 import type { Battle } from './battle'
@@ -47,6 +47,12 @@ interface TallyRun {
   inState: boolean
   tally: number
   debuffTurns: number
+}
+
+/** A `WarArmor` enemy's layers left (created full the first time it is asked for: at its appearance in game). */
+interface ArmorRun {
+  def: WarArmor
+  layers: number
 }
 
 /** A `StackCounter` enemy's run: its stacks, the allies that set off a counter in this turn, the counters due after the attack. */
@@ -109,6 +115,25 @@ interface ChargeRun {
  * - A charge state's gauge counts every HP loss of a party unit (memosprites too; the game's "TeamLight" HP change) as the party
  *   books it (never more than the unit had). Its counter counts the DMG as dealt (after the enemy's own reductions) to it and its
  *   linked summons, Break DMG included.
+ * - War Armor (`WarArmor`; local fork 2026-12-13): an ally attack "hit" it when one of its `Battle.attack` calls dealt kernel-priced,
+ *   non-DoT DMG to it with a chance of at least one half (the stack counter's cut); it counts once per game attack (the tally's
+ *   `tallyAttack` points: the next action / Elation Skill / turn / enemy action start, the action's settle, a standalone attack's end),
+ *   so the layer and its effects come after the attack (OnAfterBeingAttacked) and before the Ultimate window after the action. The
+ *   attacker credited (who regenerates Energy) is the one of the first such call in that attack. Its self-damage has no killer (the
+ *   game's attacker is the enemy itself): no kill Energy, not an ally's DMG. Pure Fiction's Concordant Truce (DMG a mode deals straight
+ *   to HP, not an ally attack) neither takes a layer nor gets the reduction. IN-GAME CHECK WA-T1 / WA-T2 (Truce), WA-H (what
+ *   counts as a hit), WA-K (no killer), WA-R (refill), docs/in-game-checks.md "War Armor".
+ * - Defeat-count DMG taken (`KillCountVulnerability`; local fork 2026-12-13): defeats settle together after the damage that caused
+ *   them, so a holder taken to 0 HP in the same action counts none of them and inserts nothing; its layers are an injected
+ *   VULNERABILITY (Pure Fiction's Concordant Truce does not get it, as no enemy mechanic reaches it). IN-GAME CHECK LE1-LE4,
+ *   docs/in-game-checks.md "PF 2028 Node 3 passives".
+ * - First-hit charm (`FirstHitCharm`; local fork 2026-12-13): "hit" as for War Armor (same calls, same flush points); set off at the
+ *   attack's end while the holder stands, is not Weakness Broken or Frozen and can act (`canActOutOfTurn`); the insert runs at the
+ *   action's settle (`afterAction`, after the tally flush and the defeat-count inserts). Expected value: every effect at its chance (its
+ *   ATK up as an outgoing DMG factor 1 + chance x value; the advance and delay as chance x the gauge share; a stunned turn as one more
+ *   full gauge of delay, which moves its next action exactly as a skipped turn does but ticks no turn-counted effect). Monte Carlo: one
+ *   effect drawn (`RandomDraws.choose`); the stun is `Enemies.skipNextTurn` ('charm-stun') plus an action block until that enemy's turn
+ *   ends. IN-GAME CHECK WC1-WC4, docs/in-game-checks.md "PF 2028 Node 3 passives".
  */
 export class EnemyMechanics {
   /** Summons defeated (by damage) per summoner since its barrier timer's last turn. */
@@ -139,6 +164,30 @@ export class EnemyMechanics {
   private readonly skillSummoned = new Map<string, UnitId[]>()
   /** Parts broken in the action in progress: their summoner pays after it (`PartBroken`). */
   private partBreaks: { part: UnitId, owner: UnitId, def: PartBroken }[] = []
+  /** Enemies with `WarArmor`: their layers. */
+  private readonly armors = new Map<UnitId, ArmorRun>()
+  /** The attack in progress's hits on War Armor holders (per enemy: the attacker credited); `armorOwn` for a `standalone` attack. */
+  private armorHits = new Map<UnitId, UnitId>()
+  private armorOwn = new Map<UnitId, UnitId>()
+  /** The enemy whose own turn is in progress, and whether it has acted in it (the War Armor refill at its end). */
+  private armorTurn: { unit: UnitId, acted: boolean } | undefined
+  /** Every War Armor destroyed: which enemy, by whom, when (for reports and tests). */
+  readonly warArmorDestroyed: { enemy: UnitId, by: UnitId, at: number }[] = []
+  /** `kill-count-vulnerability` holders: defeats counted on their side, and whether the insert is waiting for the action's end. */
+  private readonly killCounts = new Map<UnitId, { count: number, pending: boolean, fired: boolean }>()
+  /** Enemies under a `kill-count-vulnerability` DMG taken: its layers, value per layer and its own turns left. */
+  private readonly laughter = new Map<UnitId, { layers: number, perLayer: number, turns: number }>()
+  /** `first-hit-charm` holders: 'ready' (not set off yet), 'pending' (its insert waits for the action's end) or 'done'. */
+  private readonly charmState = new Map<UnitId, 'ready' | 'pending' | 'done'>()
+  /** The attack in progress's hits on charm holders (`charmOwn`: a standalone attack's). */
+  private charmHits = new Set<UnitId>()
+  private charmOwn = new Set<UnitId>()
+  /** Per enemy: its ATK up from a charm (expected value: chance x value). */
+  private readonly charmAtk = new Map<UnitId, number>()
+  /** Enemies stunned by a drawn charm (Monte Carlo), blocked from acting until their own turn ends. */
+  private readonly charmStunned = new Set<UnitId>()
+  /** Every charm that ran or was aborted: which enemy, when, and the effect (`expected`: all at their chances; `aborted`). */
+  readonly charmsRun: { enemy: UnitId, at: number, effect: CharmEffect['effect'] | 'expected' | 'none' | 'aborted' }[] = []
 
   /** Whether any enemy the stage can field has an interaction this class or `Enemies` runs, or Toughness layers (`ownLayerBreak`). */
   static needed(battle: Battle): boolean {
@@ -153,6 +202,8 @@ export class EnemyMechanics {
     // A layer emptied by an enemy's own Toughness reduction: that enemy's own Break DMG (`ownLayerBreak`).
     bus.on('toughnessLayerDepleted', ({ enemy, by }) => { if (by !== undefined) this.ownLayerBreak(by, enemy) })
     bus.on('enemyDefeated', ({ enemy, forced, killer }) => {
+      this.countDefeat(enemy)
+      this.laughter.delete(enemy)
       this.traitDefeated(enemy, forced === true, killer !== undefined && battle.party.has(killer.unit) ? killer.unit : undefined)
       if (timeline.has(this.timerId(enemy))) timeline.suspend(this.timerId(enemy))
       const rage = this.rages.get(enemy)
@@ -220,6 +271,7 @@ export class EnemyMechanics {
     bus.on('elationSkillStarted', () => this.tallyAttack())
     bus.on('turnStart', ({ unit }) => {
       this.tallyAttack()
+      this.armorTurn = this.armorRun(unit) !== undefined ? { unit, acted: false } : undefined
       // Any unit's turn start clears the marks of who set off a counter (the game's OnListenTurnBegin).
       for (const run of this.counters.values()) run.marked.clear()
       this.negativeTurn(unit)
@@ -227,8 +279,15 @@ export class EnemyMechanics {
       if (tally !== undefined && tally.debuffTurns > 0) tally.debuffTurns -= 1
     })
     bus.on('enemyAttackDone', ({ enemy }) => this.rageEnemyAttack(enemy))
+    bus.on('turnActionsDone', ({ unit }) => this.armorTurnEnd(unit))
+    bus.on('turnEnd', ({ unit }) => {
+      this.laughterTurnEnd(unit)
+      this.charmStunned.delete(unit)
+    })
+    enemies.addActionBlock((enemy) => this.charmStunned.has(enemy))
     bus.on('enemyAction', ({ enemy, attack }) => {
       this.tallyAttack()
+      if (this.armorTurn?.unit === enemy) this.armorTurn.acted = true
       this.counterAction(enemy, attack)
       this.tallyEntered(enemy, attack)
       this.traitAction(enemy, attack)
@@ -243,8 +302,10 @@ export class EnemyMechanics {
     enemies.setLeaveProbe((enemy) => this.of(enemy, 'leaves-on-turn').length > 0)
     bus.on('toughnessRecovered', ({ enemy }) => this.recovered(enemy))
     bus.on('hpLost', ({ unit, amount }) => this.allyLostHp(unit, amount))
-    bus.on('damageDealt', ({ enemy, damage, attacker, chance, kind, elation }) => {
+    bus.on('damageDealt', ({ enemy, damage, attacker, chance, kind, elation, ability }) => {
       this.damaged(enemy, damage)
+      if (kind === undefined && ability !== 'DOT') this.noteArmorHit(attacker, enemy, chance)
+      if (kind === undefined && ability !== 'DOT') this.noteCharmHit(attacker, enemy, chance)
       this.noteActionDamage(enemy, damage, battle.creditedActionSerial ?? -1)
       if (kind === undefined) this.noteRetaliation(attacker, enemy, chance)
       if (kind === undefined) this.noteCounter(attacker, enemy, chance)
@@ -397,6 +458,16 @@ export class EnemyMechanics {
         if (x.brokenDmgTaken > 0) out.push({ stat: 'VULNERABILITY', value: x.brokenDmgTaken, target: 'team', label: 'Enemy super armor (broken)' })
       } else if (x.dmgReduction > 0) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -x.dmgReduction, target: 'team', label: 'Enemy super armor (DMG reduction)' })
     }
+    // Defeat-count DMG taken ("Laughter's End"): AllDamageTypeTakenRatio = per layer x layers.
+    const laugh = this.laughter.get(enemy)
+    if (laugh !== undefined && laugh.layers > 0 && laugh.perLayer > 0) {
+      out.push({ stat: 'VULNERABILITY', value: laugh.layers * laugh.perLayer, target: 'team', label: "Laughter's End (enemy DMG taken per layer)" })
+    }
+    // War Armor: AllDamageReduce while any layer is left (the StoneShield's OnStack StackProperty; one flat value, not per layer).
+    const armor = this.armorRun(enemy)
+    if (armor !== undefined && armor.layers > 0 && armor.def.dmgReduction > 0) {
+      out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -armor.def.dmgReduction, target: 'team', label: 'War Armor (DMG reduction)' })
+    }
     const run = this.charges.get(enemy)
     if (run?.protections === true && run.def.dmgReduction > 0) {
       out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -run.def.dmgReduction, target: 'team', label: 'Enemy charge state (DMG reduction)' })
@@ -544,6 +615,8 @@ export class EnemyMechanics {
 
   /** The end of an attack (`tallyHits`; `own`: a standalone one): each enemy in its tally state that it hit counts it once; a full tally ends the state. */
   private tallyAttack(own = false): void {
+    this.armorAttack(own)
+    this.charmAttack(own)
     const hits = own ? this.tallyOwn : this.tallyHits
     if (hits.size === 0) return
     if (own) this.tallyOwn = new Map()
@@ -574,6 +647,230 @@ export class EnemyMechanics {
       else if (now < target) timeline.delay(enemy, (target - now) / ACTION_GAUGE)
     }
     enemies.setRotation(enemy, { opening: this.attacksOf(enemy, run.def.exitRotation), pattern: this.attacksOf(enemy, run.def.statePattern) })
+  }
+
+  /**
+   * An enemy was defeated: every `kill-count-vulnerability` holder still on the field counts it (OnListenCharacterDie TeamDark); the
+   * one that reaches its count has its insert waiting for the action's end (`killCountInserts`). Defeats past the count before the
+   * insert runs are counted and then lost (the insert sets the count back to 0).
+   */
+  private countDefeat(enemy: UnitId): void {
+    const { enemies } = this.battle
+    for (const holder of enemies.ids) {
+      if (holder === enemy) continue
+      const def = this.of<KillCountVulnerability>(holder, 'kill-count-vulnerability')[0]
+      if (def === undefined) continue
+      let run = this.killCounts.get(holder)
+      if (run === undefined) {
+        run = { count: 0, pending: false, fired: false }
+        this.killCounts.set(holder, run)
+      }
+      if (run.fired && !def.repeats) continue
+      run.count += 1
+      if (run.count === def.count && !run.pending) run.pending = true
+    }
+  }
+
+  /** The waiting `kill-count-vulnerability` inserts (after the action): a layer of DMG taken on every enemy on the field. */
+  private killCountInserts(): void {
+    const { enemies } = this.battle
+    for (const [holder, run] of this.killCounts) {
+      if (!run.pending) continue
+      run.pending = false
+      const def = this.of<KillCountVulnerability>(holder, 'kill-count-vulnerability')[0]
+      if (def === undefined || !enemies.has(holder)) continue
+      run.count = 0
+      run.fired = true
+      for (const e of enemies.ids) {
+        const before = this.laughter.get(e)
+        this.laughter.set(e, { layers: Math.min(def.maxLayers, (before?.layers ?? 0) + 1), perLayer: def.perLayer, turns: def.turns })
+      }
+    }
+  }
+
+  /** The end of `unit`'s own turn: one of its turns of the defeat-count DMG taken goes; at 0 the layers go. */
+  private laughterTurnEnd(unit: UnitId): void {
+    const run = this.laughter.get(unit)
+    if (run === undefined) return
+    run.turns -= 1
+    if (run.turns <= 0) this.laughter.delete(unit)
+  }
+
+  /** The defeat-count DMG taken on `enemy` (layers, turns left), for reports and tests. */
+  laughterOf(enemy: UnitId): { layers: number, turns: number } | undefined {
+    const run = this.laughter.get(enemy)
+    return run === undefined ? undefined : { layers: run.layers, turns: run.turns }
+  }
+
+  /** An ally's hit on a `first-hit-charm` holder that has not been set off: the attack in progress counts for it. */
+  private noteCharmHit(attacker: UnitId, enemy: UnitId, chance: number): void {
+    if (!(chance >= 0.5) || !this.battle.party.has(attacker)) return
+    if (this.charmState.get(enemy) === 'done' || this.charmState.get(enemy) === 'pending') return
+    if (this.of<FirstHitCharm>(enemy, 'first-hit-charm').length === 0) return
+    ;(this.battle.attackInProgress?.standalone === true ? this.charmOwn : this.charmHits).add(enemy)
+  }
+
+  /** Whether a charm holder can be set off, or its insert can run: standing, not Weakness Broken or Frozen, able to act. */
+  private charmFree(enemy: UnitId): boolean {
+    const { enemies } = this.battle
+    return enemies.has(enemy) && !enemies.isBroken(enemy) && !enemies.isFrozen(enemy) && enemies.canActOutOfTurn(enemy)
+  }
+
+  /** The end of an attack (OnAfterBeingAttacked): each charm holder it hit that is free is set off (its Punchline now, its insert later). */
+  private charmAttack(own = false): void {
+    const hits = own ? this.charmOwn : this.charmHits
+    if (hits.size === 0) return
+    if (own) this.charmOwn = new Set()
+    else this.charmHits = new Set()
+    for (const enemy of hits) {
+      const def = this.of<FirstHitCharm>(enemy, 'first-hit-charm')[0]
+      if (def === undefined || (this.charmState.get(enemy) ?? 'ready') !== 'ready' || !this.charmFree(enemy)) continue
+      this.charmState.set(enemy, 'pending')
+      if (def.punchline > 0) this.battle.elation.gainPunchline(def.punchline, enemy)
+    }
+  }
+
+  /** The waiting charm inserts (after the action): aborted if the holder is no longer free, else one effect (drawn) or all at their chances. */
+  private charmInserts(): void {
+    const { enemies, timeline } = this.battle
+    for (const [enemy, state] of this.charmState) {
+      if (state !== 'pending') continue
+      const def = this.of<FirstHitCharm>(enemy, 'first-hit-charm')[0]
+      if (def === undefined || !enemies.has(enemy)) {
+        this.charmState.set(enemy, 'done')
+        continue
+      }
+      if (!this.charmFree(enemy)) {
+        this.charmState.set(enemy, def.retriesOnAbort ? 'ready' : 'done')
+        this.charmsRun.push({ enemy, at: timeline.now, effect: 'aborted' })
+        continue
+      }
+      this.charmState.set(enemy, 'done')
+      timeline.newAdvanceGroup()
+      const draws = this.battle.random
+      if (draws === undefined) {
+        for (const x of def.effects) this.charmEffect(enemy, x, x.chance, false)
+        this.charmsRun.push({ enemy, at: timeline.now, effect: 'expected' })
+        continue
+      }
+      const pick = draws.choose(def.effects.map((x) => x.chance))
+      const x = pick >= 0 ? def.effects[pick] : undefined
+      if (x !== undefined) this.charmEffect(enemy, x, 1, true)
+      this.charmsRun.push({ enemy, at: timeline.now, effect: x?.effect ?? 'none' })
+    }
+  }
+
+  /** One charm effect at weight `w` (1 when drawn). */
+  private charmEffect(enemy: UnitId, x: CharmEffect, w: number, drawn: boolean): void {
+    const { enemies, timeline } = this.battle
+    const moving = (id: UnitId) => timeline.has(id) && !timeline.isSuspended(id)
+    switch (x.effect) {
+      case 'atk-up':
+        this.charmAtk.set(enemy, (this.charmAtk.get(enemy) ?? 0) + w * x.value)
+        break
+      case 'advance-enemies':
+        for (const id of [...enemies.ids]) if (moving(id)) timeline.advance(id, w * x.value)
+        break
+      case 'stun-teammates':
+        for (const id of [...enemies.ids]) {
+          if (id === enemy) continue
+          // Expected value: the skipped turn(s) as full gauges of delay; drawn: the next turn skipped (a longer stun's other turns
+          // as delay, the engine skipping one turn at a time).
+          const delay = drawn ? x.delay + (x.turns - 1) : x.delay + x.turns
+          if (moving(id) && w * delay > 0) timeline.delay(id, w * delay)
+          if (drawn) {
+            enemies.skipNextTurn(id, 'charm-stun')
+            this.charmStunned.add(id)
+          }
+        }
+        break
+    }
+  }
+
+  /** A charm holder's state ('ready' / 'pending' / 'done'; undefined: never hit or none), for reports and tests. */
+  charmOf(enemy: UnitId): 'ready' | 'pending' | 'done' | undefined {
+    return this.charmState.get(enemy)
+  }
+
+  /** The War Armor of `enemy` (`WarArmor`), full the first time it is asked for; undefined for an enemy without one. */
+  private armorRun(enemy: UnitId): ArmorRun | undefined {
+    const known = this.armors.get(enemy)
+    if (known !== undefined) return known
+    if (!this.battle.enemies.known(enemy)) return undefined
+    const def = this.of<WarArmor>(enemy, 'war-armor')[0]
+    if (def === undefined) return undefined
+    const run: ArmorRun = { def, layers: def.layers }
+    this.armors.set(enemy, run)
+    return run
+  }
+
+  /** The War Armor layers `enemy` has left (undefined: it has no War Armor), for reports and tests. */
+  warArmorOf(enemy: UnitId): number | undefined {
+    return this.armorRun(enemy)?.layers
+  }
+
+  /** An ally's hit on a War Armor holder: the attack in progress counts once for it, credited to the first attacker that hit it. */
+  private noteArmorHit(attacker: UnitId, enemy: UnitId, chance: number): void {
+    if (!(chance >= 0.5) || !this.battle.party.has(attacker) || this.armorRun(enemy) === undefined) return
+    const into = this.battle.attackInProgress?.standalone === true ? this.armorOwn : this.armorHits
+    if (!into.has(enemy)) into.set(enemy, attacker)
+  }
+
+  /**
+   * The end of an attack (OnAfterBeingAttacked; `own`: a standalone one): each War Armor holder it hit that still stands loses a layer;
+   * the last one destroys the armor (the attacker's Energy, the delay, then its own hit on itself with no layer left); with none left,
+   * the smaller hit.
+   */
+  private armorAttack(own = false): void {
+    const hits = own ? this.armorOwn : this.armorHits
+    if (hits.size === 0) return
+    if (own) this.armorOwn = new Map()
+    else this.armorHits = new Map()
+    const { enemies, party, timeline } = this.battle
+    for (const [enemy, attacker] of hits) {
+      const run = this.armorRun(enemy)
+      if (run === undefined || !enemies.has(enemy)) continue
+      if (run.layers > 1) {
+        run.layers -= 1
+        continue
+      }
+      if (run.layers === 1) {
+        // Data order (MMonster_Heaven_StoneShieldController OnAfterBeingAttacked, Layer 1): ModifySPNew on the attacker, ModifyActionDelay,
+        // the layer to 0, then DamageByAttackProperty on itself (so its hit is not reduced by the armor).
+        run.layers = 0
+        if (party.has(attacker) && !party.get(attacker).downed) {
+          party.gainEnergy(attacker, run.def.energyRatio * party.get(attacker).maxEnergy, { fixed: !run.def.energyScaled })
+        }
+        if (run.def.destroyDelay > 0 && timeline.has(enemy) && !timeline.isSuspended(enemy)) timeline.delay(enemy, run.def.destroyDelay)
+        this.warArmorDestroyed.push({ enemy, by: attacker, at: timeline.now })
+        this.armorSelfHit(enemy, run.def, run.def.destroyDamage)
+        continue
+      }
+      this.armorSelfHit(enemy, run.def, run.def.afterDamage)
+    }
+  }
+
+  /** War Armor's hit on its own holder: `share` x its Max HP of the armor's Type, mitigated like a hit (`plainHit`); no killer. */
+  private armorSelfHit(enemy: UnitId, def: WarArmor, share: number): void {
+    const { enemies } = this.battle
+    if (!(share > 0) || !enemies.has(enemy)) return
+    const amount = this.plainHit(enemy, def.element, share * enemies.maxHp(enemy))
+    if (amount > 0) enemies.takeDamage(enemy, amount)
+  }
+
+  /**
+   * The end of `unit`'s own turn (OnPhase2): a War Armor holder that acted in it and is not Weakness Broken, Frozen or blocked from
+   * acting (the controller's Break / STAT_CTRL / DisableAction guards) has its layers full again.
+   */
+  private armorTurnEnd(unit: UnitId): void {
+    const turn = this.armorTurn
+    this.armorTurn = undefined
+    if (turn?.unit !== unit || !turn.acted) return
+    const { enemies } = this.battle
+    const run = this.armorRun(unit)
+    if (run === undefined || !enemies.has(unit)) return
+    if (enemies.isBroken(unit) || enemies.isFrozen(unit) || !enemies.canActOutOfTurn(unit)) return
+    run.layers = run.def.layers
   }
 
   /** Its `StackCounter`: its `enteredBy` attack gives the stacks; using its `release` attack ends the state. */
@@ -1003,6 +1300,8 @@ export class EnemyMechanics {
     this.counterHeals()
     this.breakPending()
     this.tallyAttack()
+    this.killCountInserts()
+    this.charmInserts()
     this.ragePending()
     for (const owner of this.pendingClear) this.clearSummons(owner)
     this.pendingClear.clear()
@@ -1222,7 +1521,8 @@ export class EnemyMechanics {
     up += this.stanceOf(enemy)?.dmgDealt ?? 0
     const summoner = enemies.summonerOf(enemy)
     if (summoner !== undefined && this.marked.get(summoner)?.has(enemy) === true) up += this.of<MarkedSummons>(summoner, 'marked-summons')[0]?.markedDmgDealt ?? 0
-    return 1 + up
+    // A charm's ATK up (MCommon_AttackRatioUp): the enemy's hits scale with its ATK, a factor of its own.
+    return (1 + up) * (1 + (this.charmAtk.get(enemy) ?? 0))
   }
 
   /**

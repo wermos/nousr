@@ -6,7 +6,10 @@
 // at the start (`AddModifier` on Caster, BehaviorFlagList "Deathrattle") whose `OnDeathrattle` callback runs `TurnInsertAbility`
 // (priority MonsterDeathRattle) of an ability: the death passive. `OnDeathrattle` has no condition on who dealt the killing blow (a
 // kill by another enemy's death passive sets it off too); a `ForceKill` (Pure Fiction's wave-clear sweep, a summoner leaving) does
-// not. The inserted ability (and the abilities it runs with `TriggerAbility`) is read task by task:
+// not. The modifier may be added OnStart or OnAdd (the Illwish Lotus' Passive01); an insert behind a condition whose two branches
+// insert the same ability (the Lotus: priority MonsterForceKill once its Archlotus is down, MonsterDeathRattle otherwise) always
+// runs (local fork 2026-12-13, PF 2028 Node 3 "Fatal Mockery"). The inserted ability (and the abilities it runs with
+// `TriggerAbility`) is read task by task:
 //  - `DamageByAttackProperty` on `AllTeammate` (the monster's own side) with `FormulaType ByMaxHP`: DMG of `DamagePercentage` x the
 //    CASTER's Max HP (the same formula type prices Tribbie's Basic ATK, "of Tribbie's Max HP", Avatar_Tribbie_00_Ability.json Skill01[0]),
 //    of `DamageType`, with `StanceValue` Toughness -> `death-blast` { element, hp_ratio, toughness }.
@@ -119,20 +122,29 @@ export function decodeDeathRattle({ e, skills }) {
   for (const name of names) {
     const hit = idx.abilities.get(name)
     if (!hit) continue
-    for (const { t, guards } of walk(hit.ability.OnStart ?? [], () => undefined)) {
+    // The modifier is added when the ability starts (OnStart) or when it is added (OnAdd: the Illwish Lotus' Passive01).
+    for (const { t, guards } of walk([...(hit.ability.OnStart ?? []), ...(hit.ability.OnAdd ?? [])], () => undefined)) {
       if (type(t) !== 'AddModifier' || alias(t.TargetType) !== 'Caster' || guards.length > 0) continue
       const modName = keyName(t.ModifierName)
       const mod = hit.ability.Modifiers?.[modName] ?? idx.modifiers.get(modName)?.modifier
       for (const cb of mod?._CallbackList ?? []) {
         if (cb.Event !== 'OnDeathrattle') continue
-        for (const { t: ins, guards: g } of walk(cb.CallbackConfig, () => undefined)) {
-          if (type(ins) !== 'TurnInsertAbility') continue
+        const inserts = [...walk(cb.CallbackConfig, () => undefined)].filter(({ t: x }) => type(x) === 'TurnInsertAbility')
+        const done = new Set()
+        for (const { t: ins, guards: g } of inserts) {
           const insertName = keyName(ins.AbilityName)
           const insert = idx.abilities.get(insertName)
-          if (!insert) continue
+          if (!insert || done.has(insertName)) continue
+          // A condition whose two branches insert the same ability only picks the insert's priority (the Illwish Lotus:
+          // MonsterForceKill once the Archlotus is down, MonsterDeathRattle otherwise): the insert always runs.
+          const last = g.at(-1)
+          const both = last !== undefined && inserts.some(({ t: o, guards: h }) => o !== ins && keyName(o.AbilityName) === insertName &&
+            h.length === g.length && h.at(-1).pred === last.pred && h.at(-1).ok !== last.ok && h.slice(0, -1).every((x, i) => x.pred === g[i].pred && x.ok === g[i].ok))
+          const guardsLeft = both ? g.slice(0, -1) : g
+          done.add(insertName)
           // An insert chosen by a condition (the Joy Ascendant's split generation: its modifier's layer) is not run.
-          if (g.length > 0) {
-            out.push({ kind: 'note', modelled: false, text: `death passive ${insertName} behind a condition (${g.map((x) => type(x.pred)).join(' / ')}): not run`, source: `${hit.file}: ${hit.ability.Name} adds ${modName} (OnDeathrattle)` })
+          if (guardsLeft.length > 0) {
+            out.push({ kind: 'note', modelled: false, text: `death passive ${insertName} behind a condition (${guardsLeft.map((x) => type(x.pred)).join(' / ')}): not run`, source: `${hit.file}: ${hit.ability.Name} adds ${modName} (OnDeathrattle)` })
             continue
           }
           out.push(...decodeInsert({ e, skills, config, idx, hit, modName, insertName, insert, ability, param, used, killerAlias: ins.AbilityTarget?.Alias }))

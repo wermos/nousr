@@ -578,6 +578,35 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   among the 19 no other registered kit with a persistent one: the rest remove themselves (`RemoveSelfModifier`: Aventurine 1304,
   Constance 1321, Trailblazer (Elation) 8009 / 8010; 1510 `HimekoNova` with `RemoveModifier` in the callback), are removed by the Technique Skill they insert (Yao Guang, Dan Heng • Permansor Terrae, Ruan Mei,
   Cerydra), or have no kit (1310 `Sam`'s weakness implant; The Herta's Simulated Universe variant).
+- **War Armor (local fork 2026-12-13; "Polis Protector": the Furiae Philosopher / Warrior / Praetor, the Savage God).** `war-armor`
+  (interaction, decoded for any monster by `tools/gamedata/stages/war-armor.mjs` from a passive that adds
+  `MMonster_Heaven_StoneShieldController`, values by the controller's DynamicValue hashes): `layers` full at its appearance; a flat
+  `dmgReduction` (injected `FINAL_DMG_MULTIPLY`) while any layer is left; each ally game attack that hit it (a non-DoT kernel-priced
+  `Battle.attack` at chance >= 0.5, counted once per game attack at the same flush points as `tally-state`, credited to the first ally
+  that hit it) takes a layer after the attack; the last one gives that ally `energyRatio` x its Max Energy (ERR-scaled unless
+  `energyScaled` is false: `AddMaxSPRatio` vs `FixedAddMaxSPRatio`), delays it by `destroyDelay` gauges and deals it `destroyDamage` x
+  its Max HP of `element` (`plainHit`, no killer); with no layer left each attack deals it `afterDamage` x Max HP; at the end of its own
+  turn, if it acted and is not broken, Frozen or blocked (`refillUnless`), the layers are full again. Concordant Truce takes no layer
+  (no `damageDealt`). The Savage God's EnhanceShield variants are a note. Tests: `src/battle/warArmor.test.ts`; IN-GAME CHECKs:
+  docs/in-game-checks.md "War Armor".
+- **Defeat-count DMG taken (local fork 2026-12-13; the Illwish Archlotus' "Laughter's End").** `kill-count-vulnerability`
+  (interaction, decoded for any monster by `tools/gamedata/stages/kill-count.mjs`: a passive whose OnListenCharacterDie counter on its
+  own team inserts an ability adding a stacking DMG-taken modifier to AllDarkTeam): while the holder stands it counts every defeat on
+  its side (`enemyDefeated`; defeats settle together, so a holder at 0 HP counts none); at `count` the insert runs after the action
+  (`afterAction`, after the tally flush): every enemy on the field gains a layer (at most `maxLayers`, injected VULNERABILITY
+  `perLayer` x layers) for `turns` of its own turns, renewed by a new layer; `repeats` sets the count back to 0 (defeats past it in
+  that action are lost). The insert's removal of another modifier ("Wicked Grin") is a note. Tests: `src/battle/killCount.test.ts`;
+  IN-GAME CHECKs LE1-LE4: docs/in-game-checks.md "PF 2028 Node 3 passives".
+- **First-hit charm (local fork 2026-12-13; the Autonomous Wand's "Magic of Smiles" / "Happiness Charm").** `first-hit-charm`
+  (interaction, decoded for any monster by `tools/gamedata/stages/first-hit-charm.mjs`: a passive modifier whose OnAfterBeingAttacked,
+  guarded by a 0/1 flag and behaviour flags, gives Punchline and inserts an ability with one RandomUnique RandomConfig): the end of the
+  first ally attack that hits it (the War Armor hit, same flush points) while it is not Weakness Broken, Frozen or blocked gives
+  `punchline` and queues the insert; at the action's settle the insert aborts if it is no longer free (with `retriesOnAbort` the next
+  hit sets it off again) or runs one effect: `atk-up` (its outgoing DMG x (1 + value)), `advance-enemies` (every enemy, itself too),
+  `stun-teammates` (the others delayed and their next turn skipped, `Enemies.skipNextTurn` 'charm-stun' plus an action block until it
+  ends). Expected value: every effect at its chance, a skipped turn as one more full gauge of delay; the Monte Carlo option draws one
+  (`MONTE_CARLO_DRAWS`). Tests: `src/battle/firstHitCharm.test.ts`; IN-GAME CHECKs WC1-WC4: docs/in-game-checks.md "PF 2028 Node 3
+  passives".
 - **Recorded CRIT DMG buffs (2026-12-07).** `ModifierSpec.critDmgBase`: the CRIT DMG a modifier adds to its target's game property
   `CriticalDamageBase`, summed by `ModifierStore.critDmgBase` at each modifier's presence probability. It prices nothing (the kernel gets
   CRIT DMG from the conditionals); it lets an effect that reads a unit's live `CriticalDamageBase` see buffs without knowing who gave them

@@ -1080,3 +1080,64 @@ Each stack is +18% DMG on hits of AttackType Ultra / BPSkill.
    Ultimate window after `turnStart`, so Archer's Ultimate pressed when his turn comes up is priced with one stack fewer than it had at the
    end of his last action. Check: Archer at 3 stacks at the end of a chain (the buff icon's count), his next turn comes up, press his
    Ultimate before any Skill: the icon should read 2 before the Ultimate's hit and 1 after it.
+
+## War Armor (local fork, 2026-12-13; `src/battle/enemyMechanics.ts`, `tools/gamedata/stages/war-armor.mjs`; checks WA-*)
+
+Decoded from the configs (`MMonster_Heaven_StoneShieldController` / `MMonster_Heaven_StoneShield`, Monster_W4_Claymore_00_Ability.json;
+the Furiae Philosopher's values [3, 0.3, 0.1, 0.1, 0.06, 0.3] from its PassiveSkillInitiate): 3 layers, DMG taken -10% while any is
+left, one layer lost after each attack that hits it, the last gives the attacker 6% of Max Energy (ERR-scaled), a 30% delay and 30%
+of its Max HP as Imaginary DMG to itself; with no layer, 10% of its Max HP per attack; full again at the end of a turn it acted in.
+Readings to check (PF 2028 Node 2 recording 2026-12-12 shows four "destroyed the War Armor" banners in wave 1):
+
+1. **WA-T1: does Concordant Truce take a layer?** The sim: no (it is the mode's DMG, not an ally attack). Check: the layer count
+   under the Philosopher's HP bar before and after a Truce that hits it.
+2. **WA-T2: is Concordant Truce reduced by the 10%?** The sim: no (no enemy mechanic applies to it, as with super armor). Check: a Truce
+   hit on a Philosopher with layers vs one without, on the same Aha Instant.
+3. **WA-H: "hit" = an attack that dealt it DMG; Additional DMG and DoT do not count.** The sim counts a game attack once if any of its
+   kernel-priced hits landed on it (chance >= 0.5 in the expected-value engine). Check: Tribbie's Additional DMG alone on a 1-layer
+   Philosopher (no banner = right).
+4. **WA-K: its own hit has no killer.** The sim gives no kill Energy when the 30% self-hit defeats it (the config's
+   `CanTriggerLastKill` reads as the game's last-kill flag, not an ally kill). Check: a Philosopher defeated by the destroy hit, the
+   destroyer's Energy.
+5. **WA-R: the refill only after a turn it acted in, not Weakness Broken / Frozen / blocked.** Check: the layer count after its turn.
+
+## PF 2028 Node 3 passives (local fork, 2026-12-13; framework recording PF 2028 Node 3 Elation 2026-12-13)
+
+1. **FM1, Illwish Lotus "Fatal Mockery": +5 Punchline per Lotus defeated by damage.** Decoded (`death-punchline`, one tier:
+   Monster_W5_RipperPart_00_Deathrattle_Phase01, Punchline PassiveSkill01[0] = 5); the Battle Over tip confirms Punchline, not the
+   amount. Check: the Punchline counter right before and after a Lotus dies to a hit that kills nothing else (+5 plus Concordant
+   Truce's +1 per kill when it applies).
+2. **LE1, Illwish Archlotus "Laughter's End": what counts as a defeat.** Decoded (`kill-count-vulnerability`: count PassiveSkill01[0]
+   = 6, OnListenCharacterDie on its own team); built as every enemy that leaves at 0 HP or is sent away, Lotuses and the Archlotus'
+   other summons alike. Check: the Archlotus' passive layer icon after the 6th enemy defeat, with one of them a summon sent away by a
+   phase change (if there is one) rather than killed.
+3. **LE2, its duration: 2 of each enemy's own turns.** Decoded (MMonster_W5_Ripper_00_DamageTakenUp LifeTime PassiveSkill01[5] = 2,
+   Stacking Replace); built as counted at the end of each affected enemy's own turn, a new layer renewing it. Check: the layer icon on
+   a Lotus over its next two turns after the insert, and on the Archlotus.
+4. **LE3, who gets a layer.** Built as every enemy on the field at the insert (AddModifier AllDarkTeam), none for enemies that
+   appear later, at most 5 layers (PassiveSkill01[2]) at +20% DMG taken each (PassiveSkill01[1]). Check: a Lotus spawned after an
+   insert has no icon; the Archlotus' icon count stops at 5.
+5. **LE4, the count after the insert, and Wicked Grin.** Built as: the insert sets the count to 0, so defeats past 6 in the same
+   action are lost; the insert's other task (RemoveModifier Monster_W5_RipperPart_00_Buff on the Archlotus itself, read as "Wicked
+   Grin", PassiveSkill01[3..4] = 0.1 / 10 presumably its values) is a note and not run (Wicked Grin itself is not built). Check: an
+   AoE kill of 7+ enemies, then count to the next insert (6 more, or fewer); and whether the Archlotus' Wicked Grin icon goes at the
+   insert.
+6. **WC1, Autonomous Wand "Magic of Smiles": what sets it off.** Decoded (`first-hit-charm`: MMonster_W3_TV_03_PowerUnlockListener
+   OnAfterBeingAttacked while MDF_isChange is 0 and it has no STAT_CTRL / Break / DisableAction: Punchline SkillP01[0] = 3 and the
+   Happiness Charm insert). Built as: the end of the first ally attack that hits it (the War Armor hit: a kernel-priced, non-DoT
+   `Battle.attack` at chance >= 0.5), not if that attack broke or froze it; the +3 at the attack's end, the charm after the action.
+   Check: the Punchline counter at the Wand's first hit (+3, plus anything else that hit gives) and at a second hit (nothing).
+7. **WC2, an aborted charm.** Decoded: the insert aborts on STAT_CTRL / Break / DisableAction and OnInsertAbilityAbort sets
+   MDF_isChange back to 0, so the next hit gives +3 Punchline again and a new insert. Check: break the Wand with the same action
+   that first hits it after another unit's hit (or a follow-up that breaks it before the insert), then hit it again.
+8. **WC3, the three effects.** Decoded: one of three (RandomUnique, odds Skill02[3..5] = 0.33 / 0.33 / 0.34): its own ATK +50%
+   (MCommon_AttackRatioUp, Skill02[0]; the common modifier is not in the fetched files, so read by its name: ATK, no LifeTime, for
+   the rest of the battle); every enemy (AllDarkTeam, the Wand too) advanced 50% (Skill02[1]); "Strong Reverberation"
+   (MMonster_W3_TV_03_Shake: STAT_CTRL, DisableAction; LifeTime 1) on AllTeammate, read as the OTHER enemies, each delayed 25%
+   (Skill02[2]) with its next turn passing without an action, no Effect RES roll (Chance 1). Check (clip 0:36-0:39, 1:12): which
+   units show the Strong Reverberation icon (the Wand itself or not), the action bar after the advance, the Wand's damage after the
+   ATK effect.
+9. **WC4, pricing (not a game reading).** The expected-value run applies all three at their chances: ATK x (1 + 0.165), every enemy
+   advanced 16.5%, the others delayed 0.34 x (25% + one full gauge for the skipped turn) = 42.5%. A skipped turn and a full gauge of
+   delay move the next action alike, but turn-counted effects tick at a skipped turn and not at a delay. The Monte Carlo option draws
+   one effect and skips the turn.

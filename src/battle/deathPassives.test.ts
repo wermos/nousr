@@ -205,6 +205,16 @@ describe('death-punchline', () => {
     expect(g[0]).toEqual({ n: 10, source: 'enemy1' })
   })
 
+  it('Fatal Mockery (the Illwish Lotus, one tier, no ratio): every kill gives 5 Punchline whatever the killing DMG, no killer buff', () => {
+    const MOCKERY: DeathPunchline = { kind: 'death-punchline', tiers: [{ punchline: 5 }], buffTurns: 0 }
+    const { b } = setup([enemy('L', 900, [MOCKERY]), BOSS], 'L', 3)
+    const g = gains(b)
+    const d = dealt(b)
+    b.run()
+    expect(g[0]).toEqual({ n: 5, source: 'enemy1' })
+    expect(d.slice(0, 3)).toEqual([1000, 1000, 1000])
+  })
+
   it('killed by a death blast: the blast is the killing attack (ratio by its DMG); no killer: split over the standing characters', () => {
     const { b } = setup([enemy('A', 1000, [BLAST]), enemy('J', 500, [PHOTO]), BOSS], 'A', 2)
     b.enemies.loseHp('enemy2', 400)
@@ -215,6 +225,15 @@ describe('death-punchline', () => {
     expect(b.enemies.ids).not.toContain('enemy2')
     expect(g[0]).toEqual({ n: 5, source: 'enemy2' })
     expect(d.slice(0, 2)).toEqual([1000, 1200])
+  })
+})
+
+describe('the generated stage file (PF 2028 node 3): Fatal Mockery', () => {
+  it('the Illwish Lotus gives 5 Punchline on its defeat (PassiveSkill01[0])', () => {
+    const s = loadStage('pf-2028-4-node3')
+    expect(s.enemies['illwish-lotus-5022010']!.interactions).toEqual([expect.objectContaining({ kind: 'death-punchline', tiers: [{ punchline: 5 }] })])
+    expect(s.enemies['illwish-lotus-5022010']!.interactions![0]).not.toHaveProperty('ratio')
+    expect(s.unmodelled.some((u) => /RipperPart_00_Deathrattle/.test(u))).toBe(false)
   })
 })
 
@@ -282,6 +301,10 @@ describe.skipIf(!existsSync(resolve(ROOT, '.gamedata-stages/SOURCE.txt')))('deat
       kind: 'death-punchline', ratio: 'killing-attack-dmg/max-hp', buff_turns: 2,
       tiers: [{ below: 0.3, punchline: 3, buff: { stat: 'ELATION', value: 0.1 } }, { below: 1, punchline: 5, buff: { stat: 'ELATION', value: 0.2 } }, { punchline: 10, buff: { stat: 'ELATION', value: 0.5 } }],
     }])
+    // The Illwish Lotus: added OnAdd; its OnDeathrattle inserts the same ability in both branches of a condition (the priority only).
+    expect(decode(5022010)).toEqual([{ kind: 'death-punchline', tiers: [{ punchline: 5 }] }])
+    // The Comediologist's insert stays behind a real condition (a shield on the player's team): a note.
+    expect(decode(8012040)).toEqual([expect.objectContaining({ kind: 'note', modelled: false, text: expect.stringMatching(/Monster_W5_Shell_00_Deathrattle behind a condition/) })])
     const joy = decode(5023010)
     expect(joy.every((x: Record<string, unknown>) => x.kind === 'note' && x.modelled === false)).toBe(true)
     expect(joy.length).toBeGreaterThan(0)
