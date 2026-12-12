@@ -589,6 +589,14 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   turn, if it acted and is not broken, Frozen or blocked (`refillUnless`), the layers are full again. Concordant Truce takes no layer
   (no `damageDealt`). The Savage God's EnhanceShield variants are a note. Tests: `src/battle/warArmor.test.ts`; IN-GAME CHECKs:
   docs/in-game-checks.md "War Armor".
+- **Defeat-count DMG taken (local fork 2026-12-13; the Illwish Archlotus' "Laughter's End").** `kill-count-vulnerability`
+  (interaction, decoded for any monster by `tools/gamedata/stages/kill-count.mjs`: a passive whose OnListenCharacterDie counter on its
+  own team inserts an ability adding a stacking DMG-taken modifier to AllDarkTeam): while the holder stands it counts every defeat on
+  its side (`enemyDefeated`; defeats settle together, so a holder at 0 HP counts none); at `count` the insert runs after the action
+  (`afterAction`, after the tally flush): every enemy on the field gains a layer (at most `maxLayers`, injected VULNERABILITY
+  `perLayer` x layers) for `turns` of its own turns, renewed by a new layer; `repeats` sets the count back to 0 (defeats past it in
+  that action are lost). The insert's removal of another modifier ("Wicked Grin") is a note. Tests: `src/battle/killCount.test.ts`;
+  IN-GAME CHECKs LE1-LE4: docs/in-game-checks.md "PF 2028 Node 3 passives".
 - **Recorded CRIT DMG buffs (2026-12-07).** `ModifierSpec.critDmgBase`: the CRIT DMG a modifier adds to its target's game property
   `CriticalDamageBase`, summed by `ModifierStore.critDmgBase` at each modifier's presence probability. It prices nothing (the kernel gets
   CRIT DMG from the conditionals); it lets an effect that reads a unit's live `CriticalDamageBase` see buffs without knowing who gave them

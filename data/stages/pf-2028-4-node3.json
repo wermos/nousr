@@ -1537,6 +1537,23 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "kill-count-vulnerability",
+          "count": 6,
+          "per_layer": 0.2,
+          "max_layers": 5,
+          "turns": 2,
+          "repeats": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Ripper_00_Ability.json: Monster_W5_Ripper_00_Passive01_FantasticStory AddModifier Monster_W5_Ripper_00_Passive (MDF_TriggerSummonCount = PassiveSkill01[0]); Monster_W5_Ripper_00_Passive OnListenCharacterDie TeamDark MDF_CurrentCount + 1, at MDF_CurrentCount = MDF_TriggerSummonCount TurnInsertAbility Monster_W5_Ripper_00_TriggerSummon: MDF_CurrentCount back to 0, AddModifier AllDarkTeam Monster_W5_Ripper_00_DamageTakenUp (LifeTime = PassiveSkill01[5], MaxLayer = PassiveSkill01[2], LayerAddWhenStack 1, MDF_DamageTakenUpRatio_PerLayer = PassiveSkill01[1]); Monster_W5_Ripper_00_DamageTakenUp OnStack StackProperty AllDamageTypeTakenRatio = per layer x ModifierLayers (tools/gamedata/stages/kill-count.mjs)"
+        },
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "Monster_W5_Ripper_00_TriggerSummon also: RemoveModifier Monster_W5_RipperPart_00_Buff on Caster (not run)",
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Ripper_00_Ability.json: Monster_W5_Ripper_00_TriggerSummon"
+        }
+      ],
       "pattern": [
         "skill01",
         "skill04",

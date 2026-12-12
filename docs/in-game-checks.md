@@ -1106,3 +1106,18 @@ Readings to check (PF 2028 Node 2 recording 2026-12-12 shows four "destroyed the
    Monster_W5_RipperPart_00_Deathrattle_Phase01, Punchline PassiveSkill01[0] = 5); the Battle Over tip confirms Punchline, not the
    amount. Check: the Punchline counter right before and after a Lotus dies to a hit that kills nothing else (+5 plus Concordant
    Truce's +1 per kill when it applies).
+2. **LE1, Illwish Archlotus "Laughter's End": what counts as a defeat.** Decoded (`kill-count-vulnerability`: count PassiveSkill01[0]
+   = 6, OnListenCharacterDie on its own team); built as every enemy that leaves at 0 HP or is sent away, Lotuses and the Archlotus'
+   other summons alike. Check: the Archlotus' passive layer icon after the 6th enemy defeat, with one of them a summon sent away by a
+   phase change (if there is one) rather than killed.
+3. **LE2, its duration: 2 of each enemy's own turns.** Decoded (MMonster_W5_Ripper_00_DamageTakenUp LifeTime PassiveSkill01[5] = 2,
+   Stacking Replace); built as counted at the end of each affected enemy's own turn, a new layer renewing it. Check: the layer icon on
+   a Lotus over its next two turns after the insert, and on the Archlotus.
+4. **LE3, who gets a layer.** Built as every enemy on the field at the insert (AddModifier AllDarkTeam), none for enemies that
+   appear later, at most 5 layers (PassiveSkill01[2]) at +20% DMG taken each (PassiveSkill01[1]). Check: a Lotus spawned after an
+   insert has no icon; the Archlotus' icon count stops at 5.
+5. **LE4, the count after the insert, and Wicked Grin.** Built as: the insert sets the count to 0, so defeats past 6 in the same
+   action are lost; the insert's other task (RemoveModifier Monster_W5_RipperPart_00_Buff on the Archlotus itself, read as "Wicked
+   Grin", PassiveSkill01[3..4] = 0.1 / 10 presumably its values) is a note and not run (Wicked Grin itself is not built). Check: an
+   AoE kill of 7+ enemies, then count to the next insert (6 more, or fewer); and whether the Archlotus' Wicked Grin icon goes at the
+   insert.

@@ -118,6 +118,14 @@
  *   itself (mitigated like a hit). Each attack that hits it with no layer left: `afterDamage` x its Max HP of `element` DMG. At the
  *   end of each of its own turns in which it acted and is not Weakness Broken, Frozen or disabled (`refillUnless`), the layers are full
  *   again.
+ *
+ * Defeat-count DMG taken (local fork, 2026-12-13; the Illwish Archlotus' "Laughter's End", decoded for any monster by
+ * tools/gamedata/stages/kill-count.mjs; framework recording PF 2028 Node 3 Elation 2026-12-13):
+ * - `kill-count-vulnerability`: while it stands it counts the defeats on its side (every enemy defeated, forced or not); at `count`
+ *   (after the action that reached it, the game's TurnInsertAbility) every enemy on the field then gains one layer (at most
+ *   `maxLayers`) of DMG taken +`perLayer` per layer, for `turns` of that enemy's own turns (a new layer renews them: Stacking
+ *   Replace); with `repeats` the count starts again from 0, and defeats past `count` before the insert runs are lost. Enemies that
+ *   appear later do not get it. IN-GAME CHECK LE1-LE4, docs/in-game-checks.md "PF 2028 Node 3 passives".
  */
 
 import type { Element } from '../scenario/types'
@@ -483,6 +491,17 @@ export interface RageState {
   source?: string
 }
 
+/** Defeat-count DMG taken ("Laughter's End"; see the header). */
+export interface KillCountVulnerability {
+  kind: 'kill-count-vulnerability'
+  count: number
+  perLayer: number
+  maxLayers: number
+  turns: number
+  repeats: boolean
+  source?: string
+}
+
 /** War Armor ("Polis Protector"; see the header). */
 export interface WarArmor {
   kind: 'war-armor'
@@ -503,7 +522,7 @@ export interface WarArmor {
 }
 
 export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
-  PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
+  PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | KillCountVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
   SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor
 
 /** The game behaviour flags a `war-armor` refill may name that the engine checks (Weakness Broken, crowd control, a disabled action). */
@@ -1004,6 +1023,17 @@ export function parseInteractions(
           `and its summon timer's next turn comes ${round(e.summonTimerAfterCountdown)} AV after the countdown's` +
           (counter !== undefined ? `; Irate ${counter.start} -> ${counter.max}: +${counter.perEnemyAttack} per enemy attack (+${counter.perOwnAttack} its own), -${counter.perAllyAttack} per ally attack; ` +
             `at ${counter.max} it uses ${counter.attack} at once; at 0 by an ally it loses ${counter.atZero.toughness} Toughness, is delayed ${round(counter.atZero.delay * 100)}% and Irate is ${counter.atZero.reset}` : ''))
+        break
+      }
+      case 'kill-count-vulnerability': {
+        const e: KillCountVulnerability = {
+          kind: 'kill-count-vulnerability', count: need('count', 1), perLayer: need('per_layer'), maxLayers: need('max_layers', 1), turns: need('turns', 1),
+          repeats: raw.repeats === true, ...src,
+        }
+        if (!Number.isInteger(e.count) || !Number.isInteger(e.maxLayers) || !Number.isInteger(e.turns)) problems.push(`${where}: count, max_layers and turns must be whole numbers`)
+        out.push(e)
+        readings.push(`${key}: while it stands, every ${e.count} defeats on its side${e.repeats ? '' : ' (once)'} give every enemy on the field a layer of DMG taken ` +
+          `+${round(e.perLayer * 100)}% (at most ${e.maxLayers}) for ${e.turns} of its own turns`)
         break
       }
       case 'war-armor': {

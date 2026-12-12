@@ -233,7 +233,7 @@ describe('the generated stage file (PF 2028 node 3): Fatal Mockery', () => {
     const s = loadStage('pf-2028-4-node3')
     expect(s.enemies['illwish-lotus-5022010']!.interactions).toEqual([expect.objectContaining({ kind: 'death-punchline', tiers: [{ punchline: 5 }] })])
     expect(s.enemies['illwish-lotus-5022010']!.interactions![0]).not.toHaveProperty('ratio')
-    expect(s.unmodelled.some((u) => /RipperPart_00/.test(u))).toBe(false)
+    expect(s.unmodelled.some((u) => /RipperPart_00_Deathrattle/.test(u))).toBe(false)
   })
 })
 

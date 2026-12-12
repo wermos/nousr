@@ -4,7 +4,7 @@ import type { InjectedBuff } from '../kernel/types'
 import type { Element } from '../scenario/types'
 import type {
   AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, DeathPunchline, DmgTakenReduction, EnemyCountAura, EnemyInteraction, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
-  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WarArmor,
+  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WarArmor, KillCountVulnerability,
   WeaknessCountDmg, WeaknessFromSummons,
 } from '../stage/interactions'
 import { DMG_TAKEN_ATTACK_TYPES } from '../stage/interactions'
@@ -123,6 +123,10 @@ interface ChargeRun {
  *   game's attacker is the enemy itself): no kill Energy, not an ally's DMG. Pure Fiction's Concordant Truce (DMG a mode deals straight
  *   to HP, not an ally attack) neither takes a layer nor gets the reduction. IN-GAME CHECK WA-T1 / WA-T2 (Truce), WA-H (what
  *   counts as a hit), WA-K (no killer), WA-R (refill), docs/in-game-checks.md "War Armor".
+ * - Defeat-count DMG taken (`KillCountVulnerability`; local fork 2026-12-13): defeats settle together after the damage that caused
+ *   them, so a holder taken to 0 HP in the same action counts none of them and inserts nothing; its layers are an injected
+ *   VULNERABILITY (Pure Fiction's Concordant Truce does not get it, as no enemy mechanic reaches it). IN-GAME CHECK LE1-LE4,
+ *   docs/in-game-checks.md "PF 2028 Node 3 passives".
  */
 export class EnemyMechanics {
   /** Summons defeated (by damage) per summoner since its barrier timer's last turn. */
@@ -162,6 +166,10 @@ export class EnemyMechanics {
   private armorTurn: { unit: UnitId, acted: boolean } | undefined
   /** Every War Armor destroyed: which enemy, by whom, when (for reports and tests). */
   readonly warArmorDestroyed: { enemy: UnitId, by: UnitId, at: number }[] = []
+  /** `kill-count-vulnerability` holders: defeats counted on their side, and whether the insert is waiting for the action's end. */
+  private readonly killCounts = new Map<UnitId, { count: number, pending: boolean, fired: boolean }>()
+  /** Enemies under a `kill-count-vulnerability` DMG taken: its layers, value per layer and its own turns left. */
+  private readonly laughter = new Map<UnitId, { layers: number, perLayer: number, turns: number }>()
 
   /** Whether any enemy the stage can field has an interaction this class or `Enemies` runs, or Toughness layers (`ownLayerBreak`). */
   static needed(battle: Battle): boolean {
@@ -176,6 +184,8 @@ export class EnemyMechanics {
     // A layer emptied by an enemy's own Toughness reduction: that enemy's own Break DMG (`ownLayerBreak`).
     bus.on('toughnessLayerDepleted', ({ enemy, by }) => { if (by !== undefined) this.ownLayerBreak(by, enemy) })
     bus.on('enemyDefeated', ({ enemy, forced, killer }) => {
+      this.countDefeat(enemy)
+      this.laughter.delete(enemy)
       this.traitDefeated(enemy, forced === true, killer !== undefined && battle.party.has(killer.unit) ? killer.unit : undefined)
       if (timeline.has(this.timerId(enemy))) timeline.suspend(this.timerId(enemy))
       const rage = this.rages.get(enemy)
@@ -252,6 +262,7 @@ export class EnemyMechanics {
     })
     bus.on('enemyAttackDone', ({ enemy }) => this.rageEnemyAttack(enemy))
     bus.on('turnActionsDone', ({ unit }) => this.armorTurnEnd(unit))
+    bus.on('turnEnd', ({ unit }) => this.laughterTurnEnd(unit))
     bus.on('enemyAction', ({ enemy, attack }) => {
       this.tallyAttack()
       if (this.armorTurn?.unit === enemy) this.armorTurn.acted = true
@@ -423,6 +434,11 @@ export class EnemyMechanics {
       if (broken) {
         if (x.brokenDmgTaken > 0) out.push({ stat: 'VULNERABILITY', value: x.brokenDmgTaken, target: 'team', label: 'Enemy super armor (broken)' })
       } else if (x.dmgReduction > 0) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -x.dmgReduction, target: 'team', label: 'Enemy super armor (DMG reduction)' })
+    }
+    // Defeat-count DMG taken ("Laughter's End"): AllDamageTypeTakenRatio = per layer x layers.
+    const laugh = this.laughter.get(enemy)
+    if (laugh !== undefined && laugh.layers > 0 && laugh.perLayer > 0) {
+      out.push({ stat: 'VULNERABILITY', value: laugh.layers * laugh.perLayer, target: 'team', label: "Laughter's End (enemy DMG taken per layer)" })
     }
     // War Armor: AllDamageReduce while any layer is left (the StoneShield's OnStack StackProperty; one flat value, not per layer).
     const armor = this.armorRun(enemy)
@@ -607,6 +623,59 @@ export class EnemyMechanics {
       else if (now < target) timeline.delay(enemy, (target - now) / ACTION_GAUGE)
     }
     enemies.setRotation(enemy, { opening: this.attacksOf(enemy, run.def.exitRotation), pattern: this.attacksOf(enemy, run.def.statePattern) })
+  }
+
+  /**
+   * An enemy was defeated: every `kill-count-vulnerability` holder still on the field counts it (OnListenCharacterDie TeamDark); the
+   * one that reaches its count has its insert waiting for the action's end (`killCountInserts`). Defeats past the count before the
+   * insert runs are counted and then lost (the insert sets the count back to 0).
+   */
+  private countDefeat(enemy: UnitId): void {
+    const { enemies } = this.battle
+    for (const holder of enemies.ids) {
+      if (holder === enemy) continue
+      const def = this.of<KillCountVulnerability>(holder, 'kill-count-vulnerability')[0]
+      if (def === undefined) continue
+      let run = this.killCounts.get(holder)
+      if (run === undefined) {
+        run = { count: 0, pending: false, fired: false }
+        this.killCounts.set(holder, run)
+      }
+      if (run.fired && !def.repeats) continue
+      run.count += 1
+      if (run.count === def.count && !run.pending) run.pending = true
+    }
+  }
+
+  /** The waiting `kill-count-vulnerability` inserts (after the action): a layer of DMG taken on every enemy on the field. */
+  private killCountInserts(): void {
+    const { enemies } = this.battle
+    for (const [holder, run] of this.killCounts) {
+      if (!run.pending) continue
+      run.pending = false
+      const def = this.of<KillCountVulnerability>(holder, 'kill-count-vulnerability')[0]
+      if (def === undefined || !enemies.has(holder)) continue
+      run.count = 0
+      run.fired = true
+      for (const e of enemies.ids) {
+        const before = this.laughter.get(e)
+        this.laughter.set(e, { layers: Math.min(def.maxLayers, (before?.layers ?? 0) + 1), perLayer: def.perLayer, turns: def.turns })
+      }
+    }
+  }
+
+  /** The end of `unit`'s own turn: one of its turns of the defeat-count DMG taken goes; at 0 the layers go. */
+  private laughterTurnEnd(unit: UnitId): void {
+    const run = this.laughter.get(unit)
+    if (run === undefined) return
+    run.turns -= 1
+    if (run.turns <= 0) this.laughter.delete(unit)
+  }
+
+  /** The defeat-count DMG taken on `enemy` (layers, turns left), for reports and tests. */
+  laughterOf(enemy: UnitId): { layers: number, turns: number } | undefined {
+    const run = this.laughter.get(enemy)
+    return run === undefined ? undefined : { layers: run.layers, turns: run.turns }
   }
 
   /** The War Armor of `enemy` (`WarArmor`), full the first time it is asked for; undefined for an enemy without one. */
@@ -1117,6 +1186,7 @@ export class EnemyMechanics {
     this.counterHeals()
     this.breakPending()
     this.tallyAttack()
+    this.killCountInserts()
     this.ragePending()
     for (const owner of this.pendingClear) this.clearSummons(owner)
     this.pendingClear.clear()
