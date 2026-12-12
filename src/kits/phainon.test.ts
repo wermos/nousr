@@ -110,7 +110,9 @@ const helperSetup = (key: string, baseSpd: number): MemberSetup => ({
   eidolon: 0,
   affinitiveEidolon: false,
   stats: { maxHp: 5000, def: 1000, baseSpd },
-  kernel: { unit: { characterId: 'helper', lightConeId: 'x', eidolon: 0, superimposition: 1 }, build: noBuild },
+  // The game's target selection is read by character id (data/skill-targets.json, PH-SD): the helper takes Dan Heng PT's
+  // (1414: Basic EnemySelect, Skill FriendSelect = the ally its action reaches, Ultimate AllEnemy = never an ally).
+  kernel: { unit: { characterId: '1414', lightConeId: 'x', eidolon: 0, superimposition: 1 }, build: noBuild },
 })
 
 const HELD = [{ what: 'ph.transformed', is: false }]
@@ -235,6 +237,37 @@ describe('Coreflame', () => {
     use(t, 'a', 'shield', 'b')
     expect(t.q('coreflame')).toBe(0)
     expect(t.battle.timeline.modifiers.has('ph', TALENT_CD_MODIFIER)).toBe(false)
+  })
+
+  // PH-SD (framework job recheck-fixes, 2026-12-13): the Talent counts an ability whose selected targets include him
+  // (`Avatar_Phainon_00_PassiveSkill01` OnListenBeforeSkillUse, ByTargetListIntersects SkillTargetEntityList / SubTargetEntityList),
+  // the selection being the character config's TargetInfo (data/skill-targets.json). Recording 2026.12.04 07.16.23.11 ~0:29-0:32:
+  // Dan Heng PT's Ultimate (AllEnemy) Shields him and gives +0; Sparkle's Ultimate (AllTeamMember) gave +1 (0:44, ledger 14).
+  it('the game\'s target selection decides: Caster / AllEnemy +0 even when they buff him, AllTeamMember +1, FriendSelect when picked', () => {
+    const as = (id: string) => setup(1, { members: [phSetup(1), { ...helperSetup('a', 90), kernel: { ...helperSetup('a', 90).kernel, unit: { ...helperSetup('a', 90).kernel.unit, characterId: id } } }, helperSetup('b', 80)] })
+    // Tribbie (1403): Skill Caster. Her Skill buffs the whole team, Phainon too, but targets only herself: +0, no CRIT DMG.
+    const tribbie = as('1403')
+    use(tribbie, 'a', 'buff')
+    use(tribbie, 'a', 'shield')
+    expect(tribbie.q('coreflame')).toBe(0)
+    expect(tribbie.battle.timeline.modifiers.has('ph', TALENT_CD_MODIFIER)).toBe(false)
+    // Dan Heng PT (1414): Ultimate AllEnemy: +0 even when it Shields him; Skill FriendSelect: +1 when he is the one picked.
+    const dhpt = as('1414')
+    dhpt.battle.performAction('a', 'ultimate', 'ultimate', () => dhpt.battle.party.setShield('ph', 'a.ult.shield', 100, 'a'))
+    expect(dhpt.q('coreflame')).toBe(0)
+    use(dhpt, 'a', 'shield')
+    expect(dhpt.q('coreflame')).toBe(1)
+    // Sparkle (1306): Ultimate AllTeamMember: +1 whatever it gives him (here nothing).
+    const sparkle = as('1306')
+    use(sparkle, 'a', 'ultimate')
+    expect(sparkle.q('coreflame')).toBe(1)
+    expect(sparkle.battle.timeline.modifiers.get('ph', TALENT_CD_MODIFIER)!.turnsLeft).toBe(3)
+    // Energy from a teammate's ability is A4's own trigger (+1) and, as before, counts as targeting him (+1).
+    const energy = as('1403')
+    use(energy, 'a', 'energy')
+    expect(energy.q('coreflame')).toBe(2)
+    // A character the data does not have stops the run (fail loudly).
+    expect(() => use(as('nobody'), 'a', 'buff')).toThrow(/skill-targets\.json: no character nobody/)
   })
 
   it("a summon's action that Shields him gives no Coreflame (in game 2026-12-04: Souldragon +0), a teammate's does", () => {
@@ -996,9 +1029,11 @@ describe("the transformation and Dan Heng PT's Souldragon (data: the teammates' 
     }
   })
 
-  // The other side of the summon-turn rule: Dan Heng PT's own Ultimate, used in the Ultimate window of the Souldragon's turn, is his
-  // ability (its Shield reaches Phainon: +1), and the enhanced Souldragon action that follows in that turn still gives none.
-  it("Dan Heng PT's Ultimate in the Souldragon's turn window is his own ability: +1 Coreflame, the Souldragon's Follow-Up after it +0", () => {
+  // Dan Heng PT's own Ultimate, used in the Ultimate window of the Souldragon's turn: its Shield reaches Phainon, but it selects
+  // AllEnemy (data/skill-targets.json), so +0 (PH-SD, recording 2026.12.04 07.16.23.11 ~0:29-0:32; before 2026-12-13 this test
+  // expected +1 from the Shield); the enhanced Souldragon action that follows in that turn gives none either. The summon-turn rule
+  // (an owner's Ultimate in a summon's window is the owner's) is checked by the next test with another teammate.
+  it("Dan Heng PT's Ultimate in the Souldragon's turn window: +0 Coreflame (selects AllEnemy), the Souldragon's Follow-Up after it +0", () => {
     const t = setup(1, { policy: [{ unit: 'dhpt', use: 'ultimate', when: [] }, { unit: 'ph', use: 'basic', when: [] }, { unit: 'dhpt', use: 'basic', when: [] }, { unit: 'a', use: 'basic', when: [] }], members: [phSetup(1), dhptSetup, helperSetup('a', 90)] })
     use(t, 'dhpt', 'skill', 'a')
     const tl = t.battle.timeline
@@ -1015,7 +1050,7 @@ describe("the transformation and Dan Heng PT's Souldragon (data: the teammates' 
     t.battle.run()
     expect(kinds).toEqual(['dhpt:ultimate', 'dhpt:souldragon'])
     expect(at).toHaveLength(2)
-    expect(at[1]).toBe(at[0]! + 1)
+    expect(at[1]).toBe(at[0])
   })
 
   // And only the summon's owner: another teammate's Follow-Up taken during the Souldragon's turn (here one that buffs Phainon) is

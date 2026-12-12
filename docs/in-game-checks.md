@@ -653,6 +653,15 @@ Re-review 2026-12-08 (local fork; framework `validation/review-phainon-1408-2026
    action in that turn meets the returned team; no Counter follows even with Soulscorch up (`LimboMark`). Soulscorch gains one stack
    per enemy action. Check (one clip): Khaslana downed by a multi-action enemy (a OneMore boss) during Soulscorch: does the final hit
    come before the enemy's next action, with no Counter, and did the Soulscorch count rise by 1 per action of that turn?
+13. **Targeted by a teammate's ability (PH-SD, SETTLED 2026-12-13; PH-SD2 open).** The Talent's listener
+   (`Avatar_Phainon_00_PassiveSkill01`, OnListenBeforeSkillUse) counts an ally's ability when Phainon is in its
+   `SkillTargetEntityList` / `SubTargetEntityList`, i.e. the skill's selection (character config `SkillList[].TargetInfo`, generated
+   into `data/skill-targets.json` by `tools/gamedata/skill-targets.mjs`). Dan Heng PT's Ultimate selects `AllEnemy`: its Shield on
+   Phainon gives +0 Coreflame, seen in framework recording 2026.12.04 07.16.23.11 ~0:29-0:32 (before: +1 from the Shield). Sparkle's
+   Ultimate (`AllTeamMember`) +1 as before. PH-SD2: an ally action that is not a character's Basic / Skill / Ultimate (a memosprite's,
+   a follow-up, an Elation Skill) still counts when it gave Phainon a buff, a Shield, a heal or energy; the listener's dynamic-target
+   branch (`ByCurrentSkillTargetType IsDynamic` -> `M_Phainon_00_SkillTargetSubListener`) is not decoded. Check: Coreflame before and
+   after such an action that buffs or heals Phainon without picking him.
 
 ## Dan Heng • Permansor Terrae's Technique (local fork, 2026-12-06; framework ledger 64, assumptions DH-T1 to DH-T3)
 

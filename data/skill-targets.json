@@ -1,0 +1,1205 @@
+{
+  "source": "DimbreathBot/TurnBasedGameData @ 957e082: AvatarConfig / AvatarConfigEnhanced JsonPath -> character config SkillList Skill01 (basic) / Skill02 (skill) / Skill03 (ultimate) TargetInfo (tools/gamedata/skill-targets.mjs)",
+  "characters": {
+    "1001": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1002": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1003": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1004": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAllTeammate"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1005": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1006": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1008": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      }
+    },
+    "1009": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAllTeammate"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "1013": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllEnemy"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1101": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "1102": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1103": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1104": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "1105": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "1106": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1107": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllEnemy"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    },
+    "1108": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAllTeammate"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1109": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1110": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "1111": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1112": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    },
+    "1201": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1202": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "FriendSelect"
+      }
+    },
+    "1203": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1204": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllEnemy"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1205": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      }
+    },
+    "1206": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1207": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1208": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllTeamMember"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1209": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1210": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1211": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "1212": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      }
+    },
+    "1213": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      }
+    },
+    "1214": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1215": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "FriendSelect"
+      }
+    },
+    "1217": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "1218": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1220": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1221": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    },
+    "1222": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllEnemy"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1223": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1224": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1225": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1301": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1302": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllEnemy"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1303": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "1304": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllTeamMember"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1305": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1306": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "1307": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1308": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1309": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    },
+    "1310": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    },
+    "1312": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "EnemySelect",
+        "sub": "TargetAllTeammate"
+      }
+    },
+    "1313": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect",
+        "sub": "TargetServantOrSummoner"
+      },
+      "ultimate": {
+        "target": "FriendSelect",
+        "sub": "TargetServantOrSummoner"
+      }
+    },
+    "1314": {
+      "basic": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1315": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1317": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllEnemy"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    },
+    "1321": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1401": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1402": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    },
+    "1403": {
+      "basic": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1404": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      }
+    },
+    "1405": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAllTeammate"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1406": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      }
+    },
+    "1407": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    },
+    "1408": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    },
+    "1409": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllTeamMember"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "1410": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllEnemy"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1412": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1413": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1414": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1415": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    },
+    "1501": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1502": {
+      "basic": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "1503": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllTeamMember"
+      },
+      "ultimate": {
+        "target": "FriendSelect"
+      }
+    },
+    "1504": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1505": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1506": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllEnemy"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    },
+    "1507": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllEnemy"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    },
+    "1510": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllTeamMember"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1511": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1512": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "FriendSelect"
+      }
+    },
+    "1513": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllEnemy"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "8001": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    },
+    "8002": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    },
+    "8003": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "8004": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "8005": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAllTeammate"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "8006": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAllTeammate"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "8007": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "8008": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "8009": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllEnemy"
+      },
+      "ultimate": {
+        "target": "FriendSelect"
+      }
+    },
+    "8010": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "AllEnemy"
+      },
+      "ultimate": {
+        "target": "FriendSelect"
+      }
+    },
+    "1004b1": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAllTeammate"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1005b1": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1006b1": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1102b1": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
+    "1205b1": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "Caster"
+      },
+      "ultimate": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      }
+    },
+    "1212b1": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      }
+    },
+    "1217b1": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "1306b1": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "FriendSelect"
+      },
+      "ultimate": {
+        "target": "AllTeamMember"
+      }
+    },
+    "1307b1": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1310b1": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "Caster"
+      }
+    }
+  }
+}
