@@ -675,7 +675,8 @@
       ],
       "mechanics": [
         "boss-phases:2",
-        "steadfast-safeguard"
+        "steadfast-safeguard",
+        "passive-not-decoded:Turn Back the Tide (SkillEX03)"
       ],
       "passives": [
         {

@@ -137,6 +137,14 @@
  *   enemy on the field delayed by `delay` of a gauge and its next `turns` turn(s) pass without an action). The expected-value run
  *   applies every effect at its chance, a skipped turn as one more full gauge of delay; the Monte Carlo option draws the effect.
  *   IN-GAME CHECK WC1-WC4, docs/in-game-checks.md "PF 2028 Node 3 passives".
+ *
+ * Killer buff (local fork, 2026-12-13; the Furiae Philosopher's "Living Eternal Flame", decoded for any monster by
+ * tools/gamedata/stages/killer-buff.mjs; framework recording PF 2028 Node 2):
+ * - `killer-buff`: defeated by an ally's hit (`enemyDefeated.killer`; not a forced defeat, not its own War Armor hit), the killer
+ *   gains SPD +`spdPct` of its base SPD and DMG dealt +`dmg` for `turns` of its own turns (counted at their ends, the turn it was
+ *   applied in not counted); another kill whose buff is the same game modifier (`modifier`) replaces it (Stacking Replace). A
+ *   memosprite's kill gives it to its owner.
+ *   IN-GAME CHECK LF1-LF3, docs/in-game-checks.md "PF 2028 Node 2 passives".
  */
 
 import type { Element } from '../scenario/types'
@@ -519,6 +527,17 @@ export type CharmEffect =
   | { effect: 'advance-enemies', chance: number, value: number }
   | { effect: 'stun-teammates', chance: number, delay: number, turns: number }
 
+/** Killer buff ("Living Eternal Flame"; see the header). */
+export interface KillerBuff {
+  kind: 'killer-buff'
+  spdPct: number
+  dmg: number
+  turns: number
+  /** The game's buff modifier: a kill that gives the same one again replaces it (Stacking Replace). */
+  modifier?: string
+  source?: string
+}
+
 /** First-hit charm ("Magic of Smiles"; see the header). */
 export interface FirstHitCharm {
   kind: 'first-hit-charm'
@@ -551,7 +570,7 @@ export interface WarArmor {
 
 export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | KillCountVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
-  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm
+  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff
 
 /** The game behaviour flags a `war-armor` refill may name that the engine checks (Weakness Broken, crowd control, a disabled action). */
 export const WAR_ARMOR_REFILL_FLAGS: readonly string[] = ['Break', 'STAT_CTRL', 'DisableAction']
@@ -1081,6 +1100,18 @@ export function parseInteractions(
           `hits it; the attack that takes the last one: its attacker regenerates ${round(e.energyRatio * 100)}% of Max Energy${e.energyScaled ? ' (x (1 + ERR))' : ''}, ` +
           `it is delayed ${round(e.destroyDelay * 100)}% and takes ${round(e.destroyDamage * 100)}% of its Max HP as ${e.element} DMG; with no layer, ` +
           `${round(e.afterDamage * 100)}% per attack; full again at the end of its own turn (not if ${unless.join(' / ') || 'nothing'})`)
+        break
+      }
+      case 'killer-buff': {
+        const e: KillerBuff = {
+          kind: 'killer-buff', spdPct: need('spd_pct'), dmg: need('dmg'), turns: need('turns', 1),
+          ...(typeof raw.modifier === 'string' && { modifier: raw.modifier }), ...src,
+        }
+        if (!Number.isInteger(e.turns)) problems.push(`${where}.turns must be a whole number`)
+        if (!(e.spdPct > 0 || e.dmg > 0)) problems.push(`${where}: a killer-buff needs spd_pct or dmg above 0`)
+        out.push(e)
+        readings.push(`${key}: defeated by an ally's hit, the killer gains SPD +${round(e.spdPct * 100)}% and DMG dealt +${round(e.dmg * 100)}% for ` +
+          `${e.turns} of its own turns (a new kill replaces it)`)
         break
       }
       case 'first-hit-charm': {

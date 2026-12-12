@@ -670,7 +670,8 @@
       ],
       "mechanics": [
         "summon:alloy-pommy-5012120",
-        "voracity-corrosion-3"
+        "voracity-corrosion-3",
+        "passive-not-decoded:Scrubber's Mutiny (PassiveSkill01)"
       ],
       "passives": [
         {
@@ -803,7 +804,8 @@
         "source": "Config/ConfigAI/Monster_W5_PamPart_00_AI.json"
       },
       "mechanics": [
-        "voracity-corrosion-3"
+        "voracity-corrosion-3",
+        "passive-not-decoded:Circuit Malfunction (PassiveSkill01)"
       ],
       "passives": [
         {

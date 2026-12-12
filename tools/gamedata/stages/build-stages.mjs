@@ -27,6 +27,7 @@ import { decodeDamageReduce } from './damage-reduce.mjs'
 import { decodeWarArmor } from './war-armor.mjs'
 import { decodeKillCount } from './kill-count.mjs'
 import { decodeFirstHitCharm } from './first-hit-charm.mjs'
+import { decodeKillerBuff } from './killer-buff.mjs'
 import { decodePunchline } from './punchline.mjs'
 import { decodeDeathRattle } from './death-rattle.mjs'
 import { battleEventAbilities, killEnergy } from './kill-energy.mjs'
@@ -382,7 +383,9 @@ function profile(monsterId, scale, ctx) {
   // "After a certain number of friendly units are defeated, ... increases the DMG taken" (Laughter's End), decoded for any monster (kill-count.mjs).
   const killCount = decodeKillCount({ e, skills })
   const charm = decodeFirstHitCharm({ e, skills })
-  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle, ...reductions, ...warArmor, ...killCount, ...charm]
+  // "When receiving a killing blow, increases the attacker's SPD and DMG dealt" (Living Eternal Flame), decoded for any monster (killer-buff.mjs).
+  const killerBuff = decodeKillerBuff({ e, skills })
+  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle, ...reductions, ...warArmor, ...killCount, ...charm, ...killerBuff]
   const idx = abilityIndex()
   const unresolved = e.template.JsonConfig ? configAbilityNames(readConfig(e.template.JsonConfig)).filter((n) => !idx.abilities.has(n) && !isCameraAbility(n)) : []
   const nonWeak = Object.entries(e.res).filter(([el]) => !e.weaknesses.includes(el)).map(([, r]) => r)
@@ -882,8 +885,22 @@ const files = [
   ...PF_STAGES.map((def) => withStageData(def, buildPf(def))),
   ...AS_STAGES.map((def) => withStageData(def, buildAs(def))),
 ]
+/**
+ * A named passive with game text that nothing else in its enemy's entry refers to (no interaction, attack, phase or note names its
+ * skill key as `<key>[`, `_<key>`, `<key>:` or `<key> `): the generator decoded nothing for it, so it becomes a mechanic tag
+ * `passive-not-decoded:<name> (<key>)`, which a run reports as not modelled (src/stage/stage.ts) instead of leaving it out silently
+ * (local fork 2026-12-13: the Furiae Philosopher's "Living Eternal Flame" was silent before it was built). A passive a kit or a mode
+ * rule covers without the stage file naming it is reported too: the warning says only that the stage file does not model it.
+ */
+function undecodedPassives(e) {
+  const { passives, mechanics, ...rest } = e
+  const text = JSON.stringify(rest)
+  return (passives ?? []).filter((p) => p.name && p.text && ![`${p.key}[`, `_${p.key}`, `${p.key}:`, `${p.key} `].some((x) => text.includes(x)))
+    .map((p) => `passive-not-decoded:${p.name} (${p.key})`)
+}
 const drift = []
 for (const f of files) {
+  for (const e of Object.values(f.enemies)) e.mechanics = [...new Set([...e.mechanics, ...undecodedPassives(e)])]
   // Every summon:<id> mechanic must name an enemy in the file.
   for (const e of Object.values(f.enemies))
     for (const m of e.mechanics)

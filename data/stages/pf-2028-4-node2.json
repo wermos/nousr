@@ -208,6 +208,14 @@
             "STAT_CTRL"
           ],
           "source": "Config/ConfigAbility/Monster/Monster_W4_Scholar_00_Ability.json: Monster_W4_Scholar_00_PassiveSkillInitiate AddModifier MMonster_Heaven_StoneShieldController (MDF_MaxLayer = PassiveSkillInitiate[0], MDF_DamageResistance = PassiveSkillInitiate[2], MDF_ModifySP = PassiveSkillInitiate[4], MDF_CrackedEffect = PassiveSkillInitiate[1], MDF_CrackedDamage = PassiveSkillInitiate[5], MDF_CrackedDamageAfter = PassiveSkillInitiate[3]); Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: MMonster_Heaven_StoneShield (Stacking Replace, LayerAddWhenStack -1) OnStack StackProperty AllDamageReduce MDF_DamageResistance unless Layer 0; MMonster_Heaven_StoneShieldController OnAfterBeingAttacked: Layer 1 -> ModifySPNew ParamEntity AddMaxSPRatio (Energy Regeneration Rate applies) MDF_ModifySP, ModifyActionDelay MDF_CrackedEffect, Layer 0, DamageByAttackProperty self ByMaxHP MDF_CrackedDamage imaginary Pursued ByBaseDamage; Layer > 1 -> -1 layer; Layer 0 -> DamageByAttackProperty self ByMaxHP MDF_CrackedDamageAfter; OnPhase2 refill to MDF_MaxLayer unless Break / DisableAction / STAT_CTRL / OneMore (tools/gamedata/stages/war-armor.mjs)"
+        },
+        {
+          "kind": "killer-buff",
+          "spd_pct": 0.3,
+          "dmg": 0.3,
+          "turns": 2,
+          "modifier": "MModifier_Monster_W4_Scholar_00_BookKiller",
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Scholar_00_Ability.json: Monster_W4_Scholar_00_PassiveSkill02 AddModifier MModifier_Monster_W4_Scholar_00_BookKillerListener OnBeforeDying (killer on TeamLight): AddModifier ParamEntity MModifier_Monster_W4_Scholar_00_BookKiller (Stacking Replace, LifeTime MDF_LifeTime = PassiveSkill02[2]; OnStack SpeedAddedRatio MDF_SpeedUpRatio = PassiveSkill02[0], AllDamageTypeAddedRatio MDF_DamageUpRatio = PassiveSkill02[1]) (tools/gamedata/stages/killer-buff.mjs)"
         }
       ],
       "pattern": [
@@ -597,7 +605,9 @@
         "notes": "AISkillSequence [301202001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [],
+      "mechanics": [
+        "passive-not-decoded:Aegis of the Unyielding (SkillP01)"
+      ],
       "passives": [
         {
           "skill_id": 301202002,
@@ -1175,7 +1185,9 @@
         "notes": "AISkillSequence [403201001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [],
+      "mechanics": [
+        "passive-not-decoded:Bitter Fracture (SkillP01)"
+      ],
       "passives": [
         {
           "skill_id": 403203003,

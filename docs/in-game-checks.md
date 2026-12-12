@@ -1101,6 +1101,19 @@ Readings to check (PF 2028 Node 2 recording 2026-12-12 shows four "destroyed the
    destroyer's Energy.
 5. **WA-R: the refill only after a turn it acted in, not Weakness Broken / Frozen / blocked.** Check: the layer count after its turn.
 
+## PF 2028 Node 2 passives (local fork, 2026-12-13; framework recording PF 2028 Node 2, ledger 164)
+
+1. **LF1, Furiae Philosopher "Living Eternal Flame": the killer's 2 turns.** Decoded (`killer-buff`: Monster_W4_Scholar_00_PassiveSkill02
+   adds MModifier_Monster_W4_Scholar_00_BookKillerListener; OnBeforeDying, killer on TeamLight: AddModifier BookKiller, SPD
+   (SpeedAddedRatio) +30% and DMG dealt (AllDamageTypeAddedRatio) +30%, LifeTime 2, Stacking Replace). Built as counted at the
+   killer's turn ends, the turn it was applied in NOT counted (the same rule as the Furbo Journalist's killer buff). Check: the buff
+   icon's turn count on a character that kills a Philosopher on its own turn, and on one that kills it with an Ultimate between turns.
+2. **LF2, who counts as the killer.** Built as the character whose hit took it to 0 HP; a memosprite's kill gives the buff to its
+   owner (the data's ParamEntity would be the memosprite itself); a Philosopher killed by its own War Armor hit (no ally killer) or
+   by Pure Fiction's Concordant Truce gives nothing. Check: a Truce kill of a Philosopher, and the action bar after it.
+3. **LF3, another kill.** Built as Replace: a second Philosopher's kill renews the 2 turns, SPD and DMG not stacked. Check: the SPD
+   shown after two kills by the same character.
+
 ## PF 2028 Node 3 passives (local fork, 2026-12-13; framework recording PF 2028 Node 3 Elation 2026-12-13)
 
 1. **FM1, Illwish Lotus "Fatal Mockery": +5 Punchline per Lotus defeated by damage.** Decoded (`death-punchline`, one tier:

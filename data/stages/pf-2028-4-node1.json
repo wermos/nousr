@@ -184,7 +184,9 @@
         "notes": "AISkillSequence [501203001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [],
+      "mechanics": [
+        "passive-not-decoded:Curse of Knowledge (SkillP01)"
+      ],
       "passives": [
         {
           "skill_id": 501203002,
@@ -714,7 +716,9 @@
         "notes": "AISkillSequence [405201001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [],
+      "mechanics": [
+        "passive-not-decoded:Respite By The Waters (PassiveSkill01)"
+      ],
       "passives": [
         {
           "skill_id": 405201002,
@@ -907,7 +911,9 @@
         "notes": "AISkillSequence [201302001] (Monster_Common_SequenceThree_AI uses these in order, repeating). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W2_Valkyrie02_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [],
+      "mechanics": [
+        "passive-not-decoded:Soul Warrant (SkillP01)"
+      ],
       "passives": [
         {
           "skill_id": 201302005,
@@ -1026,7 +1032,9 @@
         "notes": "Config/ConfigAI/Monster_W1_Soldier04_00_AI.json: no flag state machine; modelled as its first active skill every turn.",
         "source": "Config/ConfigAI/Monster_W1_Soldier04_00_AI.json"
       },
-      "mechanics": [],
+      "mechanics": [
+        "passive-not-decoded:Covering Support (SkillP01)"
+      ],
       "passives": [
         {
           "skill_id": 100203003,
@@ -1135,7 +1143,9 @@
         "notes": "AISkillSequence [501204001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [],
+      "mechanics": [
+        "passive-not-decoded:Creative Work in Progress... (PassiveSkill01)"
+      ],
       "passives": [
         {
           "skill_id": 501204002,

@@ -607,6 +607,17 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   ends). Expected value: every effect at its chance, a skipped turn as one more full gauge of delay; the Monte Carlo option draws one
   (`MONTE_CARLO_DRAWS`). Tests: `src/battle/firstHitCharm.test.ts`; IN-GAME CHECKs WC1-WC4: docs/in-game-checks.md "PF 2028 Node 3
   passives".
+- **Killer buff (local fork 2026-12-13; the Furiae Philosopher's "Living Eternal Flame").** `killer-buff` (interaction, decoded for
+  any monster by `tools/gamedata/stages/killer-buff.mjs`: a passive modifier whose OnBeforeDying, killer on TeamLight, adds a Stacking
+  Replace buff to the killer with SpeedAddedRatio / AllDamageTypeAddedRatio): at a defeat with an ally killer (`enemyDefeated.killer`,
+  a memosprite's kill to its owner) the killer gets one timeline modifier (SPD +`spdPct`, its DMG +`dmg` injected as DMG_PERCENT
+  through `attackerInjectedBuffs`) for `turns` of its own turns, keyed by the game modifier (`modifier`) so a new kill replaces it.
+  Tests: `src/battle/killerBuff.test.ts`; IN-GAME CHECKs LF1-LF3: docs/in-game-checks.md "PF 2028 Node 2 passives".
+- **Passives the generator decodes nothing for are reported (local fork 2026-12-13).** `build-stages.mjs` `undecodedPassives`: a
+  named passive with game text whose skill key nothing else in its enemy entry names (`<key>[`, `_<key>`, `<key>:`, `<key> `) gets
+  the mechanic tag `passive-not-decoded:<name> (<key>)`; the loader turns it into a "mechanics not modelled" warning for the enemies
+  the stage fields. Before, such a passive (Living Eternal Flame) was silent. A passive a kit or mode rule covers without the stage
+  file naming it is reported too (the tag says only that the stage file does not model it).
 - **Recorded CRIT DMG buffs (2026-12-07).** `ModifierSpec.critDmgBase`: the CRIT DMG a modifier adds to its target's game property
   `CriticalDamageBase`, summed by `ModifierStore.critDmgBase` at each modifier's presence probability. It prices nothing (the kernel gets
   CRIT DMG from the conditionals); it lets an effect that reads a unit's live `CriticalDamageBase` see buffs without knowing who gave them
