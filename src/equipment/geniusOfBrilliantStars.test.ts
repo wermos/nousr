@@ -4,7 +4,8 @@ import { loadEnemyProfile } from '../enemy/profile'
 import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest, KernelBuild } from '../kernel/types'
 import type { Kit, KitAction } from '../kits/kit'
-import type { Rule } from '../scenario/types'
+import type { Element, Rule } from '../scenario/types'
+import type { EnemySpec } from '../battle/enemies'
 import type { MemberEquipment } from './equipment'
 import { lightConeWithoutBehaviour } from './equipment'
 import { GeniusOfBrilliantStars } from './geniusOfBrilliantStars'
@@ -107,5 +108,22 @@ describe('Genius of Brilliant Stars: 4 pieces', () => {
   it('leaves it off when the enemies are not weak to Quantum, even for a Quantum wearer', () => {
     // The made-up wearer is Quantum: Fribbels' own preset would turn the flag on for it.
     expect(flagFor(['Fire', 'Ice'])).toEqual([false])
+  })
+
+  it("on a stage it reads the hit enemy's own Weakness (config ByHasStanceWeak on DamageDefenderEntity), not the stage's common set", () => {
+    // PF 2028 node 2 mixes them: Meteoric Eagle (Wind / Quantum / Imaginary) next to Furiae Philosopher (Fire / Ice / Imaginary), so
+    // the stage's common set has no Quantum, while a hit on the Eagle ignores 20% DEF in game.
+    const { kernel } = recordingKernel()
+    const enemy = (name: string, weaknesses: Element[]): EnemySpec => ({ profile: { ...profile, id: name, hp: 1e9 }, name, weaknesses, rank: 'elite' })
+    const battle = battleOf([member('wearer', 4)], kernel, {
+      weaknesses: ['Imaginary'],
+      stage: { id: 'test', waves: [[enemy('eagle', ['Wind', 'Quantum', 'Imaginary']), enemy('philosopher', ['Fire', 'Ice', 'Imaginary'])]], targeting: 'highest-hp' },
+    })
+    const genius = battle.member('wearer').equipmentInstances[1]!
+    // Stage enemies are numbered in wave order: enemy1 = the Eagle, enemy2 = the Philosopher.
+    expect(battle.isWeakTo('enemy1', 'Quantum')).toBe(true)
+    expect(battle.isWeakTo('enemy2', 'Quantum')).toBe(false)
+    expect(genius.attackerState!('enemy1').setConditionals?.[SET]).toBe(true)
+    expect(genius.attackerState!('enemy2').setConditionals?.[SET]).toBe(false)
   })
 })

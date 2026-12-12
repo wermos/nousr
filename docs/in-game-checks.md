@@ -1057,3 +1057,15 @@ Clamps after Execution in Place at 10:18; Pheasants acted ~1.5 s after being sum
    `ModifierOwnerEntity`, and in the AS node 2 recording (2026-12-05 06.23.45.29, 0:56) Rin Tohsaka's Enhanced Skill consumed 4 Skill Points
    in her own turn with no buff added to Archer (his buff row unchanged); at his next turn's Skill 2 two CRIT DMG buffs land together, as
    in the MoC recording where this buff is known to land at Skill 2. Changed in the sim: only the wearer's own consumption counts.
+
+## As Navigator Isee Sees It's stacks (local fork, 2026-12-12; `src/equipment/asNavigatorIseeSeesIt.ts`; check NAV1)
+
+Decoded from the config (Equip43 `MRelic_131_Main` / `MRelic_131_Sub`), not open: 1 stack on entering the battle (wave 1 only,
+`ByCompareWaveCount` Equal 1), +1 before each Skill (`OnBeforeSkillUse`: the Skill is priced with its own stack), cap 3, -1 at the start
+of the wearer's turn (`OnPhase1`) and -1 after its Ultimate (`OnAfterSkillUse` Ultra: the Ultimate is priced with the stack it removes).
+Each stack is +18% DMG on hits of AttackType Ultra / BPSkill.
+
+1. **Open (NAV1): an Ultimate used at the start of the wearer's own turn comes after that turn's removal.** The engine opens the
+   Ultimate window after `turnStart`, so Archer's Ultimate pressed when his turn comes up is priced with one stack fewer than it had at the
+   end of his last action. Check: Archer at 3 stacks at the end of a chain (the buff icon's count), his next turn comes up, press his
+   Ultimate before any Skill: the icon should read 2 before the Ultimate's hit and 1 after it.
