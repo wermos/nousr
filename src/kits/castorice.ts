@@ -1,12 +1,28 @@
 import type { Battle, HitPart, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
+import type { InjectedBuff } from '../kernel/types'
+import { levelBuff, levelsOf } from '../levels/levels'
 import type { Kit, KitInstance, TeammateState } from './kit'
 
 /**
- * Castorice (1407), from the 4.7.0 in-game text (`node tools/gamedata/kit-text.mjs 1407`). All traces are taken as unlocked, as Fribbels
- * does, and every ability is at the level the eidolon gives (Fribbels' ability helper uses the same eidolons): Basic ATK Lv7, Ultimate
- * Lv12 and the Memosprite Talent Lv7 from E3; Skill Lv12, Talent Lv12 and the Memosprite Skill Lv7 from E5. Memory path, Quantum, no
- * energy. Everything she and Netherwing deal scales on her Max HP.
+ * Castorice (1407), from the 4.7.0 in-game text (`node tools/gamedata/kit-text.mjs 1407`). Fribbels prices every ability at the level
+ * the eidolon gives (its ability helper uses the same eidolons): Basic ATK Lv7, Ultimate Lv12 and the Memosprite Talent Lv7 from E3;
+ * Skill Lv12, Talent Lv12 and the Memosprite Skill Lv7 from E5. Memory path, Quantum, no energy. Everything she and Netherwing deal
+ * scales on her Max HP.
+ *
+ * Levels (K15, K15a; local fork 2026-12-12, kit-levels-acc3, data/levels/1407.json): every ability and the three major traces follow the
+ * member's levels (`levelsModelled`). Below an ability's maximum each multiple is the one below times the table's ratio: Basic ATK
+ * 140701 parameter 0; the Skill 140702 parameters 1 (target) and 2 (adjacent); Boneclaw 140709 parameters 1 (her part) and 2
+ * (Netherwing's part), both on the Skill's level; Claw Splits the Veil 1140701 parameter 0 and the three Breath steps 1140702
+ * parameters 1 / 2 / 3, on the Memosprite Skill's level; a Wings Sweep bounce 1140706 parameter 0 and its heal (parameter 2, the share
+ * of her Max HP, and 3, the flat part), on the Memosprite Talent's level (1140712, the same Wings Sweep as Netherwing's skill, has the
+ * same rows). The buffs Fribbels applies at the maximum get the difference injected (`levelBuff`): the Territory's RES PEN (Ultimate
+ * 140703 parameter 3, `RES_PEN` on every ally's price while Netherwing is on the field, as `memospriteActive`) and the Talent's DMG per
+ * stack (140704 parameter 1, `DMG_PERCENT` on her and Netherwing, times the stacks). The HP costs (140702 / 140709 parameter 0, 1140702
+ * parameter 0), Netherwing's SPD 165 and 3 turns, Roar Rumbles the Realm's 10% (1140705) and Mooncocoon's 500% (1140703) are the same
+ * at every level. Major traces (AvatarSkillTreeConfig 1407101..1407103, the text's order): B1 Contained Dark Tide (no healing becomes
+ * Newbud or Netherwing's HP when locked), B2 Inverted Torch (no SPD +40%, `spdBuff` off, and no SPD +100% after a wave cleared by a
+ * Breath), B3 Where the West Wind Dwells (`memoDmgStacks` 0). Minor traces: the kernel drops a locked one's stat.
  *
  * Abilities
  * - Basic ATK (Lament, Nethersea's Ripple): +1 Skill Point, 50% (E3: 55%) of her Max HP Quantum to one enemy, toughness 30.
@@ -254,12 +270,37 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
     maxEnergy: 0,
     // Fribbels has no buffed version of her: only the original kit (K13).
     abilityVersions: [0],
+    // Ability levels and major traces (K15, K15a): every ability, and Contained Dark Tide (B1), Inverted Torch (B2), Where the West
+    // Wind Dwells (B3).
+    levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent', 'memo_skill', 'memo_talent'], majorTraces: [1, 2, 3] },
 
     create(battle: Battle, self: Member): KitInstance {
       const { timeline, party } = battle
       const me = self.key
       const e = self.eidolon
-      const s = castoriceScalings(e)
+      const lv = levelsOf(self)
+      const base = castoriceScalings(e)
+      const breathRatio = (param: 1 | 2 | 3) => lv.ratio('memo_skill', '1140702', param)
+      // Below the maximum level the multiples scale by the table's ratio (1 at the maximum: nothing changes).
+      const s = {
+        ...base,
+        basic: base.basic * lv.ratio('basic', '140701', 0),
+        skill: base.skill * lv.ratio('skill', '140702', 1),
+        skillAdjacent: base.skillAdjacent * lv.ratio('skill', '140702', 2),
+        boneclawCastorice: base.boneclawCastorice * lv.ratio('skill', '140709', 1),
+        boneclawNetherwing: base.boneclawNetherwing * lv.ratio('skill', '140709', 2),
+        claw: base.claw * lv.ratio('memo_skill', '1140701', 0),
+        breath: [base.breath[0] * breathRatio(1), base.breath[1] * breathRatio(2), base.breath[2] * breathRatio(3)] as const,
+        wings: base.wings * lv.ratio('memo_talent', '1140706', 0),
+        healShare: base.healShare * lv.ratio('memo_talent', '1140706', 2),
+        healFlat: base.healFlat * lv.ratio('memo_talent', '1140706', 3),
+      }
+      // The buffs Fribbels applies at the maximum level: the differences to inject (K15a; 0 at the maximum).
+      const territoryDelta = lv.delta('ult', '140703', 3)
+      const talentDelta = lv.delta('talent', '140704', 1)
+      const darkTide = lv.major(1)
+      const invertedTorch = lv.major(2)
+      const westWindTrace = lv.major(3)
       const nw = netherwingId(me)
       const modifiers = timeline.modifiers
 
@@ -291,7 +332,9 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
       }
       const talentStacks = () => modifiers.get(me, TALENT_MODIFIER)?.stacks ?? 0
       const allies = (): UnitId[] => party.alive().filter((id) => id !== nw)
+      /** Inverted Torch (B2): her SPD +40% at 50% HP or more. */
       const spdUp = () => {
+        if (!invertedTorch) return false
         const her = party.get(me)
         return !her.downed && her.hp >= 0.5 * her.maxHp - EPSILON
       }
@@ -343,7 +386,8 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
         const healed = amount + overheal
         // While Netherwing carries GoDie (its Wings Sweep) the trace's listener converts nothing: no Netherwing HP and no Newbud
         // (`MAvatar_Castorice_00_PointB1_HealTaxesListen`: Netherwing alive with its passive, GoDie present -> no branch).
-        if (goDie || unit === nw || !battle.isAlly(unit) || !(healed > 0)) return
+        // Contained Dark Tide is a trace (B1): locked, no heal converts.
+        if (!darkTide || goDie || unit === nw || !battle.isAlly(unit) || !(healed > 0)) return
         const take = Math.min(healed, CONVERSION_CAP * NEWBUD_MAX - (converted.get(unit) ?? 0))
         if (!(take > 0)) return
         converted.set(unit, (converted.get(unit) ?? 0) + take)
@@ -506,8 +550,9 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
       const fieldCleared = () => battle.enemies.ids.length === 0
 
       /** Inverted Torch's second part: Netherwing's SPD +100% for 1 turn (lifetime 1, applied in its own turn: up for its next one). */
-      const waveClearedSpd = () =>
-        modifiers.apply({ id: NETHERWING_SPD_MODIFIER, target: nw, source: me, spdPct: WAVE_CLEAR_SPD, duration: { turns: 1, tick: 'turnEnd' } })
+      const waveClearedSpd = () => {
+        if (invertedTorch) modifiers.apply({ id: NETHERWING_SPD_MODIFIER, target: nw, source: me, spdPct: WAVE_CLEAR_SPD, duration: { turns: 1, tick: 'turnEnd' } })
+      }
 
       function netherwingTurn(): void {
         if (!present) return
@@ -573,6 +618,9 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
           party.consumeHp(id, Math.min(share * hp, Math.max(0, hp - 1)), me)
         }
       }
+
+      /** Below the maximum level (K15a): the Territory's RES PEN while Netherwing is on the field, on every ally's price. */
+      const territoryBuffs = (): InjectedBuff[] => (present ? levelBuff('RES_PEN', territoryDelta, 'team', 'Castorice Lost Netherland') : [])
 
       return {
         actions: {
@@ -656,7 +704,12 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
 
         attackerState: (enemy: UnitId) => {
           const { current, max } = battle.enemyHp(enemy)
+          const buffs: InjectedBuff[] = [
+            ...territoryBuffs(),
+            ...levelBuff('DMG_PERCENT', talentStacks() * talentDelta, 'selfAndMemosprite', 'Castorice Talent DMG'),
+          ]
           return {
+            ...(buffs.length > 0 && { injectedBuffs: buffs }),
             characterConditionals: {
               memospriteActive: present,
               spdBuff: spdUp(),
@@ -664,7 +717,8 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
               memoSkillEnhances: tier(),
               memoTalentHits: s.bounces,
               teamDmgBoost: holds(me),
-              memoDmgStacks: Math.min(WEST_WIND_MAX, westWind),
+              // Where the West Wind Dwells (B3): no stacks when locked.
+              memoDmgStacks: westWindTrace ? Math.min(WEST_WIND_MAX, westWind) : 0,
               cyreneSpecialEffect: battle.cyreneEffect(me).active,
               e1EnemyHp50: e >= 1 && current / max <= 0.5 + EPSILON,
               e6Buffs: e >= 6,
@@ -673,9 +727,13 @@ export function makeCastorice(options: CastoriceOptions = {}): Kit {
         },
 
         // The Territory's RES PEN and Roar Rumbles the Realm's DMG reach every ally's price.
-        teammateState: (attacker: Member): TeammateState => ({
-          characterConditionals: { memospriteActive: present, teamDmgBoost: holds(attacker.key) },
-        }),
+        teammateState: (attacker: Member): TeammateState => {
+          const buffs = territoryBuffs()
+          return {
+            ...(buffs.length > 0 && { injectedBuffs: buffs }),
+            characterConditionals: { memospriteActive: present, teamDmgBoost: holds(attacker.key) },
+          }
+        },
 
         onBattleStart: ({ techniques }) => {
           syncSpd()

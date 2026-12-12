@@ -143,9 +143,13 @@ Consequence of S6 to keep in mind: with an enemy profile, effects that trigger o
   Sunday, Fu Xuan (Basic, Ultimate, Talent only), Trailblazer (Remembrance) (every ability, A2 / A4 / A6, and the scan's special
   trace Unfinished Epilogue through `LevelView.special`; local fork 2026-12-11). Multiples scale by the table's ratio; buffs Fribbels applies
   at the maximum level get the difference injected. Silver Wolf and Welt also switch locked major traces off.
-  **Still full strength, with a `levels-not-modelled` warning naming what is below:** Acheron, Castorice and
-  Jing Yuan at any level below maximum, every ability a kit does not list (Hyacine's Skill, Ultimate and
-  memosprite; Robin's Memosprite Talent; Cyrene's Memosprite Skill, whose Chrysos Heir Odes are priced in
+  Local fork 2026-12-12 (kit-levels-acc3, from another account's warnings): Trailblazer (Elation) (8010, and 8009 with his own
+  skill ids), Yao Guang and Ruan Mei (new tables 1502 / 1303), Castorice and Hyacine follow every ability and B1..B3 the same way
+  (each kit's header names the rows and what is injected; Yao Guang's Zone share needs the new injected stat
+  `UNCONVERTIBLE_ELATION`, the companion Fribbels gives it with). Ruan Mei's E3 / E5 levels are never reached (her kit refuses E2 and
+  above).
+  **Still full strength, with a `levels-not-modelled` warning naming what is below:** Acheron and
+  Jing Yuan at any level below maximum, every ability a kit does not list (Robin's Memosprite Talent; Cyrene's Memosprite Skill, whose Chrysos Heir Odes are priced in
   the heirs' kits; Fu Xuan's Skill; The Herta's Skill, Ultimate, Talent), and every locked major trace the
   kit does not list (all kits but Silver Wolf and Welt). Minor traces never warn: the kernel follows them.
   Unverified: the scan's `stat_N` / `ability_N` order is read as S N / B N (consistent with every
@@ -1243,7 +1247,8 @@ Two engine additions for Cerydra (1412, `src/kits/cerydra.ts`; IN-GAME CHECKs CE
   as the unit's locked traces, so a Caelus member needs its own generated table; a test keeps the two ids' tables in step. A team
   may not field both ids of one pair. Tables for 8007 to 8010 exist (2026-12-11; each pair's the same apart from the ids): a
   Trailblazer below the maximum locks their own minor traces; the Elation kit follows B1..B3, the Remembrance kit no major trace,
-  neither kit an ability level (`levels-not-modelled` warns).
+  neither kit an ability level (`levels-not-modelled` warns). Since then both kits follow every ability level and B1..B3, each
+  reading its own id's rows (`lv.table.character`; Remembrance 2026-12-11, Elation 2026-12-12).
 - **Tests.** `src/kits/characterAliases.test.ts` (the committed file, the lookups, kit options, the account entry, the one-Trailblazer
   rule, the loader's refusals), `src/kits/characterAliases.generator.test.ts` (the generator on a made-up datamine: what blocks, what
   is listed, `--check`), `src/kernel/fribbels/characterAlias.integration.test.ts` (Fribbels' data per pair; 8007 and 8009 teams

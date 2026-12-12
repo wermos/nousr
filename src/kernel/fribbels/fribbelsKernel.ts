@@ -692,6 +692,7 @@ const INJECTED_STAT_KEYS: Record<InjectedStat, number> = {
   UNCONVERTIBLE_CRIT_DMG: StatKey.UNCONVERTIBLE_CD_BUFF,
   UNCONVERTIBLE_BREAK_EFFECT: StatKey.UNCONVERTIBLE_BE_BUFF,
   UNCONVERTIBLE_EFFECT_HIT_RATE: StatKey.UNCONVERTIBLE_EHR_BUFF,
+  UNCONVERTIBLE_ELATION: StatKey.UNCONVERTIBLE_ELATION_BUFF,
   // Local fork (2026-12-05): the stage buffs of src/modes (Finality's Axiom). Fribbels' own characters buff these keys the same way
   // (AeonAha: x.buff(StatKey.ELATION / MERRYMAKING, ...)); BREAK_EFFICIENCY_BOOST is what `stats.breakEfficiency` reports (K7).
   ELATION: StatKey.ELATION,
