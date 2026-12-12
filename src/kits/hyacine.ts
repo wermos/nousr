@@ -1,13 +1,31 @@
 import type { Battle, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
 import type { InjectedBuff } from '../kernel/types'
-import { levelBuff, levelsOf } from '../levels/levels'
+import { type AbilityKey, levelBuff, levelsOf } from '../levels/levels'
 import type { Kit, KitInstance, TeammateState } from './kit'
 
 /**
- * Hyacine (1409), from the 4.7.0 in-game text (`node tools/gamedata/kit-text.mjs 1409`). All traces are taken as unlocked, as Fribbels
- * does, and every ability is at the level the eidolon gives (E3: Basic ATK, Ultimate, Memosprite Skill up; E5: Skill, Talent, Memosprite
- * Talent up). Memory path, Wind, 140 energy. Her damage and heals scale on her Max HP.
+ * Hyacine (1409), from the 4.7.0 in-game text (`node tools/gamedata/kit-text.mjs 1409`). Fribbels prices every ability at the level the
+ * eidolon gives (E3: Basic ATK, Ultimate, Memosprite Skill up; E5: Skill, Talent, Memosprite Talent up) with every trace unlocked. Memory
+ * path, Wind, 140 energy. Her damage and heals scale on her Max HP.
+ *
+ * Levels (K15, K15a; data/levels/1409.json; Basic ATK and Talent 2026-11-16, the rest local fork 2026-12-12, kit-levels-acc3): every
+ * ability and the three major traces follow the member's levels (`levelsModelled`). Below an ability's maximum:
+ * - Basic ATK: the multiple times the table's ratio (140901 parameter 0).
+ * - Skill / Ultimate heals: the kernel prices them at the maximum (SKILL_HEAL / ULT_HEAL); each heal is the kernel's times
+ *   (pct x Max HP + flat) / (max pct x Max HP + max flat), Outgoing Healing and every other multiplier cancelling: allies 140902 parameters
+ *   0 / 1 and 140903 parameters 0 / 1, Ica 140902 parameters 2 / 3 and 140903 parameters 5 / 6 (1.25 and 1.2 times the allies' at every
+ *   level, as the text).
+ * - After Rain's Max HP (140903 parameters 2 / 3): Fribbels' `clearSkies` adds the maximum's, so the differences are injected (`HP_PERCENT`
+ *   and `HP`, on everyone it reaches, K15a) and the party's tracked Max HP (`syncRain`) follows them through the kernel.
+ * - Talent: Ica's DMG per stack (140904 parameter 2) injected per stack on her Memosprite Skill (2026-11-16).
+ * - Memosprite Skill: the share of the tally times its ratio (1140901 parameter 0; Rainclouds' price is linear in it).
+ * - Memosprite Talent: Take Sky in Hand's heals are the kit's own: the heal on an ally that lost HP (1140903 parameters 1 / 2) and After
+ *   Rain's heal on every ally (parameters 3 / 4) at the member's level. Its 4% cost does not change with the level.
+ * Major traces (AvatarSkillTreeConfig 1409101..1409103, the text's order): B1 Gloomy Grin (locked: Fribbels' CRIT Rate +100% for her and Ica
+ * injected back out, and no +25% Outgoing Healing on a target at or under 50% HP), B2 Stormy Caress (locked: no Effect RES +50%, Fribbels'
+ * `resBuff`; its dispel is not modelled either way), B3 Tempestuous Halt (locked: `spd200HpBuff` off, so no Max HP, Outgoing Healing or E4
+ * CRIT DMG from SPD, and `checkSpd` has nothing to check). Minor traces: the kernel drops a locked one's stat.
  *
  * Abilities
  * - Basic ATK (When Breeze Kisses Cirrus): +20 energy, +1 Skill Point, 50% of her Max HP Wind to one enemy (55% at E3), toughness 30.
@@ -130,6 +148,7 @@ const SPD_CAP = 400
 const SPD_TOLERANCE = 0.01
 const ICA_SKILL_HEAL_RATIO = 1.25
 const ICA_ULT_HEAL_RATIO = 1.2
+const GLOOMY_GRIN_CRIT_RATE = 1
 
 const TOUGHNESS_BASIC = 30
 const TOUGHNESS_MEMO_SKILL = 30
@@ -168,20 +187,54 @@ export const Hyacine: Kit = {
   maxEnergy: MAX_ENERGY,
   // Fribbels has no buffed version of her: only the original kit (K13).
   abilityVersions: [0],
-  // Ability levels (K15, K15a): Basic ATK (multiple) and Talent (Ica's DMG per stack). Her heals, After Rain's Max HP and the
-  // Memosprite abilities are priced by Fribbels at the maximum level, so a lower Skill, Ultimate or memosprite level warns.
-  levelsModelled: { abilities: ['basic', 'talent'], majorTraces: [] },
+  // Ability levels and major traces (K15, K15a; local fork 2026-12-12, kit-levels-acc3): every ability, and Gloomy Grin (B1), Stormy
+  // Caress (B2), Tempestuous Halt (B3). See "Levels" in the header.
+  levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent', 'memo_skill', 'memo_talent'], majorTraces: [1, 2, 3] },
 
   create(battle: Battle, self: Member): KitInstance {
     const { timeline, party } = battle
     const me = self.key
     const e = self.eidolon
-    // Ability levels (K15, K15a): Basic ATK's multiple scales by the table's ratio; the Talent's DMG per stack (Fribbels applies the
-    // maximum level's to Ica) is corrected by injecting the difference per stack.
+    // Ability levels (K15, K15a; header "Levels"). At an ability's maximum every number below is the eidolon's own (nothing changes).
     const lv = levelsOf(self)
     const base = hyacineScalings(e)
-    const s = { ...base, basic: base.basic * lv.ratio('basic', '140901', 0) }
+    /** A table parameter at the member's level, or `max` (the eidolon's own number) at the maximum. */
+    const at = (key: AbilityKey, skill: string, param: number, max: number) => (lv.below(key) ? lv.value(key, skill, param) : max)
+    const s = {
+      ...base,
+      basic: base.basic * lv.ratio('basic', '140901', 0),
+      rainHp: { pct: at('ult', '140903', 2, base.rainHp.pct), flat: at('ult', '140903', 3, base.rainHp.flat) },
+      memoSkill: base.memoSkill * lv.ratio('memo_skill', '1140901', 0),
+      /** Take Sky in Hand: the heal on an ally that lost HP (1140903 parameters 1 / 2) and After Rain's heal on every ally (3 / 4). */
+      talentHeal: { pct: at('memo_talent', '1140903', 1, base.talentHeal.pct), flat: at('memo_talent', '1140903', 2, base.talentHeal.flat) },
+      rainTeamHeal: { pct: at('memo_talent', '1140903', 3, base.talentHeal.pct), flat: at('memo_talent', '1140903', 4, base.talentHeal.flat) },
+    }
+    /**
+     * The Skill's and the Ultimate's heals below the maximum: the kernel prices them at the eidolon's maximum (`max`), so each heal is
+     * the kernel's times (pct x HP + flat) / (max pct x HP + max flat), on allies (`ally`) and on Ica (`ica`). Undefined at the maximum.
+     */
+    type HealLevel = { ally: { pct: number, flat: number }, ica: { pct: number, flat: number }, max: { pct: number, flat: number } }
+    const skillHealLevel: HealLevel | undefined = lv.below('skill')
+      ? {
+          ally: { pct: lv.value('skill', '140902', 0), flat: lv.value('skill', '140902', 1) },
+          ica: { pct: lv.value('skill', '140902', 2), flat: lv.value('skill', '140902', 3) },
+          max: base.skillHeal,
+        }
+      : undefined
+    const ultHealLevel: HealLevel | undefined = lv.below('ult')
+      ? {
+          ally: { pct: lv.value('ult', '140903', 0), flat: lv.value('ult', '140903', 1) },
+          ica: { pct: lv.value('ult', '140903', 5), flat: lv.value('ult', '140903', 6) },
+          max: base.ultHeal,
+        }
+      : undefined
     const stackDelta = lv.delta('talent', '140904', 2)
+    /** After Rain's Max HP at her Ultimate's level minus Fribbels' (the maximum's): injected wherever `clearSkies` is on (K15a). */
+    const rainPctDelta = lv.delta('ult', '140903', 2)
+    const rainFlatDelta = lv.delta('ult', '140903', 3)
+    const gloomyGrin = lv.major(1)
+    const stormyCaress = lv.major(2)
+    const tempestuousHalt = lv.major(3)
     const ica = icaId(me)
     const modifiers = timeline.modifiers
 
@@ -240,6 +293,8 @@ export const Hyacine: Kit = {
     const side = (spd: number) => spd + EPSILON >= SPD_THRESHOLD
     /** Halt reads the kernel's in-combat SPD; the timeline's SPD must agree on which side of 200 she is. */
     const checkSpd = () => {
+      // Without Tempestuous Halt (B3 locked) nothing of hers reads the SPD threshold.
+      if (!tempestuousHalt) return
       const live = timeline.spd(me)
       const priced = battle.combatStats(me).SPD
       const excess = (spd: number) => Math.max(0, Math.min(SPD_CAP, spd) - SPD_THRESHOLD)
@@ -427,7 +482,7 @@ export const Hyacine: Kit = {
         if (rainUp() && icaOn()) {
           for (const other of allies()) {
             if (!party.has(other) || party.get(other).downed) continue
-            party.heal(other, sharedHeal(s.talentHeal.pct, s.talentHeal.flat, other), ica)
+            party.heal(other, sharedHeal(s.rainTeamHeal.pct, s.rainTeamHeal.flat, other), ica)
           }
         }
       } finally {
@@ -462,19 +517,34 @@ export const Hyacine: Kit = {
     /** Heals every ally but Ica from the kernel's hit, and Ica for `ratio` times it. */
     const healAll = (ability: 'SKILL_HEAL' | 'ULT_HEAL', ratio: number) => {
       checkSpd()
+      const level = ability === 'SKILL_HEAL' ? skillHealLevel : ultHealLevel
+      const hp = level !== undefined ? battle.combatStats(me).HP : 0
       for (const unit of allies()) {
         if (!party.has(unit) || party.get(unit).downed) continue
         const amount = kernelHeal(ability, isLow(unit))
-        party.heal(unit, unit === ica ? ratio * amount : amount, me)
+        if (level === undefined) {
+          party.heal(unit, unit === ica ? ratio * amount : amount, me)
+          continue
+        }
+        // Below the maximum: the kernel's heal (at the maximum) times the level's base over the maximum's (the multipliers cancel).
+        const h = unit === ica ? level.ica : level.ally
+        party.heal(unit, (amount * (h.pct * hp + h.flat)) / (level.max.pct * hp + level.max.flat), me)
       }
     }
 
+    const clearSkies = () => rainUp() && !suppressRain
     const kernelState = (unit: UnitId) => ({
-      clearSkies: rainUp() && !suppressRain,
+      clearSkies: clearSkies(),
       e1HpBuff: e >= 1,
       e2SpdBuff: modifiers.has(unit, E2_MODIFIER),
       e6ResPen: e >= 6 && icaOn(),
     })
+
+    /** After Rain's Max HP below the Ultimate's maximum (K15a): the differences on everyone it reaches, while Fribbels' `clearSkies` is on. */
+    const rainLevelBuffs = (): InjectedBuff[] =>
+      clearSkies()
+        ? [...levelBuff('HP_PERCENT', rainPctDelta, 'team', 'Hyacine After Rain Max HP%'), ...levelBuff('HP', rainFlatDelta, 'team', 'Hyacine After Rain Max HP')]
+        : []
 
     /** The Technique's Max HP for the kernel, for the character that holds it: an injected HP% buff, off while the difference is being read. */
     const techniqueBuffs = (unit: UnitId, target: 'self' | 'team'): { injectedBuffs?: InjectedBuff[] } =>
@@ -535,8 +605,12 @@ export const Hyacine: Kit = {
       attackerState: () => ({
         characterConditionals: {
           ...kernelState(me),
-          healTargetHp50: lowTarget,
-          spd200HpBuff: !suppressHalt,
+          // Gloomy Grin (B1): the Outgoing Healing on a target at or under 50% HP.
+          healTargetHp50: gloomyGrin && lowTarget,
+          // Stormy Caress (B2): Effect RES +50%.
+          resBuff: stormyCaress,
+          // Tempestuous Halt (B3): Max HP, Outgoing Healing and E4's CRIT DMG over 200 SPD.
+          spd200HpBuff: tempestuousHalt && !suppressHalt,
           e4CdBuff: e >= 4,
           healingDmgStacks: stacks(),
           // The tally is the sim's own (the part's scaling carries it), so the kernel's multiple is 1.
@@ -546,13 +620,19 @@ export const Hyacine: Kit = {
           ...(techniqueBuffs(me, 'self').injectedBuffs ?? []),
           // Talent level: Ica's DMG +80% per stack at the maximum level is what Fribbels applies (to Ica's Memosprite Skill).
           ...levelBuff('DMG_PERCENT', stacks() * stackDelta, 'selfAndMemosprite', 'Hyacine talent DMG per stack', { abilityKind: 'MEMO_SKILL' }),
+          ...rainLevelBuffs(),
+          // Gloomy Grin locked: Fribbels always adds its CRIT Rate +100% for her and Ica.
+          ...(gloomyGrin ? [] : [{ stat: 'CRIT_RATE' as const, value: -GLOOMY_GRIN_CRIT_RATE, target: 'selfAndMemosprite' as const, label: 'Hyacine Gloomy Grin locked' }]),
         ],
       }),
 
-      teammateState: (attacker: Member): TeammateState => ({
-        characterConditionals: kernelState(attacker.key),
-        ...techniqueBuffs(attacker.key, 'team'),
-      }),
+      teammateState: (attacker: Member): TeammateState => {
+        const injected = [...(techniqueBuffs(attacker.key, 'team').injectedBuffs ?? []), ...rainLevelBuffs()]
+        return {
+          characterConditionals: kernelState(attacker.key),
+          ...(injected.length > 0 && { injectedBuffs: injected }),
+        }
+      },
 
       onBattleStart: ({ techniques }) => {
         syncHalt()

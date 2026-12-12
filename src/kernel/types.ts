@@ -157,6 +157,11 @@ export type InjectedStat =
   | 'UNCONVERTIBLE_CRIT_DMG'
   | 'UNCONVERTIBLE_BREAK_EFFECT'
   | 'UNCONVERTIBLE_EFFECT_HIT_RATE'
+  /**
+   * Elation's companion (local fork, 2026-12-12, kit-levels-acc3): Fribbels gives a shared Elation (Yao Guang's Zone) on both ELATION
+   * and its unconvertible key, so an Elation-to-Elation conversion does not read it again.
+   */
+  | 'UNCONVERTIBLE_ELATION'
   /** The Elation path's Elation stat (0.6 is +60%), Merrymake, and Weakness Break Efficiency (local fork, 2026-12-05: stage buffs). */
   | 'ELATION'
   | 'MERRYMAKING'

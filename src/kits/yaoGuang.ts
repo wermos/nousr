@@ -2,7 +2,7 @@ import { certain } from '../battle/battle'
 import type { Battle, HitPart, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
 import type { HitResult, InjectedBuff } from '../kernel/types'
-import { levelsOf } from '../levels/levels'
+import { levelBuff, levelsOf } from '../levels/levels'
 import type { Kit, KitInstance, TeammateState } from './kit'
 
 /**
@@ -98,7 +98,18 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * NOT MODELLED:
  * - Aeon Aha's ascension (no kit).
  * - "Fortune Pouch" (out of combat). The technique's Skill as an action (nothing in the roster counts it).
- * - Ability levels below the maximum (no level table for 1502): the kit runs at its eidolon's maximum.
+ *
+ * Levels (K15, K15a; local fork 2026-12-12, kit-levels-acc3; data/levels/1502.json): every ability and the three major traces follow the
+ * member's levels (`levelsModelled`). Below an ability's maximum each multiple is the eidolon's times the table's ratio: Basic ATK 150201
+ * parameters 0 (target) and 1 (adjacent); the Great Boon 150204 parameter 0; the Elation Skill 150220 parameters 1 (all enemies) and 5
+ * (each of the 5 instances). For the buffs Fribbels applies at the maximum the difference is injected: the Zone's share of her Elation
+ * (150202 parameter 1) as ELATION and UNCONVERTIBLE_ELATION, as Fribbels gives it, times her Elation before the share (on her own price
+ * too, where Fribbels' Elation-to-Elation conversion added the maximum share; her Elation is then read from the kernel without the
+ * difference), and the Ultimate's All-Type RES PEN (150203 parameter 1) on every ally holding it. Woe's Whisper's 16% (150220
+ * parameter 2), the turns, the Punchline and the fixed 20 are the same at every level. At level 1 every multiple is half of level 10
+ * (Basic ATK of level 6), the Zone's share 10% (20%) and the RES PEN 10% (20%). Minor traces: the kernel drops a locked one's stat.
+ * Her Elation before the share is the kernel's reported Elation / (1 + the maximum share) (as before, exact while she holds no
+ * unconvertible Elation from elsewhere).
  */
 
 const MAX_ENERGY = 180
@@ -160,15 +171,30 @@ export const YaoGuang: Kit = {
   element: 'Physical',
   maxEnergy: MAX_ENERGY,
   abilityVersions: [0],
-  levelsModelled: { abilities: [], majorTraces: [1, 2, 3] },
+  // Ability levels and major traces (K15, K15a): every ability, and Amaze-In Grace (B1), Poised and Sated (B2), Felicity Ensemble (B3).
+  levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent', 'elation'], majorTraces: [1, 2, 3] },
 
   create(battle: Battle, self: Member): KitInstance {
     const { timeline, party, elation } = battle
     const { modifiers } = timeline
     const me = self.key
     const e = self.eidolon
-    const s = yaoGuangScalings(e)
     const lv = levelsOf(self)
+    const base = yaoGuangScalings(e)
+    // Below the maximum level the multiples scale by the table's ratio (1 at the maximum: nothing changes).
+    const s = {
+      ...base,
+      basic: base.basic * lv.ratio('basic', '150201', 0),
+      basicAdjacent: base.basicAdjacent * lv.ratio('basic', '150201', 1),
+      greatBoon: base.greatBoon * lv.ratio('talent', '150204', 0),
+      elationAoe: base.elationAoe * lv.ratio('elation', '150220', 1),
+      elationInstance: base.elationInstance * lv.ratio('elation', '150220', 5),
+    }
+    // The buffs Fribbels applies at the maximum level: the differences to inject (K15a; 0 at the maximum).
+    /** The Zone's share of her Elation at her level minus Fribbels' (`skillElationBuff`). */
+    const zoneShareDelta = lv.delta('skill', '150202', 1)
+    /** The Ultimate's All-Type RES PEN at her level minus Fribbels' (`ultResPenValue`). */
+    const ultResPenDelta = lv.delta('ult', '150203', 1)
     const amazeIn = lv.major(1)
     const poised = lv.major(2)
     const felicity = lv.major(3)
@@ -188,10 +214,30 @@ export const YaoGuang: Kit = {
     // ---------------------------------------------------------------- her Elation, for the teammates' price
     /** Her Elation before her own Zone's share, as last read from the kernel. */
     let elationBase = 0
+    /** While true, her price leaves the Zone's level difference out (so the kernel's Elation is Fribbels' own, at the maximum share). */
+    let withoutZoneDelta = false
     const refreshElation = () => {
-      const reported = battle.combatStats(me).elation ?? 0
+      withoutZoneDelta = true
+      let reported: number
+      try {
+        reported = battle.combatStats(me).elation ?? 0
+      } finally {
+        withoutZoneDelta = false
+      }
+      // Fribbels' own conversion adds the maximum share (`s.zoneShare` is the eidolon's maximum): read without the level difference.
       elationBase = zoneUp() ? reported / (1 + s.zoneShare) : reported
     }
+    /**
+     * Below the Skill's maximum level (K15a): the Zone's share difference on her Elation before the share, as ELATION and its unconvertible
+     * companion, as Fribbels gives the share (`target` 'self' on her own price, 'team' on a teammate's).
+     */
+    const zoneLevelBuffs = (target: 'self' | 'team'): InjectedBuff[] =>
+      zoneUp() && !withoutZoneDelta
+        ? [
+            ...levelBuff('ELATION', zoneShareDelta * elationBase, target, 'Yao Guang Zone Elation'),
+            ...levelBuff('UNCONVERTIBLE_ELATION', zoneShareDelta * elationBase, target, 'Yao Guang Zone Elation'),
+          ]
+        : []
     timeline.bus.on('battleStart', refreshElation)
     timeline.bus.on('turnStart', refreshElation)
     timeline.bus.on('ahaInstantStarted', refreshElation)
@@ -392,7 +438,11 @@ export const YaoGuang: Kit = {
       },
 
       attackerState: (enemy: UnitId) => {
-        const buffs = traceCorrection()
+        const buffs = [
+          ...traceCorrection(),
+          ...zoneLevelBuffs('self'),
+          ...(modifiers.has(me, ULT_RES_PEN_MODIFIER) ? levelBuff('RES_PEN', ultResPenDelta, 'self', 'Yao Guang Ultimate RES PEN') : []),
+        ]
         return {
           ...(buffs.length > 0 && { injectedBuffs: buffs }),
           characterConditionals: {
@@ -411,21 +461,29 @@ export const YaoGuang: Kit = {
         }
       },
 
-      teammateState: (attacker: Member, enemy: UnitId): TeammateState => ({
-        characterConditionals: {
-          certifiedBanger: holdsCb() && !withoutGreatBoon,
-          consumesSkillPoints: false,
-          yaoguangAhaInstant: myInstant(),
-          teammateCertifiedBangerStacks: elation.certifiedBanger(me),
-          skillZoneActive: zoneUp(),
-          teammateElationValue: elationBase,
-          ultResPenBuff: modifiers.has(attacker.key, ULT_RES_PEN_MODIFIER),
-          woesWhisperVulnerability: woe(enemy),
-          e1DefPen: e >= 1 && alive(),
-          e2ZoneSpdBuff: e >= 2 && zoneUp(),
-          e6Merrymaking: e >= 6 && alive(),
-        },
-      }),
+      teammateState: (attacker: Member, enemy: UnitId): TeammateState => {
+        // A teammate's buffs reach the request only as 'team' (Battle).
+        const buffs = [
+          ...zoneLevelBuffs('team'),
+          ...(modifiers.has(attacker.key, ULT_RES_PEN_MODIFIER) ? levelBuff('RES_PEN', ultResPenDelta, 'team', 'Yao Guang Ultimate RES PEN') : []),
+        ]
+        return {
+          ...(buffs.length > 0 && { injectedBuffs: buffs }),
+          characterConditionals: {
+            certifiedBanger: holdsCb() && !withoutGreatBoon,
+            consumesSkillPoints: false,
+            yaoguangAhaInstant: myInstant(),
+            teammateCertifiedBangerStacks: elation.certifiedBanger(me),
+            skillZoneActive: zoneUp(),
+            teammateElationValue: elationBase,
+            ultResPenBuff: modifiers.has(attacker.key, ULT_RES_PEN_MODIFIER),
+            woesWhisperVulnerability: woe(enemy),
+            e1DefPen: e >= 1 && alive(),
+            e2ZoneSpdBuff: e >= 2 && zoneUp(),
+            e6Merrymaking: e >= 6 && alive(),
+          },
+        }
+      },
 
       onBattleStart: ({ techniques }) => {
         if (techniques) {

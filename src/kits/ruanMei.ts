@@ -1,15 +1,27 @@
 import type { Battle, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
 import type { InjectedBuff } from '../kernel/types'
+import { levelBuff, levelsOf } from '../levels/levels'
 import type { Kit, KitInstance, TeammateState } from './kit'
 
 /**
  * Ruan Mei (game id 1303, ability version 0), from the 4.7.0 in-game text (`node tools/gamedata/kit-text.mjs 1303`, framework
  * kit-text-1303.txt), her decoded ability config (`Config/ConfigAbility/Avatar/Avatar_RuanMei_00_Ability.json`, fetched with
  * `node tools/gamedata/fetch.mjs --extra ...`) and Fribbels' `RuanMei.ts` (vendor/hsr-optimizer/src/lib/conditionals/character/1300/
- * RuanMei.ts), whose numbers and switches the kit reuses. Harmony, Ice, 130 energy. All traces unlocked and every ability at the
- * level her eidolon gives (the max traces rule; Fribbels' `ULT_TALENT_3_SKILL_BASIC_5`, the text's E3 / E5): there is no level table
- * for her (data/levels), so a member below the maximum runs at the maximum and the run warns (`levels-not-modelled`).
+ * RuanMei.ts), whose numbers and switches the kit reuses. Harmony, Ice, 130 energy. Fribbels prices every ability at the level her
+ * eidolon gives (`ULT_TALENT_3_SKILL_BASIC_5`, the text's E3 / E5).
+ *
+ * Levels (K15, K15a; local fork 2026-12-12, kit-levels-acc3; data/levels/1303.json): every ability and the three major traces follow
+ * the member's levels (`levelsModelled`). Below an ability's maximum: the Basic ATK multiple (130301 parameter 0), Thanatoplum
+ * Rebloom's Break DMG multiple (130303 parameter 4) and the Talent's Break DMG multiple (130304 parameter 1) times the table's ratio;
+ * the Talent's SPD on the timeline is the level's (130304 parameter 0); for the buffs Fribbels applies at the maximum the difference is
+ * injected on the attacker priced: Overtone's DMG (130302 parameter 0, `DMG_PERCENT`, on her and every ally while Overtone holds), the
+ * Zone's All-Type RES PEN (130303 parameter 0, `RES_PEN`, while the Zone is up) and the Talent's SPD in the kernel (`SPD_PERCENT`, on
+ * teammates while she is on the field). Overtone's Weakness Break Efficiency +50% (130302 parameter 1), the turns and the Rebloom delay
+ * (130303 parameters 2 / 3) are the same at every level. Major traces (AvatarSkillTreeConfig 1303101..1303103, the text's order): B1
+ * Inert Respiration (`teamBEBuff` off when locked, on her and the team), B2 Days Wane, Thoughts Wax (no 5 energy), B3 Candle Lights on
+ * Still Waters (`teamDmgBuff` 0, and the value Fribbels' finalize adds to her own DMG taken back). Minor traces: the kernel drops a
+ * locked one's stat. Her E2 and above are refused (below), so the levels E3 / E5 add are never reached here.
  *
  * Abilities
  * - Basic ATK (Threading Fragrance): +20 energy, +1 Skill Point, 100% ATK Ice to one enemy (E5: 110%), toughness 30. Fribbels' `BASIC`
@@ -133,6 +145,9 @@ export const RuanMei: Kit = {
   maxEnergy: MAX_ENERGY,
   // Fribbels has no buffed version of her: only the original kit (K13).
   abilityVersions: [0],
+  // Ability levels and major traces (K15, K15a): every ability, and Inert Respiration (B1), Days Wane, Thoughts Wax (B2), Candle Lights
+  // on Still Waters (B3).
+  levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent'], majorTraces: [1, 2, 3] },
 
   create(battle: Battle, self: Member): KitInstance {
     const { timeline, party } = battle
@@ -145,7 +160,24 @@ export const RuanMei: Kit = {
           `Talent multiple). Run her at E0 or E1.`,
       )
     }
-    const s = ruanMeiScalings(e)
+    const lv = levelsOf(self)
+    const base = ruanMeiScalings(e)
+    // Below the maximum level the multiples scale by the table's ratio (1 at the maximum: nothing changes); the Talent's SPD is the
+    // timeline's own number, so it takes the level's value.
+    const s = {
+      ...base,
+      basic: base.basic * lv.ratio('basic', '130301', 0),
+      rebloomBreak: base.rebloomBreak * lv.ratio('ult', '130303', 4),
+      talentBreak: base.talentBreak * lv.ratio('talent', '130304', 1),
+      talentSpd: base.talentSpd + lv.delta('talent', '130304', 0),
+    }
+    // The buffs Fribbels applies at the maximum level: the differences to inject (K15a; 0 at the maximum).
+    const overtoneDelta = lv.delta('skill', '130302', 0)
+    const zoneResPenDelta = lv.delta('ult', '130303', 0)
+    const talentSpdDelta = lv.delta('talent', '130304', 0)
+    const inertRespiration = lv.major(1)
+    const daysWane = lv.major(2)
+    const candleLights = lv.major(3)
 
     const alive = () => !party.get(me).downed
     const overtone = () => modifiers.has(me, OVERTONE_MODIFIER)
@@ -244,7 +276,7 @@ export const RuanMei: Kit = {
     timeline.bus.on('turnStart', (turn) => {
       if (!alive()) return
       readBe()
-      if (turn.unit === me) party.gainEnergy(me, DAYS_WANE_ENERGY)
+      if (turn.unit === me && daysWane) party.gainEnergy(me, DAYS_WANE_ENERGY)
     })
 
     const ownTurnsAtStart = (turns: number) => ({ turns, tick: 'turnStart' as const })
@@ -256,11 +288,25 @@ export const RuanMei: Kit = {
       modifiers.apply({ id: OVERTONE_MODIFIER, target: me, source: me, duration: ownTurnsAtStart(OVERTONE_TURNS) })
     }
 
-    /** What she gives `who` beyond Fribbels' switches: Candle Lights taken back off her own hits while Overtone is down. */
+    /**
+     * Below the maximum level (K15a): the differences for the buffs that are on in this price (Fribbels applied the maximum), on the
+     * attacker priced ('self' on her own price, 'team' on a teammate's: a teammate's buffs reach the request only as 'team').
+     */
+    const levelBuffs = (target: 'self' | 'team', teammate: boolean): InjectedBuff[] => [
+      ...(overtone() ? levelBuff('DMG_PERCENT', overtoneDelta, target, 'Ruan Mei Overtone DMG') : []),
+      ...(zone() ? levelBuff('RES_PEN', zoneResPenDelta, target, 'Ruan Mei Zone RES PEN') : []),
+      ...(teammate && alive() ? levelBuff('SPD_PERCENT', talentSpdDelta, target, 'Ruan Mei Talent SPD') : []),
+    ]
+
+    /**
+     * What she gives her own hits beyond Fribbels' switches: Candle Lights taken back off while Overtone is down or the trace is locked
+     * (Fribbels' finalize adds it to her own DMG whatever the switches), and the level differences.
+     */
     const ownInjected = (): InjectedBuff[] => {
       const candle = candleLightsDmg(be)
-      if (overtone() || candle === 0) return []
-      return [{ stat: 'DMG_PERCENT', value: -candle, target: 'self', label: 'Ruan Mei Candle Lights without Overtone' }]
+      const out = levelBuffs('self', false)
+      if ((overtone() && candleLights) || candle === 0) return out
+      return [...out, { stat: 'DMG_PERCENT', value: -candle, target: 'self', label: 'Ruan Mei Candle Lights without Overtone or the trace' }]
     }
 
     return {
@@ -311,7 +357,7 @@ export const RuanMei: Kit = {
           ...(buffs.length > 0 && { injectedBuffs: buffs }),
           characterConditionals: {
             skillOvertoneBuff: overtone(),
-            teamBEBuff: true,
+            teamBEBuff: inertRespiration,
             ultFieldActive: zone(),
             e2AtkBoost: false,
             e4BeBuff: false,
@@ -321,13 +367,15 @@ export const RuanMei: Kit = {
 
       teammateState: (): TeammateState => {
         const on = alive()
+        const buffs = levelBuffs('team', true)
         return {
+          ...(buffs.length > 0 && { injectedBuffs: buffs }),
           characterConditionals: {
             skillOvertoneBuff: overtone(),
             teamSpdBuff: on,
-            teamBEBuff: on,
+            teamBEBuff: on && inertRespiration,
             ultFieldActive: zone(),
-            teamDmgBuff: overtone() ? candleLightsDmg(be) : 0,
+            teamDmgBuff: overtone() && candleLights ? candleLightsDmg(be) : 0,
             e2AtkBoost: false,
           },
         }

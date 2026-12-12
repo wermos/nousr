@@ -2,7 +2,7 @@ import { certain } from '../battle/battle'
 import type { Battle, HitPart, Member } from '../battle/battle'
 import type { UnitId } from '../engine/events'
 import type { InjectedBuff } from '../kernel/types'
-import { levelsOf } from '../levels/levels'
+import { levelBuff, levelsOf } from '../levels/levels'
 import type { Kit, KitInstance, TeammateState } from './kit'
 
 /**
@@ -109,9 +109,15 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   `elation-not-modelled` warning. In practice it cannot happen: the next wave enters when each action settles, and Ultimates are never
  *   used inside an Aha Instant (review EMC-R2).
  * - Aeon Aha (1511): the Ultimate on Aha and the Innate Trace ("Faces of Elation" / "Plot Armor").
- * - Ability levels below the maximum: the kit runs at its eidolon's maximum levels; with the level tables (data/levels/8010.json, and
- *   8009.json for Caelus, local fork 2026-12-11) a member below them gets a `levels-not-modelled` warning. Followed: the major traces
- *   B1..B3 (`levelsModelled`) and the minor traces (the kernel drops a locked one's stat).
+ *
+ * Levels (K15, K15a; local fork 2026-12-12, kit-levels-acc3; data/levels/8010.json, and 8009.json for Caelus, whose rows carry his own
+ * ids 8009xx): every ability and the three major traces follow the member's levels (`levelsModelled`). Below an ability's maximum each
+ * multiple is the eidolon's times the table's ratio: Basic ATK 801001 parameter 0; Skill 801002 parameter 0; the Talent's Elation hit
+ * 801004 parameter 2; the Elation Skill's bounces and final hit 801020 parameters 1 and 2 (8 bounces, parameter 0, at every level). The
+ * Ultimate's CRIT DMG on its target (801003 parameter 0), which Fribbels applies at the maximum (`ultCdBuff`), gets the difference
+ * injected on the target's price (her own or a teammate's). The Ultimate's other parameters (the 50% advance, 10 Certified Banger, the
+ * fixed 20 and the 5 Punchline) and the Talent's 10 energy / 3 Punchline are the same at every level. At level 1 every hit is half of
+ * level 10 (Basic ATK 50% / 100% of level 6) and the CRIT DMG is 30% (50% at 10). Minor traces: the kernel drops a locked one's stat.
  */
 
 const MAX_ENERGY = 160
@@ -192,15 +198,29 @@ export function makeTrailblazerElation(options: TrailblazerElationOptions = {}):
     element: 'Lightning',
     maxEnergy: MAX_ENERGY,
     abilityVersions: [0],
-    levelsModelled: { abilities: [], majorTraces: [1, 2, 3] },
+    // Ability levels and major traces (K15, K15a): every ability, and On Cloud Nine (B1), Screw It, We Ball (B2), Aha, Sic 'Em! (B3).
+    levelsModelled: { abilities: ['basic', 'skill', 'ult', 'talent', 'elation'], majorTraces: [1, 2, 3] },
 
     create(battle: Battle, self: Member): KitInstance {
       const { timeline, party, elation } = battle
       const { modifiers } = timeline
       const me = self.key
       const e = self.eidolon
-      const s = trailblazerElationScalings(e)
       const lv = levelsOf(self)
+      // Her own skill ids (8010xx, or Caelus' 8009xx: each table carries its character's ids).
+      const own = (n: string) => `${lv.table?.character ?? '8010'}${n}`
+      const base = trailblazerElationScalings(e)
+      // Below the maximum level the multiples scale by the table's ratio (1 at the maximum: nothing changes).
+      const s = {
+        ...base,
+        basic: base.basic * lv.ratio('basic', own('01'), 0),
+        skill: base.skill * lv.ratio('skill', own('02'), 0),
+        talent: base.talent * lv.ratio('talent', own('04'), 2),
+        elationBounce: base.elationBounce * lv.ratio('elation', own('20'), 1),
+        elationFinal: base.elationFinal * lv.ratio('elation', own('20'), 2),
+      }
+      /** The Ultimate's CRIT DMG at her level minus Fribbels' (the maximum's): injected on its target (K15a; 0 at the maximum). */
+      const ultCdDelta = lv.delta('ult', own('03'), 0)
       const onCloudNine = lv.major(1)
       const screwIt = lv.major(2)
       const sicEm = lv.major(3)
@@ -366,6 +386,7 @@ export function makeTrailblazerElation(options: TrailblazerElationOptions = {}):
         attackerState: (enemy: UnitId) => {
           const buffs = traceCorrection()
           if (techniqueOn(me)) buffs.push({ stat: 'ELATION', value: techniqueValue, target: 'self', label: 'Trailblazer (Elation) technique' })
+          if (modifiers.has(me, ULT_CRIT_DMG_MODIFIER)) buffs.push(...levelBuff('CRIT_DMG', ultCdDelta, 'self', 'Trailblazer (Elation) Ultimate CRIT DMG'))
           return {
             ...(buffs.length > 0 && { injectedBuffs: buffs }),
             characterConditionals: {
@@ -382,16 +403,20 @@ export function makeTrailblazerElation(options: TrailblazerElationOptions = {}):
           }
         },
 
-        teammateState: (attacker: Member, enemy: UnitId): TeammateState => ({
-          ...(techniqueOn(attacker.key) && {
-            injectedBuffs: [{ stat: 'ELATION', value: techniqueValue, target: 'team', label: 'Trailblazer (Elation) technique' }],
-          }),
-          characterConditionals: {
-            ultCdBuff: modifiers.has(attacker.key, ULT_CRIT_DMG_MODIFIER),
-            e2UltElation: e >= 2 && modifiers.has(attacker.key, E2_ELATION_MODIFIER),
-            e4Vulnerability: e4On(enemy),
-          },
-        }),
+        teammateState: (attacker: Member, enemy: UnitId): TeammateState => {
+          const buffs: InjectedBuff[] = []
+          if (techniqueOn(attacker.key)) buffs.push({ stat: 'ELATION', value: techniqueValue, target: 'team', label: 'Trailblazer (Elation) technique' })
+          // A teammate's buffs reach the request only as 'team' (Battle): the attacker priced, the Ultimate's target.
+          if (modifiers.has(attacker.key, ULT_CRIT_DMG_MODIFIER)) buffs.push(...levelBuff('CRIT_DMG', ultCdDelta, 'team', 'Trailblazer (Elation) Ultimate CRIT DMG'))
+          return {
+            ...(buffs.length > 0 && { injectedBuffs: buffs }),
+            characterConditionals: {
+              ultCdBuff: modifiers.has(attacker.key, ULT_CRIT_DMG_MODIFIER),
+              e2UltElation: e >= 2 && modifiers.has(attacker.key, E2_ELATION_MODIFIER),
+              e4Vulnerability: e4On(enemy),
+            },
+          }
+        },
 
         onBattleStart: ({ techniques }) => {
           if (!techniques) return
