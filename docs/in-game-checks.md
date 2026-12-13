@@ -1212,3 +1212,16 @@ Readings to check (PF 2028 Node 2 recording 2026-12-12 shows four "destroyed the
    back, 1 = two full gauges).
 7. **FZ2, Freeze's chance.** Built: base chance 100% with Effect Hit Rate 28% (Lv85) against the ally's Effect RES, so it always lands
    below 21.9% Effect RES. Check: a Freeze resisted ("Resist") on an ally with high Effect RES.
+8. **HP1, Wicked Grin's DMG.** Decoded only in part: each First Bloom adds a Wicked Grin layer to the Archlotus (up to 10) and Euphoric
+   Embrace needs one; its DMG dealt bonus reads a MonsterID custom value we could not settle, so it is left out. Check in PF 2028
+   node 3: the Archlotus' buff list with 1 and 2 Wicked Grin stacks, and a Siphon Woe / Spray hit before and after.
+9. **HP2, the Puppet's length.** Built: a Puppet made at a turn end (Happiness >= 6) lasts 2 of the ally's turns, one from Euphoric
+   Embrace 1 turn, both counted down at the ally's turn end, and a second Embrace adds its turns. Check: how many turns an ally stays
+   a Puppet and whether a second Embrace prolongs it.
+10. **HP3, the Puppet's turn.** Built: Outrage 50% (always with no teammate standing): attacks an enemy (its damage not modelled),
+   +2 Punchline (10 on the 10% roll against a Minion); Dominance attacks a random teammate. Check: what the Puppet does on screen,
+   and whether Outrage deals damage.
+11. **HP4, whose ATK Dominance uses.** Built: 300% (x1.5 on the 10% roll) of the Archlotus' ATK x clamp(the Puppet's ATK / the
+   team's mean ATK, 0.5, 2) through the teammate's DEF. Check: a Dominance hit's number on a known teammate.
+12. **HP5, Happiness on a Puppet.** Built: Illwish Spray adds no Happiness to a Puppet made from Happiness but does to one made by
+   Euphoric Embrace, and the Puppet's turn-start gain pauses. Check: the Happiness count over a Puppet's turns.

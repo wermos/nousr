@@ -745,6 +745,20 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
     expect(() => withRv(undefined, { strong_reverberation_lock: { else: 'six' } })).toThrow(/strong_reverberation_lock must be/)
     expect(() => withRv(undefined, { strong_reverberation_lock: { held: 'nope' } })).toThrow(/"nope" is not one of its attacks/)
     expect(() => withRv(undefined, { attacks: [{ id: 'saw', target: 'single', multiplier: 6, energy: 15, dispels_strong_reverberation: 1 }] })).toThrow(/dispels_strong_reverberation must be/)
+    // ally_happiness / ally_puppet / siphon / boss_stack / characters_only (the Archlotus, job pf-cc)
+    const P = { outrage: 0.5, crit: 0.1, punchline: 2, crit_punchline: 10, charm: 3, charm_crit: 1.5, atk_ratio: [0.5, 2] }
+    const H = { stacks: 2, max: 8, puppet_at: 6, turn_gain: 2, turns: 3, puppet_turns: 2, severance_crit_dmg: 0.8, severance_turns: 2, puppet: P }
+    const one = (x: Record<string, unknown>) => withRv(undefined, { attacks: [{ id: 'saw', target: 'aoe', multiplier: 2, energy: 10, ...x }] }).profile.attacks[0]!
+    expect(one({ ally_happiness: H, characters_only: true })).toMatchObject({ charactersOnly: true, allyHappiness: { stacks: 2, max: 8, puppetAt: 6, puppet: { critPunchline: 10, atkRatio: [0.5, 2] } } })
+    expect(one({ ally_puppet: { turns: 1, needs_stack: 'g', puppet: P }, boss_stack: 'g', siphon: { max_hp_ratio: 0.2, heal: 0.005 } }))
+      .toMatchObject({ allyPuppet: { turns: 1, needsStack: 'g' }, bossStack: 'g', siphon: { maxHpRatio: 0.2, heal: 0.005 } })
+    expect(() => one({ ally_happiness: { ...H, turns: 0 } })).toThrow(/ally_happiness must be/)
+    expect(() => one({ ally_happiness: { ...H, puppet: { ...P, outrage: 2 } } })).toThrow(/puppet must be/)
+    expect(() => one({ ally_happiness: { ...H, puppet: { ...P, atk_ratio: [2, 0.5] } } })).toThrow(/puppet must be/)
+    expect(() => one({ ally_puppet: { turns: 1.5, puppet: P } })).toThrow(/ally_puppet must be/)
+    expect(() => one({ siphon: { max_hp_ratio: -1, heal: 0 } })).toThrow(/siphon must be/)
+    expect(() => one({ boss_stack: 3 })).toThrow(/boss_stack must be/)
+    expect(() => one({ characters_only: 'yes' })).toThrow(/characters_only must be/)
     // ally_freeze (Cocolia's Freeze, job pf-cc)
     const fzOf = (f: unknown) => withRv(undefined, { attacks: [{ id: 'saw', target: 'single', multiplier: 1.5, energy: 10, ally_freeze: f }] }).profile.attacks[0]!
     expect(fzOf({ chance: 1, effect_hit_rate: 0.28, turns: 2, multiplier: 1.5, delay_cost: 0.5 }).allyFreeze).toEqual({ chance: 1, effectHitRate: 0.28, turns: 2, multiplier: 1.5, delayCost: 0.5 })
@@ -773,6 +787,17 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
     const cocolia = loadStage('pf-2028-4-node2').enemies['cocolia-100401012']!.profile.attacks.find((a) => a.id === 'skill04')!
     expect(cocolia).toMatchObject({ target: 'single', multiplier: 1.5, energy: 10, allyFreeze: { chance: 1, effectHitRate: 0.28, turns: 2, multiplier: 1.5, delayCost: 0.5 } })
     expect(cocolia.kind).toBeUndefined()
+    // The Archlotus (PF n3): Spray on every character with Happiness, Embrace's Puppet with Wicked Grin, Siphon Woe, the afflicted branch.
+    const n3 = loadStage('pf-2028-4-node3')
+    const arch = n3.enemies['paramount-bliss-inverted-illwish-archlotus-5024014']!
+    const of = (id: string) => arch.profile.attacks.find((a) => a.id === id)!
+    const rules = { outrage: 0.5, crit: 0.1, punchline: 2, critPunchline: 10, charm: 3, charmCrit: 1.5, atkRatio: [0.5, 2] }
+    expect(of('skill04')).toMatchObject({ target: 'aoe', multiplier: 2, charactersOnly: true,
+      allyHappiness: { stacks: 2, max: 8, puppetAt: 6, turnGain: 2, turns: 3, puppetTurns: 2, severanceCritDmg: 0.8, severanceTurns: 2, puppet: rules } })
+    expect(of('skill06').allyPuppet).toEqual({ turns: 1, needsStack: 'wicked-grin', puppet: rules })
+    expect(of('skill03')).toMatchObject({ target: 'none', siphon: { maxHpRatio: 0.2, heal: 0.005 } })
+    expect(arch.profile.pattern[0]!.branch).toMatchObject({ when: 'allies-afflicted', then: { id: 'skill03' }, else: { id: 'skill01' } })
+    expect(n3.enemies['illwish-lotus-5022010']!.profile.attacks[0]!.bossStack).toBe('wicked-grin')
     // The battle's enemy spec carries the lock (run.ts stageBattleSetup).
     const moc = loadStage('moc-1036-12-node3')
     const specs = stageBattleSetup({ stage: moc, targeting: 'highest-hp', bigHelp: false }).waves.flat()

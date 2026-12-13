@@ -18,6 +18,7 @@ import type { EnemyReport, EnemySpec, TargetStrategy } from './enemies'
 import { type BigHelp, bigHelpInjectedBuffs } from '../stage/mechanics'
 import { AHA_ID, Elation } from './elation'
 import { drawBounces, drawCritFactor, drawEvenly, RandomDraws, realizeRandomGroups } from './randomDraws'
+import { Happiness } from './happiness'
 import { EnemyMechanics } from './enemyMechanics'
 import { BASE_AGGRO, Party, removeDownedFromTimeline } from './party'
 
@@ -721,6 +722,8 @@ export class Battle {
     this.mode = setup.stage?.mode?.create(this)
     // Enemy-side mechanics from the stage data (summon timers, super armor, ...), after the mode.
     this.enemyMechanics = setup.stage !== undefined && EnemyMechanics.needed(this) ? new EnemyMechanics(this) : undefined
+    // The Archlotus' Happiness / Puppet (job pf-cc), after the enemy mechanics (Laughter's End tells it).
+    this.happiness = setup.stage !== undefined && Happiness.needed(this) ? new Happiness(this) : undefined
     this.checkPolicy()
   }
 
@@ -1524,6 +1527,18 @@ export class Battle {
   private readonly frozen = new Map<UnitId, { enemy: UnitId, multiplier: number, turns: number, delayCost: number }>()
   /** How many Freezes landed on allies in this battle (the Monte Carlo option with `random.allyCc`). */
   allyFreezes = 0
+  /** The Archlotus' Happiness / Puppet (src/battle/happiness.ts), when a stage enemy has those attacks. */
+  readonly happiness: Happiness | undefined
+
+  /** Whether enemy crowd control on allies is drawn (the Monte Carlo option with `random.allyCc`). */
+  get drawsAllyCc(): boolean {
+    return this.random !== undefined && this.setup.random?.allyCc === true
+  }
+
+  /** Called when a `kill-count-vulnerability` insert fires (Laughter's End), with its holder. */
+  onKillCountFired(f: (holder: UnitId) => void): void {
+    this.enemyMechanics?.killCountListeners.push(f)
+  }
 
   /** True while `unit` is Frozen by an enemy (`EnemyAttack.allyFreeze`). */
   isFrozen(unit: UnitId): boolean {
@@ -1562,7 +1577,8 @@ export class Battle {
    */
   removeEnemyCrowdControl(ally: UnitId): boolean {
     this.frozen.delete(ally)
-    return this.allyCc.delete(ally)
+    const puppet = this.happiness?.dispel(ally) === true
+    return this.allyCc.delete(ally) || puppet
   }
 
   /**
@@ -2317,6 +2333,13 @@ export class Battle {
     // (Imprisonment at ModifierPhase1End, Strong Reverberation's LifeTime 1); Ultimates may still come.
     // A Frozen ally (`freezeAlly`): Ice Additional DMG at the turn's start (OnPhase1), the turn lost, and it costs `delayCost` of a
     // gauge (the next turn comes that much sooner than a full one); one frozen turn used. Another crowd control held ends with it.
+    // A Happiness Puppet (src/battle/happiness.ts): its turn is the Archlotus' Outrage / Dominance, not the player's.
+    if (this.happiness?.puppetTurn(turn.unit) === true) {
+      this.ultimateWindow()
+      this.timeline.bus.emit('turnActionsDone', turn)
+      this.ultimateWindow()
+      return
+    }
     const frozen = this.frozen.get(turn.unit)
     if (frozen !== undefined) {
       this.enemies.allyAdditionalDamage(turn.unit, frozen.enemy, frozen.multiplier)
@@ -2398,7 +2421,7 @@ export class Battle {
   private applies(rule: Rule): boolean {
     if (this.party.get(rule.unit).downed) return false
     // An ally under enemy crowd control cannot use its Ultimate until its lost turn has passed (`allyCc`: AttachSkillTypeDisable Ultra).
-    if (rule.use === 'ultimate' && this.allyCc.has(rule.unit)) return false
+    if (rule.use === 'ultimate' && (this.allyCc.has(rule.unit) || this.happiness?.isPuppet(rule.unit) === true)) return false
     // K36: a rule whose target is downed (or not on the field) does not apply, like an unmet condition.
     if (rule.target !== undefined && !this.onField(rule.target)) return false
     const action = this.member(rule.unit).instance.actions[rule.use]!
@@ -2569,6 +2592,7 @@ export class Battle {
       // The stage mode's rules on this enemy (DMG taken, a Boss's DMG reduction): src/modes. Must not ask the kernel.
       if (this.mode?.injectedBuffs) injectedBuffs.push(...this.mode.injectedBuffs(attacker.key, enemy))
       if (this.enemyMechanics) injectedBuffs.push(...this.enemyMechanics.injectedBuffs(enemy, attacker.kit.element), ...this.enemyMechanics.attackerInjectedBuffs(attacker.key))
+      if (this.happiness) injectedBuffs.push(...this.happiness.injectedBuffs(attacker.key))
       teammates = this.members
         .filter((m) => m !== attacker)
         .map((m) => {

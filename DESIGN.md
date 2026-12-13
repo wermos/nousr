@@ -972,6 +972,28 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   - **[Design · small] DelayCost.** Cocolia does not pass `DelayCost` (a tutorial passes 1); read as 0.5, the thaw advance NouSR
     uses for a break Freeze (`THAW_ADVANCE`; the KQM speed guide's 50% advance). So her Freeze costs two lost turns worth one gauge
     together. Alternatives: 0 (both frozen turns cost nothing: only the ticks) or 1 (two full gauges). IN-GAME CHECK FZ1.
+- **Happiness, Happiness Puppet, Inverted Severance (Archlotus, PF 2028 n3, 5024014).** Game data:
+  `Monster_W5_Ripper_00_Ability.json`, the `_FantasticStory` branches (framework decode `.work/runs-out/pf-cc-archlotus-decode.md`);
+  `src/battle/happiness.ts`. Illwish Spray (Skill04) now hits every character (not memosprites) for Skill04[0] and gives +Skill04[9]
+  Happiness (max Skill04[1] + Skill04[3], lasts Skill04[2] of the ally's turns, not refreshed); +Skill04[3] at each turn start, -1 per
+  attack and per kill; at 0 Inverted Severance (+Skill04[7] CRIT DMG for Skill04[8] turns, no Puppet meanwhile); at a turn end with
+  >= Skill04[1] the ally becomes a Happiness Puppet for Skill06[2] turns. Euphoric Embrace (Skill06) makes every character without
+  Inverted Severance a Puppet for Skill06[1] turns, only while the Archlotus holds Wicked Grin (+1 per Illwish Lotus First Bloom, up
+  to 10, cleared by its Laughter's End); turns add up on a Puppet. A Puppet's turn is the enemy's: Outrage (PassiveSkill02[0], always
+  with no teammate standing) for +Skill06[3] Punchline (+Skill06[5] on the Skill06[4] roll against a Minion), else Dominance on a
+  random teammate for PassiveSkill02[1] (x PassiveSkill02[4] on the roll) x the Archlotus' ATK x clamp(ally ATK / team mean ATK,
+  PassiveSkill02[3], PassiveSkill02[2]); no Ultimate meanwhile; a dispel ends it. Siphon Woe (Skill03: Skill03[0] of each afflicted
+  ally's Max HP, 10 Energy, heals Skill03[1] of its Max HP per ally) replaces Rift Pistil while an ally holds Happiness or is a Puppet
+  (pattern step `afflicted?skill03:skill01`, stage branch `afflicted`). Stage fields `ally_happiness`, `ally_puppet`, `boss_stack`,
+  `siphon`, `characters_only`.
+  - **[Design · big] In the expected-value run.** Unlike Reverberation and Freeze no step has a Chance and the Spray hits everyone, so
+    Happiness, the Puppets, Inverted Severance and Siphon Woe run in the EV battle; only the Puppet's own turn is a draw (Outrage or
+    Dominance, the 10% roll, the teammate hit), weighted by its chances in EV (Punchline and charm damage spread over the teammates)
+    and drawn with `--random-draw ally-cc`. This moves PF n3 prices (Elation n3 38,040 -> 37,000 on the first smoke run).
+    Alternatives: (b) Monte Carlo only, as Reverberation (EV unchanged; the Spray damage alone still in EV); (c) EV without the
+    Puppet's turn loss (keeps Punchline, drops the lost turn: not faithful).
+  - **Not modelled.** Outrage's damage on enemies; the break's AIFlag 6 branch; Charging's Protected weaknesses; Wicked Grin's DMG
+    bonus (its scaling is unsettled: IN-GAME CHECK HP1); memosprite ATK in the charm's mean (characters only).
 - **Recording.** rec-2038 (framework `.work/runs-out/rec-2038-herta-decode.md` Q6): the Envoy's AoE Strongly Reverberated Tribbie
   at ~158 s, her cycle-2 turn moved into cycle 3 ("70" with a down arrow: the 0.7 delay), Firewall then dispelled it and the delay
   stayed. RV1 ("lost turn vs 70% delay"): both; the data gives the lost turn, the recording the delay surviving a dispel.
@@ -983,8 +1005,8 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   freeze (alternative: freeze the ally with the largest share in EV; not built). Drawn with `--random-draw ally-cc`.
 - **Not modelled.** Attacks by allies on allies (Aha's Laughter hits on allies would count as "being attacked": IN-GAME CHECK);
   Skill02's targeting that skips Strongly Reverberating allies; the Warrior's self-Reverberation; Firewall (branch `global-buffs`).
-- **Tests.** `src/battle/allyReverberation.test.ts`, `src/battle/allyFreeze.test.ts`, `src/stage/stage.test.ts` (fields, bad values,
-  the generated Envoy / Warrior / Cocolia).
+- **Tests.** `src/battle/allyReverberation.test.ts`, `src/battle/allyFreeze.test.ts`, `src/battle/happiness.test.ts`,
+  `src/stage/stage.test.ts` (fields, bad values, the generated Envoy / Warrior / Cocolia / Archlotus).
 
 ## Enemy profiles
 

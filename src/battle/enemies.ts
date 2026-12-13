@@ -654,12 +654,25 @@ export class Enemies {
    * start, AttackType Pursued): `multiplier` x the enemy's ATK, through the ally's DEF, its DMG taken and the enemy's DMG dealt, as an
    * attack's damage. Not a hit (no `allyHit`). An enemy that has left keeps its numbers (the game snapshots the caster).
    */
-  allyAdditionalDamage(ally: UnitId, enemy: UnitId, multiplier: number): void {
-    if (!this.party.has(ally) || this.party.get(ally).downed || !(multiplier > 0)) return
+  allyAdditionalDamage(ally: UnitId, enemy: UnitId, multiplier: number, maxHpRatio = 0): void {
+    if (!this.party.has(ally) || this.party.get(ally).downed || !(multiplier > 0 || maxHpRatio > 0)) return
     const known = this.known(enemy)
     const atk = (known ? this.profileOf(enemy) : this.profile).atk
-    const damage = atk * multiplier * this.defMultiplier(ally, known ? enemy : undefined) * this.party.damageTakenMultiplier(ally) * (known ? (this.outgoing?.(enemy) ?? 1) : 1)
+    const damage = (atk * multiplier + this.party.get(ally).maxHp * maxHpRatio) * this.defMultiplier(ally, known ? enemy : undefined) * this.party.damageTakenMultiplier(ally) * (known ? (this.outgoing?.(enemy) ?? 1) : 1)
     if (damage > 0) this.party.takeDamage(ally, damage, enemy)
+  }
+
+  /** "afflicted?a:b" branch steps (job pf-cc): whether an ally holds Happiness or is a Puppet (src/battle/happiness.ts). */
+  private afflictedProbe: (() => boolean) | undefined
+  setAfflictedProbe(probe: () => boolean): void {
+    this.afflictedProbe = probe
+  }
+
+  /** Heals `enemy` by `amount`, up to its Max HP (Siphon Woe). */
+  heal(enemy: UnitId, amount: number): void {
+    const hp = this.currentHp.get(enemy)
+    if (hp === undefined || !(amount > 0) || !this.state(enemy).alive || hp <= 0) return
+    this.currentHp.set(enemy, Math.min(this.maxHp(enemy), hp + amount))
   }
 
   private spawnWave(index: number): void {
@@ -1674,7 +1687,8 @@ export class Enemies {
     if (b === undefined) return { attack: this.swapped(enemy, step), advance: true }
     const yes = b.when === 'first-action' ? holdsOneMore
       : b.when === 'holds-state' ? this.holdsState(enemy, b.state ?? '')
-        : this.field.length < (b.fieldBelow ?? MAX_FIELD)
+        : b.when === 'allies-afflicted' ? this.afflictedProbe?.() === true
+          : this.field.length < (b.fieldBelow ?? MAX_FIELD)
     return { attack: yes ? b.then : b.else, advance: b.repeat !== (yes ? 'then' : 'else') }
   }
 
@@ -1922,7 +1936,8 @@ export class Enemies {
       }
       return
     }
-    const allies = this.party.standing()
+    // `charactersOnly` (job pf-cc): AllLightTeam.RemoveServant, no memosprites.
+    const allies = attack.charactersOnly === true ? this.party.standing().filter((u) => this.party.get(u).kind === 'character') : this.party.standing()
     if (allies.length === 0) return
     this.timeline.bus.emit('enemyAttack', { enemy, attack: attack.id })
 
