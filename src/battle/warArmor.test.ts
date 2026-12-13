@@ -139,6 +139,26 @@ describe('war-armor', () => {
     expect(dealt.map((x) => Math.round(x))).toEqual([900, 900, 900, 1000])
   })
 
+  it('two Technique hits at battle entry (Battle.techniqueAttack) are two attacks: 1 layer is left at the first turn (I1, ledger 178)', () => {
+    const base = striker('t')
+    const tech: Kit = {
+      ...base,
+      create: (b, self) => ({
+        ...base.create(b, self),
+        onBattleStart: ({ techniques }) => {
+          if (!techniques) return
+          b.insertAtBattleStart(() => {
+            for (let i = 0; i < 2; i++) b.techniqueAttack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1, hit: 0, toughness: 0 }] }, 1)
+          })
+        },
+      }),
+    }
+    const b = battle([armored('P')], [memberOf('t', tech)], { start: { energy: 0, skillPoints: 3, techniques: true } })
+    const { after } = play(b, ['t'], ['enemy1'])
+    expect(after(-1).layers['enemy1']).toBe(1)
+    expect(after(-1).hp['enemy1']).toBeCloseTo(1_000_000 - 1_800, 6)
+  })
+
   it('layers 3 -> 2 -> 1 -> 0: the third attack destroys it; the destroyer gets 6% of 100 Max Energy; it takes 30% of its Max HP', () => {
     const b = battle([armored('P')], [memberOf('a', striker('a'))])
     const { after } = play(b, ['a'], ['enemy1'])

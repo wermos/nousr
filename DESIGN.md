@@ -1101,7 +1101,10 @@ waits for a publication address. Still open: what Aha's extra turn does (step 7,
 assumes all three stacks for the whole Ultimate.
 
 **Technique hits (local fork, 2026-12-07):** `Battle.techniqueAttack` deals a Technique's wave-start hit outside any action and emits
-`techniqueAttack` (Archer's Talent reacts to it). Used by the Trailblazer (Remembrance), priced on her Basic ATK request per 100% ATK.
+`techniqueAttack` (Archer's Talent reacts to it). Used by the Trailblazer (Remembrance), priced on her Basic ATK request per 100% ATK,
+Sparxie (50% ATK, first wave) and Silver Wolf LV.999's Technique box (every wave). Each is a game attack of its own (`standalone`, 2026-12-13):
+War Armor, tally states and retaliation count it at its end, so Sparxie's hit and the box take two War Armor layers at battle entry as in
+recording I1 (framework ledger 178).
 
 **Action-scoped DMG factor (local fork, 2026-12-08):** `Battle.scaleActionDamage(factor, attacker?)`, called inside an action's body,
 multiplies the multiples of every `attack` by that unit (default the actor) credited to the action: its body and the bare attacks its

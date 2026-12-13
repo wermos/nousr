@@ -112,8 +112,10 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Technique (This? Absolute Meta!): with her technique on, one Top Loot Box at the start of each wave ("1 instance of "Top Loot Box"
  *   from "Funky Munch Bean" is triggered at the start of each wave"), with a fixed 99 Certified Banger. It is
  *   always a Funky Munch Bean, with no roll (`Avatar_SilverWolf999_00_MazeSkill_Insert` -> the box damage + `SilverWolf999_00_Item3_AfterBox`;
- *   the I1 video: +3 Punchline, no Sword), so it leaves the roll's weights alone; its damage is NOT MODELLED (NouSR prices no technique
- *   damage, DESIGN.md). Every wave, every mode (local fork, 2026-12-09, user decision): `Avatar_SilverWolf999_00_SkillMazeInLevel` adds
+ *   the I1 video: +3 Punchline, no Sword), so it leaves the roll's weights alone. Its damage is the Zone box's [UNIQUE 0, split over
+ *   the enemies, Toughness 30] priced with that fixed 99 Certified Banger, dealt outside any action as an attack of its own
+ *   (`Battle.techniqueAttack`; battle start: queued at battle entry; I1: entry total 71,831 in game vs 75,984 in the sim with
+ *   Sparxie's Technique hit, ledger 178). Every wave, every mode (local fork, 2026-12-09, user decision): `Avatar_SilverWolf999_00_SkillMazeInLevel` adds
  *   `StageAbility_Maze_Silwolf_Modifier`, which nothing removes, and its `OnEnterBattle` callback (run at every wave entry, DESIGN.md
  *   "Techniques at later waves") inserts the box with no wave predicate. Seen in Pure Fiction (I1: boxes at the wave-2 and wave-3
  *   entries, +3 Punchline at 2:49). Memory of Chaos waves get it too (the data; IN-GAME CHECK SW999-T1 for MoC); Apocalyptic Shadow
@@ -175,7 +177,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *
  * NOT MODELLED:
  * - Crowd Control immunity in Godmode (allies are never crowd-controlled in NouSR).
- * - The Technique's damage. Aeon Aha's "Faces of Elation" ascension (Hidden MMR cap 360 / 999, +40% CRIT DMG): no kit for 1511.
+ * - Aeon Aha's "Faces of Elation" ascension (Hidden MMR cap 360 / 999, +40% CRIT DMG): no kit for 1511.
  * - Ability levels below the maximum (no level table for 1506): the kit runs at its eidolon's maximum levels.
  */
 
@@ -200,6 +202,8 @@ export const LOOT_BOX_NEXT_CHANCE = 0.2
 const SWORD_SHARE = 0.2
 const KABOOM_SKILL_POINTS = 2
 const FUNKY_PUNCHLINE = 3
+/** The Technique's Top Loot Box is dealt "with a fixed 99 Certified Banger" (kit text 150607). */
+const TECHNIQUE_BOX_CB = 99
 
 const E1_RETAIN = 0.2
 const E2_MMR_STEP = 120
@@ -473,6 +477,8 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
        * its own with chance p (`AttackSpec.chance` / `standalone`: a tally state counts it as p of one attack, apart from the action that
        * spent the Skill Point; coordinator T2, K3); the Enhanced Basic's boxes are part of that attack (`standalone` false).
        */
+      /** The Certified Banger the Technique's box is priced with while it is dealt (`TECHNIQUE_BOX_CB`); undefined otherwise. */
+      let techniqueBoxCb: number | undefined
       const lootBox = (p: number, standalone: boolean) => {
         if (!(p > 1e-15)) return
         // Which effect, in expected value (header: `LootBoxDraw`); the shares already carry the box's chance p. The roll comes first
@@ -758,7 +764,7 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
             godmodePlayer: godmode,
             certifiedBanger: holdsCb(),
             punchlineStacks: elation.punchlineTakenIntoAccount(),
-            certifiedBangerStacks: elation.certifiedBanger(me),
+            certifiedBangerStacks: techniqueBoxCb ?? elation.certifiedBanger(me),
             hiddenMmr: mmr,
             spdToElation: speedrun,
             e1Vulnerability: e >= 1 && godmode,
@@ -780,25 +786,52 @@ export function makeSilverWolfLv999(options: SilverWolfLv999Options = {}): Kit {
         onBattleStart: ({ techniques }) => {
           if (!techniques) return
           // The Technique triggers the Top Loot Box "corresponding to Funky Munch Bean" (TextMap 17838810875921160486; review
-          // 2026-12-04): 3 Punchline, no Skill Points. Its damage is technique damage, not priced.
-          const techniqueBox = () => {
-            if (alive()) elation.gainPunchline(FUNKY_PUNCHLINE, me)
+          // 2026-12-04): 3 Punchline, no Skill Points, then the box's damage (`Avatar_SilverWolf999_00_MazeSkill_Insert` ->
+          // `SilverWolf999_00_Item3_AfterBox`: the +3 Punchline task before the damage tasks, as a Zone Bean box). The damage is the
+          // Zone box's (`SilverWolf999_00_Item_Damage`, UNIQUE hit 0, split over the enemies, Toughness 30) with a fixed 99 Certified
+          // Banger, an inserted ability: an attack of its own outside any action (`Battle.techniqueAttack`; I1: War Armor loses a
+          // layer at battle entry, 525,546 at the wave-2 box, ledger 178).
+          const techniqueBoxHit = (wave: number) => {
+            const ids = battle.enemies.ids
+            if (ids.length === 0) return
+            techniqueBoxCb = TECHNIQUE_BOX_CB
+            try {
+              battle.techniqueAttack({
+                attacker: me,
+                ability: 'UNIQUE',
+                parts: [{ shape: 'aoe', scaling: s.lootBox / ids.length, hit: 0, toughness: TOUGHNESS_LOOT_BOX }],
+              }, wave)
+            } finally {
+              techniqueBoxCb = undefined
+            }
           }
-          techniqueBox()
+          const techniqueBox = (wave: number) => {
+            if (!alive()) return
+            elation.gainPunchline(FUNKY_PUNCHLINE, me)
+            techniqueBoxHit(wave)
+          }
+          // Battle start: the Punchline here (before the other members' battle-start effects read the pool, as before), the damage
+          // once every battle-start effect is in place (an action inserted at battle entry).
+          if (alive()) {
+            elation.gainPunchline(FUNKY_PUNCHLINE, me)
+            battle.insertAtBattleStart(() => {
+              if (alive()) techniqueBoxHit(1)
+            })
+          }
           // "... is triggered at the start of each wave" (kit text 150607): `StageAbility_Maze_Silwolf_Modifier` stays on her for the
           // whole battle and its `OnEnterBattle` callback has no wave predicate (no ByCompareWaveCount, no
           // ByIsMazeSkillAffectCurrentWave), so every later wave in every mode gets a box (PF 2028 n1 recording I1: waves 2 and 3,
           // framework ledger row "sw-technique"). Not `Battle.techniqueAffectsWave`, which answers only for that predicate. The box is
           // an inserted ability (`TurnInsertAbility`), so a wave that starts inside an Aha Instant gets it after the Instant (I1: the
           // wave-2 box at 1:50 after Instant A2), and the Instant's consumption does not take it.
-          let heldTechniqueBoxes = 0
-          timeline.bus.on('waveStarted', () => {
+          const heldTechniqueBoxes: number[] = []
+          timeline.bus.on('waveStarted', ({ wave }) => {
             const instant = elation.instant
-            if (instant !== undefined && instant.kind !== 'insert') heldTechniqueBoxes += 1
-            else techniqueBox()
+            if (instant !== undefined && instant.kind !== 'insert') heldTechniqueBoxes.push(wave)
+            else techniqueBox(wave)
           })
           timeline.bus.on('ahaInstantEnded', () => {
-            for (; heldTechniqueBoxes > 0; heldTechniqueBoxes -= 1) techniqueBox()
+            for (const wave of heldTechniqueBoxes.splice(0)) techniqueBox(wave)
           })
         },
       }

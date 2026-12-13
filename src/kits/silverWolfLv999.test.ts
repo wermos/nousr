@@ -861,7 +861,7 @@ describe('Elation Skill', () => {
 })
 
 describe('Technique and traces', () => {
-  it('Technique: the Funky Munch Bean box at battle start gives 3 Punchline and no Skill Point (its damage is not priced)', () => {
+  it('Technique: the Funky Munch Bean box at battle start gives 3 Punchline and no Skill Point at once (its damage waits for battle entry)', () => {
     const { battle, dealt, mmr } = setup({ techniques: true, skillPoints: 3 })
     battle.member('sw').instance.onBattleStart!({ techniques: true })
     close(battle.skillPoints, 3)
@@ -870,18 +870,37 @@ describe('Technique and traces', () => {
     expect(total(dealt)).toBe(0)
   })
 
+  it('Technique box damage at battle entry: the Zone box (UNIQUE 0.9 / n) with a fixed 99 Certified Banger, an attack of its own before the first turn', () => {
+    const { battle, dealt } = setup({ techniques: true, enemies: 3 })
+    const order: string[] = []
+    battle.timeline.bus.on('techniqueAttack', ({ attacker, wave }) => order.push(`technique ${attacker} ${wave}`))
+    battle.timeline.bus.on('actionStarted', ({ actor }) => order.push(`action ${actor}`))
+    let entry: EngineEvents['damageDealt'][] | undefined
+    battle.timeline.bus.on('turnStart', () => { entry ??= [...dealt] })
+    battle.run()
+    expect(order[0]).toBe('technique sw 1')
+    // (700 + 99) x 0.9 / 3 on each enemy; with her own Certified Banger (20 from the battle's start) it would be (700 + 20).
+    expect(entry!.map((d) => d.ability)).toEqual(['UNIQUE', 'UNIQUE', 'UNIQUE'])
+    for (const d of entry!) close(d.damage, (799 * 0.9) / 3)
+    // After the box her own Certified Banger prices her hits again.
+    const own = battle.elation.certifiedBanger('sw')
+    expect(own).not.toBe(99)
+    expect(battle.member('sw').instance.attackerState(battle.primary).characterConditionals).toMatchObject({ certifiedBangerStacks: own })
+  })
+
   describe('the Technique box at every wave entry (kit text 150607 "at the start of each wave"; config: OnEnterBattle, no wave predicate)', () => {
     const stageEnemy = (name: string, hp: number) => ({ profile: { ...profile, id: name, hp, spd: 100 }, name, weaknesses: ['Imaginary' as const], rank: 'minion' as const })
     /** A bare mode module: stands for Pure Fiction (a stage with a mode; `Battle.techniqueAffectsWave` says no for its later waves). */
     const pfMode: StageModeSetup = { id: 'test-mode', create: () => ({ score: () => { throw new Error('not scored here') } }) }
     /**
-     * Waves of one 100-HP enemy (her Skill deals 2,000 x 1.6 = 3,200 to it) and a last one that does not die. Her battle-start effects
+     * Waves of one 2,000-HP enemy (her Skill deals 2,000 x 1.6 = 3,200 to it, a box (700 + 99) x 0.9 = 719.1) and a last one that does
+     * not die. Her battle-start effects
      * are run by hand, so the battle's own start (1 Punchline per Elation character, the 20-point Certified Banger) is not in the counts.
      */
     function staged(waves: number, options: { mode?: StageModeSetup, techniques?: boolean } = {}) {
       const techniques = options.techniques ?? true
       const members = [sw(), ally('a')]
-      const enemies = [...Array.from({ length: waves - 1 }, (_, i) => [stageEnemy(`w${i + 1}`, 100)]), [stageEnemy('last', 1e9)]]
+      const enemies = [...Array.from({ length: waves - 1 }, (_, i) => [stageEnemy(`w${i + 1}`, 2000)]), [stageEnemy('last', 1e9)]]
       const battle = new Battle({
         members,
         policy: [],
@@ -936,6 +955,20 @@ describe('Technique and traces', () => {
       expect(t.battle.techniqueAffectsWave(2), 'the predicate-gated rule still says no for PF wave 2').toBe(false)
     })
 
+    it('a later wave\'s box deals its damage at the wave entry (99 Certified Banger), outside her Skill\'s action', () => {
+      const t = staged(3, { mode: pfMode })
+      const hits: string[] = []
+      t.battle.timeline.bus.on('damageDealt', (d) => {
+        if (d.ability === 'UNIQUE') hits.push(`${d.enemy} ${d.damage.toFixed(1)} in action ${t.battle.actionSerialInProgress ?? 'none'}`)
+      })
+      const techniques: number[] = []
+      t.battle.timeline.bus.on('techniqueAttack', ({ wave }) => techniques.push(wave))
+      t.skill()
+      expect(techniques).toEqual([2])
+      expect(hits).toEqual([`enemy2 ${(799 * 0.9).toFixed(1)} in action none`])
+      expect(t.battle.enemies.hp('enemy2')).toBeCloseTo(2000 - 799 * 0.9, 9)
+    })
+
     it('Memory of Chaos (no mode): a box at the wave-2 entry too; with her technique off, none at any wave', () => {
       const moc = staged(2)
       moc.skill()
@@ -955,8 +988,8 @@ describe('Technique and traces', () => {
       expect(t.boxes).toEqual([1, 2])
       t.battle.party.takeDamage('sw', 2e9, 'test')
       expect(t.battle.party.get('sw').downed).toBe(true)
-      // The ally ends wave 2 (1,000 per 100% on the 100-HP enemy).
-      t.battle.performAction('a', 'basic', 'basic', () => t.battle.attack({ attacker: 'a', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1, hit: 0 }] }))
+      // The ally ends wave 2 (1,000 per 100% x 3 on the 2,000-HP enemy).
+      t.battle.performAction('a', 'basic', 'basic', () => t.battle.attack({ attacker: 'a', ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 3, hit: 0 }] }))
       expect(t.battle.enemies.wave).toBe(3)
       expect(t.boxes).toEqual([1, 2])
     })

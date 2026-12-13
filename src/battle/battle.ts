@@ -943,10 +943,12 @@ export class Battle {
    * callback, e.g. the Trailblazer (Remembrance)'s): `spec` is dealt outside any action (its damage is unattributed: no `actionUsed`,
    * no energy, no Skill Point), then `techniqueAttack` is emitted for kits that react to any attack of a teammate (Archer's Talent).
    * Call it at battle entry from an `insertAtBattleStart` body (after every member's `onBattleStart`), or from a `waveStarted` listener.
+   * Each is a game attack of its own (`standalone`): mechanics that count per attack (War Armor, tally states, retaliation) count it
+   * at its end, not merged with another Technique hit of the same wave entry (I1: Sparxie's hit and Silver Wolf LV.999's box, ledger 178).
    */
   techniqueAttack(spec: AttackSpec, wave: number): number {
     if (this.current !== undefined) throw new Error(`techniqueAttack: ${spec.attacker}'s Technique hit came inside an action`)
-    const dealt = this.attack(spec)
+    const dealt = this.attack({ ...spec, standalone: true })
     this.timeline.bus.emit('techniqueAttack', { attacker: spec.attacker, wave, at: this.timeline.now })
     return dealt
   }
