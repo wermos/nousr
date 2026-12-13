@@ -718,6 +718,55 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
     }
   })
 
+  it('reads ally_reverberation, dispels_strong_reverberation and strong_reverberation_lock (job pf-cc) and reports bad ones', () => {
+    const attacks = (rv: unknown, extra: Record<string, unknown> = {}) => [
+      { id: 'saw', target: 'single', multiplier: 6, energy: 15, ally_reverberation: rv }, { id: 'fall', target: 'single', multiplier: 6, energy: 20, dispels_strong_reverberation: true },
+      { id: 'six', target: 'single', multiplier: 4, energy: 10 }, ...(extra.more as unknown[] ?? []),
+    ]
+    const withRv = (rv: unknown, over: Record<string, unknown> = {}) => boss({ attacks: attacks(rv), pattern: ['saw'], opening: [], extra_actions: {}, conditional: {}, ...over })
+    const saw = (rv: unknown) => withRv(rv).profile.attacks.find((a) => a.id === 'saw')!
+    expect(saw({ chance: 0.7, effect_hit_rate: 0.36, delay: 0.7, turns: 2 }).allyReverberation).toEqual({ chance: 0.7, effectHitRate: 0.36, delay: 0.7, turns: 2 })
+    expect(saw({ chance: 0.35, effect_hit_rate: 0.36, delay: 0.7, turns: 2, pick: { random: 2, min_eligible: 3, fallback: 1 } }).allyReverberation)
+      .toEqual({ chance: 0.35, effectHitRate: 0.36, delay: 0.7, turns: 2, pick: { random: 2, minEligible: 3, fallback: 1 } })
+    expect(saw({ chance: 0.4, effect_hit_rate: 0.28, delay: 0.4, turns: 1, while_war_armor: true }).allyReverberation).toMatchObject({ whileWarArmor: true })
+    expect(withRv(undefined).profile.attacks.find((a) => a.id === 'fall')!.dispelsStrongReverberation).toBe(true)
+    expect(saw(undefined)).not.toHaveProperty('allyReverberation')
+    for (const bad of [{ chance: 1.2, effect_hit_rate: 0, delay: 0.7, turns: 2 }, { chance: 0.7, effect_hit_rate: 0, delay: 0.7, turns: 0 },
+      { chance: 0.7, effect_hit_rate: 0, delay: -1, turns: 2 }, { chance: 0.7, effect_hit_rate: 0, delay: 0.7, turns: 1.5 },
+      { chance: 0.7, effect_hit_rate: 0, delay: 0.7, turns: 2, pick: { random: 0, min_eligible: 3, fallback: 1 } },
+      { chance: 0.7, effect_hit_rate: 0, delay: 0.7, turns: 2, while_war_armor: 'yes' }, 'x']) {
+      expect(() => withRv(bad)).toThrow(/ally_reverberation must be/)
+    }
+    const spec = withRv(undefined, { strong_reverberation_lock: { held: 'fall', else: 'six' } })
+    expect(spec.strongReverberationLock?.held?.id).toBe('fall')
+    expect(spec.strongReverberationLock?.else?.id).toBe('six')
+    expect(withRv(undefined, { strong_reverberation_lock: {} }).strongReverberationLock).toEqual({})
+    expect(withRv(undefined)).not.toHaveProperty('strongReverberationLock')
+    expect(() => withRv(undefined, { strong_reverberation_lock: { else: 'six' } })).toThrow(/strong_reverberation_lock must be/)
+    expect(() => withRv(undefined, { strong_reverberation_lock: { held: 'nope' } })).toThrow(/"nope" is not one of its attacks/)
+    expect(() => withRv(undefined, { attacks: [{ id: 'saw', target: 'single', multiplier: 6, energy: 15, dispels_strong_reverberation: 1 }] })).toThrow(/dispels_strong_reverberation must be/)
+  })
+
+  it('Strong Reverberation (generated, job pf-cc): the MoC n3 Envoy, the PF n1 Envoy\'s lock and the Furiae Warrior', () => {
+    const envoy = loadStage('moc-1036-12-node3').enemies['aurumaton-spectral-envoy-2013020']!
+    const by = (id: string) => envoy.profile.attacks.find((a) => a.id === id)!
+    expect(by('skill02').allyReverberation).toEqual({ chance: 0.7, effectHitRate: 0.36, delay: 0.7, turns: 2 })
+    expect(by('skill03').allyReverberation).toEqual({ chance: 0.35, effectHitRate: 0.36, delay: 0.7, turns: 2, pick: { random: 2, minEligible: 3, fallback: 1 } })
+    expect(by('skill04')).toMatchObject({ multiplier: 6, dispelsStrongReverberation: true })
+    expect(envoy.strongReverberationLock?.held?.id).toBe('skill04')
+    expect(envoy.strongReverberationLock?.else?.id).toBe('skill06')
+    expect(envoy.mechanics).not.toContain('crowd-control:reverberation')
+    const pf = loadStage('pf-2028-4-node1')
+    expect(pf.enemies['aurumaton-spectral-envoy-201302012']!.strongReverberationLock).toEqual({})
+    const warrior = pf.enemies['furiae-warrior-4012010']!
+    expect(warrior.profile.attacks.find((a) => a.id === 'skill01')!.allyReverberation).toEqual({ chance: 0.4, effectHitRate: 0.28, delay: 0.4, turns: 1, whileWarArmor: true })
+    expect(warrior.mechanics).toContain('self-reverberation:at-0-war-armor')
+    // The battle's enemy spec carries the lock (run.ts stageBattleSetup).
+    const moc = loadStage('moc-1036-12-node3')
+    const specs = stageBattleSetup({ stage: moc, targeting: 'highest-hp', bigHelp: false }).waves.flat()
+    expect(specs.find((x) => x.name === 'aurumaton-spectral-envoy-2013020')!.strongReverberationLock?.held?.id).toBe('skill04')
+  })
+
   it('reports bad values', () => {
     expect(() => boss({ extra_turns: { lock: 0 } })).toThrow(/extra_turns.lock must be a whole number/)
     expect(() => boss({ extra_turns: { lock: { first: 2 } } })).toThrow(/extra_turns.lock must be a whole number from 1 to 4, or \{ first, other/)

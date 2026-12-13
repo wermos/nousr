@@ -48,8 +48,38 @@ export const ROTATIONS = {
     confidence: 'decoded',
     pattern: ['skill01', 'skill02', 'skill02', 'skill03'],
     notes:
-      'Monster_W2_Valkyrie02_00_AI: counter 1 Skill01 (Adjudicate) -> 2 Skill02 (Subdue) -> 3 Skill02 -> 4 Skill03 (Revert Yin and Yang, AoE) -> 1. Priority override: when an ally has Strong Reverberation (Subdue/Revert inflict Reverberation; the next hit on that ally turns it into Strong Reverberation = cannot act), its next action is Heaven\'s Fall (skill04, 400% +extra) on that ally, or skill06 if the ally lost the state. Reverberation chance params: Subdue [3.6, 0.7, 2], Revert [3, 0.35, 2] (base chance 70% / 35%, 2 turns - inferred).',
-    mechanics: ['crowd-control:reverberation', 'conditional:skill04-on-strong-reverberation'],
+      'Monster_W2_Valkyrie02_00_AI: counter 1 Skill01 (Adjudicate) -> 2 Skill02 (Subdue) -> 3 Skill02 -> 4 Skill03 (Revert Yin and Yang, AoE) -> 1. Priority override: when an ally has Strong Reverberation (Subdue/Revert inflict Reverberation; the next hit on that ally turns it into Strong Reverberation = cannot act), its next action is Heaven\'s Fall (skill04, 400% +extra) on that ally, or skill06 if the ally lost the state. Reverberation params: Subdue [3.6, 0.7, 2], Revert [3, 0.35, 2] (base chance 70% / 35%, 2 turns: decoded 2026-12-13, attack_overrides). Strong Reverberation and the lock (Soul Warrant, SkillP01 passive: strong_reverberation_lock) are modelled in the Monte Carlo option (--random-draw ally-cc).',
+    // Reverberation / Strong Reverberation (job pf-cc, 2026-12-13; MCommon_Unstable / MCommon_Shake in Monster_W2_Valkyrie01_00_Ability.json):
+    // Skill02_Phase02 / Skill03_Phase02 after the damage AddModifier MCommon_Unstable (Chance Skill0N[1], LifeTime Skill0N[2],
+    // MDF_Shake_ActionDelayRatio 0.7 written in the ability) on a target holding neither; Skill03 picks 2 random allies holding
+    // neither when >= 3 do, else 1 (Retarget ByRandom). Skill04_Phase02: 4 x 25% of Skill04[0] + Skill04[1], then RemoveModifier
+    // MCommon_Shake on it. Soul Warrant lock (MMonster_W2_Valkyrie02_00_RemoveOneMore, its AI's UseSkill04): Skill04 on the locked
+    // ally if it still holds Strong Reverberation, else Skill06.
+    attack_overrides: {
+      skill02: { ally_reverberation: { chance: P('Skill02', 1), turns: P('Skill02', 2), delay: 0.7, effect_hit_rate: 'level' } },
+      skill03: { ally_reverberation: { chance: P('Skill03', 1), turns: P('Skill03', 2), delay: 0.7, effect_hit_rate: 'level', pick: { random: 2, min_eligible: 3, fallback: 1 } } },
+      skill04: { multiplier: { sum: [P('Skill04', 0), P('Skill04', 1)] }, dispels_strong_reverberation: true, note: 'Heaven\'s Fall on a Strongly Reverberating ally: 4 x 25% of Skill04[0] plus the extra hit Skill04[1]; then its Strong Reverberation is dispelled (the delay stays)' },
+    },
+    strong_reverberation_lock: { held: 'skill04', else: 'skill06' },
+  },
+  201302012: {
+    // Aurumaton Spectral Envoy, Pure Fiction variant: Monster_Common_SequenceThree_AI uses only its AISkillSequence (Skill01), so it never
+    // inflicts Reverberation and never uses Heaven's Fall. Its passive still adds MMonster_W2_Valkyrie02_00_RemoveOneMore: when an ally gets
+    // Strong Reverberation (from the Furiae Warrior) it locks on (Skill04_Insert removes OneMorePerTurn; OnPhase2 removes it again while the
+    // lock lasts) and only a Weakness Break ends the lock (job pf-cc, read from the data; IN-GAME CHECK RV-PF).
+    extend: true,
+    notes: 'Soul Warrant (SkillP01 passive): Strong Reverberation lock without Heaven\'s Fall (sequence AI): while locked, no extra action per turn; a Weakness Break ends it.',
+    strong_reverberation_lock: {},
+  },
+  4012010: {
+    // Furiae Warrior (job pf-cc): Skill01_Phase02 after the damage, while it holds War Armor (MMonster_Heaven_StoneShield Layer >= 1):
+    // AddModifier MCommon_Unstable on the target holding neither Reverberation nor Strong Reverberation, Chance Skill01[1], LifeTime
+    // Skill01[2], MDF_Shake_ActionDelayRatio Skill01[3] (Monster_W4_Strongman_00_Config.json). At 0 layers it puts
+    // MCommon_Unstable_Monster on itself instead (enemy-side Reverberation: not modelled, mechanics warning).
+    extend: true,
+    notes: 'Collision of the Third Orbit inflicts Reverberation while War Armor holds; at 0 War Armor it Reverberates itself (not modelled).',
+    attack_overrides: { skill01: { ally_reverberation: { chance: P('Skill01', 1), turns: P('Skill01', 2), delay: P('Skill01', 3), effect_hit_rate: 'level', while_war_armor: true } } },
+    mechanics: ['self-reverberation:at-0-war-armor'],
   },
   4064010: {
     // Ichor Memosprite: Judge of Oblivion (2 phases)

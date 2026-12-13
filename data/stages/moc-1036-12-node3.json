@@ -313,7 +313,13 @@
             0.7,
             2
           ],
-          "text": "Deals Physical DMG to a single target and has a high chance to inflict Reverberation on the target. After targets afflicted with Reverberation receive an attack, they enter the Strong Reverberation state and then have the Reverberation state dispelled. Targets with Strong Reverberation cannot take action."
+          "text": "Deals Physical DMG to a single target and has a high chance to inflict Reverberation on the target. After targets afflicted with Reverberation receive an attack, they enter the Strong Reverberation state and then have the Reverberation state dispelled. Targets with Strong Reverberation cannot take action.",
+          "ally_reverberation": {
+            "chance": 0.7,
+            "turns": 2,
+            "delay": 0.7,
+            "effect_hit_rate": 0.36
+          }
         },
         {
           "id": "skill03",
@@ -329,13 +335,24 @@
             0.35,
             2
           ],
-          "text": "Deals Physical DMG to all targets and has a chance to inflict Reverberation."
+          "text": "Deals Physical DMG to all targets and has a chance to inflict Reverberation.",
+          "ally_reverberation": {
+            "chance": 0.35,
+            "turns": 2,
+            "delay": 0.7,
+            "effect_hit_rate": 0.36,
+            "pick": {
+              "random": 2,
+              "min_eligible": 3,
+              "fallback": 1
+            }
+          }
         },
         {
           "id": "skill04",
           "name": "Heaven's Fall",
           "target": "single",
-          "multiplier": 4,
+          "multiplier": 6,
           "energy": 20,
           "tag": "Single Target",
           "damage_type": "physical",
@@ -344,7 +361,9 @@
             4,
             2
           ],
-          "text": "Deals massive Physical DMG to a single target. If the target is afflicted with Strong Reverberation, they additionally take Physical DMG, and Strong Reverberation is then dispelled."
+          "text": "Deals massive Physical DMG to a single target. If the target is afflicted with Strong Reverberation, they additionally take Physical DMG, and Strong Reverberation is then dispelled.",
+          "dispels_strong_reverberation": true,
+          "note": "Heaven's Fall on a Strongly Reverberating ally: 4 x 25% of Skill04[0] plus the extra hit Skill04[1]; then its Strong Reverberation is dispelled (the delay stays)"
         },
         {
           "id": "skill06",
@@ -375,16 +394,16 @@
         ],
         "source": "Config/ConfigCharacter/Monster/Monster_W2_Valkyrie02_00_Config.json: Monster_W2_Valkyrie02_00_PassiveSkillInitiate add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMorePerTurn: skill04 (tools/gamedata/stages/extra-actions.mjs)"
       },
+      "strong_reverberation_lock": {
+        "held": "skill04",
+        "else": "skill06"
+      },
       "rotation": {
         "confidence": "decoded",
-        "notes": "Monster_W2_Valkyrie02_00_AI: counter 1 Skill01 (Adjudicate) -> 2 Skill02 (Subdue) -> 3 Skill02 -> 4 Skill03 (Revert Yin and Yang, AoE) -> 1. Priority override: when an ally has Strong Reverberation (Subdue/Revert inflict Reverberation; the next hit on that ally turns it into Strong Reverberation = cannot act), its next action is Heaven's Fall (skill04, 400% +extra) on that ally, or skill06 if the ally lost the state. Reverberation chance params: Subdue [3.6, 0.7, 2], Revert [3, 0.35, 2] (base chance 70% / 35%, 2 turns - inferred). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W2_Valkyrie02_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Monster_W2_Valkyrie02_00_AI: counter 1 Skill01 (Adjudicate) -> 2 Skill02 (Subdue) -> 3 Skill02 -> 4 Skill03 (Revert Yin and Yang, AoE) -> 1. Priority override: when an ally has Strong Reverberation (Subdue/Revert inflict Reverberation; the next hit on that ally turns it into Strong Reverberation = cannot act), its next action is Heaven's Fall (skill04, 400% +extra) on that ally, or skill06 if the ally lost the state. Reverberation params: Subdue [3.6, 0.7, 2], Revert [3, 0.35, 2] (base chance 70% / 35%, 2 turns: decoded 2026-12-13, attack_overrides). Strong Reverberation and the lock (Soul Warrant, SkillP01 passive: strong_reverberation_lock) are modelled in the Monte Carlo option (--random-draw ally-cc). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W2_Valkyrie02_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W2_Valkyrie02_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
-      "mechanics": [
-        "crowd-control:reverberation",
-        "conditional:skill04-on-strong-reverberation",
-        "passive-not-decoded:Soul Warrant (SkillP01)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 201302005,

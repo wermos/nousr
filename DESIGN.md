@@ -927,6 +927,48 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   Ultimate bar, the landing rate with Effect Hit Rate, Effect RES, rolls and bounce hits, no stacking, the runner, a downed ally,
   the drawn list), `src/stage/stage.test.ts` (the field and bad values), `src/cli/args.test.ts` (the flag).
 
+## Ally crowd control (local fork 2026-12-13, job pf-cc; framework audit `audit-boss-mechanics-2026-12-10`, recording rec-2038)
+
+- **One store.** Every enemy crowd control on an ally lives in `Battle.allyCc` (ally -> kind: `imprison`, `strong-reverberation`, ...):
+  the ally's next turn is lost (the state ends with it), no Ultimate meanwhile (policy rules for it do not apply), cleared when the
+  ally is downed or leaves. `Battle.enemyCrowdControlled()` lists the holders and `Battle.removeEnemyCrowdControl(ally)` dispels one
+  (turn and Ultimate back, the delay already given stays). Every kind but Imprisonment's roll lands through `landAllyCc` (the
+  delay at once). These are the names the unmerged `global-buffs` branch (Silver Wolf LV.999's Firewall, 94e5ee4) calls on the
+  Imprisonment-only store: merging it means its `blocks` / `crowdControlLanded` hooks go into `landAllyCc` and `imprisonAlly`.
+- **Reverberation -> Strong Reverberation.** Game data: `MCommon_Unstable` / `MCommon_Shake`, defined in
+  `Monster_W2_Valkyrie01_00_Ability.json` (GlobalModifiers). Unstable (Reverberation, a debuff, no LifeStepMoment: it ticks at the
+  owner's turn end) on `OnAfterBeingAttacked` adds Shake with LifeTime 1 and no Chance, then removes itself. Shake (Strong
+  Reverberation): flags DisableAction, STAT_CTRL_Shake, STAT_CTRL; OnCreate `ModifyActionDelay` + the caster's
+  `MDF_Shake_ActionDelayRatio`; OnStack `AttachSkillTypeDisable Ultra`. Stage field `ally_reverberation` {chance, effect_hit_rate,
+  delay, turns, pick?, while_war_armor?} (`EnemyAttack.allyReverberation`): after the attack's damage, each ally it hit that holds
+  neither rolls min(1, chance x (1 + EHR) x (1 - Effect RES)) (a memosprite counts Effect RES 0); `pick` draws the rollers among the
+  allies holding neither (the Envoy's AoE: 2 when >= 3 qualify, else 1); `while_war_armor` scales the chance by the War Armor left
+  (an expected value: read as the chance a layer is still there). A later enemy attack that hits a Reverberating ally turns it
+  Strong: the delay at once, the next turn lost. Without drawn enemy targets (`--random-draw` without `ally-targets`) an ally's hits
+  of a single-target attack are its aggro share: both the new Reverberation and the conversion then happen with chance min(1, hits).
+  - Spectral Envoy (MoC 1036 n3, 2013020): Subdue 70% / Revert 35% (Skill0N[1]), 2 turns (Skill0N[2]), delay 0.7 (written in the
+    ability). Its Soul Warrant (`strong_reverberation_lock` {held, else}; `MMonster_W2_Valkyrie02_00_RemoveOneMore`): when an ally gets
+    Strong Reverberation outside the Envoy's own turn, or at the end of its turn if an ally holds it, a not-broken, not-Frozen Envoy
+    without a lock locks on to a random ally holding it (the game prefers allies whose ActionDelay is above a value: not modelled);
+    while locked it holds no OneMorePerTurn; its next action is Heaven's Fall (Skill04: 4 x 25% of Skill04[0] + Skill04[1] = 600%)
+    on that ally, which then loses Strong Reverberation (its turn comes back, the delay stays), or Skill06 if the ally no longer holds
+    it; its pattern step is not used up (the AI counter does not move). A Weakness Break ends the lock.
+  - Furiae Warrior (PF 2028 n1, 4012010): 40% (Skill01[1]), 1 turn, delay 0.4 (Skill01[3]) while it holds War Armor. At 0 layers it
+    Reverberates itself (`MCommon_Unstable_Monster`): not modelled, mechanic warning `self-reverberation:at-0-war-armor`.
+  - PF Spectral Envoy (201302012): its sequence AI uses only Skill01, so it inflicts nothing and never uses Heaven's Fall, but its
+    passive still locks on to a Warrior's Strong Reverberation and so loses its extra action until it is Weakness Broken
+    (`strong_reverberation_lock: {}`; read from the data, IN-GAME CHECK RV-PF).
+- **Recording.** rec-2038 (framework `.work/runs-out/rec-2038-herta-decode.md` Q6): the Envoy's AoE Strongly Reverberated Tribbie
+  at ~158 s, her cycle-2 turn moved into cycle 3 ("70" with a down arrow: the 0.7 delay), Firewall then dispelled it and the delay
+  stayed. RV1 ("lost turn vs 70% delay"): both; the data gives the lost turn, the recording the delay surviving a dispel.
+- **Expected value. [Design · big]** Reverberation is chance-based and its conversion needs a second hit: it stays out of the
+  expected-value run, as Imprisonment (a lost turn cannot be scaled by a chance; a chance-weighted delay would move every price for an
+  effect that often does not happen). Alternatives: (b) the delay part times the landing chance in EV (moves the MoC n3 anchors; not
+  built); (c) the whole CC in EV above a chance threshold (not built). Drawn with `--random-draw ally-cc`.
+- **Not modelled.** Attacks by allies on allies (Aha's Laughter hits on allies would count as "being attacked": IN-GAME CHECK);
+  Skill02's targeting that skips Strongly Reverberating allies; the Warrior's self-Reverberation; Firewall (branch `global-buffs`).
+- **Tests.** `src/battle/allyReverberation.test.ts`, `src/stage/stage.test.ts` (fields, bad values, the generated Envoy / Warrior).
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an

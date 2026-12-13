@@ -285,7 +285,14 @@
             1,
             0.4
           ],
-          "text": "Deals Physical DMG to one designated target. When \"War Armor\" stacks are not 0 on this unit, there is a chance to inflict \"Reverberation\" on the target. When this unit has 0 \"War Armor\" stacks, inflict \"Reverberation\" on this unit."
+          "text": "Deals Physical DMG to one designated target. When \"War Armor\" stacks are not 0 on this unit, there is a chance to inflict \"Reverberation\" on the target. When this unit has 0 \"War Armor\" stacks, inflict \"Reverberation\" on this unit.",
+          "ally_reverberation": {
+            "chance": 0.4,
+            "turns": 1,
+            "delay": 0.4,
+            "effect_hit_rate": 0.28,
+            "while_war_armor": true
+          }
         }
       ],
       "max_phase": 1,
@@ -313,10 +320,12 @@
       ],
       "rotation": {
         "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W4_Strongman_00_AI.json: no flag state machine; modelled as its first active skill every turn.",
+        "notes": "Collision of the Third Orbit inflicts Reverberation while War Armor holds; at 0 War Armor it Reverberates itself (not modelled). || Config/ConfigAI/Monster_W4_Strongman_00_AI.json: no flag state machine; modelled as its first active skill every turn.",
         "source": "Config/ConfigAI/Monster_W4_Strongman_00_AI.json"
       },
-      "mechanics": [],
+      "mechanics": [
+        "self-reverberation:at-0-war-armor"
+      ],
       "passives": [
         {
           "skill_id": 401201002,
@@ -906,14 +915,13 @@
         ],
         "source": "Config/ConfigCharacter/Monster/Monster_W2_Valkyrie02_00_Config.json: Monster_W2_Valkyrie02_00_PassiveSkillInitiate add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMorePerTurn: skill04 (tools/gamedata/stages/extra-actions.mjs)"
       },
+      "strong_reverberation_lock": {},
       "rotation": {
         "confidence": "decoded",
-        "notes": "AISkillSequence [201302001] (Monster_Common_SequenceThree_AI uses these in order, repeating). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W2_Valkyrie02_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Soul Warrant (SkillP01 passive): Strong Reverberation lock without Heaven's Fall (sequence AI): while locked, no extra action per turn; a Weakness Break ends it. || AISkillSequence [201302001] (Monster_Common_SequenceThree_AI uses these in order, repeating). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W2_Valkyrie02_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [
-        "passive-not-decoded:Soul Warrant (SkillP01)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 201302005,

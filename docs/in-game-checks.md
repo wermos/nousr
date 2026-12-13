@@ -1186,3 +1186,22 @@ Readings to check (PF 2028 Node 2 recording 2026-12-12 shows four "destroyed the
    advanced 16.5%, the others delayed 0.34 x (25% + one full gauge for the skipped turn) = 42.5%. A skipped turn and a full gauge of
    delay move the next action alike, but turn-counted effects tick at a skipped turn and not at a delay. The Monte Carlo option draws
    one effect and skips the turn.
+## Enemy crowd control on allies (local fork 2026-12-13, job pf-cc; DESIGN.md "Ally crowd control")
+
+1. **RV1, Strong Reverberation: lost turn and delay.** Decoded (MCommon_Shake: DisableAction, LifeTime 1, ModifyActionDelay at its
+   creation, Ultimate barred). Seen (framework rec-2038, ~158 s): the delay (Tribbie's turn pushed into the next cycle, "70" with a
+   down arrow) and that it stays after Silver Wolf LV.999's Firewall dispels the state. Still to see: a Strong Reverberation without a
+   dispel (no Firewall that wave, no Heaven's Fall first): the ally's next turn passes without an action.
+2. **RV2, what counts as "being attacked".** Built as: any enemy attack that hits the Reverberating ally converts it. Open: whether
+   the Aha Instant's "Let There Be Laughter" hits on allies count too (MCommon_Unstable listens to OnAfterBeingAttacked with no
+   attacker filter).
+3. **RV3, Heaven's Fall timing.** Built as: the Envoy locks on at once when Strong Reverberation lands outside its own turn
+   (TurnInsertAbility Skill04_Insert, no gauge cost), and its next action is Heaven's Fall (600% on that ally), which dispels Strong
+   Reverberation before the ally's lost turn comes if the Envoy is faster. Check: "Preparing Heaven's Fall" / Lock On on the Envoy
+   right after a Strong Reverberation, and whether the ally still loses its turn after Heaven's Fall (built: no).
+4. **RV-PF, the Pure Fiction Envoy's lock.** Read from the data: the PF Envoy (201302012, sequence AI: Adjudicate only) still locks on
+   when a Furiae Warrior's Reverberation turns Strong, and while locked it has no extra action per turn; nothing but a Weakness Break
+   ends the lock. Check: in PF 2028 node 1, after a Strong Reverberation on an ally, does the Envoy show the Lock On / Heaven's Fall
+   warning, and does it act once per turn from then on until broken?
+5. **RV4, the Furiae Warrior at 0 War Armor.** Decoded, not built: it puts MCommon_Unstable_Monster on itself; our next hit should
+   then Strongly Reverberate it (its next turn lost, delayed 40%). Check: the Warrior's buff list after its War Armor breaks.

@@ -315,6 +315,7 @@ export function stageBattleSetup(scenarioStage: ScenarioStage): StageBattleSetup
       ...(Object.keys(e.sharedStates).length > 0 && { sharedStates: e.sharedStates }),
       ...(e.perTurn !== undefined && { perTurn: e.perTurn }),
       ...(e.oneMorePerTurn !== undefined && { oneMorePerTurn: e.oneMorePerTurn }),
+      ...(e.strongReverberationLock !== undefined && { strongReverberationLock: e.strongReverberationLock }),
       ...(e.voracityPattern !== undefined && { voracityPattern: e.voracityPattern }),
       ...(e.initialDelay !== undefined && { initialDelay: e.initialDelay }),
       ...(e.toughnessLayers !== undefined && { toughnessLayers: e.toughnessLayers }),

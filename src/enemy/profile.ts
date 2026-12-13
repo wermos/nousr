@@ -56,6 +56,21 @@ export interface EnemyAttack {
    */
   allyImprison?: { chance: number, effectHitRate: number, delay: number, rolls: number }
   /**
+   * Stages only (local fork 2026-12-13, job pf-cc; DESIGN.md "Ally crowd control"): after the attack's damage, Reverberation
+   * (the game's MCommon_Unstable, a debuff) on the allies it hit that hold neither Reverberation nor Strong Reverberation, each at
+   * min(1, `chance` x (1 + `effectHitRate`) x (1 - Effect RES)), for `turns` of the ally's turns. The next attack that hits a
+   * Reverberating ally turns it into Strong Reverberation (MCommon_Shake: crowd control, its action delayed by `delay` of a full
+   * gauge at once, no Ultimate, its next turn lost). `pick`: instead of the allies hit, `random` allies drawn among those holding
+   * neither when at least `minEligible` do, else `fallback` (the Spectral Envoy's AoE). `whileWarArmor`: only while the attacker
+   * holds War Armor (the Furiae Warrior). Drawn only with `BattleSetup.random.allyCc`; the expected-value run leaves it out.
+   */
+  allyReverberation?: {
+    chance: number, effectHitRate: number, delay: number, turns: number,
+    pick?: { random: number, minEligible: number, fallback: number }, whileWarArmor?: boolean
+  }
+  /** Stages only (2026-12-13): after the attack, Strong Reverberation on the allies it hit is removed (Heaven's Fall); the delay stays. */
+  dispelsStrongReverberation?: boolean
+  /**
    * Stages only (2026-12-06): the team gains this much Punchline when the enemy uses it ("grants the target team Punchline", the
    * game's Punchline-gain task in the skill's ability, decoded by tools/gamedata/stages/punchline.mjs).
    */
