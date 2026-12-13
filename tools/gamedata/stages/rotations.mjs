@@ -48,8 +48,93 @@ export const ROTATIONS = {
     confidence: 'decoded',
     pattern: ['skill01', 'skill02', 'skill02', 'skill03'],
     notes:
-      'Monster_W2_Valkyrie02_00_AI: counter 1 Skill01 (Adjudicate) -> 2 Skill02 (Subdue) -> 3 Skill02 -> 4 Skill03 (Revert Yin and Yang, AoE) -> 1. Priority override: when an ally has Strong Reverberation (Subdue/Revert inflict Reverberation; the next hit on that ally turns it into Strong Reverberation = cannot act), its next action is Heaven\'s Fall (skill04, 400% +extra) on that ally, or skill06 if the ally lost the state. Reverberation chance params: Subdue [3.6, 0.7, 2], Revert [3, 0.35, 2] (base chance 70% / 35%, 2 turns - inferred).',
-    mechanics: ['crowd-control:reverberation', 'conditional:skill04-on-strong-reverberation'],
+      'Monster_W2_Valkyrie02_00_AI: counter 1 Skill01 (Adjudicate) -> 2 Skill02 (Subdue) -> 3 Skill02 -> 4 Skill03 (Revert Yin and Yang, AoE) -> 1. Priority override: when an ally has Strong Reverberation (Subdue/Revert inflict Reverberation; the next hit on that ally turns it into Strong Reverberation = cannot act), its next action is Heaven\'s Fall (skill04, 400% +extra) on that ally, or skill06 if the ally lost the state. Reverberation params: Subdue [3.6, 0.7, 2], Revert [3, 0.35, 2] (base chance 70% / 35%, 2 turns: decoded 2026-12-13, attack_overrides). Strong Reverberation and the lock (Soul Warrant, SkillP01 passive: strong_reverberation_lock) are modelled in the Monte Carlo option (--random-draw ally-cc).',
+    // Reverberation / Strong Reverberation (job pf-cc, 2026-12-13; MCommon_Unstable / MCommon_Shake in Monster_W2_Valkyrie01_00_Ability.json):
+    // Skill02_Phase02 / Skill03_Phase02 after the damage AddModifier MCommon_Unstable (Chance Skill0N[1], LifeTime Skill0N[2],
+    // MDF_Shake_ActionDelayRatio 0.7 written in the ability) on a target holding neither; Skill03 picks 2 random allies holding
+    // neither when >= 3 do, else 1 (Retarget ByRandom). Skill04_Phase02: 4 x 25% of Skill04[0] + Skill04[1], then RemoveModifier
+    // MCommon_Shake on it. Soul Warrant lock (MMonster_W2_Valkyrie02_00_RemoveOneMore, its AI's UseSkill04): Skill04 on the locked
+    // ally if it still holds Strong Reverberation, else Skill06.
+    attack_overrides: {
+      skill02: { ally_reverberation: { chance: P('Skill02', 1), turns: P('Skill02', 2), delay: 0.7, effect_hit_rate: 'level' } },
+      skill03: { ally_reverberation: { chance: P('Skill03', 1), turns: P('Skill03', 2), delay: 0.7, effect_hit_rate: 'level', pick: { random: 2, min_eligible: 3, fallback: 1 } } },
+      skill04: { multiplier: { sum: [P('Skill04', 0), P('Skill04', 1)] }, dispels_strong_reverberation: true, note: 'Heaven\'s Fall on a Strongly Reverberating ally: 4 x 25% of Skill04[0] plus the extra hit Skill04[1]; then its Strong Reverberation is dispelled (the delay stays)' },
+    },
+    strong_reverberation_lock: { held: 'skill04', else: 'skill06' },
+  },
+  201302012: {
+    // Aurumaton Spectral Envoy, Pure Fiction variant: Monster_Common_SequenceThree_AI uses only its AISkillSequence (Skill01), so it never
+    // inflicts Reverberation and never uses Heaven's Fall. Its passive still adds MMonster_W2_Valkyrie02_00_RemoveOneMore: when an ally gets
+    // Strong Reverberation (from the Furiae Warrior) it locks on (Skill04_Insert removes OneMorePerTurn; OnPhase2 removes it again while the
+    // lock lasts) and only a Weakness Break ends the lock (job pf-cc, read from the data; IN-GAME CHECK RV-PF).
+    extend: true,
+    notes: 'Soul Warrant (SkillP01 passive): Strong Reverberation lock without Heaven\'s Fall (sequence AI): while locked, no extra action per turn; a Weakness Break ends it.',
+    strong_reverberation_lock: {},
+  },
+  4012010: {
+    // Furiae Warrior (job pf-cc): Skill01_Phase02 after the damage, while it holds War Armor (MMonster_Heaven_StoneShield Layer >= 1):
+    // AddModifier MCommon_Unstable on the target holding neither Reverberation nor Strong Reverberation, Chance Skill01[1], LifeTime
+    // Skill01[2], MDF_Shake_ActionDelayRatio Skill01[3] (Monster_W4_Strongman_00_Config.json). At 0 layers it puts
+    // MCommon_Unstable_Monster on itself instead (enemy-side Reverberation: not modelled, mechanics warning).
+    extend: true,
+    notes: 'Collision of the Third Orbit inflicts Reverberation while War Armor holds; at 0 War Armor it Reverberates itself (not modelled).',
+    attack_overrides: { skill01: { ally_reverberation: { chance: P('Skill01', 1), turns: P('Skill01', 2), delay: P('Skill01', 3), effect_hit_rate: 'level', while_war_armor: true } } },
+    mechanics: ['self-reverberation:at-0-war-armor'],
+  },
+  5024014: {
+    // Paramount Bliss Inverted Illwish Archlotus (PF 2028 node 3, job pf-cc; framework `.work/runs-out/pf-cc-archlotus-decode.md`),
+    // Monster_W5_Ripper_00_Ability.json, the FantasticStory branches (MonsterConfig CustomValueTags FantasticStory):
+    // - Illwish Spray (Skill04_Phase02): 4 distinct characters (TauntOrRandomEnemyWithoutServant + 3 more from AllLightTeam.RemoveServant:
+    //   every character of a 4-character team), Skill04[0] each; Happiness (Monster_W5_Ripper_00_Parasitism_FantasticStory, no Chance)
+    //   +Skill04[9], MaxLayer Skill04[1] + Skill04[3], LifeTime Skill04[2]; OnPhase1 +Skill04[3]; OnAfterAttack / a kill -1; at 0
+    //   Monster_W5_Ripper_00_Bonus (CriticalDamageBase Skill04[7], LifeTime Skill04[8]); OnPhase2 >= Skill04[1] -> Flesh LifeTime Skill06[2].
+    // - Euphoric Embrace (Skill06_Phase02): with Monster_W5_RipperPart_00_Buff (Wicked Grin) on the caster, Flesh LifeTime Skill06[1] on
+    //   every character without the Bonus. The Puppet's turn (Flesh -> FleshEffect -> MindControl): PassiveSkill02[0] Outrage, else charm
+    //   PassiveSkill02[1] (x PassiveSkill02[4] on the Skill06[4] roll) x clamp(ATK / mean ATK, PassiveSkill02[3], PassiveSkill02[2]);
+    //   Punchline Skill06[3], Skill06[5] on the roll (Outrage: only on a Minion).
+    // - Siphon Woe (Skill03_Phase02): 7 hits of Skill03[0] x the target's Max HP / 7 on every holder of Happiness or Flesh; heals
+    //   Skill03[1] of its Max HP per holder. AIFlag 1 / 3: Siphon Woe if an ally is afflicted, else Rift Pistil.
+    // Not modelled: Outrage's DMG on enemies, the break's AIFlag 6, Charging's Protected weaknesses, Wicked Grin's DMG (unsettled).
+    extend: true,
+    notes: 'Happiness / Happiness Puppet / Inverted Severance decoded 2026-12-13 (job pf-cc): Illwish Spray hits every character and gives Happiness; Euphoric Embrace makes Puppets while it holds Wicked Grin; Siphon Woe while an ally is afflicted.',
+    pattern: ['afflicted?skill03:skill01', 'skill04', 'afflicted?skill03:skill01', 'first?skill01!:skill05', 'skill06'],
+    targets: { skill03: 'none', skill04: 'aoe' },
+    attack_overrides: (() => {
+      const puppet = {
+        outrage: P('PassiveSkill02', 0), crit: P('Skill06', 4), punchline: P('Skill06', 3), crit_punchline: P('Skill06', 5),
+        charm: P('PassiveSkill02', 1), charm_crit: P('PassiveSkill02', 4), atk_ratio: [P('PassiveSkill02', 3), P('PassiveSkill02', 2)],
+      }
+      return {
+        skill03: { siphon: { max_hp_ratio: P('Skill03', 0), heal: P('Skill03', 1) }, note: 'dealt by src/battle/happiness.ts (siphon): afflicted allies only' },
+        skill04: {
+          characters_only: true,
+          ally_happiness: {
+            stacks: P('Skill04', 9), max: { sum: [P('Skill04', 1), P('Skill04', 3)] }, puppet_at: P('Skill04', 1), turn_gain: P('Skill04', 3),
+            turns: P('Skill04', 2), puppet_turns: P('Skill06', 2), severance_crit_dmg: P('Skill04', 7), severance_turns: P('Skill04', 8), puppet,
+          },
+        },
+        skill06: { ally_puppet: { turns: P('Skill06', 1), needs_stack: 'wicked-grin', puppet } },
+      }
+    })(),
+  },
+  5022010: {
+    // Illwish Lotus (job pf-cc): First Bloom (Monster_W5_RipperPart_00_Skill01_Phase02) adds Monster_W5_RipperPart_00_Buff (Wicked Grin,
+    // +1 layer) to the Archlotus (FriendSelect: the holder of Monster_W5_Ripper_00_Passive). Its DMG dealt part is not modelled.
+    extend: true,
+    notes: 'First Bloom gives the Archlotus a Wicked Grin stack (decoded 2026-12-13, job pf-cc).',
+    attack_overrides: { skill01: { boss_stack: 'wicked-grin' } },
+  },
+  100401012: {
+    // Cocolia (PF 2028 node 2, job pf-cc): Boss_Cocolia_P1_Skill04_Phase02 (Monster_W1_CocoliaP1_00_Ability.json) on its projectile hit:
+    // AddModifier MCommon_CTRL_Frozen on the target, Chance 1, LifeTime Skill04[1], Modifier_Frozen_DamagePercentage Skill04[2], then
+    // Ice DMG Skill04[0] (hashes -> params: the config's DynamicValues). MCommon_CTRL_Frozen (GlobalModifier_Common_Specific.json):
+    // OnPhase1 Ice DMG (that percentage of the caster's ATK) and ModifyCurrentSkillDelayCost Set `DelayCost`, which Cocolia does not
+    // pass: read as 0.5, the thaw NouSR's break Freeze uses (THAW_ADVANCE; IN-GAME CHECK FZ1). Its tag "Impair" made the attack a
+    // no-op (target none, its 150% not dealt): a single target here.
+    extend: true,
+    notes: 'Hoarfrost of Eternal Isolation decoded 2026-12-13 (job pf-cc): a single-target hit that Freezes the target (base chance 100%) for 2 turns, Ice DMG at each frozen turn.',
+    targets: { skill04: 'single' },
+    attack_overrides: { skill04: { ally_freeze: { chance: 1, effect_hit_rate: 'level', turns: P('Skill04', 1), multiplier: P('Skill04', 2), delay_cost: 0.5 } } },
   },
   4064010: {
     // Ichor Memosprite: Judge of Oblivion (2 phases)

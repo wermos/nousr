@@ -927,6 +927,90 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   Ultimate bar, the landing rate with Effect Hit Rate, Effect RES, rolls and bounce hits, no stacking, the runner, a downed ally,
   the drawn list), `src/stage/stage.test.ts` (the field and bad values), `src/cli/args.test.ts` (the flag).
 
+## Ally crowd control (local fork 2026-12-13, job pf-cc; framework audit `audit-boss-mechanics-2026-12-10`, recording rec-2038)
+
+- **One store.** Every enemy crowd control on an ally lives in `Battle.allyCc` (ally -> kind: `imprison`, `strong-reverberation`, ...):
+  the ally's next turn is lost (the state ends with it), no Ultimate meanwhile (policy rules for it do not apply), cleared when the
+  ally is downed or leaves. `Battle.enemyCrowdControlled()` lists the holders and `Battle.removeEnemyCrowdControl(ally)` dispels one
+  (turn and Ultimate back, the delay already given stays). Every kind but Imprisonment's roll lands through `landAllyCc` (the
+  delay at once). These are the names the unmerged `global-buffs` branch (Silver Wolf LV.999's Firewall, 94e5ee4) calls on the
+  Imprisonment-only store: merging it means its `blocks` / `crowdControlLanded` hooks go into `landAllyCc` and `imprisonAlly`.
+- **Reverberation -> Strong Reverberation.** Game data: `MCommon_Unstable` / `MCommon_Shake`, defined in
+  `Monster_W2_Valkyrie01_00_Ability.json` (GlobalModifiers). Unstable (Reverberation, a debuff, no LifeStepMoment: it ticks at the
+  owner's turn end) on `OnAfterBeingAttacked` adds Shake with LifeTime 1 and no Chance, then removes itself. Shake (Strong
+  Reverberation): flags DisableAction, STAT_CTRL_Shake, STAT_CTRL; OnCreate `ModifyActionDelay` + the caster's
+  `MDF_Shake_ActionDelayRatio`; OnStack `AttachSkillTypeDisable Ultra`. Stage field `ally_reverberation` {chance, effect_hit_rate,
+  delay, turns, pick?, while_war_armor?} (`EnemyAttack.allyReverberation`): after the attack's damage, each ally it hit that holds
+  neither rolls min(1, chance x (1 + EHR) x (1 - Effect RES)) (a memosprite counts Effect RES 0); `pick` draws the rollers among the
+  allies holding neither (the Envoy's AoE: 2 when >= 3 qualify, else 1); `while_war_armor` scales the chance by the War Armor left
+  (an expected value: read as the chance a layer is still there). A later enemy attack that hits a Reverberating ally turns it
+  Strong: the delay at once, the next turn lost. Without drawn enemy targets (`--random-draw` without `ally-targets`) an ally's hits
+  of a single-target attack are its aggro share: both the new Reverberation and the conversion then happen with chance min(1, hits).
+  - Spectral Envoy (MoC 1036 n3, 2013020): Subdue 70% / Revert 35% (Skill0N[1]), 2 turns (Skill0N[2]), delay 0.7 (written in the
+    ability). Its Soul Warrant (`strong_reverberation_lock` {held, else}; `MMonster_W2_Valkyrie02_00_RemoveOneMore`): when an ally gets
+    Strong Reverberation outside the Envoy's own turn, or at the end of its turn if an ally holds it, a not-broken, not-Frozen Envoy
+    without a lock locks on to a random ally holding it (the game prefers allies whose ActionDelay is above a value: not modelled);
+    while locked it holds no OneMorePerTurn; its next action is Heaven's Fall (Skill04: 4 x 25% of Skill04[0] + Skill04[1] = 600%)
+    on that ally, which then loses Strong Reverberation (its turn comes back, the delay stays), or Skill06 if the ally no longer holds
+    it; its pattern step is not used up (the AI counter does not move). A Weakness Break ends the lock. **[Design · small]** A locked
+    ally that is off the field when the Envoy acts (not targetable: Phainon's teammates during his transformation) counts as gone:
+    Skill06 by aggro (alternatives: Heaven's Fall waits, or hits Khaslana; not in the data we read). A taunt (forced target) on an
+    untargetable ally leaves the attack to aggro (before: every share 0, which stopped a drawn run).
+  - Furiae Warrior (PF 2028 n1, 4012010): 40% (Skill01[1]), 1 turn, delay 0.4 (Skill01[3]) while it holds War Armor. At 0 layers it
+    Reverberates itself (`MCommon_Unstable_Monster`): not modelled, mechanic warning `self-reverberation:at-0-war-armor`.
+  - PF Spectral Envoy (201302012): its sequence AI uses only Skill01, so it inflicts nothing and never uses Heaven's Fall, but its
+    passive still locks on to a Warrior's Strong Reverberation and so loses its extra action until it is Weakness Broken
+    (`strong_reverberation_lock: {}`; read from the data, IN-GAME CHECK RV-PF).
+- **Freeze.** Game data: `MCommon_CTRL_Frozen` (`GlobalModifier_Common_Specific.json`): DisableAction, STAT_CTRL; OnStack
+  `AttachSkillTypeDisable Ultra`; Stacking ReplaceByCaster; OnPhase1 (each turn it is held) Ice DMG of the caster's
+  `Modifier_Frozen_DamagePercentage` (AttackType Pursued, the caster's snapshot ATK) and `ModifyCurrentSkillDelayCost Set DelayCost`
+  (the hash -905709724 is the game hash of "DelayCost"). Stage field `ally_freeze` {chance, effect_hit_rate, turns, multiplier,
+  delay_cost} (`EnemyAttack.allyFreeze`): on a hit, Freeze lands at min(1, hits) x min(1, chance x (1 + EHR) x (1 - Effect RES));
+  each of its `turns` frozen turns is lost, starts with `multiplier` x the attacker's ATK as Ice damage (DEF, DMG taken and the
+  enemy's DMG dealt apply, as an attack; `Enemies.allyAdditionalDamage`) and costs `delay_cost` of a gauge; no delay at landing, no
+  Ultimate while held; a dispel (`removeEnemyCrowdControl`) ends it. Kind `freeze` in the store.
+  - Cocolia (PF 2028 n2, 100401012): Hoarfrost of Eternal Isolation (Skill04, tag "Impair": before, a no-op with its damage left out)
+    is now a single-target hit of Skill04[0] = 150% that Freezes the target, Chance 1 (written in the ability), LifeTime Skill04[1] =
+    2, tick Skill04[2] = 150%. Effect Hit Rate 0.28 (Lv85): it lands for certain on an ally below 21.9% Effect RES.
+  - **[Design · small] DelayCost.** Cocolia does not pass `DelayCost` (a tutorial passes 1); read as 0.5, the thaw advance NouSR
+    uses for a break Freeze (`THAW_ADVANCE`; the KQM speed guide's 50% advance). So her Freeze costs two lost turns worth one gauge
+    together. Alternatives: 0 (both frozen turns cost nothing: only the ticks) or 1 (two full gauges). IN-GAME CHECK FZ1.
+- **Happiness, Happiness Puppet, Inverted Severance (Archlotus, PF 2028 n3, 5024014).** Game data:
+  `Monster_W5_Ripper_00_Ability.json`, the `_FantasticStory` branches (framework decode `.work/runs-out/pf-cc-archlotus-decode.md`);
+  `src/battle/happiness.ts`. Illwish Spray (Skill04) now hits every character (not memosprites) for Skill04[0] and gives +Skill04[9]
+  Happiness (max Skill04[1] + Skill04[3], lasts Skill04[2] of the ally's turns, not refreshed); +Skill04[3] at each turn start, -1 per
+  attack and per kill; at 0 Inverted Severance (+Skill04[7] CRIT DMG for Skill04[8] turns, no Puppet meanwhile); at a turn end with
+  >= Skill04[1] the ally becomes a Happiness Puppet for Skill06[2] turns. Euphoric Embrace (Skill06) makes every character without
+  Inverted Severance a Puppet for Skill06[1] turns, only while the Archlotus holds Wicked Grin (+1 per Illwish Lotus First Bloom, up
+  to 10, cleared by its Laughter's End); turns add up on a Puppet. A Puppet's turn is the enemy's: Outrage (PassiveSkill02[0], always
+  with no teammate standing) for +Skill06[3] Punchline (+Skill06[5] on the Skill06[4] roll against a Minion), else Dominance on a
+  random teammate for PassiveSkill02[1] (x PassiveSkill02[4] on the roll) x the Archlotus' ATK x clamp(ally ATK / team mean ATK,
+  PassiveSkill02[3], PassiveSkill02[2]); no Ultimate meanwhile; a dispel ends it. Siphon Woe (Skill03: Skill03[0] of each afflicted
+  ally's Max HP, 10 Energy, heals Skill03[1] of its Max HP per ally) replaces Rift Pistil while an ally holds Happiness or is a Puppet
+  (pattern step `afflicted?skill03:skill01`, stage branch `afflicted`). Stage fields `ally_happiness`, `ally_puppet`, `boss_stack`,
+  `siphon`, `characters_only`.
+  - **[Design · big] In the expected-value run.** Unlike Reverberation and Freeze no step has a Chance and the Spray hits everyone, so
+    Happiness, the Puppets, Inverted Severance and Siphon Woe run in the EV battle; only the Puppet's own turn is a draw (Outrage or
+    Dominance, the 10% roll, the teammate hit), weighted by its chances in EV (Punchline and charm damage spread over the teammates)
+    and drawn with `--random-draw ally-cc`. This moves PF n3 prices (Elation n3 38,040 -> 37,000 on the first smoke run).
+    Alternatives: (b) Monte Carlo only, as Reverberation (EV unchanged; the Spray damage alone still in EV); (c) EV without the
+    Puppet's turn loss (keeps Punchline, drops the lost turn: not faithful).
+  - **Not modelled.** Outrage's damage on enemies; the break's AIFlag 6 branch; Charging's Protected weaknesses; Wicked Grin's DMG
+    bonus (its scaling is unsettled: IN-GAME CHECK HP1); memosprite ATK in the charm's mean (characters only).
+- **Recording.** rec-2038 (framework `.work/runs-out/rec-2038-herta-decode.md` Q6): the Envoy's AoE Strongly Reverberated Tribbie
+  at ~158 s, her cycle-2 turn moved into cycle 3 ("70" with a down arrow: the 0.7 delay), Firewall then dispelled it and the delay
+  stayed. RV1 ("lost turn vs 70% delay"): both; the data gives the lost turn, the recording the delay surviving a dispel.
+- **Expected value. [Design · big]** Reverberation is chance-based and its conversion needs a second hit: it stays out of the
+  expected-value run, as Imprisonment (a lost turn cannot be scaled by a chance; a chance-weighted delay would move every price for an
+  effect that often does not happen). Alternatives: (b) the delay part times the landing chance in EV (moves the MoC n3 anchors; not
+  built); (c) the whole CC in EV above a chance threshold (not built). Freeze stays out too, though certain on most allies: the
+  expected-value run does not pick one target for a single-target attack (it spreads it by aggro share), so there is no one ally to
+  freeze (alternative: freeze the ally with the largest share in EV; not built). Drawn with `--random-draw ally-cc`.
+- **Not modelled.** Attacks by allies on allies (Aha's Laughter hits on allies would count as "being attacked": IN-GAME CHECK);
+  Skill02's targeting that skips Strongly Reverberating allies; the Warrior's self-Reverberation; Firewall (branch `global-buffs`).
+- **Tests.** `src/battle/allyReverberation.test.ts`, `src/battle/allyFreeze.test.ts`, `src/battle/happiness.test.ts`,
+  `src/stage/stage.test.ts` (fields, bad values, the generated Envoy / Warrior / Cocolia / Archlotus).
+
 ## Enemy profiles
 
 JSON, modelled on hsr-simulator's format: level, HP, ATK, DEF, SPD, toughness, RES per element, and an

@@ -158,6 +158,8 @@ function withParams(x, skills, what) {
     if (typeof val !== 'number') throw new Error(`${what}: ${key}[${i}] not found`)
     return round(val * (x.times ?? 1), 6)
   }
+  // A sum of values (`{ sum: [P(a, i), P(b, j)] }`: an attack whose hits read two parameters, the Envoy's Heaven's Fall).
+  if (Array.isArray(x.sum) && Object.keys(x).length === 1) return round(x.sum.reduce((t, y, i) => t + withParams(y, skills, `${what}.sum[${i}]`), 0), 6)
   return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, withParams(v, skills, `${what}.${k}`)]))
 }
 function attacksOf(skills, rot) {
@@ -278,9 +280,11 @@ function profile(monsterId, scale, ctx) {
   const attacks = attacksOf(skills, rot)
   // An Imprisonment's effect hit rate 'level' (rotations.mjs `ally_imprison`): the monster's HardLevelGroup StatusProbability.
   for (const a of attacks) {
-    if (a.ally_imprison?.effect_hit_rate !== 'level') continue
-    if (typeof e.effectHitLevel !== 'number') throw new Error(`${monsterId} ${a.id}: ally_imprison needs the level's StatusProbability`)
-    a.ally_imprison = { ...a.ally_imprison, effect_hit_rate: e.effectHitLevel }
+    for (const f of ['ally_imprison', 'ally_reverberation', 'ally_freeze']) {
+      if (a[f]?.effect_hit_rate !== 'level') continue
+      if (typeof e.effectHitLevel !== 'number') throw new Error(`${monsterId} ${a.id}: ${f} needs the level's StatusProbability`)
+      a[f] = { ...a[f], effect_hit_rate: e.effectHitLevel }
+    }
   }
   // Skills that give the player's team Punchline (punchline.mjs, decoded for any monster).
   const punchline = decodePunchline(e.template.JsonConfig, skills)
@@ -428,6 +432,8 @@ function profile(monsterId, scale, ctx) {
     shared_state: sharedState,
     per_turn: rot.per_turn,
     one_more_per_turn: oneMorePerTurn,
+    // Locks on to an ally under Strong Reverberation (rotations.mjs, job pf-cc).
+    strong_reverberation_lock: rot.strong_reverberation_lock,
     conditional: rot.conditional,
     rotation: {
       confidence: rot.confidence,

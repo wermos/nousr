@@ -6,6 +6,17 @@ import { repoPath } from '../paths'
 
 export type AttackTarget = 'single' | 'blast' | 'aoe' | 'bounce' | 'none'
 
+/** A Happiness Puppet's turn (src/battle/happiness.ts `PuppetTurn`): Outrage / Dominance chances, Punchline and the charm's DMG. */
+export interface PuppetTurnRules {
+  outrage: number
+  crit: number
+  punchline: number
+  critPunchline: number
+  charm: number
+  charmCrit: number
+  atkRatio: [number, number]
+}
+
 export interface EnemyAttack {
   id: string
   target: AttackTarget
@@ -56,6 +67,45 @@ export interface EnemyAttack {
    */
   allyImprison?: { chance: number, effectHitRate: number, delay: number, rolls: number }
   /**
+   * Stages only (local fork 2026-12-13, job pf-cc; DESIGN.md "Ally crowd control"): after the attack's damage, Reverberation
+   * (the game's MCommon_Unstable, a debuff) on the allies it hit that hold neither Reverberation nor Strong Reverberation, each at
+   * min(1, `chance` x (1 + `effectHitRate`) x (1 - Effect RES)), for `turns` of the ally's turns. The next attack that hits a
+   * Reverberating ally turns it into Strong Reverberation (MCommon_Shake: crowd control, its action delayed by `delay` of a full
+   * gauge at once, no Ultimate, its next turn lost). `pick`: instead of the allies hit, `random` allies drawn among those holding
+   * neither when at least `minEligible` do, else `fallback` (the Spectral Envoy's AoE). `whileWarArmor`: only while the attacker
+   * holds War Armor (the Furiae Warrior). Drawn only with `BattleSetup.random.allyCc`; the expected-value run leaves it out.
+   */
+  allyReverberation?: {
+    chance: number, effectHitRate: number, delay: number, turns: number,
+    pick?: { random: number, minEligible: number, fallback: number }, whileWarArmor?: boolean
+  }
+  /** Stages only (2026-12-13): after the attack, Strong Reverberation on the allies it hit is removed (Heaven's Fall); the delay stays. */
+  dispelsStrongReverberation?: boolean
+  /**
+   * Stages only (local fork 2026-12-13, job pf-cc; DESIGN.md "Ally crowd control"): Freeze (the game's MCommon_CTRL_Frozen, crowd
+   * control) on the ally it hits at min(1, `chance` x (1 + `effectHitRate`) x (1 - Effect RES)), for `turns` of the ally's turns. Each
+   * frozen turn is lost: at its start the ally takes Ice Additional DMG of `multiplier` x the attacker's ATK (OnPhase1), and the
+   * turn costs `delayCost` of a full gauge (ModifyCurrentSkillDelayCost Set); no Ultimate meanwhile. A new Freeze replaces the old one
+   * (ReplaceByCaster). Drawn only with `BattleSetup.random.allyCc`; the expected-value run leaves it out (its target is not one ally).
+   */
+  allyFreeze?: { chance: number, effectHitRate: number, turns: number, multiplier: number, delayCost: number }
+  /**
+   * Stages only (local fork 2026-12-13, job pf-cc; src/battle/happiness.ts): Happiness on the characters it hits (Illwish Spray), and
+   * the Puppet it turns into. Certain (no chance roll).
+   */
+  allyHappiness?: {
+    stacks: number, max: number, puppetAt: number, turnGain: number, turns: number, puppetTurns: number,
+    severanceCritDmg: number, severanceTurns: number, puppet: PuppetTurnRules
+  }
+  /** Stages only (job pf-cc): after the attack every character without Inverted Severance becomes a Puppet (Euphoric Embrace). */
+  allyPuppet?: { turns: number, needsStack?: string, puppet: PuppetTurnRules }
+  /** Stages only (job pf-cc): using it gives +1 of this stack to the enemies whose `allyPuppet` needs it (Wicked Grin). */
+  bossStack?: string
+  /** Stages only (job pf-cc): Siphon Woe: `maxHpRatio` of each afflicted ally's Max HP, the attacker heals `heal` x its Max HP each. */
+  siphon?: { maxHpRatio: number, heal: number }
+  /** Stages only (job pf-cc): hits only characters, not memosprites (the game's `AllLightTeam.RemoveServant`). */
+  charactersOnly?: boolean
+  /**
    * Stages only (2026-12-06): the team gains this much Punchline when the enemy uses it ("grants the target team Punchline", the
    * game's Punchline-gain task in the skill's ability, decoded by tools/gamedata/stages/punchline.mjs).
    */
@@ -74,7 +124,7 @@ export interface EnemyAttack {
    * "holds=<state>?a:b"): `then` while the enemy holds its shared state `state` (`EnemySpec.sharedStates`), else `else`.
    */
   branch?: {
-    when: 'first-action' | 'field-below' | 'holds-state', fieldBelow?: number, state?: string, then: EnemyAttack, else: EnemyAttack,
+    when: 'first-action' | 'field-below' | 'holds-state' | 'allies-afflicted', fieldBelow?: number, state?: string, then: EnemyAttack, else: EnemyAttack,
     repeat?: 'then' | 'else'
   }
   /**

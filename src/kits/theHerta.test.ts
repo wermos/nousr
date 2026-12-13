@@ -576,6 +576,20 @@ describe('Enhanced Skill (Hear Me Out)', () => {
     // E1 has no Inspiration at the start, so no Enhanced Skill: 100, 200.
     expect(times(1).slice(0, 2)).toEqual([100, 200])
   })
+
+  it('E2: no advance when an enemy counter downs her during the Enhanced Skill (she has left the timeline)', () => {
+    const s = setup({ eidolon: 2, start: { energy: 0, skillPoints: 5, techniques: false }, policy: [rule('herta', 'skill', [{ what: 'herta.inspiration', min: 1 }])] })
+    s.start()
+    let downed = false
+    s.battle.timeline.bus.on('attackResolved', (a) => {
+      if (a.attacker !== 'herta' || downed) return
+      downed = true
+      s.battle.party.takeDamage('herta', 1e12, 'enemy1')
+    })
+    expect(() => s.act('skill')).not.toThrow()
+    expect(downed).toBe(true)
+    expect(s.battle.timeline.has('herta')).toBe(false)
+  })
 })
 
 describe('reactions to random hits (K17/K22): 3 bounces on 5 enemies', () => {

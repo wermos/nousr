@@ -673,6 +673,9 @@ export class EnemyMechanics {
     }
   }
 
+  /** Told when a `kill-count-vulnerability` insert fires, with its holder (job pf-cc: Laughter's End removes Wicked Grin). */
+  readonly killCountListeners: ((holder: UnitId) => void)[] = []
+
   /** The waiting `kill-count-vulnerability` inserts (after the action): a layer of DMG taken on every enemy on the field. */
   private killCountInserts(): void {
     const { enemies } = this.battle
@@ -683,6 +686,7 @@ export class EnemyMechanics {
       if (def === undefined || !enemies.has(holder)) continue
       run.count = 0
       run.fired = true
+      for (const f of this.killCountListeners) f(holder)
       for (const e of enemies.ids) {
         const before = this.laughter.get(e)
         this.laughter.set(e, { layers: Math.min(def.maxLayers, (before?.layers ?? 0) + 1), perLayer: def.perLayer, turns: def.turns })

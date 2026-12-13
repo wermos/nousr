@@ -18,6 +18,7 @@ import type { EnemyReport, EnemySpec, TargetStrategy } from './enemies'
 import { type BigHelp, bigHelpInjectedBuffs } from '../stage/mechanics'
 import { AHA_ID, Elation } from './elation'
 import { drawBounces, drawCritFactor, drawEvenly, RandomDraws, realizeRandomGroups } from './randomDraws'
+import { Happiness } from './happiness'
 import { EnemyMechanics } from './enemyMechanics'
 import { BASE_AGGRO, Party, removeDownedFromTimeline } from './party'
 
@@ -317,6 +318,9 @@ export interface StageResult {
   /** The mode's score (Pure Fiction, Apocalyptic Shadow), when the stage has a mode module. */
   score?: ModeScore
 }
+
+/** An enemy crowd control an ally can hold (`Battle.allyCrowdControlOf`; DESIGN.md "Ally crowd control"). */
+export type AllyCcKind = 'imprison' | 'strong-reverberation' | 'freeze'
 
 export interface BattleSetup {
   members: MemberSetup[]
@@ -626,8 +630,34 @@ export class Battle {
       ? new Enemies(this.timeline, this.party, setup.profile, setup.enemyCount)
       : new Enemies(this.timeline, this.party, setup.profile, setup.enemyCount, { waves: setup.stage.waves, targeting: setup.stage.targeting })
     if (this.random !== undefined && setup.random?.allyTargets === true) this.enemies.drawAllyTargets(this.random)
-    if (this.random !== undefined && setup.random?.allyCc === true) this.enemies.setImprisonSink((ally, _enemy, imprison, hits) => this.imprisonAlly(ally, imprison, hits))
-    this.timeline.bus.on('unitDowned', ({ unit }) => this.imprisonedAllies.delete(unit))
+    if (this.random !== undefined && setup.random?.allyCc === true) {
+      const random = this.random
+      this.enemies.setImprisonSink((ally, _enemy, imprison, hits) => this.imprisonAlly(ally, imprison, hits))
+      this.enemies.setAllyCcSink({
+        hit: (ally, enemy, attack, hits) => {
+          this.allyHitForCc(ally, hits)
+          if (attack.allyFreeze !== undefined) this.freezeAlly(ally, enemy, attack.allyFreeze, hits)
+        },
+        done: (enemy, attack, hits) => this.allyCcAfterAttack(enemy, attack, hits),
+      })
+      this.enemies.setCcLockQuery({
+        shaken: () => this.alliesHolding('strong-reverberation'),
+        pick: (n) => Math.min(n - 1, Math.floor(random.uniform() * n)),
+        holds: (ally) => this.allyCc.get(ally) === 'strong-reverberation',
+      })
+      // Reverberation lasts `turns` of the ally's turns (ticks at its turn end).
+      this.timeline.bus.on('turnEnd', ({ unit }) => {
+        const r = this.reverberating.get(unit)
+        if (r !== undefined && (r.turns -= 1) <= 0) this.reverberating.delete(unit)
+      })
+    }
+    for (const event of ['unitDowned', 'unitRemoved'] as const) {
+      this.timeline.bus.on(event, ({ unit }) => {
+        this.allyCc.delete(unit)
+        this.reverberating.delete(unit)
+        this.frozen.delete(unit)
+      })
+    }
     // `<member>.ultimates_this_wave` (policy quantity): counted per actor, restarted at each new wave.
     this.timeline.bus.on('actionUsed', (e) => {
       if (e.kind === 'ultimate') this.ultimatesThisWave.set(e.actor, (this.ultimatesThisWave.get(e.actor) ?? 0) + 1)
@@ -692,6 +722,8 @@ export class Battle {
     this.mode = setup.stage?.mode?.create(this)
     // Enemy-side mechanics from the stage data (summon timers, super armor, ...), after the mode.
     this.enemyMechanics = setup.stage !== undefined && EnemyMechanics.needed(this) ? new EnemyMechanics(this) : undefined
+    // The Archlotus' Happiness / Puppet (job pf-cc), after the enemy mechanics (Laughter's End tells it).
+    this.happiness = setup.stage !== undefined && Happiness.needed(this) ? new Happiness(this) : undefined
     this.checkPolicy()
   }
 
@@ -1482,14 +1514,144 @@ export class Battle {
   private attackSpecInProgress: AttackSpec | undefined
   /** Per actor: Ultimates used since the current wave began (`<member>.ultimates_this_wave`). */
   private readonly ultimatesThisWave = new Map<UnitId, number>()
-  /** Allies Imprisoned now (`imprisonAlly`): their next turn is lost and they cannot use an Ultimate until it passes. */
-  private readonly imprisonedAllies = new Set<UnitId>()
+  /**
+   * Allies under an enemy's crowd control now, with its kind (`imprisonAlly`, `landAllyCc`): their next turn is lost and they cannot
+   * use an Ultimate until it passes (local fork 2026-12-13, job pf-cc: one store for every kind; DESIGN.md "Ally crowd control").
+   */
+  private readonly allyCc = new Map<UnitId, AllyCcKind>()
+  /** Allies holding Reverberation (`EnemyAttack.allyReverberation`): the Strong Reverberation delay it carries and the turns left. */
+  private readonly reverberating = new Map<UnitId, { delay: number, turns: number }>()
   /** How many Imprisonments landed on allies in this battle (the Monte Carlo option with `random.allyCc`). */
   allyImprisonments = 0
+  /** Frozen allies (`EnemyAttack.allyFreeze`): the freezing enemy, its tick, the frozen turns left and each turn's gauge cost. */
+  private readonly frozen = new Map<UnitId, { enemy: UnitId, multiplier: number, turns: number, delayCost: number }>()
+  /** How many Freezes landed on allies in this battle (the Monte Carlo option with `random.allyCc`). */
+  allyFreezes = 0
+  /** The Archlotus' Happiness / Puppet (src/battle/happiness.ts), when a stage enemy has those attacks. */
+  readonly happiness: Happiness | undefined
+
+  /** Whether enemy crowd control on allies is drawn (the Monte Carlo option with `random.allyCc`). */
+  get drawsAllyCc(): boolean {
+    return this.random !== undefined && this.setup.random?.allyCc === true
+  }
+
+  /** Called when a `kill-count-vulnerability` insert fires (Laughter's End), with its holder. */
+  onKillCountFired(f: (holder: UnitId) => void): void {
+    this.enemyMechanics?.killCountListeners.push(f)
+  }
+
+  /** True while `unit` is Frozen by an enemy (`EnemyAttack.allyFreeze`). */
+  isFrozen(unit: UnitId): boolean {
+    return this.frozen.has(unit)
+  }
+  /** Per kind: how many enemy crowd controls landed on allies, Reverberation (a debuff) included; and Heaven's Fall dispels. */
+  readonly allyCcCounts = { reverberation: 0, strongReverberation: 0, dispelled: 0 }
 
   /** True while `unit` (a character or a memosprite) is Imprisoned by an enemy (`imprisonAlly`). */
   isImprisoned(unit: UnitId): boolean {
-    return this.imprisonedAllies.has(unit)
+    return this.allyCc.get(unit) === 'imprison'
+  }
+
+  /** The enemy crowd control `unit` holds now, if any. */
+  allyCrowdControlOf(unit: UnitId): AllyCcKind | undefined {
+    return this.allyCc.get(unit)
+  }
+
+  /** True while `unit` holds Reverberation (not yet Strong). */
+  isReverberating(unit: UnitId): boolean {
+    return this.reverberating.has(unit)
+  }
+
+  /** Allies holding an enemy crowd control now (standing ones), in the store's order. */
+  enemyCrowdControlled(): UnitId[] {
+    return [...this.allyCc.keys()].filter((u) => this.party.has(u) && !this.party.get(u).downed)
+  }
+
+  private alliesHolding(kind: AllyCcKind): UnitId[] {
+    return this.enemyCrowdControlled().filter((u) => this.allyCc.get(u) === kind)
+  }
+
+  /**
+   * Removes the enemy crowd control `ally` holds (a dispel: Heaven's Fall on Strong Reverberation; later Firewall / Elation). The
+   * delay it gave stays; the ally gets back its next turn and its Ultimate. Returns whether there was one.
+   */
+  removeEnemyCrowdControl(ally: UnitId): boolean {
+    this.frozen.delete(ally)
+    const puppet = this.happiness?.dispel(ally) === true
+    return this.allyCc.delete(ally) || puppet
+  }
+
+  /**
+   * An enemy attack with `allyFreeze` hit `ally` `hits` times (Monte Carlo with `random.allyCc`): Freeze lands at min(1, hits) x
+   * min(1, chance x (1 + Effect Hit Rate) x (1 - Effect RES)) (a memosprite counts Effect RES 0). A new one replaces the old
+   * (ReplaceByCaster: from any enemy here). No delay at once; the frozen turns are lost at `runTurn`.
+   */
+  private freezeAlly(ally: UnitId, enemy: UnitId, freeze: NonNullable<EnemyAttack['allyFreeze']>, hits: number): void {
+    if (this.random === undefined || !(hits > 0)) return
+    const res = this.members.some((m) => m.key === ally) ? this.combatStats(ally).RES : 0
+    const p = Math.min(1, hits) * Math.min(1, freeze.chance * (1 + freeze.effectHitRate) * Math.max(0, 1 - res))
+    if (!(p > 0) || !(p >= 1 || this.random.uniform() < p)) return
+    this.frozen.set(ally, { enemy, multiplier: freeze.multiplier, turns: freeze.turns, delayCost: freeze.delayCost })
+    if (!this.allyCc.has(ally)) this.allyCc.set(ally, 'freeze')
+    this.allyFreezes++
+  }
+
+  /**
+   * One enemy crowd control lands on `ally` (every kind but Imprisonment's roll goes through here): the store, then its delay at once.
+   * An ally already under one keeps it (one lost turn); the delay still applies.
+   */
+  private landAllyCc(ally: UnitId, kind: AllyCcKind, delay: number): void {
+    if (!this.allyCc.has(ally)) this.allyCc.set(ally, kind)
+    if (delay > 0 && this.timeline.has(ally)) this.timeline.delay(ally, delay)
+  }
+
+  /**
+   * An enemy attack hit `ally` `hits` times (Monte Carlo with `random.allyCc`): a Reverberating ally becomes Strongly Reverberating
+   * (MCommon_Unstable OnAfterBeingAttacked -> MCommon_Shake, LifeTime 1, no chance roll; its delay at once). The game's trigger is any
+   * attack on the ally; here, enemy attacks (allies do not attack allies in NouSR). Without drawn enemy targets `hits` is the ally's
+   * aggro share of a single-target attack (below 1): it is then hit with that chance.
+   */
+  private allyHitForCc(ally: UnitId, hits: number): void {
+    const r = this.reverberating.get(ally)
+    if (r === undefined || !(hits > 0) || (hits < 1 && !(this.random!.uniform() < hits))) return
+    this.reverberating.delete(ally)
+    this.landAllyCc(ally, 'strong-reverberation', r.delay)
+    this.allyCcCounts.strongReverberation++
+    const random = this.random!
+    this.enemies.allyStronglyReverberated(this.alliesHolding('strong-reverberation'), (n) => Math.min(n - 1, Math.floor(random.uniform() * n)))
+  }
+
+  /** After an enemy attack's hits (Monte Carlo with `random.allyCc`): Heaven's Fall's dispel, then new Reverberation. */
+  private allyCcAfterAttack(enemy: UnitId, attack: EnemyAttack, hits: ReadonlyMap<UnitId, number>): void {
+    if (attack.dispelsStrongReverberation === true) {
+      for (const ally of hits.keys()) {
+        if (this.allyCc.get(ally) === 'strong-reverberation' && this.removeEnemyCrowdControl(ally)) this.allyCcCounts.dispelled++
+      }
+    }
+    const rv = attack.allyReverberation
+    if (rv === undefined || this.random === undefined) return
+    // "When War Armor stacks are not 0": the War Armor left, read as the chance a layer is still there (it is an expected value).
+    const armor = rv.whileWarArmor === true ? Math.min(1, Math.max(0, this.enemyMechanics?.warArmorOf(enemy) ?? 0)) : 1
+    if (!(armor > 0)) return
+    const free = (u: UnitId): boolean => !this.reverberating.has(u) && this.allyCc.get(u) !== 'strong-reverberation' &&
+      this.party.has(u) && !this.party.get(u).downed && this.timeline.has(u)
+    let targets: UnitId[]
+    if (rv.pick !== undefined) {
+      // Retarget ByRandom MaxNumber n among the allies holding neither (Skill03_Phase02).
+      const pool = this.party.standing().filter(free)
+      const n = Math.min(pool.length, pool.length >= rv.pick.minEligible ? rv.pick.random : rv.pick.fallback)
+      targets = []
+      for (let i = 0; i < n; i++) targets.push(pool.splice(Math.min(pool.length - 1, Math.floor(this.random.uniform() * pool.length)), 1)[0]!)
+    } else targets = [...hits.keys()].filter(free)
+    for (const ally of targets) {
+      const res = this.members.some((m) => m.key === ally) ? this.combatStats(ally).RES : 0
+      // Hit with chance min(1, hits) when enemy targets are not drawn (an aggro share); a picked ally need not be hit.
+      const hit = rv.pick !== undefined ? 1 : Math.min(1, hits.get(ally) ?? 0)
+      const p = hit * armor * Math.min(1, rv.chance * (1 + rv.effectHitRate) * Math.max(0, 1 - res))
+      if (!(p > 0) || !(this.random.uniform() < p)) continue
+      this.reverberating.set(ally, { delay: rv.delay, turns: rv.turns })
+      this.allyCcCounts.reverberation++
+    }
   }
 
   /**
@@ -1501,15 +1663,14 @@ export class Battle {
    * dispel before that turn (the Elation Instant's STAT_CTRL dispel; IN-GAME CHECK FV2), after which only the delay would stay.
    */
   private imprisonAlly(ally: UnitId, imprison: NonNullable<EnemyAttack['allyImprison']>, hits: number): void {
-    if (this.random === undefined || !(hits > 0) || this.imprisonedAllies.has(ally)) return
+    if (this.random === undefined || !(hits > 0) || this.allyCc.get(ally) === 'imprison') return
     const res = this.members.some((m) => m.key === ally) ? this.combatStats(ally).RES : 0
     const p = Math.min(1, imprison.chance * (1 + imprison.effectHitRate) * Math.max(0, 1 - res))
     if (!(p > 0)) return
     const landed = 1 - (1 - p) ** (hits * imprison.rolls)
     if (!(this.random.uniform() < landed)) return
-    this.imprisonedAllies.add(ally)
     this.allyImprisonments++
-    if (imprison.delay > 0) this.timeline.delay(ally, imprison.delay)
+    this.landAllyCc(ally, 'imprison', imprison.delay)
   }
 
   /**
@@ -2168,8 +2329,30 @@ export class Battle {
       this.ultimateWindow()
       return
     }
-    // An Imprisoned ally (`imprisonAlly`) loses this turn: the Imprisonment ends with it (ModifierPhase1End); Ultimates may still come.
-    if (this.imprisonedAllies.delete(turn.unit)) {
+    // An ally under enemy crowd control (`allyCc`: Imprisonment, Strong Reverberation) loses this turn: the state ends with it
+    // (Imprisonment at ModifierPhase1End, Strong Reverberation's LifeTime 1); Ultimates may still come.
+    // A Frozen ally (`freezeAlly`): Ice Additional DMG at the turn's start (OnPhase1), the turn lost, and it costs `delayCost` of a
+    // gauge (the next turn comes that much sooner than a full one); one frozen turn used. Another crowd control held ends with it.
+    // A Happiness Puppet (src/battle/happiness.ts): its turn is the Archlotus' Outrage / Dominance, not the player's.
+    if (this.happiness?.puppetTurn(turn.unit) === true) {
+      this.ultimateWindow()
+      this.timeline.bus.emit('turnActionsDone', turn)
+      this.ultimateWindow()
+      return
+    }
+    const frozen = this.frozen.get(turn.unit)
+    if (frozen !== undefined) {
+      this.enemies.allyAdditionalDamage(turn.unit, frozen.enemy, frozen.multiplier)
+      if ((frozen.turns -= 1) <= 0) this.frozen.delete(turn.unit)
+      this.allyCc.delete(turn.unit)
+      if (this.frozen.has(turn.unit)) this.allyCc.set(turn.unit, 'freeze')
+      if (this.timeline.has(turn.unit) && frozen.delayCost < 1) this.timeline.advance(turn.unit, 1 - frozen.delayCost)
+      this.ultimateWindow()
+      this.timeline.bus.emit('turnActionsDone', turn)
+      this.ultimateWindow()
+      return
+    }
+    if (this.allyCc.delete(turn.unit)) {
       this.ultimateWindow()
       this.timeline.bus.emit('turnActionsDone', turn)
       this.ultimateWindow()
@@ -2237,8 +2420,8 @@ export class Battle {
 
   private applies(rule: Rule): boolean {
     if (this.party.get(rule.unit).downed) return false
-    // An Imprisoned ally cannot use its Ultimate until its lost turn has passed (`imprisonAlly`).
-    if (rule.use === 'ultimate' && this.imprisonedAllies.has(rule.unit)) return false
+    // An ally under enemy crowd control cannot use its Ultimate until its lost turn has passed (`allyCc`: AttachSkillTypeDisable Ultra).
+    if (rule.use === 'ultimate' && (this.allyCc.has(rule.unit) || this.happiness?.isPuppet(rule.unit) === true)) return false
     // K36: a rule whose target is downed (or not on the field) does not apply, like an unmet condition.
     if (rule.target !== undefined && !this.onField(rule.target)) return false
     const action = this.member(rule.unit).instance.actions[rule.use]!
@@ -2409,6 +2592,7 @@ export class Battle {
       // The stage mode's rules on this enemy (DMG taken, a Boss's DMG reduction): src/modes. Must not ask the kernel.
       if (this.mode?.injectedBuffs) injectedBuffs.push(...this.mode.injectedBuffs(attacker.key, enemy))
       if (this.enemyMechanics) injectedBuffs.push(...this.enemyMechanics.injectedBuffs(enemy, attacker.kit.element), ...this.enemyMechanics.attackerInjectedBuffs(attacker.key))
+      if (this.happiness) injectedBuffs.push(...this.happiness.injectedBuffs(attacker.key))
       teammates = this.members
         .filter((m) => m !== attacker)
         .map((m) => {

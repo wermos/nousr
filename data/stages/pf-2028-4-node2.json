@@ -1314,8 +1314,8 @@
         {
           "id": "skill04",
           "name": "Hoarfrost of Eternal Isolation",
-          "target": "none",
-          "multiplier": 0,
+          "target": "single",
+          "multiplier": 1.5,
           "energy": 10,
           "tag": "Impair",
           "damage_type": "ice",
@@ -1326,8 +1326,13 @@
             1.5
           ],
           "text": "Deals minor Ice DMG to a single target, with a high chance to Freeze the target.",
-          "kind": "impair",
-          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+          "ally_freeze": {
+            "chance": 1,
+            "effect_hit_rate": 0.28,
+            "turns": 2,
+            "multiplier": 1.5,
+            "delay_cost": 0.5
+          }
         },
         {
           "id": "skill05",
@@ -1375,7 +1380,7 @@
       },
       "rotation": {
         "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W1_CocoliaP1_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill06 | AIFlag=2: Skill06 | AIFlag=3: Skill02 | AIFlag=4: Skill04 | AIFlag=5: Skill05 | AIFlag=6: Skill03. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W1_CocoliaP1_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Hoarfrost of Eternal Isolation decoded 2026-12-13 (job pf-cc): a single-target hit that Freezes the target (base chance 100%) for 2 turns, Ice DMG at each frozen turn. || Config/ConfigAI/Monster_W1_CocoliaP1_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill06 | AIFlag=2: Skill06 | AIFlag=3: Skill02 | AIFlag=4: Skill04 | AIFlag=5: Skill05 | AIFlag=6: Skill03. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W1_CocoliaP1_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W1_CocoliaP1_00_AI.json"
       },
       "summons": [

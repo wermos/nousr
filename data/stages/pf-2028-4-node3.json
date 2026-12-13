@@ -1248,7 +1248,8 @@
           "skill_id": 502201001,
           "params": [],
           "text": "Grants 1 stack of \"Wicked Grin\" to \"Paramount Bliss Inverted: Illwish Archlotus.\"",
-          "kind": "support"
+          "kind": "support",
+          "boss_stack": "wicked-grin"
         }
       ],
       "max_phase": 1,
@@ -1269,7 +1270,7 @@
       ],
       "rotation": {
         "confidence": "decoded",
-        "notes": "AISkillSequence [502201001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
+        "notes": "First Bloom gives the Archlotus a Wicked Grin stack (decoded 2026-12-13, job pf-cc). || AISkillSequence [502201001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
       "mechanics": [],
@@ -1502,8 +1503,8 @@
         {
           "id": "skill03",
           "name": "Siphon Woe",
-          "target": "aoe",
-          "multiplier": 0.2,
+          "target": "none",
+          "multiplier": 0,
           "energy": 10,
           "tag": "AoE ATK",
           "damage_type": "lightning",
@@ -1512,13 +1513,19 @@
             0.2,
             0.005
           ],
-          "text": "Drains the HP of all targets with the \"Happiness\" or \"Happiness Puppet\" effects and converts it into this unit's HP."
+          "text": "Drains the HP of all targets with the \"Happiness\" or \"Happiness Puppet\" effects and converts it into this unit's HP.",
+          "kind": "aoe-atk",
+          "note": "dealt by src/battle/happiness.ts (siphon): afflicted allies only",
+          "siphon": {
+            "max_hp_ratio": 0.2,
+            "heal": 0.005
+          }
         },
         {
           "id": "skill04",
           "name": "Illwish Spray",
-          "target": "none",
-          "multiplier": 0,
+          "target": "aoe",
+          "multiplier": 2,
           "energy": 10,
           "tag": "Impair",
           "damage_type": "lightning",
@@ -1536,8 +1543,29 @@
             2
           ],
           "text": "Deals Lightning DMG to multiple random target characters and applies the \"Happiness\" effect. When \"Happiness\" reaches 6 stack(s) at the end of a turn, the target will be converted into a \"Happiness Puppet\". If \"Happiness\" is reduced to 0 stacks, it will be removed and replaced with the \"Inverted Severance\" effect.",
-          "kind": "impair",
-          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+          "characters_only": true,
+          "ally_happiness": {
+            "stacks": 2,
+            "max": 8,
+            "puppet_at": 6,
+            "turn_gain": 2,
+            "turns": 3,
+            "puppet_turns": 2,
+            "severance_crit_dmg": 0.8,
+            "severance_turns": 2,
+            "puppet": {
+              "outrage": 0.5,
+              "crit": 0.1,
+              "punchline": 2,
+              "crit_punchline": 10,
+              "charm": 3,
+              "charm_crit": 1.5,
+              "atk_ratio": [
+                0.5,
+                2
+              ]
+            }
+          }
         },
         {
           "id": "skill05",
@@ -1568,7 +1596,23 @@
             0.1,
             10
           ],
-          "text": "Deals massive Lightning DMG to all target characters. If this unit is in the \"Wicked Grin\" state, inflicts the \"Happiness Puppet\" state on all targets."
+          "text": "Deals massive Lightning DMG to all target characters. If this unit is in the \"Wicked Grin\" state, inflicts the \"Happiness Puppet\" state on all targets.",
+          "ally_puppet": {
+            "turns": 1,
+            "needs_stack": "wicked-grin",
+            "puppet": {
+              "outrage": 0.5,
+              "crit": 0.1,
+              "punchline": 2,
+              "crit_punchline": 10,
+              "charm": 3,
+              "charm_crit": 1.5,
+              "atk_ratio": [
+                0.5,
+                2
+              ]
+            }
+          }
         }
       ],
       "max_phase": 1,
@@ -1590,9 +1634,9 @@
         }
       ],
       "pattern": [
-        "skill01",
+        "afflicted?skill03:skill01",
         "skill04",
-        "skill01",
+        "afflicted?skill03:skill01",
         "first?skill01!:skill05",
         "skill06"
       ],
@@ -1611,7 +1655,7 @@
       },
       "rotation": {
         "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W5_Ripper_00_AI_FantasticStory.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 (else Skill03 if ByCompareCharacterNumber(TargetType=AllLightTeam Predicate=ByAny(PredicateList=[ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Parasitism_FantasticStory), ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Flesh)]) CompareType=\"Greater\" CompareNumber=0)) | AIFlag=2: Skill04 | AIFlag=3: Skill01 (else Skill03 if ByCompareCharacterNumber(TargetType=AllLightTeam Predicate=ByAny(PredicateList=[ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Parasitism_FantasticStory), ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Flesh)]) CompareType=\"Greater\" CompareNumber=0)) | AIFlag=4: first?skill01!:skill05 | AIFlag=5: Skill06. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W5_Ripper_00_Config_FantasticStory.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Happiness / Happiness Puppet / Inverted Severance decoded 2026-12-13 (job pf-cc): Illwish Spray hits every character and gives Happiness; Euphoric Embrace makes Puppets while it holds Wicked Grin; Siphon Woe while an ally is afflicted. || Config/ConfigAI/Monster_W5_Ripper_00_AI_FantasticStory.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 (else Skill03 if ByCompareCharacterNumber(TargetType=AllLightTeam Predicate=ByAny(PredicateList=[ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Parasitism_FantasticStory), ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Flesh)]) CompareType=\"Greater\" CompareNumber=0)) | AIFlag=2: Skill04 | AIFlag=3: Skill01 (else Skill03 if ByCompareCharacterNumber(TargetType=AllLightTeam Predicate=ByAny(PredicateList=[ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Parasitism_FantasticStory), ByIsContainModifier(TargetType=ParamEntity ModifierName=Monster_W5_Ripper_00_Flesh)]) CompareType=\"Greater\" CompareNumber=0)) | AIFlag=4: first?skill01!:skill05 | AIFlag=5: Skill06. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W5_Ripper_00_Config_FantasticStory.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W5_Ripper_00_AI_FantasticStory.json"
       },
       "summons": [

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import type { ExtraTurns, LockOn, OneMorePerTurn, OwnBreak, SharedState } from '../battle/enemies'
-import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
+import type { EnemySpec, ExtraTurns, LockOn, OneMorePerTurn, OwnBreak, SharedState } from '../battle/enemies'
+import type { PuppetTurnRules, EnemyAttack, EnemyProfile } from '../enemy/profile'
 import { repoPath } from '../paths'
 import type { Element } from '../scenario/types'
 import { type EnemyInteraction, parseInteractions } from './interactions'
@@ -138,6 +138,8 @@ export interface StageEnemy {
   perTurn?: EnemyAttack
   /** A OneMorePerTurn holder's extra actions every turn (`one_more_per_turn`; `EnemySpec.oneMorePerTurn`). */
   oneMorePerTurn?: OneMorePerTurn
+  /** Locks on to an ally under Strong Reverberation (`strong_reverberation_lock`; `EnemySpec.strongReverberationLock`). */
+  strongReverberationLock?: EnemySpec['strongReverberationLock']
   /** Enemy keys a `kind: "summon"` attack brings onto the field, and how many of each per use. */
   summons: string[]
   summonCount: number
@@ -247,13 +249,15 @@ const FALLBACK_PATTERN = ['strike', 'strike', 'sweep']
 /** Attack fields that only inform people (raw skill numbers, text, ids). */
 const INFORMATIONAL_ATTACK_FIELDS = ['id', 'name', 'target', 'multiplier', 'adjacent_multiplier', 'hits', 'energy', 'notes', 'note', 'tag',
   'damage_type', 'skill_id', 'params', 'text', 'kind', 'nousr_fallback', 'targets', 'summon_count', 'main_target_multiplier', 'random_targets',
-  'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source', 'ally_delay', 'ally_imprison']
+  'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source', 'ally_delay', 'ally_imprison',
+  'ally_reverberation', 'dispels_strong_reverberation', 'ally_freeze', 'ally_happiness', 'ally_puppet', 'boss_stack', 'siphon', 'characters_only']
 
 /** Enemy fields read here or only informative; anything else is reported once as not read. */
 const KNOWN_ENEMY_FIELDS = ['id', 'monster_id', 'name', 'rank', 'level', 'hp', 'atk', 'def', 'spd', 'toughness', 'weaknesses', 'res',
   'res_by_element', 'control_res', 'debuff_res', 'effect_res', 'attacks', 'max_phase', 'pattern', 'rotation', 'mechanics', 'passives',
   'notes', 'source', 'summons', 'opening', 'voracity_pattern', 'conditional', 'extra_actions', 'phases', 'interactions', 'extra_turns', 'lock_on',
-  'shield_toughness', 'per_turn', 'one_more_per_turn', 'traits', 'initial_delay_ratio', 'toughness_layers', 'shared_state']
+  'shield_toughness', 'per_turn', 'one_more_per_turn', 'traits', 'initial_delay_ratio', 'toughness_layers', 'shared_state',
+  'strong_reverberation_lock']
 
 /** Element names as the datamine writes some of them. */
 const ELEMENT_ALIASES: Record<string, Element> = { thunder: 'Lightning', phys: 'Physical', physical: 'Physical' }
@@ -496,6 +500,87 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
       problems.push(`${where}.ally_imprison must be { chance (0 to 1), effect_hit_rate (0 or more), delay (0 or more), rolls? (a whole number, 1 or more) }`)
     } else allyImprison = { chance, effectHitRate, delay, rolls }
   }
+  let allyReverberation: EnemyAttack['allyReverberation']
+  if (a.ally_reverberation !== undefined) {
+    const d = isRecord(a.ally_reverberation) ? a.ally_reverberation : {}
+    const chance = num(d.chance)
+    const effectHitRate = num(d.effect_hit_rate)
+    const delay = num(d.delay)
+    const turns = num(d.turns)
+    const p = isRecord(d.pick) ? d.pick : undefined
+    const pick = p === undefined ? undefined : { random: num(p.random), minEligible: num(p.min_eligible), fallback: num(p.fallback) }
+    const whole = (x: number | undefined, min: number): boolean => x !== undefined && Number.isInteger(x) && x >= min
+    if (chance === undefined || chance < 0 || chance > 1 || effectHitRate === undefined || effectHitRate < 0 || delay === undefined || delay < 0 ||
+      !whole(turns, 1) || (d.pick !== undefined && (pick === undefined || !whole(pick.random, 1) || !whole(pick.minEligible, 0) || !whole(pick.fallback, 0))) ||
+      (d.while_war_armor !== undefined && typeof d.while_war_armor !== 'boolean')) {
+      problems.push(`${where}.ally_reverberation must be { chance (0 to 1), effect_hit_rate (0 or more), delay (0 or more), turns (a whole number, 1 or more), pick? { random, min_eligible, fallback }, while_war_armor? }`)
+    } else {
+      allyReverberation = {
+        chance, effectHitRate, delay, turns: turns!,
+        ...(pick !== undefined && { pick: { random: pick.random!, minEligible: pick.minEligible!, fallback: pick.fallback! } }),
+        ...(d.while_war_armor === true && { whileWarArmor: true }),
+      }
+    }
+  }
+  if (a.dispels_strong_reverberation !== undefined && typeof a.dispels_strong_reverberation !== 'boolean') problems.push(`${where}.dispels_strong_reverberation must be true or false`)
+  let allyFreeze: EnemyAttack['allyFreeze']
+  if (a.ally_freeze !== undefined) {
+    const d = isRecord(a.ally_freeze) ? a.ally_freeze : {}
+    const chance = num(d.chance)
+    const effectHitRate = num(d.effect_hit_rate)
+    const turns = num(d.turns)
+    const m = num(d.multiplier)
+    const delayCost = num(d.delay_cost)
+    if (chance === undefined || chance < 0 || chance > 1 || effectHitRate === undefined || effectHitRate < 0 || turns === undefined ||
+      !Number.isInteger(turns) || turns < 1 || m === undefined || m < 0 || delayCost === undefined || delayCost < 0 || delayCost > 1) {
+      problems.push(`${where}.ally_freeze must be { chance (0 to 1), effect_hit_rate (0 or more), turns (a whole number, 1 or more), multiplier (0 or more), delay_cost (0 to 1) }`)
+    } else allyFreeze = { chance, effectHitRate, turns, multiplier: m, delayCost }
+  }
+  // Happiness / Puppet (job pf-cc; src/battle/happiness.ts).
+  const puppetRules = (x: unknown, at: string): PuppetTurnRules | undefined => {
+    const d = isRecord(x) ? x : {}
+    const r = Array.isArray(d.atk_ratio) ? d.atk_ratio.map(num) : []
+    const v = { outrage: num(d.outrage), crit: num(d.crit), punchline: num(d.punchline), critPunchline: num(d.crit_punchline), charm: num(d.charm), charmCrit: num(d.charm_crit) }
+    const share = (y: number | undefined): boolean => y !== undefined && y >= 0 && y <= 1
+    if (!share(v.outrage) || !share(v.crit) || !(v.punchline! >= 0) || !(v.critPunchline! >= 0) || !(v.charm! >= 0) || !(v.charmCrit! >= 0) ||
+      r.length !== 2 || !(r[0]! > 0) || !(r[1]! >= r[0]!)) {
+      problems.push(`${at}.puppet must be { outrage, crit (0 to 1), punchline, crit_punchline, charm, charm_crit (0 or more), atk_ratio [min, max] }`)
+      return undefined
+    }
+    return { outrage: v.outrage!, crit: v.crit!, punchline: v.punchline!, critPunchline: v.critPunchline!, charm: v.charm!, charmCrit: v.charmCrit!, atkRatio: [r[0]!, r[1]!] }
+  }
+  const wholeAtLeast = (x: number | undefined, min: number): boolean => x !== undefined && Number.isInteger(x) && x >= min
+  let allyHappiness: EnemyAttack['allyHappiness']
+  if (a.ally_happiness !== undefined) {
+    const d = isRecord(a.ally_happiness) ? a.ally_happiness : {}
+    const h = { stacks: num(d.stacks), max: num(d.max), puppetAt: num(d.puppet_at), turnGain: num(d.turn_gain), turns: num(d.turns), puppetTurns: num(d.puppet_turns), severanceTurns: num(d.severance_turns) }
+    const crit = num(d.severance_crit_dmg)
+    const puppet = puppetRules(d.puppet, `${where}.ally_happiness`)
+    if (!wholeAtLeast(h.stacks, 1) || !wholeAtLeast(h.max, 1) || !wholeAtLeast(h.puppetAt, 1) || !wholeAtLeast(h.turnGain, 0) || !wholeAtLeast(h.turns, 1) ||
+      !wholeAtLeast(h.puppetTurns, 1) || !wholeAtLeast(h.severanceTurns, 1) || !(crit! >= 0)) {
+      problems.push(`${where}.ally_happiness must be { stacks, max, puppet_at, turn_gain, turns, puppet_turns, severance_turns (whole numbers), severance_crit_dmg, puppet }`)
+    } else if (puppet !== undefined) {
+      allyHappiness = { stacks: h.stacks!, max: h.max!, puppetAt: h.puppetAt!, turnGain: h.turnGain!, turns: h.turns!, puppetTurns: h.puppetTurns!, severanceCritDmg: crit!, severanceTurns: h.severanceTurns!, puppet }
+    }
+  }
+  let allyPuppet: EnemyAttack['allyPuppet']
+  if (a.ally_puppet !== undefined) {
+    const d = isRecord(a.ally_puppet) ? a.ally_puppet : {}
+    const turns = num(d.turns)
+    const puppet = puppetRules(d.puppet, `${where}.ally_puppet`)
+    if (!wholeAtLeast(turns, 1) || (d.needs_stack !== undefined && typeof d.needs_stack !== 'string')) problems.push(`${where}.ally_puppet must be { turns (a whole number, 1 or more), needs_stack?, puppet }`)
+    else if (puppet !== undefined) allyPuppet = { turns: turns!, ...(typeof d.needs_stack === 'string' && { needsStack: d.needs_stack }), puppet }
+  }
+  if (a.boss_stack !== undefined && typeof a.boss_stack !== 'string') problems.push(`${where}.boss_stack must be a name`)
+  let siphon: EnemyAttack['siphon']
+  if (a.siphon !== undefined) {
+    const d = isRecord(a.siphon) ? a.siphon : {}
+    const r = num(d.max_hp_ratio)
+    const heal = num(d.heal)
+    if (!(r! >= 0) || !(heal! >= 0)) problems.push(`${where}.siphon must be { max_hp_ratio, heal } (0 or more)`)
+    else siphon = { maxHpRatio: r!, heal: heal! }
+  }
+  if (a.characters_only !== undefined && typeof a.characters_only !== 'boolean') problems.push(`${where}.characters_only must be true or false`)
   let dot: EnemyAttack['dot']
   if (a.dot !== undefined) {
     const d = isRecord(a.dot) ? a.dot : {}
@@ -522,6 +607,14 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     ...(punchline !== undefined && punchline > 0 && { punchline }),
     ...(allyDelay !== undefined && allyDelay > 0 && { allyDelay }),
     ...(allyImprison !== undefined && { allyImprison }),
+    ...(allyReverberation !== undefined && { allyReverberation }),
+    ...(a.dispels_strong_reverberation === true && { dispelsStrongReverberation: true }),
+    ...(allyFreeze !== undefined && { allyFreeze }),
+    ...(allyHappiness !== undefined && { allyHappiness }),
+    ...(allyPuppet !== undefined && { allyPuppet }),
+    ...(typeof a.boss_stack === 'string' && { bossStack: a.boss_stack }),
+    ...(siphon !== undefined && { siphon }),
+    ...(a.characters_only === true && { charactersOnly: true }),
     ...(sweep !== undefined && { sweep }),
   }
 }
@@ -614,7 +707,7 @@ function parseStageEnemy(
   const resolve = (pid: unknown, where: string): EnemyAttack | undefined => {
     // "first?a:b" / "field<N?a:b" / "holds=S?a:b": a decision of its AI with two branches (`EnemyAttack.branch`); a `!` after a branch:
     // that branch leaves the step in place (the AI sets the same flag again).
-    const br = typeof pid === 'string' && !byId.has(pid) ? /^(first|field<(\d+)|holds=(\w+))\?(\w+)(!?):(\w+)(!?)$/.exec(pid) : null
+    const br = typeof pid === 'string' && !byId.has(pid) ? /^(first|afflicted|field<(\d+)|holds=(\w+))\?(\w+)(!?):(\w+)(!?)$/.exec(pid) : null
     if (br) {
       const then = resolve(br[4], `${where} (then)`)
       const otherwise = resolve(br[6], `${where} (else)`)
@@ -626,7 +719,7 @@ function parseStageEnemy(
       const made: EnemyAttack = {
         id: br[0], target: 'none', multiplier: 0, adjacentMultiplier: 0, hits: 1, energy: 0, kind: 'branch',
         branch: {
-          when: br[1] === 'first' ? 'first-action' : br[3] !== undefined ? 'holds-state' : 'field-below',
+          when: br[1] === 'first' ? 'first-action' : br[1] === 'afflicted' ? 'allies-afflicted' : br[3] !== undefined ? 'holds-state' : 'field-below',
           ...(br[2] !== undefined && { fieldBelow: Number(br[2]) }),
           ...(br[3] !== undefined && { state: br[3] }),
           then, else: otherwise,
@@ -669,6 +762,7 @@ function parseStageEnemy(
   const sharedStates: Record<string, SharedState> = {}
   let perTurn: EnemyAttack | undefined
   let oneMorePerTurn: OneMorePerTurn | undefined
+  let strongReverberationLock: EnemySpec['strongReverberationLock']
   if (Array.isArray(raw.attacks) && raw.attacks.length > 0) {
     attacks = []
     raw.attacks.forEach((a, i) => {
@@ -752,6 +846,15 @@ function parseStageEnemy(
       }
     }
     for (const r of statesRead) if (sharedStates[r.state] === undefined) problems.push(`${r.where}: "holds=${r.state}" names no state in its shared_state`)
+    if (raw.strong_reverberation_lock !== undefined) {
+      const l = isRecord(raw.strong_reverberation_lock) ? raw.strong_reverberation_lock : undefined
+      if (l === undefined || (l.held === undefined && l.else !== undefined)) problems.push(`${at}.strong_reverberation_lock must be { held?: an attack id, else?: an attack id (with held) }`)
+      else {
+        const held = l.held === undefined ? undefined : resolve(l.held, `${at}.strong_reverberation_lock.held`)
+        const otherwise = l.else === undefined ? undefined : resolve(l.else, `${at}.strong_reverberation_lock.else`)
+        strongReverberationLock = { ...(held !== undefined && { held }), ...(otherwise !== undefined && { else: otherwise }) }
+      }
+    }
     if (raw.per_turn !== undefined) perTurn = resolve(raw.per_turn, `${at}.per_turn`)
     if (raw.one_more_per_turn !== undefined) oneMorePerTurn = parseOneMorePerTurn(`${at}.one_more_per_turn`, raw.one_more_per_turn, resolve, problems)
     if (isRecord(raw.conditional)) {
@@ -862,6 +965,7 @@ function parseStageEnemy(
     sharedStates,
     ...(perTurn !== undefined && { perTurn }),
     ...(oneMorePerTurn !== undefined && { oneMorePerTurn }),
+    ...(strongReverberationLock !== undefined && { strongReverberationLock }),
     summons,
     summonCount,
     ...(voracityPattern !== undefined && voracityPattern.length > 0 && { voracityPattern }),

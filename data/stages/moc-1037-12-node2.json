@@ -322,7 +322,14 @@
             1,
             0.4
           ],
-          "text": "Deals Physical DMG to one designated target. When \"War Armor\" stacks are not 0 on this unit, there is a chance to inflict \"Reverberation\" on the target. When this unit has 0 \"War Armor\" stacks, inflict \"Reverberation\" on this unit."
+          "text": "Deals Physical DMG to one designated target. When \"War Armor\" stacks are not 0 on this unit, there is a chance to inflict \"Reverberation\" on the target. When this unit has 0 \"War Armor\" stacks, inflict \"Reverberation\" on this unit.",
+          "ally_reverberation": {
+            "chance": 0.4,
+            "turns": 1,
+            "delay": 0.4,
+            "effect_hit_rate": 0.36,
+            "while_war_armor": true
+          }
         }
       ],
       "max_phase": 1,
@@ -350,10 +357,12 @@
       ],
       "rotation": {
         "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W4_Strongman_00_AI.json: no flag state machine; modelled as its first active skill every turn.",
+        "notes": "Collision of the Third Orbit inflicts Reverberation while War Armor holds; at 0 War Armor it Reverberates itself (not modelled). || Config/ConfigAI/Monster_W4_Strongman_00_AI.json: no flag state machine; modelled as its first active skill every turn.",
         "source": "Config/ConfigAI/Monster_W4_Strongman_00_AI.json"
       },
-      "mechanics": [],
+      "mechanics": [
+        "self-reverberation:at-0-war-armor"
+      ],
       "passives": [
         {
           "skill_id": 401201002,

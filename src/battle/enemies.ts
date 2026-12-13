@@ -203,6 +203,13 @@ export interface EnemySpec {
    * `stops` ends them and the extra actions of later turns, until an attack in `restarts` (from its next turn).
    */
   oneMorePerTurn?: OneMorePerTurn
+  /**
+   * Locks on to an ally under Strong Reverberation (local fork 2026-12-13, job pf-cc; the Spectral Envoy's Soul Warrant,
+   * `MMonster_W2_Valkyrie02_00_RemoveOneMore`): see `Enemies.allyStronglyReverberated`. While locked it holds no OneMorePerTurn;
+   * its next action is `held` on that ally if the ally still holds Strong Reverberation, else `else` (no `held`: its AI never uses
+   * the attack, so the lock lasts until it is Weakness Broken).
+   */
+  strongReverberationLock?: { held?: EnemyAttack, else?: EnemyAttack }
   /** Attack id to the attack used instead when fewer than `fieldBelow` enemies is not true. */
   conditional?: Readonly<Record<string, { else: EnemyAttack, fieldBelow: number }>>
   /** What a `kind: 'summon'` attack brings: each spec `count` times, while the field has room (5). */
@@ -254,6 +261,12 @@ export interface SharedState {
   enteredBy: string
   endsOnBreak: boolean
   assist?: { attack: string, multiplier: number, max: number, energyRatio: number }
+}
+
+/** Where an enemy attack's crowd control on allies goes (`Enemies.setAllyCcSink`). */
+export interface AllyCcSink {
+  hit: (ally: UnitId, enemy: UnitId, attack: EnemyAttack, hits: number) => void
+  done: (enemy: UnitId, attack: EnemyAttack, hits: ReadonlyMap<UnitId, number>) => void
 }
 
 /** A OneMorePerTurn holder's extra actions every turn (`EnemySpec.oneMorePerTurn`). */
@@ -496,6 +509,8 @@ export class Enemies {
     // A Weakness Break ends a lock-on (the Judge's MMonster_W4_Serpent_01_Charge01: OnBeingBreak RemoveSelfModifier).
     timeline.bus.on('weaknessBroken', ({ enemy }) => {
       if (this.lockQueue.has(enemy)) this.endLock(enemy)
+      // A Strong Reverberation lock ends too, and its OneMorePerTurn comes back (RemoveOneMore OnBeingBreak).
+      if (this.ccLocks.delete(enemy)) this.oneMoreStopped.delete(enemy)
       // A shared state that ends on a break (Hemotort Resonance: OnBeingBreak RemoveSelfModifier).
       const held = this.sharedHeld.get(enemy)
       if (held !== undefined) for (const k of [...held]) if (this.specOf(enemy).sharedStates?.[k]?.endsOnBreak === true) held.delete(k)
@@ -534,6 +549,51 @@ export class Enemies {
   private imprisonSink: ((ally: UnitId, enemy: UnitId, imprison: NonNullable<EnemyAttack['allyImprison']>, hits: number) => void) | undefined
   setImprisonSink(sink: (ally: UnitId, enemy: UnitId, imprison: NonNullable<EnemyAttack['allyImprison']>, hits: number) => void): void {
     this.imprisonSink = sink
+  }
+
+  /**
+   * Enemy crowd control on allies other than Imprisonment (local fork 2026-12-13, job pf-cc; DESIGN.md "Ally crowd control"): `hit`
+   * for every ally an attack hits (after its damage), `done` once after all of them with the hits per ally. Set by the battle only in
+   * the Monte Carlo option with `random.allyCc`; unset, nothing happens.
+   */
+  private allyCcSink: AllyCcSink | undefined
+  setAllyCcSink(sink: AllyCcSink): void {
+    this.allyCcSink = sink
+  }
+
+  /** Per enemy with `strongReverberationLock`: the ally it is locked on to (`allyStronglyReverberated`). */
+  private readonly ccLocks = new Map<UnitId, UnitId>()
+  /** The enemy whose own turn is in progress, if any (an enemy does not lock on during its own turn: ByIsTurnActionEntity). */
+  private actingEnemy: UnitId | undefined
+  /** The enemy that just used its lock's attack (`takeAction`), for the turn loop. */
+  private ccLockSpent: UnitId | undefined
+
+  /**
+   * An ally just got Strong Reverberation (MCommon_Shake). Every enemy with `strongReverberationLock` that is not locked yet, not in
+   * its own turn, not Weakness Broken and not Frozen locks on to a random ally holding it (`MMonster_W2_Valkyrie02_00_RemoveOneMore`
+   * OnListenModifierAdd -> TurnInsertAbility Skill04_Insert; the game prefers allies whose ActionDelay is above a value: not modelled).
+   * At the end of such an enemy's own turn the same happens if an ally holds it (OnPhase2). `shaken` lists the allies holding it now;
+   * `pick` draws an index below n.
+   */
+  allyStronglyReverberated(shaken: readonly UnitId[], pick: (n: number) => number): void {
+    for (const enemy of this.field) this.tryCcLock(enemy, shaken, pick)
+  }
+
+  private tryCcLock(enemy: UnitId, shaken: readonly UnitId[], pick: (n: number) => number): void {
+    if (shaken.length === 0 || this.specOf(enemy).strongReverberationLock === undefined || this.ccLocks.has(enemy)) return
+    if (this.actingEnemy === enemy || this.isBroken(enemy) || this.isFrozen(enemy)) return
+    this.ccLocks.set(enemy, shaken[shaken.length === 1 ? 0 : pick(shaken.length)]!)
+  }
+
+  /** The ally `enemy` is locked on to (`strongReverberationLock`), if any. */
+  ccLockOf(enemy: UnitId): UnitId | undefined {
+    return this.ccLocks.get(enemy)
+  }
+
+  /** The battle's view of the allies holding Strong Reverberation and its draw, for the lock at an enemy's turn end. */
+  private ccLockQuery: { shaken: () => UnitId[], pick: (n: number) => number, holds: (ally: UnitId) => boolean } | undefined
+  setCcLockQuery(q: { shaken: () => UnitId[], pick: (n: number) => number, holds: (ally: UnitId) => boolean }): void {
+    this.ccLockQuery = q
   }
 
   /** Asked at each enemy turn's start: true = it leaves the field now (forced) instead of acting (`LeavesOnTurn`). */
@@ -587,6 +647,32 @@ export class Enemies {
       if (damage > 0) this.party.takeDamage(ally, damage, dot.enemy)
       if (!this.party.has(ally) || this.party.get(ally).downed) return
     }
+  }
+
+  /**
+   * Additional DMG from `enemy` to `ally` outside an attack (local fork 2026-12-13, job pf-cc: a Freeze's tick at the frozen turn's
+   * start, AttackType Pursued): `multiplier` x the enemy's ATK, through the ally's DEF, its DMG taken and the enemy's DMG dealt, as an
+   * attack's damage. Not a hit (no `allyHit`). An enemy that has left keeps its numbers (the game snapshots the caster).
+   */
+  allyAdditionalDamage(ally: UnitId, enemy: UnitId, multiplier: number, maxHpRatio = 0): void {
+    if (!this.party.has(ally) || this.party.get(ally).downed || !(multiplier > 0 || maxHpRatio > 0)) return
+    const known = this.known(enemy)
+    const atk = (known ? this.profileOf(enemy) : this.profile).atk
+    const damage = (atk * multiplier + this.party.get(ally).maxHp * maxHpRatio) * this.defMultiplier(ally, known ? enemy : undefined) * this.party.damageTakenMultiplier(ally) * (known ? (this.outgoing?.(enemy) ?? 1) : 1)
+    if (damage > 0) this.party.takeDamage(ally, damage, enemy)
+  }
+
+  /** "afflicted?a:b" branch steps (job pf-cc): whether an ally holds Happiness or is a Puppet (src/battle/happiness.ts). */
+  private afflictedProbe: (() => boolean) | undefined
+  setAfflictedProbe(probe: () => boolean): void {
+    this.afflictedProbe = probe
+  }
+
+  /** Heals `enemy` by `amount`, up to its Max HP (Siphon Woe). */
+  heal(enemy: UnitId, amount: number): void {
+    const hp = this.currentHp.get(enemy)
+    if (hp === undefined || !(amount > 0) || !this.state(enemy).alive || hp <= 0) return
+    this.currentHp.set(enemy, Math.min(this.maxHp(enemy), hp + amount))
   }
 
   private spawnWave(index: number): void {
@@ -1470,6 +1556,7 @@ export class Enemies {
     this.held.delete(id)
     this.skipping.delete(id)
     this.forcedTargets.delete(id)
+    this.ccLocks.delete(id)
     this.barriers.delete(id)
     this.toughnessProtected.delete(id)
     this.timeline.cancelExtraTurns(id)
@@ -1600,7 +1687,8 @@ export class Enemies {
     if (b === undefined) return { attack: this.swapped(enemy, step), advance: true }
     const yes = b.when === 'first-action' ? holdsOneMore
       : b.when === 'holds-state' ? this.holdsState(enemy, b.state ?? '')
-        : this.field.length < (b.fieldBelow ?? MAX_FIELD)
+        : b.when === 'allies-afflicted' ? this.afflictedProbe?.() === true
+          : this.field.length < (b.fieldBelow ?? MAX_FIELD)
     return { attack: yes ? b.then : b.else, advance: b.repeat !== (yes ? 'then' : 'else') }
   }
 
@@ -1691,6 +1779,17 @@ export class Enemies {
       return
     }
     const spec = this.specOf(enemy)
+    this.actingEnemy = enemy
+    try {
+      this.takeTurnActions(enemy, spec)
+    } finally {
+      this.actingEnemy = undefined
+    }
+    // Its turn end (OnPhase2): a lock on an ally holding Strong Reverberation, if none yet (`allyStronglyReverberated`).
+    if (this.ccLockQuery !== undefined && this.has(enemy)) this.tryCcLock(enemy, this.ccLockQuery.shaken(), this.ccLockQuery.pick)
+  }
+
+  private takeTurnActions(enemy: UnitId, spec: EnemySpec): void {
     // Actions owed in this turn after the current one (`extraTurns`, `oneMorePerTurn`, `perTurn`); a cap guards against data that would loop.
     const holder = this.oneMoreOf(enemy)
     let owed = 1 + (holder?.extra ?? 0)
@@ -1711,6 +1810,13 @@ export class Enemies {
       const own = spec.oneMorePerTurn
       if (holder !== undefined && (own?.stops?.includes(attack.id) === true || own?.endsTurn?.includes(attack.id) === true)) owed = 0
       this.applySkillOneMore(enemy, attack.id)
+      // A Strong Reverberation lock's attack: its OneMorePerTurn is back from the next turn (the data's `stops` on Skill04 is the lock's
+      // own removal, which OnPhase2 undoes once no lock is left).
+      if (this.ccLockSpent === enemy) {
+        this.oneMoreStopped.delete(enemy)
+        this.ccLockSpent = undefined
+        owed = 0
+      }
     }
     if (spec.perTurn !== undefined && this.has(enemy)) this.act(enemy, spec.perTurn)
   }
@@ -1739,7 +1845,8 @@ export class Enemies {
     const granted = this.oneMoreGrants.get(enemy)
     if (granted !== undefined) return granted
     const own = this.specOf(enemy).oneMorePerTurn
-    if (own === undefined || this.oneMoreStopped.has(enemy) || this.state(enemy).phase < (own.fromPhase ?? 1)) return undefined
+    // A Strong Reverberation lock removed it (Skill04_Insert_Phase02, and OnPhase2 while the lock lasts).
+    if (own === undefined || this.oneMoreStopped.has(enemy) || this.ccLocks.has(enemy) || this.state(enemy).phase < (own.fromPhase ?? 1)) return undefined
     return own
   }
 
@@ -1759,6 +1866,28 @@ export class Enemies {
    */
   private takeAction(enemy: UnitId, natural = false, holdsOneMore = false): EnemyAttack {
     const spec = this.specOf(enemy)
+    const ccLocked = this.ccLocks.get(enemy)
+    const lockAttack = spec.strongReverberationLock
+    if (ccLocked !== undefined && lockAttack?.held !== undefined) {
+      // Heaven's Fall (UseSkill04, score 0.75 while locked): Skill04 on the locked ally if it still holds Strong Reverberation, else
+      // Skill06; its AI counter does not move, so its pattern step is not used up. Then the lock ends and OneMorePerTurn comes back at
+      // this turn's end (OnPhase2 re-adds it when no ally is left to lock on to).
+      // An ally off the field (not targetable: Phainon's transformation) counts as gone: Skill06 by aggro (job pf-cc, [Design · small]).
+      const standing = this.party.standing().includes(ccLocked)
+      const attack = standing && this.ccLockQuery?.holds(ccLocked) === true ? lockAttack.held : (lockAttack.else ?? lockAttack.held)
+      if (natural && attack.delayRatio !== undefined) this.setGauge(enemy, attack.delayRatio)
+      const before = this.forcedTargets.get(enemy)
+      if (standing) this.forcedTargets.set(enemy, ccLocked)
+      try {
+        this.act(enemy, attack)
+      } finally {
+        if (before === undefined) this.forcedTargets.delete(enemy)
+        else this.forcedTargets.set(enemy, before)
+      }
+      this.ccLocks.delete(enemy)
+      this.ccLockSpent = enemy
+      return attack
+    }
     const locked = this.lockQueue.get(enemy)
     let attack: EnemyAttack
     if (locked !== undefined && locked.length > 0 && !this.lockUsed.has(enemy)) {
@@ -1808,7 +1937,8 @@ export class Enemies {
       }
       return
     }
-    const allies = this.party.standing()
+    // `charactersOnly` (job pf-cc): AllLightTeam.RemoveServant, no memosprites.
+    const allies = attack.charactersOnly === true ? this.party.standing().filter((u) => this.party.get(u).kind === 'character') : this.party.standing()
     if (allies.length === 0) return
     this.timeline.bus.emit('enemyAttack', { enemy, attack: attack.id })
 
@@ -1886,7 +2016,9 @@ export class Enemies {
       if (attack.dot !== undefined && this.party.has(ally) && !this.party.get(ally).downed) this.addDot(ally, enemy, attack.dot, chance)
       if (attack.allyDelay !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.timeline.delay(ally, attack.allyDelay * chance)
       if (attack.allyImprison !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.imprisonSink?.(ally, enemy, attack.allyImprison, hits)
+      if (this.allyCcSink !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.allyCcSink.hit(ally, enemy, attack, hits)
     }
+    if (this.allyCcSink !== undefined) this.allyCcSink.done(enemy, attack, new Map(plan.filter((p) => p.hits > 0).map((p) => [p.ally, p.hits])))
     this.timeline.bus.emit('enemyAttackDone', { enemy, attack: attack.id })
   }
 
@@ -1956,9 +2088,9 @@ export class Enemies {
 
   private shares(enemy: UnitId): Map<UnitId, number> {
     const forced = this.forcedTargets.get(enemy)
-    if (forced !== undefined && this.party.has(forced) && !this.party.get(forced).downed) {
-      return new Map(this.party.standing().map((id) => [id, id === forced ? 1 : 0]))
-    }
+    // A forced target that cannot be targeted now (off the field: Phainon's transformation) leaves the attack to aggro (job pf-cc).
+    const standing = this.party.standing()
+    if (forced !== undefined && standing.includes(forced)) return new Map(standing.map((id) => [id, id === forced ? 1 : 0]))
     return this.party.targetShares()
   }
 

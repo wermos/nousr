@@ -718,6 +718,92 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
     }
   })
 
+  it('reads ally_reverberation, dispels_strong_reverberation and strong_reverberation_lock (job pf-cc) and reports bad ones', () => {
+    const attacks = (rv: unknown, extra: Record<string, unknown> = {}) => [
+      { id: 'saw', target: 'single', multiplier: 6, energy: 15, ally_reverberation: rv }, { id: 'fall', target: 'single', multiplier: 6, energy: 20, dispels_strong_reverberation: true },
+      { id: 'six', target: 'single', multiplier: 4, energy: 10 }, ...(extra.more as unknown[] ?? []),
+    ]
+    const withRv = (rv: unknown, over: Record<string, unknown> = {}) => boss({ attacks: attacks(rv), pattern: ['saw'], opening: [], extra_actions: {}, conditional: {}, ...over })
+    const saw = (rv: unknown) => withRv(rv).profile.attacks.find((a) => a.id === 'saw')!
+    expect(saw({ chance: 0.7, effect_hit_rate: 0.36, delay: 0.7, turns: 2 }).allyReverberation).toEqual({ chance: 0.7, effectHitRate: 0.36, delay: 0.7, turns: 2 })
+    expect(saw({ chance: 0.35, effect_hit_rate: 0.36, delay: 0.7, turns: 2, pick: { random: 2, min_eligible: 3, fallback: 1 } }).allyReverberation)
+      .toEqual({ chance: 0.35, effectHitRate: 0.36, delay: 0.7, turns: 2, pick: { random: 2, minEligible: 3, fallback: 1 } })
+    expect(saw({ chance: 0.4, effect_hit_rate: 0.28, delay: 0.4, turns: 1, while_war_armor: true }).allyReverberation).toMatchObject({ whileWarArmor: true })
+    expect(withRv(undefined).profile.attacks.find((a) => a.id === 'fall')!.dispelsStrongReverberation).toBe(true)
+    expect(saw(undefined)).not.toHaveProperty('allyReverberation')
+    for (const bad of [{ chance: 1.2, effect_hit_rate: 0, delay: 0.7, turns: 2 }, { chance: 0.7, effect_hit_rate: 0, delay: 0.7, turns: 0 },
+      { chance: 0.7, effect_hit_rate: 0, delay: -1, turns: 2 }, { chance: 0.7, effect_hit_rate: 0, delay: 0.7, turns: 1.5 },
+      { chance: 0.7, effect_hit_rate: 0, delay: 0.7, turns: 2, pick: { random: 0, min_eligible: 3, fallback: 1 } },
+      { chance: 0.7, effect_hit_rate: 0, delay: 0.7, turns: 2, while_war_armor: 'yes' }, 'x']) {
+      expect(() => withRv(bad)).toThrow(/ally_reverberation must be/)
+    }
+    const spec = withRv(undefined, { strong_reverberation_lock: { held: 'fall', else: 'six' } })
+    expect(spec.strongReverberationLock?.held?.id).toBe('fall')
+    expect(spec.strongReverberationLock?.else?.id).toBe('six')
+    expect(withRv(undefined, { strong_reverberation_lock: {} }).strongReverberationLock).toEqual({})
+    expect(withRv(undefined)).not.toHaveProperty('strongReverberationLock')
+    expect(() => withRv(undefined, { strong_reverberation_lock: { else: 'six' } })).toThrow(/strong_reverberation_lock must be/)
+    expect(() => withRv(undefined, { strong_reverberation_lock: { held: 'nope' } })).toThrow(/"nope" is not one of its attacks/)
+    expect(() => withRv(undefined, { attacks: [{ id: 'saw', target: 'single', multiplier: 6, energy: 15, dispels_strong_reverberation: 1 }] })).toThrow(/dispels_strong_reverberation must be/)
+    // ally_happiness / ally_puppet / siphon / boss_stack / characters_only (the Archlotus, job pf-cc)
+    const P = { outrage: 0.5, crit: 0.1, punchline: 2, crit_punchline: 10, charm: 3, charm_crit: 1.5, atk_ratio: [0.5, 2] }
+    const H = { stacks: 2, max: 8, puppet_at: 6, turn_gain: 2, turns: 3, puppet_turns: 2, severance_crit_dmg: 0.8, severance_turns: 2, puppet: P }
+    const one = (x: Record<string, unknown>) => withRv(undefined, { attacks: [{ id: 'saw', target: 'aoe', multiplier: 2, energy: 10, ...x }] }).profile.attacks[0]!
+    expect(one({ ally_happiness: H, characters_only: true })).toMatchObject({ charactersOnly: true, allyHappiness: { stacks: 2, max: 8, puppetAt: 6, puppet: { critPunchline: 10, atkRatio: [0.5, 2] } } })
+    expect(one({ ally_puppet: { turns: 1, needs_stack: 'g', puppet: P }, boss_stack: 'g', siphon: { max_hp_ratio: 0.2, heal: 0.005 } }))
+      .toMatchObject({ allyPuppet: { turns: 1, needsStack: 'g' }, bossStack: 'g', siphon: { maxHpRatio: 0.2, heal: 0.005 } })
+    expect(() => one({ ally_happiness: { ...H, turns: 0 } })).toThrow(/ally_happiness must be/)
+    expect(() => one({ ally_happiness: { ...H, puppet: { ...P, outrage: 2 } } })).toThrow(/puppet must be/)
+    expect(() => one({ ally_happiness: { ...H, puppet: { ...P, atk_ratio: [2, 0.5] } } })).toThrow(/puppet must be/)
+    expect(() => one({ ally_puppet: { turns: 1.5, puppet: P } })).toThrow(/ally_puppet must be/)
+    expect(() => one({ siphon: { max_hp_ratio: -1, heal: 0 } })).toThrow(/siphon must be/)
+    expect(() => one({ boss_stack: 3 })).toThrow(/boss_stack must be/)
+    expect(() => one({ characters_only: 'yes' })).toThrow(/characters_only must be/)
+    // ally_freeze (Cocolia's Freeze, job pf-cc)
+    const fzOf = (f: unknown) => withRv(undefined, { attacks: [{ id: 'saw', target: 'single', multiplier: 1.5, energy: 10, ally_freeze: f }] }).profile.attacks[0]!
+    expect(fzOf({ chance: 1, effect_hit_rate: 0.28, turns: 2, multiplier: 1.5, delay_cost: 0.5 }).allyFreeze).toEqual({ chance: 1, effectHitRate: 0.28, turns: 2, multiplier: 1.5, delayCost: 0.5 })
+    for (const bad of [{ chance: 1, effect_hit_rate: 0.28, turns: 0, multiplier: 1.5, delay_cost: 0.5 }, { chance: 1, effect_hit_rate: 0.28, turns: 2, multiplier: -1, delay_cost: 0.5 },
+      { chance: 1, effect_hit_rate: 0.28, turns: 2, multiplier: 1.5, delay_cost: 1.5 }, { chance: 2, effect_hit_rate: 0.28, turns: 2, multiplier: 1.5, delay_cost: 0.5 },
+      { chance: 1, effect_hit_rate: 0.28, turns: 2, multiplier: 1.5 }, { chance: 1, effect_hit_rate: 0.28, turns: 1.5, multiplier: 1.5, delay_cost: 0.5 }, 'x']) {
+      expect(() => fzOf(bad)).toThrow(/ally_freeze must be/)
+    }
+  })
+
+  it('Strong Reverberation (generated, job pf-cc): the MoC n3 Envoy, the PF n1 Envoy\'s lock and the Furiae Warrior', () => {
+    const envoy = loadStage('moc-1036-12-node3').enemies['aurumaton-spectral-envoy-2013020']!
+    const by = (id: string) => envoy.profile.attacks.find((a) => a.id === id)!
+    expect(by('skill02').allyReverberation).toEqual({ chance: 0.7, effectHitRate: 0.36, delay: 0.7, turns: 2 })
+    expect(by('skill03').allyReverberation).toEqual({ chance: 0.35, effectHitRate: 0.36, delay: 0.7, turns: 2, pick: { random: 2, minEligible: 3, fallback: 1 } })
+    expect(by('skill04')).toMatchObject({ multiplier: 6, dispelsStrongReverberation: true })
+    expect(envoy.strongReverberationLock?.held?.id).toBe('skill04')
+    expect(envoy.strongReverberationLock?.else?.id).toBe('skill06')
+    expect(envoy.mechanics).not.toContain('crowd-control:reverberation')
+    const pf = loadStage('pf-2028-4-node1')
+    expect(pf.enemies['aurumaton-spectral-envoy-201302012']!.strongReverberationLock).toEqual({})
+    const warrior = pf.enemies['furiae-warrior-4012010']!
+    expect(warrior.profile.attacks.find((a) => a.id === 'skill01')!.allyReverberation).toEqual({ chance: 0.4, effectHitRate: 0.28, delay: 0.4, turns: 1, whileWarArmor: true })
+    expect(warrior.mechanics).toContain('self-reverberation:at-0-war-armor')
+    // Cocolia's Hoarfrost (PF n2): a single-target 150% hit that Freezes (was a target-none no-op).
+    const cocolia = loadStage('pf-2028-4-node2').enemies['cocolia-100401012']!.profile.attacks.find((a) => a.id === 'skill04')!
+    expect(cocolia).toMatchObject({ target: 'single', multiplier: 1.5, energy: 10, allyFreeze: { chance: 1, effectHitRate: 0.28, turns: 2, multiplier: 1.5, delayCost: 0.5 } })
+    expect(cocolia.kind).toBeUndefined()
+    // The Archlotus (PF n3): Spray on every character with Happiness, Embrace's Puppet with Wicked Grin, Siphon Woe, the afflicted branch.
+    const n3 = loadStage('pf-2028-4-node3')
+    const arch = n3.enemies['paramount-bliss-inverted-illwish-archlotus-5024014']!
+    const of = (id: string) => arch.profile.attacks.find((a) => a.id === id)!
+    const rules = { outrage: 0.5, crit: 0.1, punchline: 2, critPunchline: 10, charm: 3, charmCrit: 1.5, atkRatio: [0.5, 2] }
+    expect(of('skill04')).toMatchObject({ target: 'aoe', multiplier: 2, charactersOnly: true,
+      allyHappiness: { stacks: 2, max: 8, puppetAt: 6, turnGain: 2, turns: 3, puppetTurns: 2, severanceCritDmg: 0.8, severanceTurns: 2, puppet: rules } })
+    expect(of('skill06').allyPuppet).toEqual({ turns: 1, needsStack: 'wicked-grin', puppet: rules })
+    expect(of('skill03')).toMatchObject({ target: 'none', siphon: { maxHpRatio: 0.2, heal: 0.005 } })
+    expect(arch.profile.pattern[0]!.branch).toMatchObject({ when: 'allies-afflicted', then: { id: 'skill03' }, else: { id: 'skill01' } })
+    expect(n3.enemies['illwish-lotus-5022010']!.profile.attacks[0]!.bossStack).toBe('wicked-grin')
+    // The battle's enemy spec carries the lock (run.ts stageBattleSetup).
+    const moc = loadStage('moc-1036-12-node3')
+    const specs = stageBattleSetup({ stage: moc, targeting: 'highest-hp', bigHelp: false }).waves.flat()
+    expect(specs.find((x) => x.name === 'aurumaton-spectral-envoy-2013020')!.strongReverberationLock?.held?.id).toBe('skill04')
+  })
+
   it('reports bad values', () => {
     expect(() => boss({ extra_turns: { lock: 0 } })).toThrow(/extra_turns.lock must be a whole number/)
     expect(() => boss({ extra_turns: { lock: { first: 2 } } })).toThrow(/extra_turns.lock must be a whole number from 1 to 4, or \{ first, other/)
