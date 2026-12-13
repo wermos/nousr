@@ -383,7 +383,8 @@ export function makeTheHerta(options: TheHertaOptions = {}): Kit {
       } finally {
         inFlight = undefined
       }
-      if (enhanced && e >= 2) timeline.advance(me, E2_ADVANCE)
+      // Not when an enemy counter downed her during the Skill (drawn enemy targets; job pf-cc found it).
+      if (enhanced && e >= 2 && timeline.has(me)) timeline.advance(me, E2_ADVANCE)
     }
 
     timeline.bus.on('attackResolved', (attack) => {

@@ -283,6 +283,36 @@ describe('the Envoy\'s Soul Warrant lock and Heaven\'s Fall (strongReverberation
     expect(falls).toBeGreaterThan(0)
   })
 
+  it('a locked ally that leaves the field (untargetable, as Phainon\'s teammates) gets no Heaven\'s Fall: Skill06 by aggro, no crash', () => {
+    let sixes = 0
+    for (let seed = 1; seed <= 12; seed++) {
+      const envoy = enemy('envoy', [quiet('e1')], 100, { strongReverberationLock: { held: fall, else: six } })
+      const s = setup([reverbThenHit(), envoy], { members: [member('a', 100), member('b', 100)], random: { seed, allyCc: true, allyTargets: true }, cycles: 3 })
+      const b = new Battle(s)
+      b.timeline.bus.on('enemyAttackDone', ({ enemy }) => {
+        const locked = b.enemies.ccLockOf('enemy2')
+        if (enemy === 'enemy1' && locked !== undefined) b.party.setTargetable(locked, false)
+      })
+      b.timeline.bus.on('enemyAction', ({ attack }) => { if (attack === 'six') sixes++; expect(attack).not.toBe('fall') })
+      b.timeline.bus.on('allyHit', ({ unit, attack, hits }) => { if (attack === 'six' && hits > 0) expect(b.party.standing()).toContain(unit) })
+      b.run()
+    }
+    expect(sixes).toBeGreaterThan(0)
+  })
+
+  it('a taunt (forced target) on an untargetable ally leaves the attack to aggro: the other ally takes it, drawn or not', () => {
+    for (const random of [undefined, { seed: 3, allyTargets: true }]) {
+      const s = setup([enemy('boss', [atk('hit', { multiplier: 1 }), quiet('q1')])], { members: [member('a', 100), member('b', 100)], cycles: 1, ...(random && { random }) })
+      const b = new Battle(s)
+      b.enemies.setForcedTarget('enemy1', 'a')
+      b.party.setTargetable('a', false)
+      const hit: string[] = []
+      b.timeline.bus.on('allyHit', ({ unit, hits }) => { if (hits > 0) hit.push(unit) })
+      b.run()
+      expect(hit).toEqual(['b'])
+    }
+  })
+
   it('while locked it has no extra action per turn; without a held attack (sequence AI) the lock lasts, a Weakness Break ends it', () => {
     const envoy = enemy('envoy', [quiet('e1')], 100, { strongReverberationLock: {}, oneMorePerTurn: { extra: 1 } })
     const s = setup([reverbThenHit(), envoy], { random: CC })

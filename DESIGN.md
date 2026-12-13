@@ -952,7 +952,10 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
     without a lock locks on to a random ally holding it (the game prefers allies whose ActionDelay is above a value: not modelled);
     while locked it holds no OneMorePerTurn; its next action is Heaven's Fall (Skill04: 4 x 25% of Skill04[0] + Skill04[1] = 600%)
     on that ally, which then loses Strong Reverberation (its turn comes back, the delay stays), or Skill06 if the ally no longer holds
-    it; its pattern step is not used up (the AI counter does not move). A Weakness Break ends the lock.
+    it; its pattern step is not used up (the AI counter does not move). A Weakness Break ends the lock. **[Design · small]** A locked
+    ally that is off the field when the Envoy acts (not targetable: Phainon's teammates during his transformation) counts as gone:
+    Skill06 by aggro (alternatives: Heaven's Fall waits, or hits Khaslana; not in the data we read). A taunt (forced target) on an
+    untargetable ally leaves the attack to aggro (before: every share 0, which stopped a drawn run).
   - Furiae Warrior (PF 2028 n1, 4012010): 40% (Skill01[1]), 1 turn, delay 0.4 (Skill01[3]) while it holds War Armor. At 0 layers it
     Reverberates itself (`MCommon_Unstable_Monster`): not modelled, mechanic warning `self-reverberation:at-0-war-armor`.
   - PF Spectral Envoy (201302012): its sequence AI uses only Skill01, so it inflicts nothing and never uses Heaven's Fall, but its

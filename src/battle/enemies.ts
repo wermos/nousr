@@ -1872,7 +1872,8 @@ export class Enemies {
       // Heaven's Fall (UseSkill04, score 0.75 while locked): Skill04 on the locked ally if it still holds Strong Reverberation, else
       // Skill06; its AI counter does not move, so its pattern step is not used up. Then the lock ends and OneMorePerTurn comes back at
       // this turn's end (OnPhase2 re-adds it when no ally is left to lock on to).
-      const standing = this.party.has(ccLocked) && !this.party.get(ccLocked).downed
+      // An ally off the field (not targetable: Phainon's transformation) counts as gone: Skill06 by aggro (job pf-cc, [Design · small]).
+      const standing = this.party.standing().includes(ccLocked)
       const attack = standing && this.ccLockQuery?.holds(ccLocked) === true ? lockAttack.held : (lockAttack.else ?? lockAttack.held)
       if (natural && attack.delayRatio !== undefined) this.setGauge(enemy, attack.delayRatio)
       const before = this.forcedTargets.get(enemy)
@@ -2087,9 +2088,9 @@ export class Enemies {
 
   private shares(enemy: UnitId): Map<UnitId, number> {
     const forced = this.forcedTargets.get(enemy)
-    if (forced !== undefined && this.party.has(forced) && !this.party.get(forced).downed) {
-      return new Map(this.party.standing().map((id) => [id, id === forced ? 1 : 0]))
-    }
+    // A forced target that cannot be targeted now (off the field: Phainon's transformation) leaves the attack to aggro (job pf-cc).
+    const standing = this.party.standing()
+    if (forced !== undefined && standing.includes(forced)) return new Map(standing.map((id) => [id, id === forced ? 1 : 0]))
     return this.party.targetShares()
   }
 
