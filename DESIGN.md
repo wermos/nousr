@@ -648,6 +648,12 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   is used or the one set off is defeated (that same defeat may set off another). The Axe's Fire of Vengeance stays its `distribute`
   fallback (aoe 3.5 each, 4 allies). Tests: `src/battle/revengeAction.test.ts`; IN-GAME CHECKs BF1-BF3: docs/in-game-checks.md
   "PF 2028 Node 2 survival".
+- **Ally delay decoded (local fork 2026-12-13, framework job pf-dmg; the Everwinter Shadewalker's Frost Crush).**
+  `tools/gamedata/stages/ally-delay.mjs` (like punchline.mjs, for any monster): a skill's own ability with one unconditional
+  `ModifyActionDelay` on `AbilityTargetEntity`, positive `AddNormalizedValue` (fixed or one of its skill parameters), writes the
+  attack's `ally_delay` (with `ally_delay_source`); a hand value (rotations.mjs: Hoolay's Barrenness of Earth Gouged) is kept. In the
+  current stages only Frost Crush gets one (Skill01[1] = 0.5: each ally it hits is delayed 50%, at the chance it was hit). A
+  self-check lists every attack with `ally_delay`, so a new one shows up at `--check`.
 - **Passives the generator decodes nothing for are reported (local fork 2026-12-13).** `build-stages.mjs` `undecodedPassives`: a
   named passive with game text whose skill key nothing else in its enemy entry names (`<key>[`, `_<key>`, `<key>:`, `<key> `) gets
   the mechanic tag `passive-not-decoded:<name> (<key>)`; the loader turns it into a "mechanics not modelled" warning for the enemies

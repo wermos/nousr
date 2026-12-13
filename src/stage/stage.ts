@@ -247,7 +247,7 @@ const FALLBACK_PATTERN = ['strike', 'strike', 'sweep']
 /** Attack fields that only inform people (raw skill numbers, text, ids). */
 const INFORMATIONAL_ATTACK_FIELDS = ['id', 'name', 'target', 'multiplier', 'adjacent_multiplier', 'hits', 'energy', 'notes', 'note', 'tag',
   'damage_type', 'skill_id', 'params', 'text', 'kind', 'nousr_fallback', 'targets', 'summon_count', 'main_target_multiplier', 'random_targets',
-  'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source', 'ally_delay', 'ally_imprison']
+  'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source', 'ally_delay', 'ally_delay_source', 'ally_imprison']
 
 /** Enemy fields read here or only informative; anything else is reported once as not read. */
 const KNOWN_ENEMY_FIELDS = ['id', 'monster_id', 'name', 'rank', 'level', 'hp', 'atk', 'def', 'spd', 'toughness', 'weaknesses', 'res',

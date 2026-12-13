@@ -32,6 +32,7 @@ import { decodeDispelReduce } from './dispel-reduce.mjs'
 import { decodeSuperArmor } from './super-armor.mjs'
 import { decodeRevengeAction } from './revenge-action.mjs'
 import { decodePunchline } from './punchline.mjs'
+import { decodeAllyDelay } from './ally-delay.mjs'
 import { decodeDeathRattle } from './death-rattle.mjs'
 import { battleEventAbilities, killEnergy } from './kill-energy.mjs'
 import { ROTATIONS } from './rotations.mjs'
@@ -291,7 +292,13 @@ function profile(monsterId, scale, ctx) {
     const g = punchline[a.id]
     if (g !== undefined) Object.assign(a, { punchline: g.punchline, punchline_source: g.source })
   }
-  const ids = new Set(attacks.map((a) => a.id))
+  // Skills that delay the allies they hit (ally-delay.mjs, decoded for any monster; a hand `ally_delay` in rotations.mjs is kept).
+  const allyDelay = decodeAllyDelay(e.template.JsonConfig, skills)
+  for (const a of attacks) {
+    const g = allyDelay[a.id]
+    if (g !== undefined && a.ally_delay === undefined && a.target !== 'none') Object.assign(a, { ally_delay: g.ally_delay, ally_delay_source: g.source })
+  }
+  const ids =new Set(attacks.map((a) => a.id))
   // An id "a+b+c" is one turn of several actions (a OneMore chain, EnemyAttack.chain): kept when every part is an attack.
   const known = (k) => stepSkills(k).every((x) => ids.has(x))
   const pattern = (rot.pattern ?? []).filter(known)
@@ -881,6 +888,12 @@ function checks(files) {
     ['Reading Material "Book-Smart": DMG dealt +50%, DMG taken -50%, dispelled by Elation DMG or at 20 Punchline', (() => { const t = kind(pf1(5012030), 'dmg-taken-reduction'); return t?.reduction === 0.5 && t?.dmg_dealt === 0.5 && t?.attack_types === 'all' && t?.dispel?.elation_dmg === true && t?.dispel?.punchline === 20 })()],
     ['Heartbreaker "Safeguard": DMG taken down while unbroken, delayed when broken, DMG taken up while broken', (() => { const t = kind(pf2(3012020), 'super-armor'); return t?.dmg_reduction === 0.6 && t?.break_delay === 0.75 && t?.broken_dmg_taken === 0.5 })()],
     ['Corroded Axe "Bitter Fracture": another enemy defeated, it acts at once with Fire of Vengeance (one Axe at a time)', (() => { const t = kind(pf2(4032030), 'revenge-action'); return t?.attack === 'skill02' && pf2(4032030)?.attacks?.some((a) => a.id === 'skill02' && a.name === 'Fire of Vengeance') })()],
+    ['Everwinter Shadewalker "Frost Crush": "delays their action" by 50% (Skill01[1])', pf2(1022010)?.attacks?.find((a) => a.id === 'skill01')?.ally_delay === 0.5],
+    // Every attack with ally_delay in the stage files is one of these (a guarded / caster / teammate delay read as one would add more).
+    ['ally_delay only on Frost Crush (decoded) and Hoolay\'s Barrenness of Earth Gouged (hand, 20%)', (() => {
+      const got = files.flatMap((f) => Object.values(f.enemies ?? {}).flatMap((x) => (x.attacks ?? []).filter((a) => a.ally_delay !== undefined).map((a) => `${x.name}/${a.id}=${a.ally_delay}`)))
+      return [...new Set(got)].sort().join() === ['Borisin Warhead: Hoolay/skill04=0.2', 'Everwinter Shadewalker/skill01=0.5'].join()
+    })()],
   ]
   for (const [what, ok] of pfDmg) {
     if (!ok) bad++

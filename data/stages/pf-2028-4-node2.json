@@ -1066,7 +1066,9 @@
             3,
             0.5
           ],
-          "text": "Deals Ice DMG to a single target and delays their action."
+          "text": "Deals Ice DMG to a single target and delays their action.",
+          "ally_delay": 0.5,
+          "ally_delay_source": "Config/ConfigAbility/Monster/Monster_W1_Soldier01_02_Ability.json: Monster_W1_Soldier01_02_Skill01_Phase02 ModifyActionDelay AbilityTargetEntity AddNormalizedValue Skill01[1]"
         }
       ],
       "max_phase": 1,
