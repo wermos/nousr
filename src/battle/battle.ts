@@ -627,6 +627,8 @@ export class Battle {
       : new Enemies(this.timeline, this.party, setup.profile, setup.enemyCount, { waves: setup.stage.waves, targeting: setup.stage.targeting })
     if (this.random !== undefined && setup.random?.allyTargets === true) this.enemies.drawAllyTargets(this.random)
     if (this.random !== undefined && setup.random?.allyCc === true) this.enemies.setImprisonSink((ally, _enemy, imprison, hits) => this.imprisonAlly(ally, imprison, hits))
+    // Enemy debuffs on allies (`EnemyAttack.allyDebuff`) read the ally's Effect RES (a memosprite: 0, as for Imprisonment).
+    this.enemies.setAllyEffectRes((ally) => (this.members.some((m) => m.key === ally) ? this.combatStats(ally).RES : 0))
     this.timeline.bus.on('unitDowned', ({ unit }) => this.imprisonedAllies.delete(unit))
     // `<member>.ultimates_this_wave` (policy quantity): counted per actor, restarted at each new wave.
     this.timeline.bus.on('actionUsed', (e) => {

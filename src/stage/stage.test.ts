@@ -430,6 +430,16 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(s.enemies.boss!.profile.attacks[0]).toMatchObject({ id: 'saw', target: 'aoe', allyDelay: 0.2 })
   })
 
+  it('ally_debuff on an attack (local fork 2026-12-13); bad values are problems', () => {
+    const withDebuff = (d: unknown) => parseStage(file({}, { boss: { attacks: [{ id: 'saw', target: 'aoe', multiplier: 0.5, energy: 0, ally_debuff: d, ally_debuff_source: 'x' }], pattern: ['saw'], opening: [], extra_actions: {}, conditional: {} } }))
+    const s = withDebuff({ stat: 'def', value: 0.3, turns: 2, chance: 0.8, effect_hit_rate: 0.28, modifier: 'MCommon_DefenceRatioDown' })
+    expect(s.enemies.boss!.profile.attacks[0]!.allyDebuff).toEqual({ stat: 'def', value: 0.3, turns: 2, chance: 0.8, effectHitRate: 0.28, modifier: 'MCommon_DefenceRatioDown' })
+    for (const bad of [{ stat: 'atk', value: 0.3, turns: 2, chance: 1, effect_hit_rate: 0, modifier: 'm' }, { stat: 'def', value: 1.5, turns: 2, chance: 1, effect_hit_rate: 0, modifier: 'm' },
+      { stat: 'dmg-taken', value: 0.3, turns: 0, chance: 1, effect_hit_rate: 0, modifier: 'm' }, { stat: 'def', value: 0.3, turns: 2, chance: 2, effect_hit_rate: 0, modifier: 'm' }]) {
+      expect(() => withDebuff(bad)).toThrow(/ally_debuff/)
+    }
+  })
+
   it('one_more_per_turn: extra, from_phase and the attack lists; bad values are errors', () => {
     const s = parseStage(file({}, { boss: { one_more_per_turn: { extra: 1, from_phase: 2, ends_turn: ['saw'], stops: ['lock'], restarts: ['clamp'], source: 'x' } } }))
     expect(s.enemies.boss!.oneMorePerTurn).toEqual({ extra: 1, fromPhase: 2, endsTurn: ['saw'], stops: ['lock'], restarts: ['clamp'] })

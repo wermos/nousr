@@ -56,6 +56,13 @@ export interface EnemyAttack {
    */
   allyImprison?: { chance: number, effectHitRate: number, delay: number, rolls: number }
   /**
+   * Stages only (local fork 2026-12-13, framework job pf-dmg): each ally it hits gets this debuff (the game's MCommon_DefenceRatioDown:
+   * `stat` 'def', DEF -`value`; MCommon_AllDamageTypeTakenRatio: 'dmg-taken', DMG taken +`value`) for `turns` of its own turns, at the
+   * chance it was hit x min(1, `chance` x (1 + `effectHitRate`) x (1 - the ally's Effect RES)), in expected value (the value x that
+   * chance); one per `modifier` and enemy (another hit from the same enemy replaces it). DESIGN.md "Enemy debuffs on allies".
+   */
+  allyDebuff?: { stat: 'def' | 'dmg-taken', value: number, turns: number, chance: number, effectHitRate: number, modifier: string }
+  /**
    * Stages only (2026-12-06): the team gains this much Punchline when the enemy uses it ("grants the target team Punchline", the
    * game's Punchline-gain task in the skill's ability, decoded by tools/gamedata/stages/punchline.mjs).
    */

@@ -654,6 +654,16 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   attack's `ally_delay` (with `ally_delay_source`); a hand value (rotations.mjs: Hoolay's Barrenness of Earth Gouged) is kept. In the
   current stages only Frost Crush gets one (Skill01[1] = 0.5: each ally it hits is delayed 50%, at the chance it was hit). A
   self-check lists every attack with `ally_delay`, so a new one shows up at `--check`.
+- **Enemy debuffs on allies (local fork 2026-12-13, framework job pf-dmg, audit item 8).** `EnemyAttack.allyDebuff` (data
+  `ally_debuff`, decoded for any monster by tools/gamedata/stages/ally-debuff.mjs: an unguarded AddModifier of MCommon_DefenceRatioDown
+  or MCommon_AllDamageTypeTakenRatio on the attack's targets, Chance / LifeTime / MDF_PropertyValue from the skill's parameters, the
+  monster's effect hit rate; a PredicateTaskList whose two branches add the same modifier counts as unguarded): each ally the attack
+  hits holds it with chance (hit chance) x min(1, chance x (1 + Effect Hit Rate) x (1 - its Effect RES)), in expected value (value x
+  that chance; again from the same enemy: 1 - (1 - before)(1 - p)), one modifier per game modifier and enemy (summed across enemies),
+  `turns` of its own turns counted at their ends, applied after the hit's DMG. DEF down: `Party.setDefReduction` / `effectiveDef`
+  (enemy hits and DoTs); DMG taken up: a negative `Party.setDamageReduction`. The expected value also in the Monte Carlo (not drawn).
+  On the current stages: the Illumination Dragonfish (DEF -30%, 80%) and the Slacker (DMG taken +30%, 100%) on PF 2028 n1, the
+  God-Devourer Offspring (DEF -20%) on MoC 1037 n2. Tests: `src/battle/allyDebuff.test.ts`; IN-GAME CHECK ED1.
 - **Passives the generator decodes nothing for are reported (local fork 2026-12-13).** `build-stages.mjs` `undecodedPassives`: a
   named passive with game text whose skill key nothing else in its enemy entry names (`<key>[`, `_<key>`, `<key>:`, `<key> `) gets
   the mechanic tag `passive-not-decoded:<name> (<key>)`; the loader turns it into a "mechanics not modelled" warning for the enemies

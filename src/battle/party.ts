@@ -169,6 +169,7 @@ interface State {
   shieldSources: Map<string, UnitId>
   aggroModifiers: Map<string, number>
   damageReductions: Map<string, number>
+  defReductions: Map<string, number>
 }
 
 export class Party {
@@ -212,6 +213,7 @@ export class Party {
       shieldSources: new Map(),
       aggroModifiers: new Map(),
       damageReductions: new Map(),
+      defReductions: new Map(),
     })
   }
 
@@ -350,7 +352,21 @@ export class Party {
     setOrDelete(this.state(id).damageReductions, key, fraction)
   }
 
-  /** The product of (1 - reduction) over every damage reduction on the unit. */
+  /**
+   * A DEF reduction on the unit (an enemy's debuff, EnemyAttack.allyDebuff; local fork 2026-12-13): raction 0.3 is DEF -30%. Pass
+   * undefined to clear. Read by effectiveDef (enemy hits and DoTs), not by Combatant.def.
+   */
+  setDefReduction(id: UnitId, key: string, fraction: number | undefined): void {
+    setOrDelete(this.state(id).defReductions, key, fraction)
+  }
+
+  /** Its DEF against enemy damage: def x (1 - the DEF reductions on it, summed), not below 0. */
+  effectiveDef(id: UnitId): number {
+    const m = this.state(id)
+    return m.def * Math.max(0, 1 - sum(m.defReductions.values()))
+  }
+
+  /** The product of (1 - reduction) over every damage reduction on the unit (a negative one, DMG taken up, raises it). */
   damageTakenMultiplier(id: UnitId): number {
     let product = 1
     for (const r of this.state(id).damageReductions.values()) product *= 1 - r

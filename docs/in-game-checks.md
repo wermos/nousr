@@ -479,6 +479,10 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
 - **Guide, ThirstBlood:** 80% ATK x (1 + HP%) at the start of each of the ally's turns, not removable, not stacking.
 - **Guide, an extra action every turn:** To Stay the Fallen (Skill01) and To Mourn the Departing / To Bury the Slumbered in one turn
   (seen 0:35-0:37).
+- **Enemy debuffs on allies (ED1; local fork 2026-12-13, job pf-dmg):** the Dragonfish's Nightly Luminosity (DEF -30%, base chance 80%,
+  2 turns) and the Slacker's Go On, Delay More! (DMG taken +30%, 100%, 2 turns) land after the hit's DMG, last 2 of the ally's own
+  turns counted at their ends, and one per enemy (two Dragonfish: DEF -60%). Check: the debuff icon and its turn count on an ally hit
+  by Nightly Luminosity, over its next two turns; with two Dragonfish, both icons (or the DMG of the next hit).
 - **Guide, Corrosive Retaliation:** while it charges, each attack that hits an Arm costs the attacker 600 (mitigated).
 - **Guide, heals in Fragrance of Death (framework as-n2-gap.md):** each attack on the Guide or an Arm in the state heals every ally 30%
   of its Max HP x the share of the counter it took (30% for the whole counter); an Arm broken in the state heals every ally 30% of its Max

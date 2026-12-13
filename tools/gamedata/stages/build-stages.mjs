@@ -33,6 +33,7 @@ import { decodeSuperArmor } from './super-armor.mjs'
 import { decodeRevengeAction } from './revenge-action.mjs'
 import { decodePunchline } from './punchline.mjs'
 import { decodeAllyDelay } from './ally-delay.mjs'
+import { decodeAllyDebuff } from './ally-debuff.mjs'
 import { decodeDeathRattle } from './death-rattle.mjs'
 import { battleEventAbilities, killEnergy } from './kill-energy.mjs'
 import { ROTATIONS } from './rotations.mjs'
@@ -297,6 +298,15 @@ function profile(monsterId, scale, ctx) {
   for (const a of attacks) {
     const g = allyDelay[a.id]
     if (g !== undefined && a.ally_delay === undefined && a.target !== 'none') Object.assign(a, { ally_delay: g.ally_delay, ally_delay_source: g.source })
+  }
+  // Skills that debuff the allies they hit (ally-debuff.mjs: DEF down, DMG taken up; decoded for any monster).
+  const allyDebuff = decodeAllyDebuff(e.template.JsonConfig, skills)
+  for (const a of attacks) {
+    const g = allyDebuff[a.id]
+    // The monster's effect hit rate (HardLevelGroup StatusProbability), as for death blasts' DEF reduction and Imprisonment.
+    if (g !== undefined && a.ally_debuff === undefined && a.target !== 'none') {
+      Object.assign(a, { ally_debuff: { ...g.ally_debuff, effect_hit_rate: e.effectHitLevel ?? 0 }, ally_debuff_source: `${g.source}; effect hit rate = HardLevelGroup StatusProbability` })
+    }
   }
   const ids =new Set(attacks.map((a) => a.id))
   // An id "a+b+c" is one turn of several actions (a OneMore chain, EnemyAttack.chain): kept when every part is an attack.
@@ -893,6 +903,18 @@ function checks(files) {
     ['ally_delay only on Frost Crush (decoded) and Hoolay\'s Barrenness of Earth Gouged (hand, 20%)', (() => {
       const got = files.flatMap((f) => Object.values(f.enemies ?? {}).flatMap((x) => (x.attacks ?? []).filter((a) => a.ally_delay !== undefined).map((a) => `${x.name}/${a.id}=${a.ally_delay}`)))
       return [...new Set(got)].sort().join() === ['Borisin Warhead: Hoolay/skill04=0.2', 'Everwinter Shadewalker/skill01=0.5'].join()
+    })()],
+    ['Illumination Dragonfish "Nightly Luminosity": "a high chance to reduce their DEF" = 80% base chance, DEF -30%, 2 turns (Skill01[1..3])',
+      JSON.stringify(pf1(2012010)?.attacks?.find((a) => a.id === 'skill01')?.ally_debuff) === '{"stat":"def","value":0.3,"turns":2,"chance":0.8,"modifier":"MCommon_DefenceRatioDown","effect_hit_rate":0.28}' &&
+      /reduce their DEF/.test(pf1(2012010)?.attacks?.find((a) => a.id === 'skill01')?.text ?? '')],
+    ['Assistant Graffiti: Slacker "Go On, Delay More!": "increase the DMG taken by the attacked target" = 100%, +30%, 2 turns (Skill01[1..3])',
+      JSON.stringify(pf1(5012040)?.attacks?.find((a) => a.id === 'skill01')?.ally_debuff) === '{"stat":"dmg-taken","value":0.3,"turns":2,"chance":1,"modifier":"MCommon_AllDamageTypeTakenRatio","effect_hit_rate":0.28}' &&
+      /DMG taken/.test(pf1(5012040)?.attacks?.find((a) => a.id === 'skill01')?.text ?? '')],
+    // Every attack with ally_debuff in the stage files (a new one shows up here).
+    ['ally_debuff on every stage: listed', (() => {
+      const got = files.flatMap((f) => Object.values(f.enemies ?? {}).flatMap((x) => (x.attacks ?? []).filter((a) => a.ally_debuff !== undefined).map((a) => `${x.name}/${a.id}=${a.ally_debuff.stat} ${a.ally_debuff.value}`)))
+      console.log(`  ally_debuff: ${[...new Set(got)].sort().join('; ')}`)
+      return got.length > 0
     })()],
   ]
   for (const [what, ok] of pfDmg) {
