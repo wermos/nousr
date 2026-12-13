@@ -106,6 +106,41 @@ describe('killer-buff', () => {
     expect(mechanics(b).killerBuffs).toEqual([])
   })
 
+  it('the SPD reaches the kernel too (SPD_PERCENT with the DMG, while the buff lasts), so the kernel and the timeline agree', () => {
+    // [AV, the request's SPD_PERCENT] per kernel request (an identical request is cached, so not every turn asks).
+    const seen: [number, number][] = []
+    let b: Battle | undefined
+    b = battle([holder(), bystander], {
+      cycles: 4,
+      kernel: {
+        actionDamage: (request: DamageRequest) => {
+          seen.push([b!.timeline.now, (request.injectedBuffs ?? []).filter((x) => x.stat === 'SPD_PERCENT').reduce((s, x) => s + x.value, 0)])
+          return kernel.actionDamage(request)
+        },
+      },
+    })
+    b.timeline.bus.on('damageDealt', (d) => { if (d.at > 170 && d.at < 260) expect(b!.timeline.spd('a')).toBeCloseTo(130, 9) })
+    b.run()
+    // The kill's own hit (AV 100): none; the buffed turns (176.9, 253.8): +30% (= the timeline's 130 / 100); after it ends: none.
+    const at = (lo: number, hi: number) => seen.filter(([t]) => t > lo && t < hi).map(([, v]) => v)
+    expect(at(99, 101)).toEqual([0])
+    expect(at(170, 260).length).toBeGreaterThan(0)
+    expect(at(170, 260).every((v) => v === 0.3)).toBe(true)
+    expect(at(300, 400).length).toBeGreaterThan(0)
+    expect(at(300, 400).every((v) => v === 0)).toBe(true)
+  })
+
+  it('only DMG (spd_pct 0): the turns keep SPD 100, and no SPD reaches the kernel', () => {
+    const seen: string[] = []
+    const b0 = battle([holder('P', { spdPct: 0 }), bystander], {
+      cycles: 4,
+      kernel: { actionDamage: (request: DamageRequest) => { seen.push(...(request.injectedBuffs ?? []).map((x) => x.stat)); return kernel.actionDamage(request) } },
+    })
+    b0.run()
+    expect(seen).not.toContain('SPD_PERCENT')
+    expect(seen).toContain('DMG_PERCENT')
+  })
+
   it('only DMG (spd_pct 0): the turns keep SPD 100', () => {
     const b = battle([holder('P', { spdPct: 0 }), bystander], { cycles: 4 })
     expect(play(b).slice(0, 4)).toEqual([[100, 1000], [200, 1300], [300, 1300], [400, 1000]])

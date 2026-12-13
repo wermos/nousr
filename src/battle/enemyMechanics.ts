@@ -387,8 +387,7 @@ export class EnemyMechanics {
       : []
     // Killer buffs of death passives (`DeathPunchline`), each kill its own.
     for (const m of this.battle.timeline.modifiers.on(attacker)) {
-      const b = this.timedBuffs.get(m.id)
-      if (b !== undefined) soul.push({ stat: b.stat, value: b.value, target: 'self', label: b.label })
+      for (const b of this.timedBuffs.get(m.id) ?? []) soul.push({ stat: b.stat, value: b.value, target: 'self', label: b.label })
     }
     if (this.negative === undefined || !enemies.has(this.negative.enemy) || !party.has(attacker) || !(party.get(attacker).hp < 0)) return soul
     const out: InjectedBuff[] = [...soul, { stat: 'FINAL_DMG_MULTIPLY', value: -this.negative.def.dmgDown, target: 'self', label: 'Negative HP (Death Rattle): DMG dealt' }]
@@ -478,7 +477,7 @@ export class EnemyMechanics {
     out.push(...this.traitBuffs(enemy))
     // Death blasts' DEF reduction (`DeathBlast.defDown`), one per blasting enemy, at most 100% in all.
     let defDown = 0
-    for (const m of this.battle.timeline.modifiers.on(enemy)) defDown += this.timedBuffs.get(m.id)?.value ?? 0
+    for (const m of this.battle.timeline.modifiers.on(enemy)) for (const b of this.timedBuffs.get(m.id) ?? []) if (b.stat === 'DEF_PEN') defDown += b.value
     if (defDown > 0) out.push({ stat: 'DEF_PEN', value: Math.min(1, defDown), target: 'team', label: 'Death blast DEF reduction' })
     return out
   }
@@ -1744,8 +1743,11 @@ export class EnemyMechanics {
 
   /** Per enemy with a `death-punchline`: the DMG the action in progress (its serial; a blast: its own key) dealt to it so far. */
   private readonly actionDamage = new Map<UnitId, { serial: number | string, total: number }>()
-  /** Timed buffs and debuffs these mechanics keep as modifiers (killer buffs, death-blast DEF reduction): modifier id -> value. */
-  private readonly timedBuffs = new Map<string, { stat: 'ELATION' | 'DEF_PEN' | 'DMG_PERCENT', value: number, label: string }>()
+  /**
+   * Timed buffs and debuffs these mechanics keep as modifiers (killer buffs, death-blast DEF reduction): modifier id -> the kernel
+   * stats it carries (a killer buff: its DMG and its SPD, so the kernel's SPD agrees with the timeline's).
+   */
+  private readonly timedBuffs = new Map<string, { stat: 'ELATION' | 'DEF_PEN' | 'DMG_PERCENT' | 'SPD_PERCENT', value: number, label: string }[]>()
   private deathSerial = 0
   /** Every `killer-buff` given: by which enemy, to whom, when (for reports and tests). */
   readonly killerBuffs: { enemy: UnitId, killer: UnitId, at: number }[] = []
@@ -1779,7 +1781,7 @@ export class EnemyMechanics {
       if (!(chance > 0)) continue
       // One per blasting enemy (ReplaceByCaster); expected value: the reduction x the chance it landed.
       const id = `death-blast.def-down:${enemy}:${other}`
-      this.timedBuffs.set(id, { stat: 'DEF_PEN', value: d.value * chance, label: 'Death blast DEF reduction' })
+      this.timedBuffs.set(id, [{ stat: 'DEF_PEN', value: d.value * chance, label: 'Death blast DEF reduction' }])
       timeline.modifiers.apply({ id, target: other, source: enemy, debuff: true, duration: { turns: d.turns, tick: 'turnEnd' } })
     }
   }
@@ -1793,7 +1795,12 @@ export class EnemyMechanics {
     if (!party.has(killer) || party.get(killer).downed) return
     const name = enemies.specOf(enemy).name
     const id = `killer-buff:${def.modifier ?? name}:${killer}`
-    if (def.dmg > 0) this.timedBuffs.set(id, { stat: 'DMG_PERCENT', value: def.dmg, label: `${name} killer buff (DMG dealt)` })
+    // The SPD goes to the kernel too (SPD_PERCENT, on the same modifier): the timeline's modifier alone left the kernel's SPD behind,
+    // and a kit that reads its SPD from the kernel (Hyacine's Tempestuous Halt at 200) saw two SPDs (local fork 2026-12-13).
+    const buffs: { stat: 'DMG_PERCENT' | 'SPD_PERCENT', value: number, label: string }[] = []
+    if (def.dmg > 0) buffs.push({ stat: 'DMG_PERCENT', value: def.dmg, label: `${name} killer buff (DMG dealt)` })
+    if (def.spdPct !== 0) buffs.push({ stat: 'SPD_PERCENT', value: def.spdPct, label: `${name} killer buff (SPD)` })
+    if (buffs.length > 0) this.timedBuffs.set(id, buffs)
     timeline.modifiers.apply({ id, target: killer, source: enemy, ...(def.spdPct !== 0 && { spdPct: def.spdPct }), duration: { turns: def.turns, tick: 'turnEnd' } })
     this.killerBuffs.push({ enemy, killer, at: timeline.now })
   }
@@ -1814,7 +1821,7 @@ export class EnemyMechanics {
     const n = ++this.deathSerial
     for (const unit of to) {
       const id = `death-punchline:${enemy}:${n}:${unit}`
-      this.timedBuffs.set(id, { stat: tier.buff.stat, value: tier.buff.value / to.length, label: `${enemies.specOf(enemy).name} death passive (killer buff)` })
+      this.timedBuffs.set(id, [{ stat: tier.buff.stat, value: tier.buff.value / to.length, label: `${enemies.specOf(enemy).name} death passive (killer buff)` }])
       timeline.modifiers.apply({ id, target: unit, source: enemy, duration: { turns: def.buffTurns, tick: 'turnEnd' } })
     }
   }
