@@ -61,6 +61,7 @@ import { WavestriderCaptain } from './wavestriderCaptain'
 import { AThanklessCoronation } from './aThanklessCoronation'
 import { OnTheFallOfAnAeon } from './onTheFallOfAnAeon'
 import { IAmAsYouBehold } from './iAmAsYouBehold'
+import { CosmicLifeSciencesInstitute } from './cosmicLifeSciencesInstitute'
 import { ArcadiaOfWovenDreams } from './arcadiaOfWovenDreams'
 import { WelcomeToTheCosmicCity } from './welcomeToTheCosmicCity'
 import { PunklordeStageZero } from './punklordeStageZero'
@@ -201,4 +202,6 @@ export const EQUIPMENT = createRegistry([LongMayRainbowsAdornTheSky, WeAreWildfi
   UponTheFirstEchoOfAha, GodsMomentOfJoy,
   // Gilgamesh's light cones (kit-gilgamesh, 2026-12-13).
   OnTheFallOfAnAeon, IAmAsYouBehold,
+  // Gilgamesh's planar set in account exports (set-328, 2026-12-13).
+  CosmicLifeSciencesInstitute,
 ])

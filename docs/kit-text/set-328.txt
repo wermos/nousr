@@ -1,0 +1,2 @@
+# Cosmic Life Sciences Institute (set 328)
+  2-piece: When entering combat, if the wearer's Max Energy is greater than or equal to 200, for every 1 excess point, increases the wearer's DMG dealt by 0.2%, up to a max increase of 32%.
