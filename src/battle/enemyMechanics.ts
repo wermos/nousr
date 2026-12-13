@@ -322,7 +322,6 @@ export class EnemyMechanics {
       this.rageAllyAttack(attacker)
       this.counterHeals()
       this.breakPending()
-      this.retaliate()
       if (battle.attackInProgress?.standalone === true) this.tallyAttack(true)
       this.counterAttacks()
     })
@@ -359,6 +358,8 @@ export class EnemyMechanics {
   private readonly barrierCount = new Map<UnitId, number>()
   /** Retaliations owed by the attack in progress: per attacker and enemy, the chance the attack hit it (`Retaliation`). */
   private retaliations = new Map<string, { attacker: UnitId, enemy: UnitId, chance: number }>()
+  /** The same for a `standalone` attack in progress, paid at its own end (as `tallyOwn`). */
+  private retaliationsOwn = new Map<string, { attacker: UnitId, enemy: UnitId, chance: number }>()
   /** The `negative-hp` rule in force (from an enemy standing with one), and each ally's countdown while its HP is below 0. */
   private negative: { def: NegativeHp, enemy: UnitId } | undefined
   private readonly countdown = new Map<UnitId, number>()
@@ -395,14 +396,20 @@ export class EnemyMechanics {
     return out
   }
 
-  /** An attack's DMG reached an enemy with a `retaliation` that holds now: it is owed once per attacker and enemy at the attack's end. */
+  /**
+   * An attack's DMG reached an enemy with a `retaliation` that holds now: it is owed once per attacker and enemy at the end of the GAME
+   * attack (the data's OnAfterBeingAttacked, e.g. `MMonster_W4_PolluxPart_00_IF_Reflex`), however many `Battle.attack` calls it is made
+   * of (The Herta's Skill is 2, an n-hit Follow-Up n): paid at the tally's flush points (`tallyAttack`), a standalone attack at its own
+   * end (local fork 2026-12-13, framework review-herta-1013 #26; until then once per call).
+   */
   private noteRetaliation(attacker: UnitId, enemy: UnitId, chance: number): void {
     const { enemies, party } = this.battle
     if (!party.has(attacker) || !enemies.known(enemy) || !(chance > 0)) return
     if (this.retaliationsFor(enemy).length === 0) return
+    const into = this.battle.attackInProgress?.standalone === true ? this.retaliationsOwn : this.retaliations
     const key = `${attacker}|${enemy}`
-    const before = this.retaliations.get(key)?.chance ?? 0
-    this.retaliations.set(key, { attacker, enemy, chance: Math.max(before, Math.min(1, chance)) })
+    const before = into.get(key)?.chance ?? 0
+    into.set(key, { attacker, enemy, chance: Math.max(before, Math.min(1, chance)) })
   }
 
   /** The retaliations a hit on `enemy` sets off: its own (`on: 'self'`) and its summoner's for linked summons, with who holds each. */
@@ -415,11 +422,13 @@ export class EnemyMechanics {
     return out
   }
 
-  /** The end of an attack: each retaliation owed hits its attacker (DEF and DMG reductions apply, like an enemy hit). */
-  private retaliate(): void {
-    if (this.retaliations.size === 0) return
-    const owed = [...this.retaliations.values()]
-    this.retaliations = new Map()
+  /** The end of a game attack: each retaliation owed hits its attacker (DEF and DMG reductions apply, like an enemy hit). */
+  private retaliate(own = false): void {
+    const due = own ? this.retaliationsOwn : this.retaliations
+    if (due.size === 0) return
+    const owed = [...due.values()]
+    if (own) this.retaliationsOwn = new Map()
+    else this.retaliations = new Map()
     const { enemies, party } = this.battle
     for (const { attacker, enemy, chance } of owed) {
       if (!enemies.has(enemy) || !party.has(attacker) || party.get(attacker).downed) continue
@@ -619,6 +628,7 @@ export class EnemyMechanics {
   private tallyAttack(own = false): void {
     this.armorAttack(own)
     this.charmAttack(own)
+    this.retaliate(own)
     const hits = own ? this.tallyOwn : this.tallyHits
     if (hits.size === 0) return
     if (own) this.tallyOwn = new Map()

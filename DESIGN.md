@@ -390,7 +390,8 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   Toughness instead, floor 1, in expected value over the shielded share), `perTurn` (an extra action every turn). Attacks may carry
   `randomTargets`, `mainMultiplier` (an AoE with a main target by aggro), `maxHpRatio` / `adjacentMaxHpRatio` / `maxHpRatioInState` (DMG
   by the TARGET's Max HP, mitigated like a hit) and `dot` (an ally DoT of ATK x (1 + hpScale x HP%), chance-weighted, not stacking,
-  ticking at the ally's turn start; not a hit). Interactions `retaliation` (flat DMG per attack on it or its linked summons) and
+  ticking at the ally's turn start; not a hit). Interactions `retaliation` (flat DMG per attack on it or its linked summons; once per
+  game attack, paid at the tally's flush points, however many `Battle.attack` calls the action makes: local fork 2026-12-13) and
   `negative-hp` (allies go below 0 HP, to -100% Max HP; Death Rattle = `FINAL_DMG_MULTIPLY`, a separate multiplier the battle applies
   after the kernel, and Break Efficiency down; down at the start of the third turn below 0); `charge-state.enterAttack`. A MoC wave
   change restarts the cycle as a fresh 150 AV in any cycle.

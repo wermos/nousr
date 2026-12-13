@@ -293,6 +293,44 @@ describe('retaliation, negative HP, a charge state\'s entry attack', () => {
     expect(hp(always.b)).toBe(900)
   })
 
+  // OnAfterBeingAttacked is once per game attack (framework review-herta-1013 #26, 2026-12-13): an action made of several `Battle.attack`
+  // calls (The Herta's Skill, an n-hit Follow-Up) pays once; a standalone attack inside it (Silver Wolf LV.999's Top Loot Box) on its own.
+  it('retaliation is paid once per game attack, however many attack calls it is made of; a standalone attack counts on its own', () => {
+    const ret: EnemyInteraction = { kind: 'retaliation', damage: 100, on: 'linked-summons', while: 'always' }
+    const multi = (calls: number, standalone: boolean): Kit => ({
+      ...striker(),
+      create: (b, self) => ({
+        ...striker().create(b, self),
+        actions: {
+          ...striker().create(b, self).actions,
+          basic: {
+            kind: 'basic',
+            canUse: () => true,
+            use: () => b.performAction(self.key, 'basic', 'basic', () => {
+              for (let i = 0; i < calls; i++) b.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0 }] })
+              if (standalone) b.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0 }], standalone: true, chance: 0.5 })
+            }),
+          },
+        },
+      }),
+    })
+    const member = (kit: Kit): MemberSetup => ({ ...ally(), kit })
+    const twice = battle(guide([linked, ret]), 1, { ...at('armL'), members: [member(multi(2, false))] })
+    let paidMidAction = 0
+    twice.b.timeline.bus.on('attackResolved', () => (paidMidAction = 1000 - hp(twice.b)))
+    twice.b.run()
+    expect(hp(twice.b)).toBe(900)
+    // Paid at the end of the game attack, not after the first call.
+    expect(paidMidAction).toBe(0)
+    // The standalone attack (at a 50% chance) pays its own 50 at its end; the action's two calls pay 100 at the action's end.
+    const own = battle(guide([linked, ret]), 1, { ...at('armL'), members: [member(multi(2, true))] })
+    const paid: number[] = []
+    own.b.timeline.bus.on('attackResolved', () => paid.push(1000 - hp(own.b)))
+    own.b.run()
+    expect(paid).toEqual([0, 0, 50])
+    expect(hp(own.b)).toBe(850)
+  })
+
   it('negative-hp: HP goes below 0 (to -100% Max HP) without a fall; -90% DMG (a separate multiplier) and -50% Break Efficiency; falls at the start of its 3rd turn below 0', () => {
     const neg: EnemyInteraction = { kind: 'negative-hp', turns: 2, dmgDown: 0.9, breakDown: 0.5 }
     const big = atk('big', { multiplier: 15 })
