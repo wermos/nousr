@@ -1042,7 +1042,7 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
     Dominance, the 10% roll, the teammate hit), weighted by its chances in EV (Punchline and charm damage spread over the teammates)
     and drawn with `--random-draw ally-cc`. This moves PF n3 prices (Elation n3 38,040 -> 37,000 on the first smoke run).
     Alternatives: (b) Monte Carlo only, as Reverberation (EV unchanged; the Spray damage alone still in EV); (c) EV without the
-    Puppet's turn loss (keeps Punchline, drops the lost turn: not faithful).
+    Puppet's turn loss (keeps Punchline, drops the lost turn: not faithful). **Decided (user 2026-12-14): in EV, as built.**
   - **Not modelled.** Outrage's damage on enemies; the break's AIFlag 6 branch; Charging's Protected weaknesses; Wicked Grin's DMG
     bonus (its scaling is unsettled: IN-GAME CHECK HP1); memosprite ATK in the charm's mean (characters only).
 - **Recording.** rec-2038 (framework `.work/runs-out/rec-2038-herta-decode.md` Q6): the Envoy's AoE Strongly Reverberated Tribbie
@@ -1054,6 +1054,7 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   built); (c) the whole CC in EV above a chance threshold (not built). Freeze stays out too, though certain on most allies: the
   expected-value run does not pick one target for a single-target attack (it spreads it by aggro share), so there is no one ally to
   freeze (alternative: freeze the ally with the largest share in EV; not built). Drawn with `--random-draw ally-cc`.
+  **Decided (user 2026-12-14): chance-based CC (Strong Reverberation, Freeze) in the drawn runs only; EV pricing unchanged.**
 - **Not modelled.** Attacks by allies on allies (Aha's Laughter hits on allies would count as "being attacked": IN-GAME CHECK);
   Skill02's targeting that skips Strongly Reverberating allies; the Warrior's self-Reverberation; Firewall (branch `global-buffs`).
 - **Tests.** `src/battle/allyReverberation.test.ts`, `src/battle/allyFreeze.test.ts`, `src/battle/happiness.test.ts`,
