@@ -1216,3 +1216,17 @@ SkillP01 [0.6, 0.75, 0.5]). DESIGN.md "Dispellable DMG-taken reduction" / "Super
    back at the break's end. The alternative (All-Type RES +60%, added to its RES) would give about the same factor on a 0% RES enemy
    but differs against RES PEN. Check: one character's hit on the same Heartbreaker before and after its Weakness Break (with no other
    Vulnerability, the broken hit about 4.2x the unbroken one: x0.4 x0.9 unbroken against DMG taken +50% x1.0 broken).
+
+## PF 2028 Node 2 survival (local fork, 2026-12-13; framework job pf-dmg; checks BF1-BF3)
+
+1. **BF1, Black Tide's Corroded Axe "Bitter Fracture": which defeats set it off.** Decoded: OnListenCharacterDie of a unit on its own
+   team, not itself, not a battle event entity. Built as every defeat that is not forced (a summon leaving with its summoner and a
+   mode's wave sweep set nothing off; a Concordant Truce kill does). Check: an Axe's action right after a Truce kill, and after a
+   summon leaves with its summoner (if one does on that node).
+2. **BF2, which Axe.** Decoded: one random free Axe (ByRandom); the expected-value run takes the first in field order, the Monte
+   Carlo option draws. Built: one at a time, others blocked until Fire of Vengeance is used, the one set off is called off or
+   defeated. Check: two Axes on the field and an AoE that kills two other enemies: one Fire of Vengeance.
+3. **BF3, called off.** Decoded: a Weakness Break or a control state on the one set off (before it acts) calls it off, and its next
+   action is its own (Wrathful Blazing Axe); its advanced gauge stays (the break delay applies). Built so at the break, and at its
+   turn start when it is Frozen or cannot act (a control applied and gone before its turn is not seen). Check: break the Axe with a
+   follow-up or Ultimate between the kill and its turn: no Fire of Vengeance.

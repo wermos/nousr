@@ -638,6 +638,16 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   it a note. Not over a hand `super-armor` entry. Heartbreaker: DMG taken -60% while not broken, delayed 75% at the break, DMG taken
   +50% while broken (Monster_W3_Clock_01 SkillP01 [0.6, 0.75, 0.5]). The common modifier's own config is not in the fetched files: its value is read as a
   DMG-taken reduction from the status text ("Safeguard: DMG taken decreases"), IN-GAME CHECK SFG1.
+- **Revenge action (local fork 2026-12-13, framework job pf-dmg; Black Tide's Corroded Axe's "Bitter Fracture").** `revenge-action`
+  (interaction `{ attack, modifier }`, decoded for any monster by `tools/gamedata/stages/revenge-action.mjs`: a passive modifier whose
+  OnListenCharacterDie picks one random free holder, sets its AIFlag and `SetActionDelay 0`, blocks the others, with a skill that
+  resets the flag and break / control aborts). Run by `src/battle/revengeAction.ts` (`EnemyMechanics.revenge`): at another enemy's
+  defeat that is not forced, if no holder is set off, the first free holder in field order (Monte Carlo: drawn evenly; free = standing,
+  not Weakness Broken or Frozen, `canActOutOfTurn`) gets `Enemies.setNextAttack` (new: a one-action override of its order that takes
+  no step) and its gauge to 0; called off at its Weakness Break or at its turn start if it cannot act; the block ends when the attack
+  is used or the one set off is defeated (that same defeat may set off another). The Axe's Fire of Vengeance stays its `distribute`
+  fallback (aoe 3.5 each, 4 allies). Tests: `src/battle/revengeAction.test.ts`; IN-GAME CHECKs BF1-BF3: docs/in-game-checks.md
+  "PF 2028 Node 2 survival".
 - **Passives the generator decodes nothing for are reported (local fork 2026-12-13).** `build-stages.mjs` `undecodedPassives`: a
   named passive with game text whose skill key nothing else in its enemy entry names (`<key>[`, `_<key>`, `<key>:`, `<key> `) gets
   the mechanic tag `passive-not-decoded:<name> (<key>)`; the loader turns it into a "mechanics not modelled" warning for the enemies

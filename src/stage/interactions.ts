@@ -549,6 +549,21 @@ export interface KillerBuff {
   source?: string
 }
 
+/**
+ * Revenge action (local fork 2026-12-13, framework job pf-dmg; Black Tide's Corroded Axe's "Bitter Fracture",
+ * tools/gamedata/stages/revenge-action.mjs, run by src/battle/revengeAction.ts): another enemy's defeat (not forced) sets off one free
+ * holder (not Weakness Broken, Frozen or blocked), which acts at once with `attack`; the other holders wait until that attack is used,
+ * it is called off (its Weakness Break or control) or the one set off is defeated.
+ */
+export interface RevengeAction {
+  kind: 'revenge-action'
+  /** Its attack id (one of its attacks). */
+  attack: string
+  /** The game modifier (for reports). */
+  modifier?: string
+  source?: string
+}
+
 /** First-hit charm ("Magic of Smiles"; see the header). */
 export interface FirstHitCharm {
   kind: 'first-hit-charm'
@@ -581,7 +596,7 @@ export interface WarArmor {
 
 export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | KillCountVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
-  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff
+  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff | RevengeAction
 
 /** The game behaviour flags a `war-armor` refill may name that the engine checks (Weakness Broken, crowd control, a disabled action). */
 export const WAR_ARMOR_REFILL_FLAGS: readonly string[] = ['Break', 'STAT_CTRL', 'DisableAction']
@@ -1144,6 +1159,16 @@ export function parseInteractions(
         out.push(e)
         readings.push(`${key}: defeated by an ally's hit, the killer gains SPD +${round(e.spdPct * 100)}% and DMG dealt +${round(e.dmg * 100)}% for ` +
           `${e.turns} of its own turns (a new kill replaces it)`)
+        break
+      }
+      case 'revenge-action': {
+        if (typeof raw.attack !== 'string' || raw.attack === '') {
+          problems.push(`${where}: a revenge-action needs attack (one of its attack ids)`)
+          break
+        }
+        const e: RevengeAction = { kind: 'revenge-action', attack: raw.attack, ...(typeof raw.modifier === 'string' && { modifier: raw.modifier }), ...src }
+        out.push(e)
+        readings.push(`${key}: another enemy defeated, one free holder acts at once with ${e.attack} (one at a time; called off by its Weakness Break or control)`)
         break
       }
       case 'first-hit-charm': {

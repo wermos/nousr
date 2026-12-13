@@ -4,13 +4,14 @@ import type { InjectedBuff } from '../kernel/types'
 import type { Element } from '../scenario/types'
 import type {
   AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, DeathPunchline, DmgTakenReduction, EnemyCountAura, EnemyInteraction, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
-  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WarArmor, KillCountVulnerability, FirstHitCharm, CharmEffect, KillerBuff,
+  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WarArmor, KillCountVulnerability, FirstHitCharm, CharmEffect, KillerBuff, RevengeAction,
   WeaknessCountDmg, WeaknessFromSummons,
 } from '../stage/interactions'
 import { DMG_TAKEN_ATTACK_TYPES } from '../stage/interactions'
 import type { Battle } from './battle'
 import { BREAK_BASE_DELAY } from './enemies'
 import { ReductionDispels } from './reductionDispel'
+import { RevengeActions } from './revengeAction'
 import type { EnemyAttack } from '../enemy/profile'
 
 /**
@@ -200,11 +201,14 @@ export class EnemyMechanics {
 
   /** Dispellable DMG-taken reductions ("Book-Smart"; src/battle/reductionDispel.ts). */
   readonly dispels: ReductionDispels
+  /** Revenge actions ("Bitter Fracture"; src/battle/revengeAction.ts). */
+  readonly revenge: RevengeActions
 
   constructor(private readonly battle: Battle) {
     const { timeline, enemies } = battle
     const bus = timeline.bus
     this.dispels = new ReductionDispels(battle, (enemy) => this.of<DmgTakenReduction>(enemy, 'dmg-taken-reduction'))
+    this.revenge = new RevengeActions(battle, (enemy) => this.of<RevengeAction>(enemy, 'revenge-action'))
     for (const id of [...enemies.ids]) this.appeared(id)
     bus.on('waveStarted', ({ enemies: added }) => { for (const id of added) this.appeared(id) })
     // A layer emptied by an enemy's own Toughness reduction: that enemy's own Break DMG (`ownLayerBreak`).

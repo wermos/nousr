@@ -813,6 +813,7 @@ function parseStageEnemy(
   const readings: string[] = []
   const interactions = parseInteractions(key, at, raw.interactions, problems, unmodelled, readings)
   for (const r of readings) assumptions.push(`${r} (decoded from game data; IN-GAME CHECK)`)
+  for (const x of interactions) if (x.kind === 'revenge-action' && !byId.has(x.attack)) problems.push(`${at}.interactions: revenge-action attack "${x.attack}" is not one of its attacks`)
   // HardLevel-gated boss traits (tools/gamedata/stages/traits.mjs): where each active one is applied, or that it is not.
   for (const t of Array.isArray(raw.traits) ? raw.traits : []) {
     if (!isRecord(t) || t.active !== true) continue

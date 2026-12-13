@@ -562,6 +562,21 @@ export class Enemies {
     this.inState = probe
   }
 
+  /** Attacks a mechanic set as an enemy's next action (`setNextAttack`). */
+  private readonly nextSet = new Map<UnitId, EnemyAttack>()
+
+  /**
+   * A mechanic sets the enemy's next action to one of its attacks (the game's AIFlag set by a passive: the Corroded Axe's Bitter
+   * Fracture, src/battle/revengeAction.ts); undefined clears it. Used once, its own order does not move. Returns whether it is set.
+   */
+  setNextAttack(enemy: UnitId, attackId: string | undefined): boolean {
+    if (attackId === undefined) return this.nextSet.delete(enemy)
+    const attack = this.has(enemy) ? this.profileOf(enemy).attacks.find((a) => a.id === attackId) : undefined
+    if (attack === undefined) return false
+    this.nextSet.set(enemy, attack)
+    return true
+  }
+
   /** The attacks a lock-on still has to use (empty: none in progress). */
   lockedAttacks(enemy: UnitId): readonly EnemyAttack[] {
     return this.lockQueue.get(enemy) ?? []
@@ -1575,6 +1590,8 @@ export class Enemies {
   nextAttack(enemy: UnitId, first = true): EnemyAttack {
     const locked = this.lockQueue.get(enemy)
     if (locked !== undefined && locked.length > 0 && !this.lockUsed.has(enemy)) return locked[0]!
+    const set = this.nextSet.get(enemy)
+    if (set !== undefined) return set
     return this.decide(enemy, this.rawStep(enemy), first && this.oneMoreOf(enemy) !== undefined).attack
   }
 
@@ -1761,9 +1778,14 @@ export class Enemies {
     const spec = this.specOf(enemy)
     const locked = this.lockQueue.get(enemy)
     let attack: EnemyAttack
+    const set = this.nextSet.get(enemy)
     if (locked !== undefined && locked.length > 0 && !this.lockUsed.has(enemy)) {
       attack = locked.shift()!
       this.lockUsed.add(enemy)
+    } else if (set !== undefined) {
+      // A mechanic's AIFlag (`setNextAttack`): this action only, its own order does not move.
+      attack = set
+      this.nextSet.delete(enemy)
     } else {
       const step = this.decide(enemy, this.rawStep(enemy), holdsOneMore)
       attack = step.attack

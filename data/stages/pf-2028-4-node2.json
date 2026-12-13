@@ -1185,6 +1185,14 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "revenge-action",
+          "attack": "skill02",
+          "modifier": "MMonster_W2_Valkyrie01_02_SkillP01",
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Valkyrie01_02_Ability.json: Monster_W2_Valkyrie01_02_SkillP01 AddModifier MMonster_W2_Valkyrie01_02_SkillP01: OnListenCharacterDie (another TeamDark unit, not a battle event) -> Retarget one random free holder with Flag_RevengeTrigger 0: Flag_RevengeTrigger = 1, AIFlag = 2, SetActionDelay 0; the others Flag_RevengeTrigger = 2; Monster_W2_Valkyrie01_02_Skill02_Phase02 sets Flag_RevengeTrigger = 0; OnBeingBreak / OnModifierAdd (Break, STAT_CTRL, DisableAction) call it off (tools/gamedata/stages/revenge-action.mjs)"
+        }
+      ],
       "pattern": [
         "skill01"
       ],
@@ -1193,9 +1201,7 @@
         "notes": "AISkillSequence [403201001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [
-        "passive-not-decoded:Bitter Fracture (SkillP01)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 403203003,
