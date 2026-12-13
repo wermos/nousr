@@ -38,6 +38,15 @@ for (const a of readTable(DEFAULT_DIR, 'AvatarConfig')) {
   const row = selections(String(a.AvatarID), a.JsonPath)
   if (row && Object.keys(row).length > 0) result[String(a.AvatarID)] = row
 }
+// The collab ("LD") characters (Saber 1014, Archer 1015, Gilgamesh 1509) are not in AvatarConfig: their rows are in AvatarConfigLD
+// (fetch.mjs puts it in .gamedata/ld/). Without them a Phainon team with one of them stopped the run (local fork 2026-12-13).
+const ldFile = datamineFile(`${DEFAULT_DIR}/ld/AvatarConfigLD.json`, 'ExcelOutput/AvatarConfigLD.json')
+if (!existsSync(ldFile)) problems.push('AvatarConfigLD not fetched (node tools/gamedata/fetch.mjs)')
+else for (const a of JSON.parse(readFileSync(ldFile, 'utf8').replace(/^﻿/, ''))) {
+  if (typeof a.JsonPath !== 'string' || a.JsonPath === '' || result[String(a.AvatarID)] !== undefined) continue
+  const row = selections(String(a.AvatarID), a.JsonPath)
+  if (row && Object.keys(row).length > 0) result[String(a.AvatarID)] = row
+}
 for (const e of readTable(DEFAULT_DIR, 'AvatarConfigEnhanced')) {
   const base = result[String(e.AvatarID)]
   // A buffed version keeps the character config unless its row names another one.

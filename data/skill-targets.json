@@ -105,6 +105,29 @@
         "target": "AllEnemy"
       }
     },
+    "1014": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
+      }
+    },
+    "1015": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect"
+      }
+    },
     "1101": {
       "basic": {
         "target": "EnemySelect"
@@ -925,6 +948,30 @@
       },
       "ultimate": {
         "target": "Caster"
+      }
+    },
+    "1508": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect"
+      },
+      "ultimate": {
+        "target": "EnemySelect",
+        "sub": "TargetAllTeammate"
+      }
+    },
+    "1509": {
+      "basic": {
+        "target": "EnemySelect"
+      },
+      "skill": {
+        "target": "EnemySelect",
+        "sub": "TargetAdjoinEntity"
+      },
+      "ultimate": {
+        "target": "AllEnemy"
       }
     },
     "1510": {
