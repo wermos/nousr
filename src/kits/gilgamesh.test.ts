@@ -645,3 +645,67 @@ describe('Gilgamesh and Saber: a real stage (MoC 1036 node 1)', () => {
     expect(standing.every((n) => n > 0)).toBe(true)
   })
 })
+
+describe('Gilgamesh: edge rules (mutation-check gaps)', () => {
+  const imprison = (t: T, unit: string, on: boolean) => {
+    const set = (t.battle as unknown as { imprisonedAllies: Set<string> }).imprisonedAllies
+    if (on) set.add(unit)
+    else set.delete(unit)
+  }
+
+  it('an ally\'s follow-up attack gives no Interest (only Basic ATK and Skill do)', () => {
+    const t = setup()
+    t.battle.performAction('ally', 'fua', 'followUp', () => {
+      t.battle.attack({ attacker: 'ally', ability: 'FUA', parts: [{ shape: 'single', scaling: 1, hit: 0 }] })
+    })
+    expect(t.q('interest')).toBe(0)
+  })
+
+  it('one action counts once per attacker for the tally, however many attack calls it makes', () => {
+    const t = setup()
+    const hit = (attacker: string) => t.battle.attack({ attacker, ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0 }] })
+    t.battle.performAction('gil', 'x', 'basic', () => { hit('gil'); hit('gil'); hit('saber') })
+    expect(t.q('attack_tally')).toBe(2)
+  })
+
+  it('an attack that is only Additional DMG is no attack: no tally, and it does not retry a held Joint ATK', () => {
+    const t = setup()
+    const extra = () => t.battle.attack({ attacker: 'gil', ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0, additional: true }] })
+    t.battle.performAction('ally', 'x', 'skill', extra)
+    expect(t.q('attack_tally')).toBe(0)
+    tallyTo(t, 7)
+    imprison(t, 'saber', true)
+    gilAttack(t)
+    expect(t.q('attack_tally')).toBe(8)
+    imprison(t, 'saber', false)
+    t.battle.performAction('ally', 'x', 'skill', extra)
+    expect(t.actions.filter((a) => a.includes('joint'))).toEqual([])
+  })
+
+  it('Hero\'s Hauteur gains as many layers as the Interest gained at once (B1\'s +2 for an ally\'s Ultimate)', () => {
+    const t = setup()
+    t.act('ally', 'ultimate')
+    expect(t.q('interest')).toBe(2)
+    expect(t.cond().herosHauteurStacks).toBe(2)
+  })
+
+  it('a memosprite\'s Ultimate-kind action gives no B1 Interest or energy (another character\'s Ultimate only)', () => {
+    const t = setup()
+    t.battle.addMemosprite({ id: 'ally.sprite', owner: 'ally', name: 'test_sprite', maxHp: 1000, baseAggro: 1 })
+    t.battle.performAction('ally.sprite', 'x', 'ultimate', () => {})
+    expect(t.q('interest')).toBe(0)
+    expect(t.energy()).toBe(0)
+  })
+
+  it('a held Joint ATK is tried again after a Technique attack', () => {
+    const t = setup()
+    tallyTo(t, 7)
+    imprison(t, 'saber', true)
+    gilAttack(t)
+    expect(t.q('attack_tally')).toBe(8)
+    imprison(t, 'saber', false)
+    t.battle.timeline.bus.emit('techniqueAttack', { attacker: 'ally', wave: 1, at: 0 })
+    expect(t.actions.at(-1)).toBe('gil:joint_follow_up')
+    expect(t.q('attack_tally')).toBe(0)
+  })
+})
