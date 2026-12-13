@@ -1,4 +1,4 @@
-import { probabilityAtLeastEnemiesHit } from '../battle/hitProbability'
+import { ActionFields, probabilityAtLeastEnemiesHit } from '../battle/hitProbability'
 import type { HitPart } from '../battle/battle'
 import type { LightConeModule } from './equipment'
 
@@ -47,23 +47,38 @@ export const EternalCalculus: LightConeModule = {
     let stacks = 0
     /** The attacks (each one `Battle.attack` call) the wearer has made in the action in progress. */
     let attacks: HitPart[][] = []
-    let field: { enemies: readonly string[], primary: string, gone: (id: string) => boolean } | undefined
+    /** Per attack in `attacks`, the line it was dealt on (an enemy it took to 0 HP is in limbo by `actionUsed` but was hit). */
+    let attackFields: string[][] = []
+    const fields = new ActionFields(battle.enemies)
 
+    timeline.bus.on('actionStarted', ({ serial }) => fields.started(serial))
     timeline.bus.on('attackResolved', (attack) => {
+      const field = fields.attack(battle.actionSerialInProgress)
       if (attack.attacker !== me) return
       attacks.push([...attack.parts])
-      field = { enemies: [...battle.enemies.ids], primary: battle.primary, gone: (id: string) => battle.enemies.known(id) && !battle.enemies.has(id) }
+      attackFields.push(field)
     })
 
     timeline.bus.on('actionUsed', (action) => {
+      const enemies = fields.enemiesOf(action.serial)
       if (action.actor !== me) return
       // K17: the expected number of distinct enemies hit, not every enemy a random hit could reach.
       stacks = Math.min(MAX_STACKS, action.expectedEnemiesHit)
       // K21: the SPD rise is scaled by the chance that 3 or more distinct enemies were hit, not cut off at an
-      // expected count. No resolved attack means no enemy was hit.
-      const chance = field === undefined ? 0 : probabilityAtLeastEnemiesHit({ attacks, ...field }, SPD_THRESHOLD)
+      // expected count. No resolved attack means no enemy was hit. Enemies the action defeated count (local fork 2026-12-13,
+      // `ActionFields`; before, they were left out, so an AoE that defeated 3 of 5 counted 2).
+      const union = [...new Set([...(enemies ?? []), ...attackFields.flat()])]
+      const chance = attacks.length === 0
+        ? 0
+        : probabilityAtLeastEnemiesHit({
+          attacks,
+          enemies: union,
+          fields: attackFields,
+          primary: battle.primary,
+          gone: (id: string) => battle.enemies.known(id) && !battle.enemies.has(id),
+        }, SPD_THRESHOLD)
       attacks = []
-      field = undefined
+      attackFields = []
       if (chance > NEGLIGIBLE) {
         timeline.modifiers.apply({ id, target: me, source: me, spdPct: spd * chance, duration: { turns: 1, tick: 'turnEnd' } })
       }

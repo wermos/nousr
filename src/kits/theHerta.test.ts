@@ -775,6 +775,31 @@ describe('stages: waves, transfers and Rearrangement (2026-12-04)', () => {
     expect(s.q('answer')).toBe(2 + 25 + 2 + 25)
   })
 
+  // Local fork 2026-12-13 (framework job loose-ends, ledger 180's leftover Energy): Aloofly's `_Hit_Count` and +1 stack land in
+  // `SkillTree01_Regen` OnBeforeHit, on every enemy hit, so an enemy the attack defeats counts. 4 enemies [elite 9e9, two minions at
+  // 500 HP, a minion at 5e9]; a Nihility ally's AoE deals 1,000 to each (fake kernel): the two small minions go to 0 HP. Alone (one
+  // Erudition, no floor, no Message): 4 targets x 3 = 12 fixed Energy (before: 2 x 3 = 6, the defeated two left out); Aloofly +1 on
+  // all four: [27, 2, 2, 2], Answer 29 + 4 = 33; at the settle each defeated minion's 2 stacks go to the elite (rank first): 27 + 4 = 31.
+  it('an enemy the attack defeats is an enemy hit: its 3 Energy, its Aloofly stack (transferred when it leaves) and its Answer count', () => {
+    const s = setup({
+      enemyCount: 4,
+      helpers: [helperMember('h', 'Nihility', { m: 'aoe' })],
+      stage: {
+        id: 'test',
+        targeting: 'highest-hp',
+        waves: [[enemy('elite', 9e9, 'elite'), enemy('smallA', 500, 'minion'), enemy('smallB', 500, 'minion'), enemy('big', 5e9, 'minion')]],
+      },
+    })
+    s.start()
+    expect(stacksOf(s, 4)).toEqual([26, 1, 1, 1])
+    expect(s.q('answer')).toBe(29)
+    s.act('basic', 'h')
+    expect(s.battle.enemies.ids).toEqual(['enemy1', 'enemy4'])
+    expect(s.gains).toEqual([12])
+    expect(stacksOf(s, 2)).toEqual([31, 2])
+    expect(s.q('answer')).toBe(33)
+  })
+
   // Re-review 2026-12-08 item 1 (TH-T): MAvatar_TheHerta_00_Passive_MagicMark OnBeforeDying loops once per stack, each time adding 1 to
   // the first of the other marked enemies sorted by CurrentHP desc then MonsterRank desc (= rank first, then current HP) among those
   // below MagicMark_MaxCount 42. A capped enemy is skipped and the stacks spill to the next; transfers give no Answer.
