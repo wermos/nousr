@@ -89,6 +89,7 @@ interface Options {
   members?: MemberSetup[]
   profile?: EnemyProfile
   energyRegen?: number
+  leader?: string
 }
 
 function setup(o: Options = {}) {
@@ -104,6 +105,7 @@ function setup(o: Options = {}) {
     cycles: 3,
     start: { energy: 0, skillPoints: 3, techniques: o.techniques ?? false },
     kernel: makeKernel(requests),
+    ...(o.leader !== undefined && { leader: o.leader }),
   }
   const battle = new Battle(battleSetup)
   const dealt: EngineEvents['damageDealt'][] = []
@@ -1072,6 +1074,36 @@ describe('applied Weaknesses for toughness (review AN-3; user 2026-12-09; J3 rec
     off.start()
     off.act.basic!.use()
     expect(off.bar()).toBe(profile.toughness)
+  })
+
+  // AN-R2 settled 2026-12-13 (framework rec-2038: entered on The Herta, "Additional Ice Weakness" on both enemies): the Technique
+  // implants the Type of the character who entered battle (`STAT_TriggerBattleCharacter`) = the overworld leader, `Battle.leader`.
+  it('AN-R2: the Technique implants the leader\'s Type: a Quantum leader gives Quantum (a Quantum Basic removes 30), not Wind', () => {
+    const s = withQuantumAlly({ techniques: true, leader: 'q' })
+    s.start()
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(1)
+    expect(s.battle.weaknessChance('enemy1', 'Wind')).toBe(0)
+    // 3 innate (Physical / Lightning / Imaginary) + the Quantum implant.
+    expect(s.types()).toBe(4)
+    s.quantumBasic()
+    expect(s.bar()).toBe(profile.toughness - 30)
+  })
+
+  it('AN-R2: with no leader named, the first member is the leader (the Quantum ally first: Quantum; Anaxa first: Wind)', () => {
+    const first = setup({ enemies: 1, weaknesses: ENVOY, members: [breakerMember('Quantum'), anaxaMember(0)], techniques: true })
+    first.start()
+    expect(first.battle.leader).toBe('q')
+    expect(first.battle.weaknessChance('enemy1', 'Quantum')).toBe(1)
+    expect(first.battle.weaknessChance('enemy1', 'Wind')).toBe(0)
+    const anaxaFirst = withQuantumAlly({ techniques: true })
+    anaxaFirst.start()
+    expect(anaxaFirst.battle.leader).toBe('anaxa')
+    expect(anaxaFirst.battle.weaknessChance('enemy1', 'Wind')).toBe(1)
+    expect(anaxaFirst.battle.weaknessChance('enemy1', 'Quantum')).toBe(0)
+  })
+
+  it('AN-R2: a leader that is not a member is an error', () => {
+    expect(() => withQuantumAlly({ techniques: true, leader: 'nobody' })).toThrow(/leader "nobody" is not a member/)
   })
 
   it('E2 then the Technique: Wind is held for certain (E2 1/4 + the Technique the rest), Quantum at 1/4', () => {

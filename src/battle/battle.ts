@@ -327,6 +327,11 @@ export interface BattleSetup {
   cycles: number
   start: { energy: number, skillPoints: number, techniques: boolean }
   kernel: DamageKernel
+  /**
+   * The overworld leader: the member the team walks into the fight with (local fork, 2026-12-13, framework job loose-ends). Default:
+   * the first member. Read by Techniques that depend on who entered battle (Anaxa's: `STAT_TriggerBattleCharacter`'s Type).
+   */
+  leader?: string
   /** The MoC period module (src/periods) to attach after the kits are created; none when left out. */
   period?: PeriodModule
   /**
@@ -530,6 +535,8 @@ export class Battle {
   readonly timeline = new Timeline()
   readonly party: Party
   readonly enemies: Enemies
+  /** The overworld leader's member key (`BattleSetup.leader`; default the first member). */
+  readonly leader: string
   readonly members: Member[]
   /**
    * The enemy that single-target and blast attacks aim at: the middle one for an enemy profile (K3); for a stage, `Targeting`
@@ -597,6 +604,8 @@ export class Battle {
 
   constructor(private readonly setup: BattleSetup) {
     if (setup.members.length === 0) throw new Error('A battle needs at least one member')
+    this.leader = setup.leader ?? setup.members[0]!.key
+    if (!setup.members.some((m) => m.key === this.leader)) throw new Error(`The leader "${this.leader}" is not a member of the team`)
     this.random = setup.random === undefined ? undefined : new RandomDraws(setup.random.seed)
     this.party = new Party(this.timeline.bus, () => this.timeline.now)
     this.skillPointCount = Math.min(setup.start.skillPoints, MAX_SKILL_POINTS)

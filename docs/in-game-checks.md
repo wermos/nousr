@@ -735,7 +735,10 @@ these readings; the IDs are the reviews' (framework `validation/review-inherited
    **AN-R1 / AN-R2 / AN-R3 / AN-R4 (local fork, 2026-12-09; framework review-anaxa-implant-2026-12.md).** R1 renewal: a lone enemy
    with 3 own Types, none Wind; Skill, then a Basic ATK every turn: the extra Skill follows each Basic and the 4 implant icons stay
    (data, implemented). R2 Technique Type: use his Technique, enter battle with another character (Tribbie, Quantum) against enemies
-   not weak to it: the implant icon is that character's Type (data) or Wind (NouSR). R3 Technique waves: a two-wave stage with the
+   not weak to it: the implant icon is that character's Type (data) or Wind (NouSR). **R2 SETTLED (local fork, 2026-12-13,
+   framework recording rec-2038, MoC 1036 node 3 entered on The Herta: "Additional Ice Weakness, 3 turn(s) remaining" on both
+   wave-1 enemies): the entering character's Type, as the data says; built: `Battle.leader` (scenario `teams[].leader`, default the
+   first member), framework job loose-ends.** R3 Technique waves: a two-wave stage with the
    Technique at E0 / E1: wave-2 enemies show no implant before they are hit (data, implemented). R4 Tenacious Resolve: on the AS node 2
    Guide, the same hit before and during Sublimation (same crit state): ratio (0.8 + 0.35) / (0.8 + 0.05 k) with k own Types (about
    1.21 for k = 3) means applied Weaknesses count; 1.0 means not (NouSR: not).

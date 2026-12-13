@@ -125,6 +125,8 @@ export interface TeamFile {
   notes?: string
   members: MemberFile[]
   policy: RuleFile[]
+  /** The overworld leader (a member key): who the team enters battle with. Default: the first member. */
+  leader?: string
 }
 
 export interface ScenarioFile {
@@ -226,6 +228,8 @@ export interface Team {
   /** In party order, left to right. */
   members: Member[]
   policy: Rule[]
+  /** The overworld leader's member key, when the scenario names one (else the battle takes the first member). */
+  leader?: string
 }
 
 export interface Scenario {
