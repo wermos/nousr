@@ -151,8 +151,6 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  * NOT MODELLED:
  * - Effects other than toughness that read an enemy's Weaknesses: they read its own list (RES rightly, AN-2 and the data above; a
  *   stage's Weakness-count trait such as AS's Tenacious Resolve, `EnemyMechanics.weaknessCount`, an open question for the lead).
- * - E2 on enemies created mid-wave (summons): the data's `OnListenCharacterCreate` covers them; the kit covers battle start and each
- *   new wave only (review-anaxa-implant #11; this account's Anaxa is E0).
  * - A Type that becomes one of the enemy's own mid-fight (`WeaknessFromSummons`) while an implant holds it counts twice in the Type
  *   count (review-anaxa-implant #18, edge case).
  * - What "unable to take action" does block: while Sublimation holds (Control RES 0, no Endurance flag: `Endurance`,
@@ -162,7 +160,8 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  *   `Enemies.useAttack` and stack counters, ask `canActOutOfTurn`). IN-GAME CHECK AN-C6: an enemy counter or inserted action
  *   between his Ultimate and that enemy's turn (none is expected).
  * - (Waves: since 2026-12-04 a stage's later waves get E2 on entering, `entering`; the Technique's Weakness only the first wave, data
- *   `StageAbility_Maze_Anaxa_00_Modifier` `ByCompareWaveCount` Equal 1, since 2026-12-09.)
+ *   `StageAbility_Maze_Anaxa_00_Modifier` `ByCompareWaveCount` Equal 1, since 2026-12-09; enemies created mid-wave, a Pure Fiction
+ *   respawn or a summon, get E2 too since 2026-12-13, `OnListenCharacterCreate`, review-anaxa-implant #11.)
  * - Dispelling implants by other means than an enemy's dispelling phase change (modelled since 2026-12-09: `enemyDebuffsDispelled`
  *   drops every implant on that enemy; J3 recording, the Judge's Phase II). Replacing implants. Defeated enemies (S6).
  */
@@ -332,7 +331,7 @@ export const Anaxa: Kit = {
     }
     /**
      * An enemy entering the battlefield: E2's implant and All-Type RES -20%, and (first wave only) the Technique's Weakness (the leader's Type). At
-     * battle start for the first wave; in a stage also for each later wave's enemies, E2 only.
+     * battle start for the first wave; in a stage also for each later wave's enemies and every enemy created mid-wave, E2 only.
      */
     const entering = (enemy: UnitId, techniques: boolean) => {
       // E2: enemies entering the battlefield get 1 implant and All-Type RES -20% (a debuff, for as long as the enemy is there).
@@ -351,9 +350,19 @@ export const Anaxa: Kit = {
     }
     // Later waves: E2 only. The Technique's Weakness is for the first wave (data `StageAbility_Maze_Anaxa_00_Modifier`: `OnEnterBattle`
     // with `ByCompareWaveCount` Equal 1; review-anaxa-implant #10, 2026-12-09; until then every wave got it).
+    // A new wave's enemies are created before `waveStarted` (the wave number has moved by then); they are entered there.
+    let wave = battle.enemies.wave
     battle.timeline.bus.on('waveStarted', ({ enemies }) => {
+      wave = battle.enemies.wave
       if (battle.party.get(me).downed) return
       for (const enemy of enemies) entering(enemy, false)
+    })
+    // Enemies created mid-wave (a Pure Fiction respawn, a summon): E2 only. Data: `M_Anaxa_00_Rank02_Buff_OnCharacterCreate`
+    // `OnListenCharacterCreate` (TeamDark) gives every enemy created later the same implant and RES -20% (review-anaxa-implant #11,
+    // built 2026-12-13). The Technique's Weakness is for the opening enemies only (`OnEnterBattle`).
+    battle.timeline.bus.on('unitAdded', ({ unit }) => {
+      if (battle.enemies.wave !== wave || !battle.enemies.known(unit) || battle.party.get(me).downed) return
+      entering(unit, false)
     })
 
     /** The chance the enemy is in Qualitative Disclosure: 5 or more Types, while Anaxa is on the field. */

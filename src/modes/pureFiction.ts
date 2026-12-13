@@ -529,9 +529,10 @@ export const PureFiction: ModeModule = {
       `Score stars are shown at Starward pace: this node's share of ${STARWARD.pf.targets.join(' / ')} (Prismatic ${STARWARD.pf.prismatic}) over 3 nodes`,
     ]
     modelled.push(...chosen.modelled)
-    const notModelled = [
-      'Pure Fiction: enemies entering mid-wave get no "on enter" effects from kits (The Herta\'s 1 Interpretation stack)',
-    ]
+    // A respawn is created by the battle event's SummonMonster, so the kits' "when an enemy enters battle" effects
+    // (`OnListenCharacterCreate` on TeamDark: The Herta's stack, Anaxa's E2, Acheron's E4, Silver Wolf's E2) reach it through
+    // `unitAdded` (local fork 2026-12-13: the warning that they did not was stale since The Herta's TH-D, framework ledger 165).
+    const notModelled: string[] = []
     notModelled.push(...chosen.notModelled)
     if (stage.cycles.limit === undefined) notModelled.push(`the stage file has no cycle limit for this node (${String((pf as Record<string, unknown>).clear_score ?? '')}); 4 cycles are used, as for the other nodes`)
     return { modelled, notModelled }

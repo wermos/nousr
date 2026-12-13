@@ -494,6 +494,13 @@ describe('notes', () => {
     expect(mystery).toMatchObject({ known: false, effects: [] })
     expect(PureFiction.notes(odd, { buff: mystery }).notModelled.join(' ')).toMatch(/Cacophony 1 "Mystery" \(binding unknown\) has no effects .* not applied/)
   })
+
+  it('PF no longer warns that respawns miss the kits\' on-enter effects (they get them through unitAdded; TH-D, 2026-12-13)', () => {
+    const stage = pfStage(1e9, ['ensemble', ...grunts(24)], grunts(5))
+    const notes = PureFiction.notes(stage, { buff: resolveStageBuff(stage, 'Delirium') })
+    expect(notes.notModelled.join(' ')).not.toMatch(/on enter|entering mid-wave/)
+    expect(notes.notModelled).toEqual([])
+  })
 })
 
 // ---------------------------------------------------------------- the data and the primitives

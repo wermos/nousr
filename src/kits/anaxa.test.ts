@@ -90,6 +90,7 @@ interface Options {
   profile?: EnemyProfile
   energyRegen?: number
   leader?: string
+  stage?: BattleSetup['stage']
 }
 
 function setup(o: Options = {}) {
@@ -106,6 +107,7 @@ function setup(o: Options = {}) {
     start: { energy: 0, skillPoints: 3, techniques: o.techniques ?? false },
     kernel: makeKernel(requests),
     ...(o.leader !== undefined && { leader: o.leader }),
+    ...(o.stage !== undefined && { stage: o.stage }),
   }
   const battle = new Battle(battleSetup)
   const dealt: EngineEvents['damageDealt'][] = []
@@ -934,6 +936,53 @@ describe('stages: enemies entering in a later wave (2026-12-04)', () => {
     s.battle.timeline.bus.emit('waveStarted', { wave: 2, enemies: ['enemy2'], at: 0 })
     expect(s.types('enemy2')).toBe(1)
     expect(s.battle.weaknessChance('enemy2', 'Wind')).toBe(0)
+  })
+})
+
+describe('enemies created mid-wave: E2 (OnListenCharacterCreate, review-anaxa-implant #11, 2026-12-13)', () => {
+  const enemy = (name: string, hp: number) => ({
+    profile: { ...profile, id: name, hp }, name, weaknesses: ['Ice' as const], rank: 'minion' as const,
+  })
+  const stage = (waves: ReturnType<typeof enemy>[][]): BattleSetup['stage'] => ({ id: 'test', targeting: 'highest-hp', waves })
+  const e2 = 'anaxa.e2_res_down'
+
+  it('E2: a reinforcement (a Pure Fiction respawn, a summon) gets the implant and the RES debuff, not the Technique', () => {
+    const s = setup({ eidolon: 2, techniques: true, stage: stage([[enemy('a', 5e9), enemy('b', 5e9)]]) })
+    s.start()
+    const id = s.battle.enemies.reinforce(enemy('r', 5e9))!
+    // Ice + E2's implant; the Technique's Wind would add 5/6 more.
+    expect(s.types(id)).toBe(2)
+    expect(s.battle.timeline.modifiers.get(id, e2)!.debuff).toBe(true)
+    expect(s.battle.weaknessChance(id, 'Wind')).toBeCloseTo(1 / 6)
+  })
+
+  it('E0: a reinforcement gets nothing; E2 while he is downed: nothing', () => {
+    const e0 = setup({ stage: stage([[enemy('a', 5e9)]]) })
+    e0.start()
+    const id0 = e0.battle.enemies.reinforce(enemy('r', 5e9))!
+    expect(e0.types(id0)).toBe(1)
+    expect(e0.battle.timeline.modifiers.get(id0, e2)).toBeUndefined()
+    const down = setup({ eidolon: 2, members: [anaxaMember(2), allyMember('a')], stage: stage([[enemy('a', 5e9)]]) })
+    down.start()
+    down.battle.party.takeDamage('anaxa', 10_000_000, down.battle.enemies.ids[0]!)
+    const id = down.battle.enemies.reinforce(enemy('r', 5e9))!
+    expect(down.types(id)).toBe(1)
+    expect(down.battle.timeline.modifiers.get(id, e2)).toBeUndefined()
+  })
+
+  it("E2: a new wave's enemies are entered once (one implant), at the wave start", () => {
+    const s = setup({ eidolon: 2, stage: stage([[enemy('a', 1)], [enemy('w2', 5e9)]]) })
+    s.start()
+    let entered: number | undefined
+    s.battle.timeline.bus.on('waveStarted', ({ enemies }) => (entered = s.types(enemies[0]!)), { priority: -1000 })
+    s.act.basic!.use()
+    expect(s.battle.enemies.wave).toBe(2)
+    const id = s.battle.enemies.ids[0]!
+    expect(entered).toBe(2)
+    expect(s.battle.timeline.modifiers.get(id, e2)!.debuff).toBe(true)
+    // A reinforcement later in wave 2 is a mid-wave entry again.
+    const later = s.battle.enemies.reinforce(enemy('r', 5e9))!
+    expect(s.types(later)).toBe(2)
   })
 })
 
