@@ -597,6 +597,16 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "super-armor",
+          "dmg_reduction": 0.6,
+          "break_delay": 0.75,
+          "broken_dmg_taken": 0.5,
+          "break_self_damage": 0,
+          "source": "Config/ConfigAbility/Monster/Monster_W3_Clock_01_Ability.json: Monster_W3_Clock_01_SkillP01 AddModifier MMonster_W3_Clock_01_SkillP01_SuperArmorController: OnCreate MCommon_SuperArmor MDF_AllDamageTypeResistance = SkillP01[0] (read as DMG taken -x: status text \"Safeguard\", IN-GAME CHECK SFG1); OnBeingBreak ModifyActionDelay SkillP01[1], MCommon_SuperArmorBreak MDF_AllDamageTypeTakenRatio = SkillP01[2]; OnEndBreak restores it (tools/gamedata/stages/super-armor.mjs)"
+        }
+      ],
       "pattern": [
         "skill03"
       ],
@@ -605,9 +615,7 @@
         "notes": "AISkillSequence [301202001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [
-        "passive-not-decoded:Aegis of the Unyielding (SkillP01)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 301202002,

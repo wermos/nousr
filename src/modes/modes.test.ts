@@ -317,6 +317,44 @@ describe('Pure Fiction in a battle', () => {
     }
   })
 
+  // Its hits are AttackType ElationDamage (same ability file): each enemy it reached gets `stageElationHit` (job pf-dmg, 2026-12-13), with
+  // the chance one hit landed: 1 - e^-n for n expected hits (Poisson), 1 when drawn.
+  it('the Concordant Truce tells each enemy it reached the chance an Elation DMG hit landed (expected value 1 - e^-n; drawn 1)', () => {
+    const tough = { ...ENEMIES, boss: enemy({ rank: 'LittleBoss', hp: 1e9, toughness: 300 }) }
+    const stage = pfStage([{ wave: 1, spawn_queue: ['grunt', 'grunt', 'boss', ...grunts(40)], max_on_field: 5, max_monster_count: 45, wave_ability: { params: [0, 0] }, boss_from_stage_config: 'boss' }], tough, ['boss'])
+    const watch = (battle: Battle) => {
+      // Per Aha Instant: the Truce's Elation DMG per enemy and what each enemy was told.
+      const instants: { hits: { id: string, amount: number }[], told: { enemy: string, chance: number }[] }[] = []
+      battle.timeline.bus.on('ahaInstantStarted', () => instants.push({ hits: [], told: [] }))
+      const take = battle.enemies.takeDamage.bind(battle.enemies)
+      battle.enemies.takeDamage = (id, amount, elationShare = 0, by) => {
+        if (elationShare === 1 && instants.length > 0) instants.at(-1)!.hits.push({ id, amount })
+        take(id, amount, elationShare, by)
+      }
+      battle.timeline.bus.on('stageElationHit', (e) => instants.at(-1)?.told.push({ enemy: e.enemy, chance: e.chance }))
+      battle.run()
+      return instants.filter((x) => x.hits.length > 0)
+    }
+    // Expected value: the price P is the same on every enemy, the 15 hits deal 15 P in all; an enemy's expected hits n = its DMG / P.
+    const { battle } = battleOn(stage, skillAt('enemy2'), 2, 300)
+    const ev = watch(battle)
+    expect(ev.length).toBeGreaterThan(0)
+    for (const { hits, told } of ev) {
+      const P = hits.reduce((s, x) => s + x.amount, 0) / 15
+      expect(told.map((t) => t.enemy)).toEqual(hits.map((h) => h.id))
+      for (const [i, t] of told.entries()) expect(t.chance).toBeCloseTo(1 - Math.exp(-hits[i]!.amount / P), 9)
+    }
+    // Drawn: an enemy told is one that took at least one whole hit, at chance 1.
+    const setup = stageBattleSetup({ stage, targeting: 'highest-hp', bigHelp: false })
+    const drawn = new Battle({
+      members: [{ ...striker, stats: { ...striker.stats, baseSpd: 300 } }], policy: skillAt('enemy2'), profile: setup.waves[0]![0]!.profile, enemyCount: 5,
+      weaknesses: ['Fire'], cycles: 2, start: { energy: 0, skillPoints: 3, techniques: false }, kernel: fakeKernel(), stage: setup, random: { seed: 1 },
+    })
+    const mc = watch(drawn)
+    expect(mc.length).toBeGreaterThan(0)
+    for (const { told } of mc) for (const t of told) expect(t.chance).toBe(1)
+  })
+
   it('stops at the cycle limit', () => {
     const stage = pfStage([{ wave: 1, spawn_queue: ['ensemble', ...grunts(24)], max_on_field: 5, max_monster_count: 25, wave_ability: { params: [0, 1000] } }], ENEMIES, grunts(5))
     const { battle } = battleOn(stage, skillAt('enemy3'), 10)

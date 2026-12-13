@@ -328,6 +328,12 @@ export interface EngineEvents {
    */
   fieldSettled: { at: number, standing: number }
   /**
+   * A mode's own Elation DMG reached an enemy without an ally attack (local fork 2026-12-13: Pure Fiction's Concordant Truce, AttackType
+   * ElationDamage in BattleEventAbility_ChallengePeakBattle_Elation_01_Skill01_Phase02; it emits no `damageDealt`). `chance`: the probability
+   * that at least one of its hits landed on the enemy. For "after receiving Elation DMG" effects (`DmgTakenReduction.dispel`).
+   */
+  stageElationHit: { enemy: UnitId, chance: number, at: number }
+  /**
    * An ally's Technique hit at the start of a wave (`Battle.techniqueAttack`): an attack outside any action (no `actionUsed`), the
    * game's `DamageByAttackProperty` with AttackType Maze from an `OnEnterBattle` callback. For kits that react to a teammate's attack
    * whatever it is (Archer's Talent). `wave` counts from 1.

@@ -28,6 +28,8 @@ import { decodeWarArmor } from './war-armor.mjs'
 import { decodeKillCount } from './kill-count.mjs'
 import { decodeFirstHitCharm } from './first-hit-charm.mjs'
 import { decodeKillerBuff } from './killer-buff.mjs'
+import { decodeDispelReduce } from './dispel-reduce.mjs'
+import { decodeSuperArmor } from './super-armor.mjs'
 import { decodePunchline } from './punchline.mjs'
 import { decodeDeathRattle } from './death-rattle.mjs'
 import { battleEventAbilities, killEnergy } from './kill-energy.mjs'
@@ -385,7 +387,10 @@ function profile(monsterId, scale, ctx) {
   const charm = decodeFirstHitCharm({ e, skills })
   // "When receiving a killing blow, increases the attacker's SPD and DMG dealt" (Living Eternal Flame), decoded for any monster (killer-buff.mjs).
   const killerBuff = decodeKillerBuff({ e, skills })
-  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle, ...reductions, ...warArmor, ...killCount, ...charm, ...killerBuff]
+  // A dispellable DMG up / DMG taken down state (Book-Smart; dispel-reduce.mjs) and the common Safeguard super armor (super-armor.mjs).
+  const dispelReduce = decodeDispelReduce({ e, skills })
+  const superArmor = (inter?.interactions ?? []).some((x) => x.kind === 'super-armor') ? [] : decodeSuperArmor({ e, skills })
+  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle, ...reductions, ...warArmor, ...killCount, ...charm, ...killerBuff, ...dispelReduce, ...superArmor]
   const idx = abilityIndex()
   const unresolved = e.template.JsonConfig ? configAbilityNames(readConfig(e.template.JsonConfig)).filter((n) => !idx.abilities.has(n) && !isCameraAbility(n)) : []
   const nonWeak = Object.entries(e.res).filter(([el]) => !e.weaknesses.includes(el)).map(([, r]) => r)
@@ -866,6 +871,16 @@ function checks(files) {
   for (const [what, ok] of death) {
     if (!ok) bad++
     console.log(`  ${ok ? 'ok  ' : 'MISS'} game text / recording (ledger 67): ${what}`)
+  }
+  // PF 2028 DMG-side passives (job pf-dmg, 2026-12-13): game text / status text.
+  const pf2 = (id) => byMonster(files.find((x) => x.id === 'pf-2028-4-node2'), id)
+  const pfDmg = [
+    ['Reading Material "Book-Smart": DMG dealt +50%, DMG taken -50%, dispelled by Elation DMG or at 20 Punchline', (() => { const t = kind(pf1(5012030), 'dmg-taken-reduction'); return t?.reduction === 0.5 && t?.dmg_dealt === 0.5 && t?.attack_types === 'all' && t?.dispel?.elation_dmg === true && t?.dispel?.punchline === 20 })()],
+    ['Heartbreaker "Safeguard": DMG taken down while unbroken, delayed when broken, DMG taken up while broken', (() => { const t = kind(pf2(3012020), 'super-armor'); return t?.dmg_reduction === 0.6 && t?.break_delay === 0.75 && t?.broken_dmg_taken === 0.5 })()],
+  ]
+  for (const [what, ok] of pfDmg) {
+    if (!ok) bad++
+    console.log(`  ${ok ? 'ok  ' : 'MISS'} game text (job pf-dmg): ${what}`)
   }
   return bad
 }

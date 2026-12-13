@@ -457,6 +457,9 @@ export class PureFictionRun implements StageModeInstance, WaveController {
       const amount = price.get(id)! * n
       this.stageDamage += amount
       enemies.takeDamage(id, amount, 1)
+      // Its hits are Elation DMG (AttackType ElationDamage): the chance one landed, drawn exactly or, in expected value, 1 - e^-n
+      // (n hits spread at random, a Poisson reading of "at least one"; local fork 2026-12-13).
+      this.battle.timeline.bus.emit('stageElationHit', { enemy: id, chance: draws !== undefined ? 1 : 1 - Math.exp(-n), at: this.battle.timeline.now })
     }
   }
 

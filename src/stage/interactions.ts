@@ -348,7 +348,16 @@ export interface StackCounter {
 export interface DmgTakenReduction {
   kind: 'dmg-taken-reduction'
   reduction: number
+  /** The game's AttackTypes it reduces; `['all']` (stage `"all"`): every hit (a StackProperty AllDamageReduce, local fork 2026-12-13). */
   attackTypes: string[]
+  /** Its own DMG dealt +`dmgDealt` while it holds the reduction (StackProperty AllDamageTypeAddedRatio of the same modifier). */
+  dmgDealt?: number
+  /**
+   * A dispellable state (local fork 2026-12-13; the Aggressive Reading Material's "Book-Smart", tools/gamedata/stages/dispel-reduce.mjs):
+   * the reduction (and `dmgDealt`) end for good on this enemy after an action in which an Elation DMG hit landed on it (`elationDmg`),
+   * or in which the team gained Punchline and holds `punchline` or more (every holder on the field). `modifier`: the game modifier.
+   */
+  dispel?: { elationDmg: boolean, punchline?: number, modifier: string }
   source?: string
 }
 
@@ -859,12 +868,28 @@ export function parseInteractions(
         break
       }
       case 'dmg-taken-reduction': {
-        const types = Array.isArray(raw.attack_types) ? raw.attack_types.filter((x): x is string => typeof x === 'string') : []
-        if (types.length === 0) problems.push(`${where}.attack_types must list the game's AttackTypes`)
-        const e: DmgTakenReduction = { kind: 'dmg-taken-reduction', reduction: need('reduction'), attackTypes: types, ...src }
+        const types = raw.attack_types === 'all' ? ['all']
+          : Array.isArray(raw.attack_types) ? raw.attack_types.filter((x): x is string => typeof x === 'string' && x !== 'all') : []
+        if (types.length === 0) problems.push(`${where}.attack_types must list the game's AttackTypes or be "all"`)
+        const dmgDealt = raw.dmg_dealt === undefined ? undefined : need('dmg_dealt')
+        let dispel: DmgTakenReduction['dispel']
+        if (raw.dispel !== undefined) {
+          const d = raw.dispel
+          const punchline = isRecord(d) ? num(d.punchline) : undefined
+          if (!isRecord(d) || typeof d.modifier !== 'string' || (d.elation_dmg !== true && punchline === undefined) ||
+            (d.punchline !== undefined && !(punchline !== undefined && punchline > 0))) {
+            problems.push(`${where}.dispel must be { modifier, elation_dmg: true and / or punchline > 0 }`)
+          } else dispel = { elationDmg: d.elation_dmg === true, ...(punchline !== undefined && { punchline }), modifier: d.modifier }
+        }
+        const e: DmgTakenReduction = {
+          kind: 'dmg-taken-reduction', reduction: need('reduction'), attackTypes: types,
+          ...(dmgDealt !== undefined && { dmgDealt }), ...(dispel !== undefined && { dispel }), ...src,
+        }
         if (e.reduction >= 1) problems.push(`${where}.reduction must be below 1`)
         out.push(e)
-        readings.push(`${key}: DMG taken -${round(e.reduction * 100)}% from ${types.join(' / ')} attacks (a separate multiplier)`)
+        readings.push(`${key}: DMG taken -${round(e.reduction * 100)}% from ${types[0] === 'all' ? 'every hit' : `${types.join(' / ')} attacks`} (a separate multiplier)` +
+          (dmgDealt !== undefined ? `, its DMG dealt +${round(dmgDealt * 100)}%` : '') +
+          (dispel !== undefined ? `; dispelled after an action ${[dispel.elationDmg ? 'in which Elation DMG hit it' : '', dispel.punchline !== undefined ? `in which the team gained Punchline to ${round(dispel.punchline)} or more` : ''].filter(Boolean).join(' or ')}` : ''))
         break
       }
       case 'immunity-from-summons': {
