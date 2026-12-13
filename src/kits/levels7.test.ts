@@ -84,7 +84,9 @@ function member(key: string, kit: Kit, id: string, eidolon: number, levels?: Lev
 
 function setup(main: MemberSetup, policy: Rule[] = [], skillPoints = 5) {
   const requests: DamageRequest[] = []
-  const members = [main, member('ally', Ally, 'ally', 0, undefined, 50)]
+  // The game's target selection is read by character id (data/skill-targets.json, PH-SD): the stand-in takes Dan Heng PT's (1414:
+  // Skill FriendSelect, so its heal of Phainon targets him), as the Phainon tests' helper does.
+  const members = [main, member('ally', Ally, '1414', 0, undefined, 50)]
   const battle = new Battle({
     members,
     policy,
