@@ -1,5 +1,5 @@
 import type { Battle, HitPart, Member } from '../battle/battle'
-import { reachedSetDistribution } from '../battle/hitProbability'
+import { ActionFields, reachedSetDistribution } from '../battle/hitProbability'
 import type { EngineEvents, UnitId } from '../engine/events'
 import type { InjectedBuff } from '../kernel/types'
 import { levelsOf } from '../levels/levels'
@@ -65,7 +65,9 @@ import type { Kit, KitInstance } from './kit'
  *   - 1 stack on each enemy hit (scaled by the chance it was hit); in the config it lands before each enemy's first hit
  *     (`SkillTree01_Regen` OnBeforeHit), here after the action, but before Message's stacks (the only thing that reads it);
  *   - 3 fixed energy (no Energy Regeneration Rate) per enemy hit, at most 5 targets, at least 3 with 2+ Erudition. Expected value over
- *     the exact distribution of the number of distinct enemies hit (`reachedSetDistribution`);
+ *     the exact distribution of the number of distinct enemies hit (`reachedSetDistribution`). An enemy the action defeats counts
+ *     (local fork 2026-12-13, framework job loose-ends: `_Hit_Count` grows in OnBeforeHit; each attack's own field, `ActionFields`;
+ *     before, the defeated were left out: ledger 180's ~8.4 Energy on PF 2028 node 2), and gets its +1 before it leaves;
  *   - Message, only with 2+ Erudition at battle start (`PointB2_Ally` is added by `PointB2_Listen` only when `_Mage_Count >= 2`;
  *     `STACKS_NEED_TWO_ERUDITION`; TH-B seen in game, framework ledger 99): after the attack a loop of 1 stack (+2 more if the attacker is an Erudition
  *     CHARACTER: a memosprite is not; a summon's action is logged as its owner's, so Jing Yuan's Lightning-Lord gives the +2), each
@@ -266,7 +268,7 @@ export function makeTheHerta(options: TheHertaOptions = {}): Kit {
     /** What she is pricing right now, so `attackerState` sends the switches of that action. */
     let inFlight: { enhanced: boolean, boost: boolean } | undefined
     /** The attacks of each ally action in progress, by action serial (Additional DMG parts left out). */
-    const pending = new Map<number, HitPart[][]>()
+    const pending = new Map<number, { attacks: HitPart[][], fields: UnitId[][] }>()
 
     const stackOf = (id: UnitId) => stacks.get(id) ?? 0
     const eruditionCount = () => battle.members.filter((m) => m.kit.path === 'Erudition').length
@@ -387,40 +389,56 @@ export function makeTheHerta(options: TheHertaOptions = {}): Kit {
       if (enhanced && e >= 2 && timeline.has(me)) timeline.advance(me, E2_ADVANCE)
     }
 
+    // Each attack's field (the line when it was dealt): an enemy the action takes to 0 HP is in limbo, off `ids`, by the time the
+    // action's `actionUsed` runs, but it was hit (local fork 2026-12-13, framework job loose-ends; `ActionFields`).
+    const fields = new ActionFields(battle.enemies)
+    timeline.bus.on('actionStarted', ({ serial }) => fields.started(serial))
     timeline.bus.on('attackResolved', (attack) => {
       const serial = battle.actionSerialInProgress
+      const field = fields.attack(serial)
       if (serial === undefined) return
       const parts = attack.parts.filter((p) => p.additional !== true)
       if (parts.length === 0) return
-      const list = pending.get(serial) ?? []
-      list.push([...parts])
-      pending.set(serial, list)
+      const entry = pending.get(serial) ?? { attacks: [], fields: [] }
+      entry.attacks.push([...parts])
+      entry.fields.push(field)
+      pending.set(serial, entry)
     })
 
     // After an ally attacked: Aloofly Honest (stacks and energy) and Message From Beyond the Veil (stacks).
     timeline.bus.on('actionUsed', (action: EngineEvents['actionUsed']) => {
-      const attacks = pending.get(action.serial)
+      const entry = pending.get(action.serial)
       pending.delete(action.serial)
-      if (attacks === undefined || !battle.isAlly(action.actor) || downed()) return
+      const actionEnemies = fields.enemiesOf(action.serial)
+      if (entry === undefined || !battle.isAlly(action.actor) || downed()) return
       const erudition = eruditionCount()
-      const distribution = reachedSetDistribution({ attacks, enemies: ids, primary: battle.primary, gone: (id) => battle.enemies.known(id) && !battle.enemies.has(id) })
+      // Every enemy its attacks were dealt on, those it took to 0 HP (still in limbo) included: Aloofly's +1 and its target count land
+      // on each enemy's first hit (`SkillTree01_Regen` OnBeforeHit sets `_Hit_Count`), so an enemy the attack defeats counts (framework
+      // ledger 180's leftover Energy: The Herta's Skill and Dan Heng PT's Souldragon defeating 5 at 96.2 AV on PF 2028 node 2 counted
+      // 3 each, the game 5). Its stacks go to the others when it leaves (the transfer on death, at the settle after this).
+      const list = actionEnemies ?? [...ids]
+      const distribution = reachedSetDistribution({ attacks: entry.attacks, enemies: list, fields: entry.fields, primary: battle.primary, gone: (id) => battle.enemies.known(id) && !battle.enemies.has(id) })
       const attackerIsErudition = battle.isCharacter(action.actor) && battle.member(action.actor).kit.path === 'Erudition'
       const messageOn = !STACKS_NEED_TWO_ERUDITION || erudition >= 2
       const messageStacks = messageOn ? MESSAGE_STACKS + (attackerIsErudition ? MESSAGE_ERUDITION_STACKS : 0) : 0
-      const now = ids.map(stackOf)
+      const now = list.map(stackOf)
+      /** Per standing enemy (`ids` index), its index in `list` (Message picks among the hit enemies still standing, `ranking` order). */
+      const inList = ids.map((id) => list.indexOf(id))
       /** Expected stack change per enemy, and the expected stacks inflicted (all count for Answer, at the cap too). */
-      const gain = ids.map(() => 0)
+      const gain = list.map(() => 0)
       let inflicted = 0
       /** P(K >= n) for the number K of distinct enemies hit. */
-      const atLeast = Array<number>(ids.length + 2).fill(0)
+      const atLeast = Array<number>(list.length + 2).fill(0)
       for (const [mask, p] of distribution) {
         if (mask === 0) continue
         // Per set of enemies hit: Aloofly's +1 on each first (it lands on each enemy's first hit: `SkillTree01_Regen` OnBeforeHit),
         // then Message's stacks one at a time (`PointB2_Ally` OnAfterAttack, a loop of 1, or 1 + 2 for an Erudition attacker): each on
         // the hit enemy with the most stacks below the cap; none when every hit enemy is capped (lost, its Answer still counts).
+        // Message picks among the hit enemies still standing (as before 2026-12-13: whether it can pick one the attack defeated is
+        // not settled by the data; its stacks would reach the same enemy through the transfer on death in most cases).
         const after = [...now]
         let k = 0
-        ids.forEach((_, i) => {
+        list.forEach((_, i) => {
           if (mask & (1 << i)) {
             after[i] = Math.min(STACK_CAP, after[i]! + 1)
             k++
@@ -428,10 +446,11 @@ export function makeTheHerta(options: TheHertaOptions = {}): Kit {
         })
         for (let n = 1; n <= k; n++) atLeast[n]! += p
         for (let j = 0; j < messageStacks; j++) {
-          const best = ranking((i) => after[i]!).find((i) => (mask & (1 << i)) !== 0 && after[i]! < STACK_CAP - EPS)
-          if (best !== undefined) after[best] = Math.min(STACK_CAP, after[best]! + 1)
+          const best = ranking((s) => (inList[s]! < 0 ? -1 : after[inList[s]!]!))
+            .find((s) => inList[s]! >= 0 && (mask & (1 << inList[s]!)) !== 0 && after[inList[s]!]! < STACK_CAP - EPS)
+          if (best !== undefined) after[inList[best]!] = Math.min(STACK_CAP, after[inList[best]!]! + 1)
         }
-        ids.forEach((_, i) => {
+        list.forEach((_, i) => {
           gain[i]! += p * (after[i]! - now[i]!)
         })
         inflicted += p * (k + messageStacks)
@@ -439,7 +458,7 @@ export function makeTheHerta(options: TheHertaOptions = {}): Kit {
       const floor = erudition >= 2 ? ALOOFLY_MIN_TARGETS_ERUDITION : 0
       let targets = floor
       for (let n = floor + 1; n <= ALOOFLY_MAX_TARGETS; n++) targets += atLeast[n] ?? 0
-      ids.forEach((id, i) => stacks.set(id, Math.min(STACK_CAP, now[i]! + gain[i]!)))
+      list.forEach((id, i) => stacks.set(id, Math.min(STACK_CAP, now[i]! + gain[i]!)))
       answer = Math.min(ANSWER_CAP, answer + inflicted)
       party.gainEnergy(me, ALOOFLY_ENERGY_PER_TARGET * targets, { fixed: true })
     })

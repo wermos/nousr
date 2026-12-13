@@ -130,6 +130,49 @@ describe('Eternal Calculus counts the expected distinct enemies hit (K17)', () =
     expect(afterOneAttack(5, aoe, 5).spdPct).toBeCloseTo(0.16, 12)
   })
 
+  // Local fork 2026-12-13 (framework job loose-ends): the game counts the attack's targets (`SetDynamicValueByAttackTargetCount`,
+  // MEquip_24004_Main OnAfterAttack), an enemy the attack defeats included. Stage, 3 enemies, two with 500 HP: the AoE (1,000 per
+  // enemy, fake kernel) defeats them; 3 enemies were hit, so 3 stacks and the SPD rise (8%). Before: the two in limbo were left out
+  // of the SPD's count (1 standing: no SPD) while the stacks counted them.
+  it('an enemy the attack defeats still counts as hit: an AoE on 3 that defeats 2 gives 3 stacks and the SPD rise', () => {
+    const requests: DamageRequest[] = []
+    const kernel: DamageKernel = {
+      actionDamage(request) {
+        requests.push(request)
+        return fakeResult({ BASIC: [{ damage: 1000, scaling: 1 }] })
+      },
+    }
+    const enemy = (name: string, hp: number) => ({ profile: { ...profile, id: name, hp }, name, weaknesses: ['Lightning' as const], rank: 'minion' as const })
+    const battle = new Battle({
+      members: [{
+        key: 'w',
+        kit: Wearer,
+        eidolon: 0,
+        affinitiveEidolon: false,
+        stats: { maxHp: 1_000_000, def: 1000, baseSpd: 100 },
+        kernel: { unit: { characterId: 'wearer', lightConeId: '24004', eidolon: 0, superimposition: 1 }, build: noBuild },
+        equipment: { lightCone: EternalCalculus, sets: [] },
+      }],
+      policy: [{ unit: 'w', use: 'basic', when: [] }],
+      profile,
+      enemyCount: 3,
+      weaknesses: 'all',
+      cycles: 1,
+      start: { energy: 0, skillPoints: 0, techniques: false },
+      kernel,
+      stage: { id: 'test', targeting: 'highest-hp', waves: [[enemy('a', 500), enemy('b', 5e9), enemy('c', 500)]] },
+    })
+    parts = aoe
+    const instance = battle.member('w').instance
+    instance.actions.basic!.use()
+    expect(battle.enemies.ids).toEqual(['enemy2'])
+    expect(battle.timeline.modifiers.spdPct('w')).toBeCloseTo(0.08, 12)
+    requests.length = 0
+    parts = [{ shape: 'single', scaling: 1, hit: 0 }]
+    instance.actions.basic!.use()
+    expect(requests[0]!.attacker.lightConeConditionals).toMatchObject({ atkBuffStacks: 3, spdBuff: true })
+  })
+
   it('a deterministic hit plus a bounce adds up (Acheron-shaped: AoE and bounce is still every enemy)', () => {
     expect(afterOneAttack(5, [...aoe, ...bounce(6)])).toMatchObject({ stacks: 5, spdBuff: true })
     expect(afterOneAttack(5, [...aoe, ...bounce(6)]).spdPct).toBeCloseTo(0.08, 12)

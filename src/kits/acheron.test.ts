@@ -278,6 +278,21 @@ describe('E4', () => {
     battle.run()
     expect(battle.enemies.ids.some((enemy) => battle.debuffChance(enemy) > 0)).toBe(false)
   })
+
+  // Data: OnListenCharacterCreate (TeamDark) gives every enemy created later the same debuff (local fork 2026-12-13).
+  it('an enemy created mid-fight (a Pure Fiction respawn, a summon, a later wave) gets it too; below E4 it does not', () => {
+    const enemy = (name: string) => ({ profile: { ...profile, id: name, hp: 5e9 }, name, weaknesses: ['Lightning' as const], rank: 'minion' as const })
+    const stage = { id: 'test', targeting: 'highest-hp' as const, waves: [[enemy('a')]] }
+    for (const [eidolon, debuffed] of [[4, true], [3, false]] as const) {
+      const { battle } = setup({ members: [acheron(eidolon)], stage })
+      battle.member('acheron').instance.onBattleStart?.({ techniques: false })
+      const id = battle.enemies.reinforce(enemy('r'))!
+      expect(battle.debuffChance(id) > 0).toBe(debuffed)
+    }
+    const { battle } = setup({ members: [acheron(4)], stage })
+    battle.party.takeDamage('acheron', 10_000_000, battle.enemies.ids[0]!)
+    expect(battle.debuffChance(battle.enemies.reinforce(enemy('r'))!)).toBe(0)
+  })
 })
 
 describe('what she tells the kernel', () => {

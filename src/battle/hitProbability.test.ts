@@ -5,7 +5,7 @@ import type { DamageKernel } from '../kernel/types'
 import type { Kit } from '../kits/kit'
 import { Battle } from './battle'
 import type { HitPart, MemberSetup } from './battle'
-import { distinctEnemiesHitDistribution, enemyHitChances, probabilityAtLeastEnemiesHit, reachedSetDistribution } from './hitProbability'
+import { ActionFields, distinctEnemiesHitDistribution, enemyHitChances, probabilityAtLeastEnemiesHit, reachedSetDistribution } from './hitProbability'
 import type { ActionHits } from './hitProbability'
 
 /** DESIGN.md K21: exact P(N or more distinct enemies hit) from an action's attacks, checked against hand sums. */
@@ -218,5 +218,54 @@ describe('a part aimed at an enemy that has left the field (a stage)', () => {
     const dist = reachedSetDistribution({ attacks, enemies: ['enemy1', 'enemy2'], primary: 'enemy2', gone: (id) => id === 'enemy9' })
     expect([...dist]).toEqual([[0b10, 1]])
     expect(() => reachedSetDistribution({ attacks, enemies: ['enemy1', 'enemy2'], primary: 'enemy2' })).toThrow(/enemy9 is not one of the enemies/)
+  })
+})
+
+// Local fork 2026-12-13 (framework job loose-ends): each attack's own field. An enemy the action takes to 0 HP waits in limbo, off the
+// line, but the attack that did it hit it; a later attack of the same action cannot reach it.
+describe('per-attack fields (ActionHits.fields)', () => {
+  const enemies = ['e1', 'e2', 'e3', 'e4', 'e5']
+  it('an AoE reaches its own field: e2 and e4 defeated by the first AoE are not reached by the second, but count (5 hit)', () => {
+    const fields = [enemies, ['e1', 'e3', 'e5']]
+    expect(distinctEnemiesHitDistribution({ attacks: [[aoe], [aoe]], enemies, fields, primary: 'e3' })[5]).toBe(1)
+    expect([...reachedSetDistribution({ attacks: [[aoe]], enemies, fields: [['e1', 'e3', 'e5']], primary: 'e3' })]).toEqual([[0b10101, 1]])
+  })
+  it('a bounce spreads over its field (3 enemies: 1/3 each), a blast takes its neighbours there, a part aimed outside it reaches nobody', () => {
+    const fields = [['e1', 'e3', 'e5']]
+    // One bounce hit on the field of 3: each of e1, e3, e5 with 1/3; never e2 or e4.
+    const chances = enemyHitChances({ attacks: [[bounce(1)]], enemies, fields, primary: 'e3' })
+    expect(chances).toEqual({ e1: 1 / 3, e2: 0, e3: 1 / 3, e4: 0, e5: 1 / 3 })
+    // A blast on e3 in the field [e1, e3, e5]: its neighbours there are e1 and e5 (e2 and e4 left the line).
+    expect([...reachedSetDistribution({ attacks: [[blast(0.5, 'e3')]], enemies, fields, primary: 'e3' })]).toEqual([[0b10101, 1]])
+    // A single part on e2, already in limbo before this attack: wasted.
+    expect([...reachedSetDistribution({ attacks: [[single('e2')]], enemies, fields, primary: 'e3' })]).toEqual([[0, 1]])
+  })
+  it('without fields every attack is dealt on `enemies` (as before); a field per attack is required, and only of `enemies`', () => {
+    expect([...reachedSetDistribution({ attacks: [[aoe]], enemies, primary: 'e3' })]).toEqual([[0b11111, 1]])
+    expect(() => reachedSetDistribution({ attacks: [[aoe], [aoe]], enemies, fields: [enemies], primary: 'e3' })).toThrow(/1 fields for 2 attacks/)
+    expect(() => reachedSetDistribution({ attacks: [[aoe]], enemies, fields: [['e9']], primary: 'e3' })).toThrow(/field enemy e9/)
+  })
+})
+
+describe('ActionFields: the line each attack of an action was dealt on', () => {
+  it('the line after the attack plus the enemies it sent to limbo; the action keeps every enemy of its start', () => {
+    const view = { ids: ['a', 'b', 'c', 'd'] as string[], limbo: [] as string[] }
+    const fields = new ActionFields(view)
+    fields.started(7)
+    // Attack 1 takes b and d to 0 HP.
+    view.ids = ['a', 'c']; view.limbo = ['b', 'd']
+    expect(fields.attack(7)).toEqual(['a', 'b', 'c', 'd'])
+    // Attack 2 takes a to 0 HP: its field had a and c only.
+    view.ids = ['c']; view.limbo = ['a', 'b', 'd']
+    expect(fields.attack(7)).toEqual(['a', 'c'])
+    expect(fields.enemiesOf(7)).toEqual(['a', 'b', 'c', 'd'])
+    expect(fields.enemiesOf(7)).toBeUndefined()
+  })
+  it('an enemy already in limbo when the action starts (an outer action\'s kill) is not in a nested action\'s fields', () => {
+    const view = { ids: ['a', 'c'] as string[], limbo: ['b'] as string[] }
+    const fields = new ActionFields(view)
+    fields.started(8)
+    expect(fields.attack(8)).toEqual(['a', 'c'])
+    expect(fields.enemiesOf(8)).toEqual(['a', 'c'])
   })
 })

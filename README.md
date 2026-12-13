@@ -60,7 +60,7 @@ npx nousr run <scenario.json>                                    # the same, thr
 ```
 
 `nousr run` prints the totals per team and enemy count with ratios against a baseline team, then who did the damage
-(`--cycles` adds per-cycle tables, `--log <team>:<count>` an action log). `-o <file>` writes the `nousr-result` JSON
+(`--cycles` adds per-cycle tables, `--log <team>[:<count>]` a run's whole action log; without a count every run of the team). `-o <file>` writes the `nousr-result` JSON
 (`schema/result.schema.json`; `--json` prints it, `--no-log` leaves the action log out). `nousr validate <scenario.json>`
 checks a scenario without running it. Warnings go to stderr; `--strict` makes them exit code 3. `nousr run --help` lists
 every option. Needs Node 24 or newer, and the repository folder: the data files are read from it.

@@ -288,6 +288,17 @@ describe('what the cross-reference checks reject', () => {
     expect(problems).toContain('team "solo": member key "team" is reserved (team, battle)')
   })
 
+  it('the team leader (local fork 2026-12-13): a member key, kept on the team; one that names nobody is a problem', () => {
+    const file = minimal()
+    file.teams[0]!.leader = 'welt'
+    expect(problemsOf(file)).toEqual(['team "solo": leader "welt" is not a member of this team'])
+    const ok = minimal()
+    ok.teams[0]!.leader = 'acheron'
+    expect(problemsOf(ok)).toEqual([])
+    expect(parseScenario(ok).teams[0]!.leader).toBe('acheron')
+    expect(parseScenario(minimal()).teams[0]!.leader).toBeUndefined()
+  })
+
   it('policy rules that point at nobody', () => {
     const file = minimal()
     file.teams[0]!.policy = [

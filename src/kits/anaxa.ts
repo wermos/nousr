@@ -38,7 +38,8 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  *   (4% DEF ignored per Weakness Type of the target, up to 7). Fribbels counts the Erudition characters itself
  *   (`eruditionTeammateBuffs`, `countTeamPath`), from the same paths the kits declare; the kit passes the switch on and publishes
  *   the count it sees as `anaxa.erudition_members`.
- * - Technique (scenario `techniques` on): after entering battle, 1 Weakness of the attacker's Type on every enemy for 3 turns.
+ * - Technique (scenario `techniques` on): after entering battle, 1 Weakness of the attacker's Type (the character who entered
+ *   battle: `Battle.leader`) on every enemy for 3 turns.
  * - E1: after the first Skill, +1 Skill Point; Skill hits lower the targets' DEF by 16% for 2 turns (a debuff, Fribbels' `e1DefPen`
  *   for the whole team). E2: enemies entering the battlefield get 1 implant and All-Type RES -20% (a debuff, Fribbels' `e2ResPen`
  *   for the whole team). E3, E5: levels. E4: Skill +30% ATK for 2 turns, 2 stacks. E6: his DMG x1.3 and both Hiatus effects.
@@ -80,7 +81,8 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  *   renews the implant of that Type, `Stacking: ReplaceByCaster`, or adds a Type that outlasts Sublimation). Lifetime: the template's
  *   3 turns. As expected values each implant keeps, per Type, the chance it is that Type; a new one weights the lacking Types by the
  *   chance each is lacking (exact when those chances are whole, or alike as they are when every implant was random); implants hold
- *   different Types, so the masses add. The Technique's implant is Wind (the attacker's Type, `MCommon_WeakType_Wind` on every enemy).
+ *   different Types, so the masses add. The Technique's implant is the Type of the character who entered battle (AN-R2 below;
+ *   `MCommon_WeakType_<Type>` on every enemy).
  *   A renewal (the Type picked is already implanted) gives that implant 3 turns again: the renewed share of each live segment of
  *   that Type gets 3 turns in the implant that holds it (review-anaxa-implant #2, 2026-12-09; it was dropped until then).
  *   Approximations: the extra Skill's own hits on its designated enemy read the unconditioned Type chances (not those given 5 or
@@ -138,18 +140,17 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  *   with 3 innate Types and no implant (APPLIED WEAKNESSES above). IN-GAME CHECK AN-C5 (confirmation): count the implanted icons
  *   left after Sublimation ends.
  * IN-GAME CHECK: E2 and the Technique at the start of the battle: the E2 implant comes first (both `OnEnterBattle` priority -80, the
- *   order is not in the data; review-anaxa-implant #12) and the Technique's Wind implant adds a Type only if Wind is still missing.
+ *   order is not in the data; review-anaxa-implant #12) and the Technique's implant adds a Type only if its Type is still missing.
  *   Look: the weakness icons at the start of a battle.
- * IN-GAME CHECK AN-R2: the Technique's Type is the attacker's who entered battle (`STAT_TriggerBattleCharacter`); the engine has no
- *   input for who opened the fight, so the kit takes Anaxa (Wind) (review-anaxa-implant #9, open for the lead). Look: use his Technique, enter
- *   with another character (Tribbie: Quantum), read the implant icon at battle start.
+ * AN-R2 SETTLED (2026-12-13, framework recording rec-2038, MoC 1036 node 3 entered on The Herta: both wave-1 enemies show
+ *   "Additional Ice Weakness, 3 turn(s) remaining"): the Technique's Type is the Type of the character who entered battle
+ *   (`STAT_TriggerBattleCharacter`), the team's overworld leader `Battle.leader` (scenario `teams[].leader`, default the first
+ *   member; framework job loose-ends). Until then the kit always implanted Wind (Anaxa's; review-anaxa-implant #9).
  * IN-GAME CHECK: E1's "first time" Skill Point is once per battle.
  *
  * NOT MODELLED:
  * - Effects other than toughness that read an enemy's Weaknesses: they read its own list (RES rightly, AN-2 and the data above; a
  *   stage's Weakness-count trait such as AS's Tenacious Resolve, `EnemyMechanics.weaknessCount`, an open question for the lead).
- * - E2 on enemies created mid-wave (summons): the data's `OnListenCharacterCreate` covers them; the kit covers battle start and each
- *   new wave only (review-anaxa-implant #11; this account's Anaxa is E0).
  * - A Type that becomes one of the enemy's own mid-fight (`WeaknessFromSummons`) while an implant holds it counts twice in the Type
  *   count (review-anaxa-implant #18, edge case).
  * - What "unable to take action" does block: while Sublimation holds (Control RES 0, no Endurance flag: `Endurance`,
@@ -159,7 +160,8 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  *   `Enemies.useAttack` and stack counters, ask `canActOutOfTurn`). IN-GAME CHECK AN-C6: an enemy counter or inserted action
  *   between his Ultimate and that enemy's turn (none is expected).
  * - (Waves: since 2026-12-04 a stage's later waves get E2 on entering, `entering`; the Technique's Weakness only the first wave, data
- *   `StageAbility_Maze_Anaxa_00_Modifier` `ByCompareWaveCount` Equal 1, since 2026-12-09.)
+ *   `StageAbility_Maze_Anaxa_00_Modifier` `ByCompareWaveCount` Equal 1, since 2026-12-09; enemies created mid-wave, a Pure Fiction
+ *   respawn or a summon, get E2 too since 2026-12-13, `OnListenCharacterCreate`, review-anaxa-implant #11.)
  * - Dispelling implants by other means than an enemy's dispelling phase change (modelled since 2026-12-09: `enemyDebuffsDispelled`
  *   drops every implant on that enemy; J3 recording, the Judge's Phase II). Replacing implants. Defeated enemies (S6).
  */
@@ -265,7 +267,8 @@ export const Anaxa: Kit = {
     /** The scenario's count of Weakness Types, the same for every enemy. */
     // The enemy's own Types before implants: the scenario's list for an enemy profile, each enemy's own in a stage.
     const baseTypes = (enemy: UnitId) => scenarioWeaknessTypes(battle, enemy)
-    const scenarioHasWind = (enemy: UnitId) => battle.isWeakTo(enemy, 'Wind')
+    /** The Technique's implant Type: the overworld leader's (the character who entered battle). */
+    const techniqueTypeOf = (): Element => battle.member(battle.leader).kit.element
     const implants = new Map<UnitId, Implant[]>()
     /** The Skill Point of E1 not yet given (a share of 1, K21: the first Skill may be an extra Skill that happened at a chance). */
     let firstSkillPoint = 1
@@ -327,8 +330,8 @@ export const Anaxa: Kit = {
       return Math.abs(mean - Math.round(mean)) < EPSILON ? Math.round(mean) : mean
     }
     /**
-     * An enemy entering the battlefield: E2's implant and All-Type RES -20%, and (first wave only) the Technique's Wind Weakness. At
-     * battle start for the first wave; in a stage also for each later wave's enemies, E2 only.
+     * An enemy entering the battlefield: E2's implant and All-Type RES -20%, and (first wave only) the Technique's Weakness (the leader's Type). At
+     * battle start for the first wave; in a stage also for each later wave's enemies and every enemy created mid-wave, E2 only.
      */
     const entering = (enemy: UnitId, techniques: boolean) => {
       // E2: enemies entering the battlefield get 1 implant and All-Type RES -20% (a debuff, for as long as the enemy is there).
@@ -336,16 +339,30 @@ export const Anaxa: Kit = {
         implant(enemy, 1)
         battle.applyDebuff({ id: E2_RES, target: enemy, source: me })
       }
-      // Technique: 1 Weakness of the attacker's Type (Anaxa's, Wind) for 3 turns. It adds a Type only if Wind is not already
-      // one, and with E2's random implant first, only if that implant did not take Wind.
+      // Technique: 1 Weakness of the Type of the character who entered battle (`STAT_TriggerBattleCharacter`: the overworld leader,
+      // `battle.leader`; AN-R2 settled 2026-12-13, framework rec-2038: entered on The Herta, both enemies "Additional Ice Weakness")
+      // for 3 turns. It adds a Type only if that Type is not already one, and with E2's random implant first, only if that implant
+      // did not take it.
       const base = baseTypes(enemy)
-      if (techniques && !scenarioHasWind(enemy) && base < MAX_WEAKNESS_TYPES) implant(enemy, 1, 'Wind')
+      if (!techniques) return
+      const techniqueType = techniqueTypeOf()
+      if (!battle.isWeakTo(enemy, techniqueType) && base < MAX_WEAKNESS_TYPES) implant(enemy, 1, techniqueType)
     }
     // Later waves: E2 only. The Technique's Weakness is for the first wave (data `StageAbility_Maze_Anaxa_00_Modifier`: `OnEnterBattle`
     // with `ByCompareWaveCount` Equal 1; review-anaxa-implant #10, 2026-12-09; until then every wave got it).
+    // A new wave's enemies are created before `waveStarted` (the wave number has moved by then); they are entered there.
+    let wave = battle.enemies.wave
     battle.timeline.bus.on('waveStarted', ({ enemies }) => {
+      wave = battle.enemies.wave
       if (battle.party.get(me).downed) return
       for (const enemy of enemies) entering(enemy, false)
+    })
+    // Enemies created mid-wave (a Pure Fiction respawn, a summon): E2 only. Data: `M_Anaxa_00_Rank02_Buff_OnCharacterCreate`
+    // `OnListenCharacterCreate` (TeamDark) gives every enemy created later the same implant and RES -20% (review-anaxa-implant #11,
+    // built 2026-12-13). The Technique's Weakness is for the opening enemies only (`OnEnterBattle`).
+    battle.timeline.bus.on('unitAdded', ({ unit }) => {
+      if (battle.enemies.wave !== wave || !battle.enemies.known(unit) || battle.party.get(me).downed) return
+      entering(unit, false)
     })
 
     /** The chance the enemy is in Qualitative Disclosure: 5 or more Types, while Anaxa is on the field. */

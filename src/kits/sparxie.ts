@@ -34,8 +34,11 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - Thrill: "can be used to offset Sparxie's Skill Point consumption. Consuming Thrill is considered as consuming Skill Points." Her
  *   Skill and Engagement Farming spend Thrill first when she has any (IN-GAME CHECK: Thrill before the team's Skill Points), through
  *   `Battle.consumeSkillPointOffset`, so it counts as consumed Skill Points (Tengoku@Livestream, Sparkle's Figment). No cap is stated.
- * - Technique (Content Monetization): with her technique on, the team recovers 2 Skill Points at battle start. Its 50% ATK hit is NOT
- *   MODELLED (NouSR prices no technique damage).
+ * - Technique (Content Monetization): with her technique on, the team recovers 2 Skill Points at battle start, and her 50% ATK Fire
+ *   hit on all enemies (`MAvatar_Sparxie_00_Maze_Damage`: OnEnterBattle, first wave only, no Toughness) is dealt at battle entry
+ *   outside any action (`Battle.techniqueAttack`), priced per ATK multiple on her plain Basic ATK request (Fribbels has no Technique
+ *   hit; Basic ATK DMG bonuses would wrongly apply). Order at battle entry: the queue of inserted actions (party order), not the
+ *   game's OnEnterBattle-before-inserted-abilities (no number of hers depends on it).
  *
  * Traces
  * - Sweet! Punchline Signing (A2): Elation +5% per 100 ATK above 2,000, up to +80%. Fribbels' `atkToElation` converts it itself.
@@ -80,7 +83,6 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * - E2's extra turn: whatever the policy does on it (the livestream may start again).
  *
  * NOT MODELLED:
- * - The Technique's 50% ATK AoE (technique damage); its 2 Skill Points are.
  * - Aeon Aha's ascension (above). Ability levels below the maximum (no level table for 1501 yet): the kit runs at its eidolon's maximum.
  * - "Block" (out of combat).
  */
@@ -96,6 +98,7 @@ const ELATION_SKILL_THRILL = 2
 const ELATION_SKILL_INSTANCES = 20
 const ELATION_SKILL_MAX_INSTANCES = 40
 const TECHNIQUE_SKILL_POINTS = 2
+const TECHNIQUE_ATK = 0.5
 
 const FRENZY_PER_PUNCHLINE = 0.08
 const FRENZY_MAX = 0.8
@@ -428,7 +431,15 @@ export const Sparxie: Kit = {
       }),
 
       onBattleStart: ({ techniques }) => {
-        if (techniques) battle.gainSkillPoints(TECHNIQUE_SKILL_POINTS, me)
+        if (!techniques) return
+        battle.gainSkillPoints(TECHNIQUE_SKILL_POINTS, me)
+        // The Technique's hit (`MAvatar_Sparxie_00_Maze_Damage`: OnEnterBattle, first wave only): 50% ATK Fire to all enemies, AttackType
+        // Maze, no Toughness, outside any action. Fribbels has no Technique hit, so it is priced per ATK multiple on her plain Basic ATK
+        // request (hit 0, `enhancedBasic` off at battle entry), as the Trailblazer (Remembrance)'s Technique hit. Queued at battle entry
+        // so every battle-start effect is in place; it is an attack of its own (War Armor loses a layer: I1, ledger 178).
+        battle.insertAtBattleStart(() => {
+          battle.techniqueAttack({ attacker: me, ability: 'BASIC', parts: [{ shape: 'aoe', scaling: TECHNIQUE_ATK, hit: 0, toughness: 0 }] }, 1)
+        })
       },
     }
   },

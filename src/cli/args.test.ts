@@ -36,6 +36,12 @@ describe('command line parsing', () => {
     expect(parseCommandLine(['run', '--out=-', 's.json'])).toMatchObject({ out: '-' })
   })
 
+  it('--log takes any whole enemy count (a stage run counts all its enemies: PF n1 is 7), or none for every run of the team', () => {
+    expect(parseCommandLine(['run', 's.json', '--log', 'elation:7', '--log', 'a:12', '--log', 'herta_dhpt'])).toMatchObject({
+      logRuns: [{ team: 'elation', enemyCount: 7 }, { team: 'a', enemyCount: 12 }, { team: 'herta_dhpt' }],
+    })
+  })
+
   it('--death-risk takes a trial count, with --seed (default 1) and --bounce (default aggro); both need it', () => {
     expect(parseCommandLine(['run', 's.json', '--death-risk', '500'])).toMatchObject({ deathRisk: { trials: 500, seed: 1, bounce: 'aggro' } })
     expect(parseCommandLine(['run', 's.json', '--death-risk', '9', '--seed=-3', '--bounce', 'uniform'])).toMatchObject({ deathRisk: { trials: 9, seed: -3, bounce: 'uniform' } })
@@ -92,8 +98,10 @@ describe('command line parsing', () => {
     [['run', 's.json', '--enemies', '6'], /--enemies/],
     [['run', 's.json', '--enemies', 'x'], /--enemies/],
     [['run', 's.json', '--teams', ','], /--teams needs/],
-    [['run', 's.json', '--log', 'team'], /--log takes <team>:<enemy count>/],
-    [['run', 's.json', '--log', 'a:9'], /--log takes/],
+    [['run', 's.json', '--log', 'a:0'], /--log takes <team>\[:<enemy count>\]/],
+    [['run', 's.json', '--log', 'a:x'], /--log takes/],
+    [['run', 's.json', '--log', ':3'], /--log takes/],
+    [['run', 's.json', '--log', ''], /--log takes/],
     [['run', 's.json', '--json', '-o', '-'], /both print the JSON to stdout/],
     [['run', 's.json', '--json', '--log', 'a:1'], /--log prints a table/],
     [['version', 'x'], /takes no arguments/],

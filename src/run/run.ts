@@ -423,6 +423,7 @@ function buildSetup(
     setup: {
       members,
       policy: team.policy,
+      ...(team.leader !== undefined && { leader: team.leader }),
       profile,
       enemyCount,
       weaknesses: scenario.enemies.weaknesses,

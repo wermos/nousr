@@ -89,6 +89,8 @@ interface Options {
   members?: MemberSetup[]
   profile?: EnemyProfile
   energyRegen?: number
+  leader?: string
+  stage?: BattleSetup['stage']
 }
 
 function setup(o: Options = {}) {
@@ -104,6 +106,8 @@ function setup(o: Options = {}) {
     cycles: 3,
     start: { energy: 0, skillPoints: 3, techniques: o.techniques ?? false },
     kernel: makeKernel(requests),
+    ...(o.leader !== undefined && { leader: o.leader }),
+    ...(o.stage !== undefined && { stage: o.stage }),
   }
   const battle = new Battle(battleSetup)
   const dealt: EngineEvents['damageDealt'][] = []
@@ -935,6 +939,53 @@ describe('stages: enemies entering in a later wave (2026-12-04)', () => {
   })
 })
 
+describe('enemies created mid-wave: E2 (OnListenCharacterCreate, review-anaxa-implant #11, 2026-12-13)', () => {
+  const enemy = (name: string, hp: number) => ({
+    profile: { ...profile, id: name, hp }, name, weaknesses: ['Ice' as const], rank: 'minion' as const,
+  })
+  const stage = (waves: ReturnType<typeof enemy>[][]): BattleSetup['stage'] => ({ id: 'test', targeting: 'highest-hp', waves })
+  const e2 = 'anaxa.e2_res_down'
+
+  it('E2: a reinforcement (a Pure Fiction respawn, a summon) gets the implant and the RES debuff, not the Technique', () => {
+    const s = setup({ eidolon: 2, techniques: true, stage: stage([[enemy('a', 5e9), enemy('b', 5e9)]]) })
+    s.start()
+    const id = s.battle.enemies.reinforce(enemy('r', 5e9))!
+    // Ice + E2's implant; the Technique's Wind would add 5/6 more.
+    expect(s.types(id)).toBe(2)
+    expect(s.battle.timeline.modifiers.get(id, e2)!.debuff).toBe(true)
+    expect(s.battle.weaknessChance(id, 'Wind')).toBeCloseTo(1 / 6)
+  })
+
+  it('E0: a reinforcement gets nothing; E2 while he is downed: nothing', () => {
+    const e0 = setup({ stage: stage([[enemy('a', 5e9)]]) })
+    e0.start()
+    const id0 = e0.battle.enemies.reinforce(enemy('r', 5e9))!
+    expect(e0.types(id0)).toBe(1)
+    expect(e0.battle.timeline.modifiers.get(id0, e2)).toBeUndefined()
+    const down = setup({ eidolon: 2, members: [anaxaMember(2), allyMember('a')], stage: stage([[enemy('a', 5e9)]]) })
+    down.start()
+    down.battle.party.takeDamage('anaxa', 10_000_000, down.battle.enemies.ids[0]!)
+    const id = down.battle.enemies.reinforce(enemy('r', 5e9))!
+    expect(down.types(id)).toBe(1)
+    expect(down.battle.timeline.modifiers.get(id, e2)).toBeUndefined()
+  })
+
+  it("E2: a new wave's enemies are entered once (one implant), at the wave start", () => {
+    const s = setup({ eidolon: 2, stage: stage([[enemy('a', 1)], [enemy('w2', 5e9)]]) })
+    s.start()
+    let entered: number | undefined
+    s.battle.timeline.bus.on('waveStarted', ({ enemies }) => (entered = s.types(enemies[0]!)), { priority: -1000 })
+    s.act.basic!.use()
+    expect(s.battle.enemies.wave).toBe(2)
+    const id = s.battle.enemies.ids[0]!
+    expect(entered).toBe(2)
+    expect(s.battle.timeline.modifiers.get(id, e2)!.debuff).toBe(true)
+    // A reinforcement later in wave 2 is a mid-wave entry again.
+    const later = s.battle.enemies.reinforce(enemy('r', 5e9))!
+    expect(s.types(later)).toBe(2)
+  })
+})
+
 describe('a dispelling phase change removes the implants (J3 recording, the Judge\'s Phase II; j3-wave2-decode 2026-12-09)', () => {
   it('after enemyDebuffsDispelled the enemy has only its own Types, for the count and for toughness; later hits implant again', () => {
     const s = setup({ enemies: 1, weaknesses: ['Physical', 'Ice', 'Imaginary'] })
@@ -1072,6 +1123,36 @@ describe('applied Weaknesses for toughness (review AN-3; user 2026-12-09; J3 rec
     off.start()
     off.act.basic!.use()
     expect(off.bar()).toBe(profile.toughness)
+  })
+
+  // AN-R2 settled 2026-12-13 (framework rec-2038: entered on The Herta, "Additional Ice Weakness" on both enemies): the Technique
+  // implants the Type of the character who entered battle (`STAT_TriggerBattleCharacter`) = the overworld leader, `Battle.leader`.
+  it('AN-R2: the Technique implants the leader\'s Type: a Quantum leader gives Quantum (a Quantum Basic removes 30), not Wind', () => {
+    const s = withQuantumAlly({ techniques: true, leader: 'q' })
+    s.start()
+    expect(s.battle.weaknessChance('enemy1', 'Quantum')).toBe(1)
+    expect(s.battle.weaknessChance('enemy1', 'Wind')).toBe(0)
+    // 3 innate (Physical / Lightning / Imaginary) + the Quantum implant.
+    expect(s.types()).toBe(4)
+    s.quantumBasic()
+    expect(s.bar()).toBe(profile.toughness - 30)
+  })
+
+  it('AN-R2: with no leader named, the first member is the leader (the Quantum ally first: Quantum; Anaxa first: Wind)', () => {
+    const first = setup({ enemies: 1, weaknesses: ENVOY, members: [breakerMember('Quantum'), anaxaMember(0)], techniques: true })
+    first.start()
+    expect(first.battle.leader).toBe('q')
+    expect(first.battle.weaknessChance('enemy1', 'Quantum')).toBe(1)
+    expect(first.battle.weaknessChance('enemy1', 'Wind')).toBe(0)
+    const anaxaFirst = withQuantumAlly({ techniques: true })
+    anaxaFirst.start()
+    expect(anaxaFirst.battle.leader).toBe('anaxa')
+    expect(anaxaFirst.battle.weaknessChance('enemy1', 'Wind')).toBe(1)
+    expect(anaxaFirst.battle.weaknessChance('enemy1', 'Quantum')).toBe(0)
+  })
+
+  it('AN-R2: a leader that is not a member is an error', () => {
+    expect(() => withQuantumAlly({ techniques: true, leader: 'nobody' })).toThrow(/leader "nobody" is not a member/)
   })
 
   it('E2 then the Technique: Wind is held for certain (E2 1/4 + the Technique the rest), Quantum at 1/4', () => {

@@ -151,6 +151,21 @@ describe('nousr run', () => {
     expect(r.out).toContain('Action log: pair, 3 enemies')
   })
 
+  it('--log <team> without a count prints every run of that team, each log whole', async () => {
+    const dir = tempDir()
+    writeJson(dir, 's.json', scenarioFile())
+    const r = await run(['run', 's.json', '--log', 'pair', '-o', 'o.json'], dir)
+    expect(r.code).toBe(0)
+    expect(r.out).toContain('Action log: pair, 1 enemy')
+    expect(r.out).toContain('Action log: pair, 3 enemies')
+    expect(r.out).not.toContain('Action log: solo')
+    // Every action of the run is printed: one table row per logged action.
+    const result = JSON.parse(readFileSync(join(dir, 'o.json'), 'utf8')) as NousrResult
+    const run3 = result.runs.find((x) => x.team === 'pair' && x.enemy_count === 3)!
+    const block = r.out.split('Action log: pair, 3 enemies')[1]!.split('\n\n')[0]!
+    expect(block.trim().split('\n').length - 1).toBe(run3.actions!.length)
+  })
+
   it('--teams, --enemies and --baseline pick what runs and what the ratios are against', async () => {
     const dir = tempDir()
     writeJson(dir, 's.json', scenarioFile())
@@ -171,6 +186,8 @@ describe('nousr run', () => {
     [['--teams', 'solo', '--baseline', 'pair'], /--baseline: "pair" is not one of the teams that run \(solo\)/],
     [['--log', 'solo:5'], /--log solo:5: no such run/],
     [['--enemies', '1', '--log', 'solo:3'], /--log solo:3: no such run/],
+    [['--log', 'nobody'], /--log nobody: no such run/],
+    [['--log', 'solo:7'], /--log solo:7: no such run \(teams: solo, pair; enemy counts: 1, 3\)/],
   ] as [string[], RegExp][])('exits 2 for %j', async (flags, message) => {
     const dir = tempDir()
     writeJson(dir, 's.json', scenarioFile())

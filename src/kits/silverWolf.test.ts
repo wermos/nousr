@@ -517,6 +517,20 @@ describe('Silver Wolf: E2', () => {
     expect(debuffsOn(ids[0]!)).toEqual([])
   })
 
+  // Data: Avatar_Advanced_Silwolf_00_Rank02 OnListenCharacterCreate (TeamDark), local fork 2026-12-13.
+  it('an enemy created mid-fight (a Pure Fiction respawn, a summon, a later wave) gets it too; not below E2, not while she is downed', () => {
+    const enemy = (name: string) => ({ profile: { ...profile, id: name, hp: 5e9 }, name, weaknesses: ['Quantum' as const], rank: 'minion' as const })
+    const stage = { id: 'test', targeting: 'highest-hp' as const, waves: [[enemy('a')]] }
+    for (const [eidolon, debuffs] of [[2, ['e2_vulnerability']], [1, []]] as const) {
+      const { battle, debuffsOn, start } = setup({ eidolon, stage })
+      start()
+      expect(debuffsOn(battle.enemies.reinforce(enemy('r'))!)).toEqual(debuffs)
+    }
+    const { battle, debuffsOn } = setup({ eidolon: 2, stage })
+    battle.party.takeDamage('sw', 10_000_000, battle.enemies.ids[0]!)
+    expect(debuffsOn(battle.enemies.reinforce(enemy('r'))!)).toEqual([])
+  })
+
   it('the Fribbels switch for the 20% is on while the debuff is, for her attacks and her teammates\'', () => {
     const { use, requests, battle, start } = setup({ eidolon: 2, allyKit: Ally })
     start()

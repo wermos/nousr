@@ -217,6 +217,16 @@ export const SilverWolf: Kit = {
       if (alive() && lv.major(1)) implantBug(enemy)
     })
 
+    // E2's vulnerability on every enemy created after battle start: a later wave's, a Pure Fiction respawn, a summon. Data:
+    // `Avatar_Advanced_Silwolf_00_Rank02` `OnListenCharacterCreate` (TeamDark) -> `MAvatar_Advanced_Silwolf_00_Rank02_AllDamageTypeTakenRatio`
+    // (local fork 2026-12-13; until then only the opening enemies had it). The opening enemies get it in `onBattleStart`.
+    if (e >= 2) {
+      timeline.bus.on('unitAdded', ({ unit }) => {
+        if (!battle.enemies.known(unit) || !alive()) return
+        timeline.modifiers.apply({ id: id.e2Vulnerability, target: unit, source: me, debuff: true })
+      })
+    }
+
     // E2: a Bug on the enemies another ally's attack hit, each at the chance the attack hit it (K22). Collected per attack
     // call, applied when it ends, at most one per enemy per action (the later calls add only what the earlier ones did not).
     // A bare attack (not inside an action) is not an attack by an ally target and is skipped.

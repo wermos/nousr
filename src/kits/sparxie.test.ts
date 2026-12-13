@@ -452,6 +452,31 @@ describe('Technique and a whole battle', () => {
     expect(battle.skillPoints).toBe(4)
   })
 
+  it('her technique hit: 50% ATK to every enemy at battle entry, before the first turn, outside any action (her plain Basic request)', () => {
+    const { battle, dealt, requests } = setup({ enemies: 3, extra: { cycles: 1, start: { energy: 0, skillPoints: 3, techniques: true } } })
+    const order: string[] = []
+    battle.timeline.bus.on('techniqueAttack', ({ attacker, wave }) => order.push(`technique ${attacker} ${wave}`))
+    battle.timeline.bus.on('actionStarted', ({ actor }) => order.push(`action ${actor}`))
+    let entry: EngineEvents['damageDealt'][] | undefined
+    battle.timeline.bus.on('turnStart', () => { entry ??= [...dealt] })
+    battle.run()
+    expect(order[0]).toBe('technique sparxie 1')
+    expect(order.filter((o) => o.startsWith('technique'))).toHaveLength(1)
+    // BASIC hit 0 = 1,000 per 100% (fake kernel, `enhancedBasic` off): 500 on each of the 3 enemies.
+    expect(entry!.map((d) => [d.enemy, d.ability, Math.round(d.damage)])).toEqual([
+      ['enemy1', 'BASIC', 500], ['enemy2', 'BASIC', 500], ['enemy3', 'BASIC', 500],
+    ])
+    expect(requests[0]!.attacker.characterConditionals?.enhancedBasic).toBe(false)
+  })
+
+  it('no technique hit without her technique', () => {
+    const { battle } = setup({ enemies: 3, extra: { cycles: 1 } })
+    const techniques: string[] = []
+    battle.timeline.bus.on('techniqueAttack', ({ attacker }) => techniques.push(attacker))
+    battle.run()
+    expect(techniques).toEqual([])
+  })
+
   it('smoke: runs a battle with a Skill-chain policy: livestreams end with a Bloom, Aha acts, nothing is left open (fake kernel; counts not pinned)', () => {
     const policy: Rule[] = [
       { unit: 'sparxie', use: 'ultimate', when: [] },

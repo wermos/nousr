@@ -154,6 +154,14 @@ describe('building a battle from a scenario', () => {
     expect(requests[0]!.team.id).toBe('solo')
   })
 
+  it('passes the team leader to the battle (local fork 2026-12-13); none named: none passed (the battle takes the first member)', () => {
+    const file = scenarioFile()
+    file.teams[0]!.leader = 'striker'
+    expect(buildBattleSetup(setup(file).scenario, 'solo', 1, setup(file).options).leader).toBe('striker')
+    const { scenario, options } = setup()
+    expect(buildBattleSetup(scenario, 'solo', 1, options).leader).toBeUndefined()
+  })
+
   it('passes ability_version through to the kernel\'s id mapping', () => {
     const file = scenarioFile()
     file.teams[0]!.members[0]!.ability_version = 0

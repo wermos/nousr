@@ -40,6 +40,14 @@ export interface ActionHits {
    * an error.
    */
   gone?: (id: UnitId) => boolean
+  /**
+   * Per attack (same index as `attacks`), the enemies standing when it was dealt, in battle order, each one of `enemies` (local fork,
+   * 2026-12-13): an AoE reaches that field, a bounce spreads over it, a blast's neighbours are its neighbours there, and a part aimed
+   * at an enemy outside it reaches nobody. Left out: every attack was dealt on `enemies`. A stage needs it because an enemy the
+   * action takes to 0 HP leaves the field before the action ends (limbo), yet it WAS hit and counts as an enemy hit
+   * (`ActionFields` records it).
+   */
+  fields?: ReadonlyArray<readonly UnitId[]>
 }
 
 interface Choice { reach: number, chance: number }
@@ -55,15 +63,21 @@ export function reachedSetDistribution(action: ActionHits): Map<number, number> 
     if (i < 0) throw new Error(`hitProbability: ${id} is not one of the enemies`)
     return 1 << i
   }
-  const reachOf = (target: UnitId, adjacent: number | undefined): number => {
-    let mask = bit(target)
+  if (action.fields !== undefined && action.fields.length !== action.attacks.length) {
+    throw new Error(`hitProbability: ${action.fields.length} fields for ${action.attacks.length} attacks`)
+  }
+  for (const field of action.fields ?? []) for (const id of field) if (!enemies.includes(id)) throw new Error(`hitProbability: field enemy ${id} is not one of the enemies`)
+  const reachOf = (field: readonly UnitId[], target: UnitId, adjacent: number | undefined): number => {
+    const mask = bit(target)
     if (mask === 0) return 0
+    const i = field.indexOf(target)
+    if (i < 0) return 0
+    let reach = mask
     if (adjacent !== undefined && adjacent > 0) {
-      const i = enemies.indexOf(target)
-      if (i > 0) mask |= 1 << (i - 1)
-      if (i < count - 1) mask |= 1 << (i + 1)
+      if (i > 0) reach |= bit(field[i - 1]!)
+      if (i < field.length - 1) reach |= bit(field[i + 1]!)
     }
-    return mask
+    return reach
   }
 
   let certain = 0
@@ -71,6 +85,7 @@ export function reachedSetDistribution(action: ActionHits): Map<number, number> 
   const groups: Array<{ hits: number, choices: Choice[] }> = []
 
   action.attacks.forEach((parts, attackIndex) => {
+    const field = action.fields?.[attackIndex] ?? enemies
     const byKey = new Map<string, { hits: number, choices: Choice[] }>()
     const addRandom = (key: string, hits: number, choice: Choice) => {
       let group = byKey.get(key)
@@ -89,17 +104,17 @@ export function reachedSetDistribution(action: ActionHits): Map<number, number> 
         case 'single':
         case 'blast': {
           const adjacent = part.shape === 'blast' && part.adjacent > 0 ? part.adjacent : undefined
-          const reach = reachOf(part.target ?? primary, adjacent)
+          const reach = reachOf(field, part.target ?? primary, adjacent)
           if (part.random === undefined) certain |= reach
           else addRandom(`${attackIndex}:${part.random.group ?? 'random'}`, part.random.hits, { reach, chance: part.random.chance })
           break
         }
         case 'aoe':
-          certain |= (1 << count) - 1
+          for (const id of field) certain |= bit(id)
           break
         case 'bounce':
-          for (let i = 0; i < count; i++) {
-            addRandom(`${attackIndex}:bounce:${partIndex}`, part.hits, { reach: 1 << i, chance: 1 / count })
+          for (const id of field) {
+            addRandom(`${attackIndex}:bounce:${partIndex}`, part.hits, { reach: bit(id), chance: 1 / field.length })
           }
           break
       }
@@ -157,6 +172,62 @@ export function enemyHitChances(action: ActionHits): Record<UnitId, number> {
     })
   }
   return result
+}
+
+/** What `ActionFields` reads of the battle's enemies (`Enemies`): the standing line and the enemies in limbo, both in battle order. */
+export interface FieldView {
+  readonly ids: readonly UnitId[]
+  readonly limbo: readonly UnitId[]
+}
+
+/**
+ * Records, per action, the field each of its attacks was dealt on, for `ActionHits.fields` (local fork, 2026-12-13, framework job
+ * loose-ends). An enemy an attack takes to 0 HP waits in limbo until the top-level action ends (`Enemies.settle`): it is gone from
+ * `ids` when the action's `actionUsed` listeners run, but the attack hit it, and effects that count "each enemy hit" count it (The
+ * Herta's Aloofly Honest counts it in `OnBeforeHit`; framework ledger 180's leftover Energy). So the field of an attack is the line
+ * standing after it plus the enemies that went to limbo since the previous attack (or since the action started), i.e. the line when
+ * it was dealt. An enemy defeated between two attacks by something that is not an attack (a War Armor's self-hit) is counted in the
+ * next attack's field; it was hit by an earlier attack of the action anyway, so the distinct count does not change.
+ * Call `started` on `actionStarted`, `attack` on EVERY `attackResolved` (all attackers: kills by a teammate's reaction inside the
+ * action move the line too) and keep the field it returns beside the attacks you count, `enemiesOf` on `actionUsed`.
+ */
+export class ActionFields {
+  private lastLimbo = new Set<UnitId>()
+  /** Per action in progress: the line when it started, plus any enemy an attack of it was dealt on that was not in it. */
+  private readonly orders = new Map<number, UnitId[]>()
+
+  constructor(private readonly view: FieldView) {}
+
+  started(serial: number): void {
+    this.lastLimbo = new Set(this.view.limbo)
+    this.orders.set(serial, [...this.view.ids])
+  }
+
+  /**
+   * An attack of the action `serial` resolved: the field it was dealt on, in battle order (undefined `serial`: a bare attack outside
+   * any action, which only moves the limbo mark).
+   */
+  attack(serial: number | undefined): UnitId[] {
+    const limbo = this.view.limbo
+    const fresh = limbo.filter((id) => !this.lastLimbo.has(id))
+    this.lastLimbo = new Set(limbo)
+    const dealtOn = new Set([...this.view.ids, ...fresh])
+    if (serial === undefined) return [...this.view.ids, ...fresh]
+    let order = this.orders.get(serial)
+    if (order === undefined) {
+      order = [...this.view.ids, ...fresh]
+      this.orders.set(serial, order)
+    }
+    for (const id of dealtOn) if (!order.includes(id)) order.push(id)
+    return order.filter((id) => dealtOn.has(id))
+  }
+
+  /** The enemies of the action (every enemy on the line when it started or that an attack of it was dealt on); then forgets it. */
+  enemiesOf(serial: number): UnitId[] | undefined {
+    const order = this.orders.get(serial)
+    this.orders.delete(serial)
+    return order
+  }
 }
 
 function popcount(mask: number): number {

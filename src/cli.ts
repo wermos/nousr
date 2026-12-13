@@ -157,10 +157,14 @@ function runCommand(args: RunArgs, deps: CliDeps): number {
   if (args.baseline !== undefined && !teams.some((t) => t.id === args.baseline)) {
     return badArguments(deps, `--baseline: "${args.baseline}" is not one of the teams that run (${teams.map((t) => t.id).join(', ')})`)
   }
+  // `--log <team>` without a count: every run of that team, in the scenario's count order.
+  const logs: { team: string, enemyCount: number }[] = []
   for (const want of args.logRuns) {
-    if (!teams.some((t) => t.id === want.team) || !counts.includes(want.enemyCount)) {
-      return badArguments(deps, `--log ${want.team}:${want.enemyCount}: no such run (teams: ${teams.map((t) => t.id).join(', ')}; enemy counts: ${counts.join(', ')})`)
+    const name = want.enemyCount === undefined ? want.team : `${want.team}:${want.enemyCount}`
+    if (!teams.some((t) => t.id === want.team) || (want.enemyCount !== undefined && !counts.includes(want.enemyCount))) {
+      return badArguments(deps, `--log ${name}: no such run (teams: ${teams.map((t) => t.id).join(', ')}; enemy counts: ${counts.join(', ')})`)
     }
+    for (const n of want.enemyCount === undefined ? counts : [want.enemyCount]) logs.push({ team: want.team, enemyCount: n })
   }
 
   const subset: Scenario = { ...scenario, teams, enemies: { ...scenario.enemies, counts } }
@@ -194,7 +198,7 @@ function runCommand(args: RunArgs, deps: CliDeps): number {
     deps.stderr.write(`Wrote ${args.out}\n`)
   }
   if (toStdout) deps.stdout.write(json(output))
-  else deps.stdout.write(formatReport(full, { cycles: args.cycles, logs: args.logRuns }))
+  else deps.stdout.write(formatReport(full, { cycles: args.cycles, logs }))
 
   const warnings = full.warnings.map(toRunWarning)
   printWarnings(warnings, useColor(args, deps), deps)

@@ -212,6 +212,10 @@
           "minItems": 1,
           "items": { "$ref": "#/$defs/rule" },
           "description": "The team's priority script. Whenever someone can act, the list is read top to bottom and the first rule that applies is taken. A rule applies when its unit can use that action right now and every entry in \"when\" holds. Ultimate rules are checked between any two actions; basic and skill rules only on that unit's own turn. A turn on which no rule applies is an error, so every unit needs an unconditional fallback."
+        },
+        "leader": {
+          "$ref": "#/$defs/slug",
+          "description": "(local fork, 2026-12-13) The overworld leader: the member key of the character the team walks into the fight with. Read by Techniques that depend on who entered battle (Anaxa's Technique implants that character's Type). Default: the first member."
         }
       }
     },

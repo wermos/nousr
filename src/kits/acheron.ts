@@ -158,6 +158,16 @@ export const Acheron: Kit = {
       if (e >= 2) gainStack(mostKnotted())
     })
 
+    // E4 on every enemy created after battle start: a later wave's, a Pure Fiction respawn, a summon. Data:
+    // `Avatar_Acheron_00_PassiveSkill_1` `OnListenCharacterCreate` (TeamDark) -> `MAvatar_Acheron_00_Rank04_AllDamageTypeTakenRatio`
+    // (local fork 2026-12-13; until then only the opening enemies had it). The opening enemies get it in `onBattleStart`.
+    if (e >= 4) {
+      timeline.bus.on('unitAdded', ({ unit }) => {
+        if (!battle.enemies.known(unit) || battle.party.get(me).downed) return
+        timeline.modifiers.apply({ id: E4_VULNERABILITY, target: unit, source: me, debuff: true })
+      })
+    }
+
     // Affinitive Eidolon: after a teammate attacks an enemy that has Crimson Knot. Once per turn of hers.
     if (self.affinitiveEidolon) {
       timeline.bus.on('actionUsed', (action) => {

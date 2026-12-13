@@ -21,7 +21,8 @@ export interface RunArgs {
   teams?: string[]
   enemies?: number[]
   log: boolean
-  logRuns: { team: string, enemyCount: number }[]
+  /** `--log <team>[:<enemy count>]`: the runs whose action log is printed; no count = every run of that team. */
+  logRuns: { team: string, enemyCount?: number }[]
   cycles: boolean
   noColor: boolean
   strict: boolean
@@ -60,7 +61,8 @@ Options for run:
       --teams <a,b,...>     run only these teams
       --enemies <1,3,...>   run only these enemy counts (counts the scenario lists)
       --no-log              leave the action log out of the JSON
-      --log <team>:<count>  print one run's action log after the tables (repeatable)
+      --log <team>[:<count>] print a run's action log after the tables, every action (repeatable); without
+                            a count, every run of that team (a stage run's count is its enemies in all)
       --cycles              add the per-cycle table
       --no-color            plain text (also when stdout is not a terminal, or NO_COLOR is set)
       --strict              exit with code 3 when any warning-severity warning was raised
@@ -147,10 +149,17 @@ function parseRun(args: readonly string[]): Parsed {
     enemies = [...new Set(numbers)]
   }
   const logRuns: RunArgs['logRuns'] = []
+  // A stage run's enemy count is the stage's enemies in all (Pure Fiction n1: 7), so the count is any whole number from 1 (local fork
+  // 2026-12-13: it was capped at 5, the enemy-profile limit, which refused every larger stage run); `cli.ts` checks it names a run.
   for (const spec of values.log ?? []) {
     const at = spec.lastIndexOf(':')
+    if (at < 0) {
+      if (spec === '') return error(`--log takes <team>[:<enemy count>], got "${spec}"`)
+      logRuns.push({ team: spec })
+      continue
+    }
     const count = Number(spec.slice(at + 1))
-    if (at <= 0 || !Number.isInteger(count) || count < 1 || count > 5) return error(`--log takes <team>:<enemy count>, got "${spec}"`)
+    if (at === 0 || !Number.isInteger(count) || count < 1) return error(`--log takes <team>[:<enemy count>], got "${spec}"`)
     logRuns.push({ team: spec.slice(0, at), enemyCount: count })
   }
 

@@ -273,7 +273,8 @@ function resolveTeam(team: TeamFile, account: AccountScan | undefined, defaultTe
     }
   })
 
-  return { id: team.id, ...(team.name !== undefined && { name: team.name }), members, policy }
+  if (team.leader !== undefined && !keys.has(team.leader)) problems.push(`${at}: leader "${team.leader}" is not a member of this team`)
+  return { id: team.id, ...(team.name !== undefined && { name: team.name }), members, policy, ...(team.leader !== undefined && { leader: team.leader }) }
 }
 
 function resolveMember(
