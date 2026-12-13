@@ -79,6 +79,8 @@ export const ENTANGLEMENT_DELAY = 0.2
  */
 export const IMPRISONMENT_DELAY = 0.3
 export const IMPRISONMENT_SLOW = 0.1
+/** The modifier id prefix of an enemy debuff on an ally (`EnemyAttack.allyDebuff`): `enemy-debuff:<modifier>:<enemy>`. */
+export const ALLY_DEBUFF = 'enemy-debuff:'
 /**
  * Freeze (Ice break): the enemy's next turn is skipped, and the turn after it starts 50% advanced. KQM speed
  * guide: "unable to act for that turn, and receives a 50% Advance Forward on its next turn". The Freeze damage
@@ -515,6 +517,12 @@ export class Enemies {
       const held = this.sharedHeld.get(enemy)
       if (held !== undefined) for (const k of [...held]) if (this.specOf(enemy).sharedStates?.[k]?.endsOnBreak === true) held.delete(k)
     })
+    // An enemy debuff on an ally ends (its turns ran out, a dispel, the ally left): its DEF / DMG taken back (`debuffAlly`).
+    timeline.bus.on('modifierRemoved', ({ modifier }) => {
+      if (!modifier.id.startsWith(ALLY_DEBUFF) || !this.party.has(modifier.target)) return
+      this.party.setDefReduction(modifier.target, modifier.id, undefined)
+      this.party.setDamageReduction(modifier.target, modifier.id, undefined)
+    })
   }
 
   /** `EnemyMechanics` tells which enemies are in their charge state (for `EnemyAttack.maxHpRatioInState`). */
@@ -622,6 +630,21 @@ export class Enemies {
     this.inState = probe
   }
 
+  /** Attacks a mechanic set as an enemy's next action (`setNextAttack`). */
+  private readonly nextSet = new Map<UnitId, EnemyAttack>()
+
+  /**
+   * A mechanic sets the enemy's next action to one of its attacks (the game's AIFlag set by a passive: the Corroded Axe's Bitter
+   * Fracture, src/battle/revengeAction.ts); undefined clears it. Used once, its own order does not move. Returns whether it is set.
+   */
+  setNextAttack(enemy: UnitId, attackId: string | undefined): boolean {
+    if (attackId === undefined) return this.nextSet.delete(enemy)
+    const attack = this.has(enemy) ? this.profileOf(enemy).attacks.find((a) => a.id === attackId) : undefined
+    if (attack === undefined) return false
+    this.nextSet.set(enemy, attack)
+    return true
+  }
+
   /** The attacks a lock-on still has to use (empty: none in progress). */
   lockedAttacks(enemy: UnitId): readonly EnemyAttack[] {
     return this.lockQueue.get(enemy) ?? []
@@ -640,7 +663,7 @@ export class Enemies {
       const m = this.party.get(ally)
       const hpShare = m.maxHp > 0 ? Math.max(0, m.hp) / m.maxHp : 0
       const level = this.known(dot.enemy) ? this.profileOf(dot.enemy).level : this.profile.level
-      const def = m.def
+      const def = this.party.effectiveDef(ally)
       const defMult = 1 - def / (def + 200 + 10 * level)
       const damage = dot.chance * dot.atk * dot.multiplier * (1 + dot.hpScale * hpShare) * defMult * this.party.damageTakenMultiplier(ally)
       // A DoT is not a hit: no `allyHit`, so nothing that reacts to being attacked sees it.
@@ -1662,6 +1685,8 @@ export class Enemies {
   nextAttack(enemy: UnitId, first = true): EnemyAttack {
     const locked = this.lockQueue.get(enemy)
     if (locked !== undefined && locked.length > 0 && !this.lockUsed.has(enemy)) return locked[0]!
+    const set = this.nextSet.get(enemy)
+    if (set !== undefined) return set
     return this.decide(enemy, this.rawStep(enemy), first && this.oneMoreOf(enemy) !== undefined).attack
   }
 
@@ -1890,9 +1915,14 @@ export class Enemies {
     }
     const locked = this.lockQueue.get(enemy)
     let attack: EnemyAttack
+    const set = this.nextSet.get(enemy)
     if (locked !== undefined && locked.length > 0 && !this.lockUsed.has(enemy)) {
       attack = locked.shift()!
       this.lockUsed.add(enemy)
+    } else if (set !== undefined) {
+      // A mechanic's AIFlag (`setNextAttack`): this action only, its own order does not move.
+      attack = set
+      this.nextSet.delete(enemy)
     } else {
       const step = this.decide(enemy, this.rawStep(enemy), holdsOneMore)
       attack = step.attack
@@ -2017,6 +2047,7 @@ export class Enemies {
       if (attack.allyDelay !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.timeline.delay(ally, attack.allyDelay * chance)
       if (attack.allyImprison !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.imprisonSink?.(ally, enemy, attack.allyImprison, hits)
       if (this.allyCcSink !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.allyCcSink.hit(ally, enemy, attack, hits)
+      if (attack.allyDebuff !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.debuffAlly(ally, enemy, attack.allyDebuff, chance)
     }
     if (this.allyCcSink !== undefined) this.allyCcSink.done(enemy, attack, new Map(plan.filter((p) => p.hits > 0).map((p) => [p.ally, p.hits])))
     this.timeline.bus.emit('enemyAttackDone', { enemy, attack: attack.id })
@@ -2065,6 +2096,32 @@ export class Enemies {
     return true
   }
 
+  /**
+   * An enemy debuff lands on an ally the attack hit with chance `hitChance` (`EnemyAttack.allyDebuff`, local fork 2026-12-13): the chance it
+   * holds that enemy's debuff becomes 1 - (1 - before)(1 - p), p = `hitChance` x min(1, chance x (1 + Effect Hit Rate) x (1 - its Effect
+   * RES)); the party carries value x that chance (DEF down: `Party.setDefReduction`; DMG taken up: a negative damage reduction) while the
+   * modifier lasts (`turns` of its own turns, counted at their ends: IN-GAME CHECK ED1).
+   */
+  private debuffAlly(ally: UnitId, enemy: UnitId, d: NonNullable<EnemyAttack['allyDebuff']>, hitChance: number): void {
+    const p = hitChance * Math.min(1, d.chance * (1 + d.effectHitRate) * Math.max(0, 1 - this.allyEffectRes(ally)))
+    if (!(p > 0)) return
+    const id = `${ALLY_DEBUFF}${d.modifier}:${enemy}`
+    const before = this.timeline.modifiers.has(ally, id) ? (this.debuffChance.get(`${ally}|${id}`) ?? 0) : 0
+    const held = 1 - (1 - before) * (1 - p)
+    // The modifier first: re-applying it may drop the old one (its listener clears the party's value), then the value.
+    this.timeline.modifiers.apply({ id, target: ally, source: enemy, debuff: true, duration: { turns: d.turns, tick: 'turnEnd' } })
+    this.debuffChance.set(`${ally}|${id}`, held)
+    if (d.stat === 'def') this.party.setDefReduction(ally, id, d.value * held)
+    else this.party.setDamageReduction(ally, id, -d.value * held)
+  }
+
+  /** An ally's Effect RES, for enemy debuffs (`debuffAlly`; the battle sets it from the kernel's stats; default 0). */
+  private allyEffectRes: (ally: UnitId) => number = () => 0
+  private readonly debuffChance = new Map<string, number>()
+  setAllyEffectRes(read: (ally: UnitId) => number): void {
+    this.allyEffectRes = read
+  }
+
   /** An enemy DoT lands on an ally with chance `chance`: the chance it holds that DoT becomes 1 - (1 - before)(1 - chance). */
   private addDot(ally: UnitId, enemy: UnitId, dot: NonNullable<EnemyAttack['dot']>, chance: number): void {
     if (!(chance > 0)) return
@@ -2081,7 +2138,7 @@ export class Enemies {
 
   /** The share of an enemy's damage that gets past an ally's DEF (the enemy's level; default: the first enemy's). */
   defMultiplier(ally: UnitId, enemy?: UnitId): number {
-    const def = this.party.get(ally).def
+    const def = this.party.effectiveDef(ally)
     const level = enemy === undefined ? this.profile.level : this.profileOf(enemy).level
     return 1 - def / (def + 200 + 10 * level)
   }

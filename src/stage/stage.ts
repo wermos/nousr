@@ -249,8 +249,8 @@ const FALLBACK_PATTERN = ['strike', 'strike', 'sweep']
 /** Attack fields that only inform people (raw skill numbers, text, ids). */
 const INFORMATIONAL_ATTACK_FIELDS = ['id', 'name', 'target', 'multiplier', 'adjacent_multiplier', 'hits', 'energy', 'notes', 'note', 'tag',
   'damage_type', 'skill_id', 'params', 'text', 'kind', 'nousr_fallback', 'targets', 'summon_count', 'main_target_multiplier', 'random_targets',
-  'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source', 'ally_delay', 'ally_imprison',
-  'ally_reverberation', 'dispels_strong_reverberation', 'ally_freeze', 'ally_happiness', 'ally_puppet', 'boss_stack', 'siphon', 'characters_only']
+  'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source', 'ally_delay', 'ally_delay_source', 'ally_imprison',
+  'ally_debuff', 'ally_debuff_source', 'ally_reverberation', 'dispels_strong_reverberation', 'ally_freeze', 'ally_happiness', 'ally_puppet', 'boss_stack', 'siphon', 'characters_only']
 
 /** Enemy fields read here or only informative; anything else is reported once as not read. */
 const KNOWN_ENEMY_FIELDS = ['id', 'monster_id', 'name', 'rank', 'level', 'hp', 'atk', 'def', 'spd', 'toughness', 'weaknesses', 'res',
@@ -581,6 +581,15 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     else siphon = { maxHpRatio: r!, heal: heal! }
   }
   if (a.characters_only !== undefined && typeof a.characters_only !== 'boolean') problems.push(`${where}.characters_only must be true or false`)
+  let allyDebuff: EnemyAttack['allyDebuff']
+  if (a.ally_debuff !== undefined) {
+    const d = isRecord(a.ally_debuff) ? a.ally_debuff : {}
+    const [value, turns, chance, effectHitRate] = [num(d.value), num(d.turns), num(d.chance), num(d.effect_hit_rate)]
+    if ((d.stat !== 'def' && d.stat !== 'dmg-taken') || value === undefined || !(value > 0) || (d.stat === 'def' && value > 1) || turns === undefined ||
+      !(turns > 0) || chance === undefined || chance < 0 || chance > 1 || effectHitRate === undefined || effectHitRate < 0 || typeof d.modifier !== 'string') {
+      problems.push(`${where}.ally_debuff must be { stat ('def' / 'dmg-taken'), value (above 0; DEF at most 1), turns (above 0), chance (0 to 1), effect_hit_rate (0 or more), modifier }`)
+    } else allyDebuff = { stat: d.stat, value, turns, chance, effectHitRate, modifier: d.modifier }
+  }
   let dot: EnemyAttack['dot']
   if (a.dot !== undefined) {
     const d = isRecord(a.dot) ? a.dot : {}
@@ -615,6 +624,7 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     ...(typeof a.boss_stack === 'string' && { bossStack: a.boss_stack }),
     ...(siphon !== undefined && { siphon }),
     ...(a.characters_only === true && { charactersOnly: true }),
+    ...(allyDebuff !== undefined && { allyDebuff }),
     ...(sweep !== undefined && { sweep }),
   }
 }
@@ -916,6 +926,7 @@ function parseStageEnemy(
   const readings: string[] = []
   const interactions = parseInteractions(key, at, raw.interactions, problems, unmodelled, readings)
   for (const r of readings) assumptions.push(`${r} (decoded from game data; IN-GAME CHECK)`)
+  for (const x of interactions) if (x.kind === 'revenge-action' && !byId.has(x.attack)) problems.push(`${at}.interactions: revenge-action attack "${x.attack}" is not one of its attacks`)
   // HardLevel-gated boss traits (tools/gamedata/stages/traits.mjs): where each active one is applied, or that it is not.
   for (const t of Array.isArray(raw.traits) ? raw.traits : []) {
     if (!isRecord(t) || t.active !== true) continue

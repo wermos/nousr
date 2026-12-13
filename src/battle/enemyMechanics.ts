@@ -4,12 +4,14 @@ import type { InjectedBuff } from '../kernel/types'
 import type { Element } from '../scenario/types'
 import type {
   AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, DeathPunchline, DmgTakenReduction, EnemyCountAura, EnemyInteraction, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
-  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WarArmor, KillCountVulnerability, FirstHitCharm, CharmEffect, KillerBuff,
+  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WarArmor, KillCountVulnerability, FirstHitCharm, CharmEffect, KillerBuff, RevengeAction,
   WeaknessCountDmg, WeaknessFromSummons,
 } from '../stage/interactions'
 import { DMG_TAKEN_ATTACK_TYPES } from '../stage/interactions'
 import type { Battle } from './battle'
 import { BREAK_BASE_DELAY } from './enemies'
+import { ReductionDispels } from './reductionDispel'
+import { RevengeActions } from './revengeAction'
 import type { EnemyAttack } from '../enemy/profile'
 
 /**
@@ -197,9 +199,16 @@ export class EnemyMechanics {
     return battle.enemies.anySpec((s) => (s.interactions?.length ?? 0) > 0 || s.ownBreak !== undefined || (s.toughnessLayers ?? 1) > 1)
   }
 
+  /** Dispellable DMG-taken reductions ("Book-Smart"; src/battle/reductionDispel.ts). */
+  readonly dispels: ReductionDispels
+  /** Revenge actions ("Bitter Fracture"; src/battle/revengeAction.ts). */
+  readonly revenge: RevengeActions
+
   constructor(private readonly battle: Battle) {
     const { timeline, enemies } = battle
     const bus = timeline.bus
+    this.dispels = new ReductionDispels(battle, (enemy) => this.of<DmgTakenReduction>(enemy, 'dmg-taken-reduction'))
+    this.revenge = new RevengeActions(battle, (enemy) => this.of<RevengeAction>(enemy, 'revenge-action'))
     for (const id of [...enemies.ids]) this.appeared(id)
     bus.on('waveStarted', ({ enemies: added }) => { for (const id of added) this.appeared(id) })
     // A layer emptied by an enemy's own Toughness reduction: that enemy's own Break DMG (`ownLayerBreak`).
@@ -1509,7 +1518,11 @@ export class EnemyMechanics {
     const st = this.stanceOf(enemy)
     if (st !== undefined && st.dmgReduction > 0) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -st.dmgReduction, target: 'team', label: `${st.name} (stance DMG reduction)` })
     for (const def of this.of<DmgTakenReduction>(enemy, 'dmg-taken-reduction')) {
-      if (!(def.reduction > 0)) continue
+      if (!(def.reduction > 0) || !this.dispels.holds(enemy, def)) continue
+      if (def.attackTypes.includes('all')) {
+        out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -def.reduction, target: 'team', label: def.dispel !== undefined ? 'Dispellable DMG-taken reduction' : 'DMG-taken reduction' })
+        continue
+      }
       const exceptAbilityKinds = Object.entries(DMG_TAKEN_ATTACK_TYPES).filter(([t]) => !def.attackTypes.includes(t)).flatMap(([, kinds]) => kinds)
       out.push({
         stat: 'FINAL_DMG_MULTIPLY', value: -def.reduction, target: 'team', label: 'DMG-taken reduction by attack type',
@@ -1533,6 +1546,7 @@ export class EnemyMechanics {
     if (l !== undefined && l.left > 0) up += l.def.dmgDealt
     for (const holder of enemies.ids) for (const def of this.of<EnemyCountAura>(holder, 'enemy-count-aura')) up += this.auraCount(holder, def) * def.dmgDealt
     up += this.stanceOf(enemy)?.dmgDealt ?? 0
+    up += this.dispels.dmgDealt(enemy)
     const summoner = enemies.summonerOf(enemy)
     if (summoner !== undefined && this.marked.get(summoner)?.has(enemy) === true) up += this.of<MarkedSummons>(summoner, 'marked-summons')[0]?.markedDmgDealt ?? 0
     // A charm's ATK up (MCommon_AttackRatioUp): the enemy's hits scale with its ATK, a factor of its own.

@@ -28,7 +28,12 @@ import { decodeWarArmor } from './war-armor.mjs'
 import { decodeKillCount } from './kill-count.mjs'
 import { decodeFirstHitCharm } from './first-hit-charm.mjs'
 import { decodeKillerBuff } from './killer-buff.mjs'
+import { decodeDispelReduce } from './dispel-reduce.mjs'
+import { decodeSuperArmor } from './super-armor.mjs'
+import { decodeRevengeAction } from './revenge-action.mjs'
 import { decodePunchline } from './punchline.mjs'
+import { decodeAllyDelay } from './ally-delay.mjs'
+import { decodeAllyDebuff } from './ally-debuff.mjs'
 import { decodeDeathRattle } from './death-rattle.mjs'
 import { battleEventAbilities, killEnergy } from './kill-energy.mjs'
 import { ROTATIONS } from './rotations.mjs'
@@ -292,7 +297,22 @@ function profile(monsterId, scale, ctx) {
     const g = punchline[a.id]
     if (g !== undefined) Object.assign(a, { punchline: g.punchline, punchline_source: g.source })
   }
-  const ids = new Set(attacks.map((a) => a.id))
+  // Skills that delay the allies they hit (ally-delay.mjs, decoded for any monster; a hand `ally_delay` in rotations.mjs is kept).
+  const allyDelay = decodeAllyDelay(e.template.JsonConfig, skills)
+  for (const a of attacks) {
+    const g = allyDelay[a.id]
+    if (g !== undefined && a.ally_delay === undefined && a.target !== 'none') Object.assign(a, { ally_delay: g.ally_delay, ally_delay_source: g.source })
+  }
+  // Skills that debuff the allies they hit (ally-debuff.mjs: DEF down, DMG taken up; decoded for any monster).
+  const allyDebuff = decodeAllyDebuff(e.template.JsonConfig, skills)
+  for (const a of attacks) {
+    const g = allyDebuff[a.id]
+    // The monster's effect hit rate (HardLevelGroup StatusProbability), as for death blasts' DEF reduction and Imprisonment.
+    if (g !== undefined && a.ally_debuff === undefined && a.target !== 'none') {
+      Object.assign(a, { ally_debuff: { ...g.ally_debuff, effect_hit_rate: e.effectHitLevel ?? 0 }, ally_debuff_source: `${g.source}; effect hit rate = HardLevelGroup StatusProbability` })
+    }
+  }
+  const ids =new Set(attacks.map((a) => a.id))
   // An id "a+b+c" is one turn of several actions (a OneMore chain, EnemyAttack.chain): kept when every part is an attack.
   const known = (k) => stepSkills(k).every((x) => ids.has(x))
   const pattern = (rot.pattern ?? []).filter(known)
@@ -389,7 +409,12 @@ function profile(monsterId, scale, ctx) {
   const charm = decodeFirstHitCharm({ e, skills })
   // "When receiving a killing blow, increases the attacker's SPD and DMG dealt" (Living Eternal Flame), decoded for any monster (killer-buff.mjs).
   const killerBuff = decodeKillerBuff({ e, skills })
-  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle, ...reductions, ...warArmor, ...killCount, ...charm, ...killerBuff]
+  // A dispellable DMG up / DMG taken down state (Book-Smart; dispel-reduce.mjs) and the common Safeguard super armor (super-armor.mjs).
+  const dispelReduce = decodeDispelReduce({ e, skills })
+  const superArmor = (inter?.interactions ?? []).some((x) => x.kind === 'super-armor') ? [] : decodeSuperArmor({ e, skills })
+  // "When other friendly units are defeated, this unit immediately takes action" (Bitter Fracture; revenge-action.mjs).
+  const revenge = decodeRevengeAction({ e, skills })
+  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle, ...reductions, ...warArmor, ...killCount, ...charm, ...killerBuff, ...dispelReduce, ...superArmor, ...revenge]
   const idx = abilityIndex()
   const unresolved = e.template.JsonConfig ? configAbilityNames(readConfig(e.template.JsonConfig)).filter((n) => !idx.abilities.has(n) && !isCameraAbility(n)) : []
   const nonWeak = Object.entries(e.res).filter(([el]) => !e.weaknesses.includes(el)).map(([, r]) => r)
@@ -872,6 +897,35 @@ function checks(files) {
   for (const [what, ok] of death) {
     if (!ok) bad++
     console.log(`  ${ok ? 'ok  ' : 'MISS'} game text / recording (ledger 67): ${what}`)
+  }
+  // PF 2028 DMG-side passives (job pf-dmg, 2026-12-13): game text / status text.
+  const pf2 = (id) => byMonster(files.find((x) => x.id === 'pf-2028-4-node2'), id)
+  const pfDmg = [
+    ['Reading Material "Book-Smart": DMG dealt +50%, DMG taken -50%, dispelled by Elation DMG or at 20 Punchline', (() => { const t = kind(pf1(5012030), 'dmg-taken-reduction'); return t?.reduction === 0.5 && t?.dmg_dealt === 0.5 && t?.attack_types === 'all' && t?.dispel?.elation_dmg === true && t?.dispel?.punchline === 20 })()],
+    ['Heartbreaker "Safeguard": DMG taken down while unbroken, delayed when broken, DMG taken up while broken', (() => { const t = kind(pf2(3012020), 'super-armor'); return t?.dmg_reduction === 0.6 && t?.break_delay === 0.75 && t?.broken_dmg_taken === 0.5 })()],
+    ['Corroded Axe "Bitter Fracture": another enemy defeated, it acts at once with Fire of Vengeance (one Axe at a time)', (() => { const t = kind(pf2(4032030), 'revenge-action'); return t?.attack === 'skill02' && pf2(4032030)?.attacks?.some((a) => a.id === 'skill02' && a.name === 'Fire of Vengeance') })()],
+    ['Everwinter Shadewalker "Frost Crush": "delays their action" by 50% (Skill01[1])', pf2(1022010)?.attacks?.find((a) => a.id === 'skill01')?.ally_delay === 0.5],
+    // Every attack with ally_delay in the stage files is one of these (a guarded / caster / teammate delay read as one would add more).
+    ['ally_delay only on Frost Crush (decoded) and Hoolay\'s Barrenness of Earth Gouged (hand, 20%)', (() => {
+      const got = files.flatMap((f) => Object.values(f.enemies ?? {}).flatMap((x) => (x.attacks ?? []).filter((a) => a.ally_delay !== undefined).map((a) => `${x.name}/${a.id}=${a.ally_delay}`)))
+      return [...new Set(got)].sort().join() === ['Borisin Warhead: Hoolay/skill04=0.2', 'Everwinter Shadewalker/skill01=0.5'].join()
+    })()],
+    ['Illumination Dragonfish "Nightly Luminosity": "a high chance to reduce their DEF" = 80% base chance, DEF -30%, 2 turns (Skill01[1..3])',
+      JSON.stringify(pf1(2012010)?.attacks?.find((a) => a.id === 'skill01')?.ally_debuff) === '{"stat":"def","value":0.3,"turns":2,"chance":0.8,"modifier":"MCommon_DefenceRatioDown","effect_hit_rate":0.28}' &&
+      /reduce their DEF/.test(pf1(2012010)?.attacks?.find((a) => a.id === 'skill01')?.text ?? '')],
+    ['Assistant Graffiti: Slacker "Go On, Delay More!": "increase the DMG taken by the attacked target" = 100%, +30%, 2 turns (Skill01[1..3])',
+      JSON.stringify(pf1(5012040)?.attacks?.find((a) => a.id === 'skill01')?.ally_debuff) === '{"stat":"dmg-taken","value":0.3,"turns":2,"chance":1,"modifier":"MCommon_AllDamageTypeTakenRatio","effect_hit_rate":0.28}' &&
+      /DMG taken/.test(pf1(5012040)?.attacks?.find((a) => a.id === 'skill01')?.text ?? '')],
+    // Every attack with ally_debuff in the stage files (a new one shows up here).
+    ['ally_debuff on every stage: listed', (() => {
+      const got = files.flatMap((f) => Object.values(f.enemies ?? {}).flatMap((x) => (x.attacks ?? []).filter((a) => a.ally_debuff !== undefined).map((a) => `${x.name}/${a.id}=${a.ally_debuff.stat} ${a.ally_debuff.value}`)))
+      console.log(`  ally_debuff: ${[...new Set(got)].sort().join('; ')}`)
+      return got.length > 0
+    })()],
+  ]
+  for (const [what, ok] of pfDmg) {
+    if (!ok) bad++
+    console.log(`  ${ok ? 'ok  ' : 'MISS'} game text (job pf-dmg): ${what}`)
   }
   return bad
 }

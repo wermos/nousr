@@ -479,6 +479,10 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
 - **Guide, ThirstBlood:** 80% ATK x (1 + HP%) at the start of each of the ally's turns, not removable, not stacking.
 - **Guide, an extra action every turn:** To Stay the Fallen (Skill01) and To Mourn the Departing / To Bury the Slumbered in one turn
   (seen 0:35-0:37).
+- **Enemy debuffs on allies (ED1; local fork 2026-12-13, job pf-dmg):** the Dragonfish's Nightly Luminosity (DEF -30%, base chance 80%,
+  2 turns) and the Slacker's Go On, Delay More! (DMG taken +30%, 100%, 2 turns) land after the hit's DMG, last 2 of the ally's own
+  turns counted at their ends, and one per enemy (two Dragonfish: DEF -60%). Check: the debuff icon and its turn count on an ally hit
+  by Nightly Luminosity, over its next two turns; with two Dragonfish, both icons (or the DMG of the next hit).
 - **Guide, Corrosive Retaliation:** while it charges, each attack that hits an Arm costs the attacker 600 (mitigated).
 - **Guide, heals in Fragrance of Death (framework as-n2-gap.md):** each attack on the Guide or an Arm in the state heals every ally 30%
   of its Max HP x the share of the counter it took (30% for the whole counter); an Arm broken in the state heals every ally 30% of its Max
@@ -1225,3 +1229,47 @@ Readings to check (PF 2028 Node 2 recording 2026-12-12 shows four "destroyed the
    team's mean ATK, 0.5, 2) through the teammate's DEF. Check: a Dominance hit's number on a known teammate.
 12. **HP5, Happiness on a Puppet.** Built: Illwish Spray adds no Happiness to a Puppet made from Happiness but does to one made by
    Euphoric Embrace, and the Puppet's turn-start gain pauses. Check: the Happiness count over a Puppet's turns.
+
+## PF 2028 damage reductions (local fork, 2026-12-13; framework job pf-dmg; checks BKS1-BKS5, SFG1)
+
+The Aggressive Reading Material's "Book-Smart" (PF 2028 Nodes 1 and 3; Monster_W5_JK_00 SkillP01 [0.5, 0.5, 20]: its DMG +50%, DMG
+taken -50% from every hit, dispelled by Elation DMG or at 20 Punchline) and the Heartbreaker's "Safeguard" (Node 2; Monster_W3_Clock_01
+SkillP01 [0.6, 0.75, 0.5]). DESIGN.md "Dispellable DMG-taken reduction" / "Super armor decoded".
+
+1. **BKS1, when Book-Smart goes.** Decoded: the Elation DMG hit (or the Punchline change) only marks the holder (PowerOutReady) and
+   queues an inserted ability that removes it, so the hit itself and the rest of that action are still reduced. Built so: gone from
+   the next settle / action / turn / Elation Skill start. Check: an Elation character's multi-hit attack on a Reading Material (the
+   damage numbers of its later hits), and the moment the buff icon disappears.
+2. **BKS2, Concordant Truce dispels it (pricing, not a game reading).** Data: the Truce's hits are AttackType ElationDamage, so each
+   enemy one lands on is marked. The expected-value run spreads the 15 hits, so it treats an enemy as hit when the chance that at
+   least one landed (1 - e^-n for n expected hits, a Poisson reading) is 0.5 or more; the Monte Carlo option knows each hit. Check:
+   after a Truce on a crowd, which Reading Materials still show the icon.
+3. **BKS3, the Truce is not reduced by Book-Smart.** The sim applies no enemy mechanic to the Truce's DMG (as WA-T2). Check: a Truce
+   hit's number on a Reading Material with the icon vs one without, in the same Aha Instant.
+4. **BKS4, the Punchline path.** Decoded (level-entity listener, OnElationPointChange): the team's Punchline leaving [0, 20] upwards or
+   rising while at 20 or more marks every holder on the field. Built as any Punchline gain (at chance 0.5 or more) that leaves the
+   team at 20 or more; a loss or the Aha Instant's consumption does not; a Reading Material that appears while the team already
+   holds 20 or more keeps it until the next gain or Elation hit. Check: a respawned Reading Material while the counter shows 20+,
+   then the next Punchline gain.
+5. **BKS5, Sparxie's branch (not built).** The listener has a branch for Sparxie's turn with her Skill02 taunt that removes it at once,
+   without the insert; the sim always waits for the insert (only the rest of that action's hits differ).
+6. **SFG1, Safeguard's value.** Its common modifier `MCommon_SuperArmor` is not in the fetched files; the value's key is
+   `MDF_AllDamageTypeResistance` (All-Type RES), the status text says "DMG taken decreases". Built as DMG taken -60% while not broken
+   (a separate multiplier, the engine's `super-armor`); delayed 75% at the break and DMG taken +50% while broken (MCommon_SuperArmorBreak);
+   back at the break's end. The alternative (All-Type RES +60%, added to its RES) would give about the same factor on a 0% RES enemy
+   but differs against RES PEN. Check: one character's hit on the same Heartbreaker before and after its Weakness Break (with no other
+   Vulnerability, the broken hit about 4.2x the unbroken one: x0.4 x0.9 unbroken against DMG taken +50% x1.0 broken).
+
+## PF 2028 Node 2 survival (local fork, 2026-12-13; framework job pf-dmg; checks BF1-BF3)
+
+1. **BF1, Black Tide's Corroded Axe "Bitter Fracture": which defeats set it off.** Decoded: OnListenCharacterDie of a unit on its own
+   team, not itself, not a battle event entity. Built as every defeat that is not forced (a summon leaving with its summoner and a
+   mode's wave sweep set nothing off; a Concordant Truce kill does). Check: an Axe's action right after a Truce kill, and after a
+   summon leaves with its summoner (if one does on that node).
+2. **BF2, which Axe.** Decoded: one random free Axe (ByRandom); the expected-value run takes the first in field order, the Monte
+   Carlo option draws. Built: one at a time, others blocked until Fire of Vengeance is used, the one set off is called off or
+   defeated. Check: two Axes on the field and an AoE that kills two other enemies: one Fire of Vengeance.
+3. **BF3, called off.** Decoded: a Weakness Break or a control state on the one set off (before it acts) calls it off, and its next
+   action is its own (Wrathful Blazing Axe); its advanced gauge stays (the break delay applies). Built so at the break, and at its
+   turn start when it is Frozen or cannot act (a control applied and gone before its turn is not seen). Check: break the Axe with a
+   follow-up or Ultimate between the kill and its turn: no Fire of Vengeance.

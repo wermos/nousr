@@ -617,6 +617,53 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   a memosprite's kill to its owner) the killer gets one timeline modifier (SPD +`spdPct`, its DMG +`dmg` injected as DMG_PERCENT
   through `attackerInjectedBuffs`) for `turns` of its own turns, keyed by the game modifier (`modifier`) so a new kill replaces it.
   Tests: `src/battle/killerBuff.test.ts`; IN-GAME CHECKs LF1-LF3: docs/in-game-checks.md "PF 2028 Node 2 passives".
+- **Dispellable DMG-taken reduction (local fork 2026-12-13, framework job pf-dmg; the Aggressive Reading Material's "Book-Smart").**
+  `dmg-taken-reduction` takes `attack_types: "all"` (every hit: a StackProperty AllDamageReduce), `dmg_dealt` (its own DMG +x from the
+  same modifier's AllDamageTypeAddedRatio) and `dispel { modifier, elation_dmg, punchline }`; decoded for any monster by
+  `tools/gamedata/stages/dispel-reduce.mjs` (a passive modifier on itself with AllDamageReduce, removed by an inserted ability that an
+  OnAfterBeingHitAll ByAttackType [ElationDamage] listener and / or a LevelEntity OnElationPointChange threshold listener queue).
+  Run by `src/battle/reductionDispel.ts` (`EnemyMechanics.dispels`): an Elation DMG hit marks its holder (an ally's kernel-priced
+  hit with `elation`, or the mode's `stageElationHit`; marked once the action's hits on it reach a combined chance of 0.5,
+  `DISPEL_HIT_CHANCE`); a Punchline gain (at chance >= 0.5) that leaves the team at `punchline` or more marks every holder on the
+  field; the marks are applied after the action (the game's insert): at the next settle, action, turn or Elation Skill start. A
+  holder that appears later keeps it until a new mark. Pure Fiction's Concordant Truce emits `stageElationHit` per enemy it hit
+  (expected value: chance 1 - e^-n for n expected hits; Monte Carlo: 1). The Truce itself is not reduced (no enemy mechanic applies
+  to it; WA-T2). Not modelled: Sparxie's branch (her Skill02 turn removes it at once, without the insert). Tests:
+  `src/battle/reductionDispel.test.ts`, `src/modes/modes.test.ts`; IN-GAME CHECKs BKS1-BKS5: docs/in-game-checks.md "PF 2028
+  damage reductions".
+- **Super armor decoded (local fork 2026-12-13, framework job pf-dmg; the Heartbreaker's "Safeguard").**
+  `tools/gamedata/stages/super-armor.mjs` writes the existing `super-armor` for a monster whose passive controller adds
+  `MCommon_SuperArmor` (MDF_AllDamageTypeResistance) at creation, removes it OnBeingBreak (with a ModifyActionDelay on itself and
+  `MCommon_SuperArmorBreak`, MDF_AllDamageTypeTakenRatio) and adds it back OnEndBreak; visual tasks are allowed, anything else makes
+  it a note. Not over a hand `super-armor` entry. Heartbreaker: DMG taken -60% while not broken, delayed 75% at the break, DMG taken
+  +50% while broken (Monster_W3_Clock_01 SkillP01 [0.6, 0.75, 0.5]). The common modifier's own config is not in the fetched files: its value is read as a
+  DMG-taken reduction from the status text ("Safeguard: DMG taken decreases"), IN-GAME CHECK SFG1.
+- **Revenge action (local fork 2026-12-13, framework job pf-dmg; Black Tide's Corroded Axe's "Bitter Fracture").** `revenge-action`
+  (interaction `{ attack, modifier }`, decoded for any monster by `tools/gamedata/stages/revenge-action.mjs`: a passive modifier whose
+  OnListenCharacterDie picks one random free holder, sets its AIFlag and `SetActionDelay 0`, blocks the others, with a skill that
+  resets the flag and break / control aborts). Run by `src/battle/revengeAction.ts` (`EnemyMechanics.revenge`): at another enemy's
+  defeat that is not forced, if no holder is set off, the first free holder in field order (Monte Carlo: drawn evenly; free = standing,
+  not Weakness Broken or Frozen, `canActOutOfTurn`) gets `Enemies.setNextAttack` (new: a one-action override of its order that takes
+  no step) and its gauge to 0; called off at its Weakness Break or at its turn start if it cannot act; the block ends when the attack
+  is used or the one set off is defeated (that same defeat may set off another). The Axe's Fire of Vengeance stays its `distribute`
+  fallback (aoe 3.5 each, 4 allies). Tests: `src/battle/revengeAction.test.ts`; IN-GAME CHECKs BF1-BF3: docs/in-game-checks.md
+  "PF 2028 Node 2 survival".
+- **Ally delay decoded (local fork 2026-12-13, framework job pf-dmg; the Everwinter Shadewalker's Frost Crush).**
+  `tools/gamedata/stages/ally-delay.mjs` (like punchline.mjs, for any monster): a skill's own ability with one unconditional
+  `ModifyActionDelay` on `AbilityTargetEntity`, positive `AddNormalizedValue` (fixed or one of its skill parameters), writes the
+  attack's `ally_delay` (with `ally_delay_source`); a hand value (rotations.mjs: Hoolay's Barrenness of Earth Gouged) is kept. In the
+  current stages only Frost Crush gets one (Skill01[1] = 0.5: each ally it hits is delayed 50%, at the chance it was hit). A
+  self-check lists every attack with `ally_delay`, so a new one shows up at `--check`.
+- **Enemy debuffs on allies (local fork 2026-12-13, framework job pf-dmg, audit item 8).** `EnemyAttack.allyDebuff` (data
+  `ally_debuff`, decoded for any monster by tools/gamedata/stages/ally-debuff.mjs: an unguarded AddModifier of MCommon_DefenceRatioDown
+  or MCommon_AllDamageTypeTakenRatio on the attack's targets, Chance / LifeTime / MDF_PropertyValue from the skill's parameters, the
+  monster's effect hit rate; a PredicateTaskList whose two branches add the same modifier counts as unguarded): each ally the attack
+  hits holds it with chance (hit chance) x min(1, chance x (1 + Effect Hit Rate) x (1 - its Effect RES)), in expected value (value x
+  that chance; again from the same enemy: 1 - (1 - before)(1 - p)), one modifier per game modifier and enemy (summed across enemies),
+  `turns` of its own turns counted at their ends, applied after the hit's DMG. DEF down: `Party.setDefReduction` / `effectiveDef`
+  (enemy hits and DoTs); DMG taken up: a negative `Party.setDamageReduction`. The expected value also in the Monte Carlo (not drawn).
+  On the current stages: the Illumination Dragonfish (DEF -30%, 80%) and the Slacker (DMG taken +30%, 100%) on PF 2028 n1, the
+  God-Devourer Offspring (DEF -20%) on MoC 1037 n2. Tests: `src/battle/allyDebuff.test.ts`; IN-GAME CHECK ED1.
 - **Passives the generator decodes nothing for are reported (local fork 2026-12-13).** `build-stages.mjs` `undecodedPassives`: a
   named passive with game text whose skill key nothing else in its enemy entry names (`<key>[`, `_<key>`, `<key>:`, `<key> `) gets
   the mechanic tag `passive-not-decoded:<name> (<key>)`; the loader turns it into a "mechanics not modelled" warning for the enemies

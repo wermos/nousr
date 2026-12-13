@@ -658,6 +658,8 @@ export class Battle {
         this.frozen.delete(unit)
       })
     }
+    // Enemy debuffs on allies (`EnemyAttack.allyDebuff`) read the ally's Effect RES (a memosprite: 0, as for Imprisonment).
+    this.enemies.setAllyEffectRes((ally) => (this.members.some((m) => m.key === ally) ? this.combatStats(ally).RES : 0))
     // `<member>.ultimates_this_wave` (policy quantity): counted per actor, restarted at each new wave.
     this.timeline.bus.on('actionUsed', (e) => {
       if (e.kind === 'ultimate') this.ultimatesThisWave.set(e.actor, (this.ultimatesThisWave.get(e.actor) ?? 0) + 1)

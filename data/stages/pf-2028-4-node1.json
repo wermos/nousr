@@ -176,6 +176,20 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "dmg-taken-reduction",
+          "reduction": 0.5,
+          "attack_types": "all",
+          "dmg_dealt": 0.5,
+          "dispel": {
+            "modifier": "MMonster_W5_JK_00_Power",
+            "elation_dmg": true,
+            "punchline": 20
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_W5_JK_00_Ability.json: Monster_W5_JK_00_SkillP01 AddModifier MMonster_W5_JK_00_Power: OnStack StackProperty AllDamageReduce MDF_AllDamageReduce = SkillP01[1], AllDamageTypeAddedRatio MDF_AllDamageTypeAddedRatio = SkillP01[0]; removal: MMonster_W5_JK_00_ElationPointListener_02 OnAfterBeingHitAll ByAttackType [ElationDamage] -> TurnInsertAbility Monster_W5_JK_00_PowerOut (RemoveModifier MMonster_W5_JK_00_Power); MMonster_W5_JK_00_ElationPointListener (LevelEntity) OnElationPointChange [0, MDF_ThresholdValue] exit up / [MDF_ThresholdValue, 9999] rise -> PowerOut insert; MDF_ThresholdValue = SkillP01[2] (tools/gamedata/stages/dispel-reduce.mjs)"
+        }
+      ],
       "pattern": [
         "skill01"
       ],
@@ -184,9 +198,7 @@
         "notes": "AISkillSequence [501203001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [
-        "passive-not-decoded:Curse of Knowledge (SkillP01)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 501203002,
@@ -576,7 +588,16 @@
             0.3,
             2
           ],
-          "text": "Deals minor Fire DMG to all targets, with a high chance to reduce their DEF."
+          "text": "Deals minor Fire DMG to all targets, with a high chance to reduce their DEF.",
+          "ally_debuff": {
+            "stat": "def",
+            "value": 0.3,
+            "turns": 2,
+            "chance": 0.8,
+            "modifier": "MCommon_DefenceRatioDown",
+            "effect_hit_rate": 0.28
+          },
+          "ally_debuff_source": "Config/ConfigAbility/Monster/Monster_W2_Mecha02_00_Ability.json: Monster_W2_Mecha02_00_Skill01_Phase02 AddModifier MCommon_DefenceRatioDown ParamEntity Chance Skill01[1], LifeTime Skill01[3], MDF_PropertyValue Skill01[2]; effect hit rate = HardLevelGroup StatusProbability"
         }
       ],
       "max_phase": 1,
@@ -1139,7 +1160,16 @@
             0.3,
             2
           ],
-          "text": "Deals Ice DMG to one designated target, with a high chance to increase the DMG taken by the attacked target."
+          "text": "Deals Ice DMG to one designated target, with a high chance to increase the DMG taken by the attacked target.",
+          "ally_debuff": {
+            "stat": "dmg-taken",
+            "value": 0.3,
+            "turns": 2,
+            "chance": 1,
+            "modifier": "MCommon_AllDamageTypeTakenRatio",
+            "effect_hit_rate": 0.28
+          },
+          "ally_debuff_source": "Config/ConfigAbility/Monster/Monster_W2_Mecha01_03_Ability.json: Monster_W2_Mecha01_03_Skill01_Phase02 AddModifier MCommon_AllDamageTypeTakenRatio AbilityTargetEntity Chance Skill01[1], LifeTime Skill01[3], MDF_PropertyValue Skill01[2]; effect hit rate = HardLevelGroup StatusProbability"
         }
       ],
       "max_phase": 1,

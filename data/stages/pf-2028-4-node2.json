@@ -597,6 +597,16 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "super-armor",
+          "dmg_reduction": 0.6,
+          "break_delay": 0.75,
+          "broken_dmg_taken": 0.5,
+          "break_self_damage": 0,
+          "source": "Config/ConfigAbility/Monster/Monster_W3_Clock_01_Ability.json: Monster_W3_Clock_01_SkillP01 AddModifier MMonster_W3_Clock_01_SkillP01_SuperArmorController: OnCreate MCommon_SuperArmor MDF_AllDamageTypeResistance = SkillP01[0] (read as DMG taken -x: status text \"Safeguard\", IN-GAME CHECK SFG1); OnBeingBreak ModifyActionDelay SkillP01[1], MCommon_SuperArmorBreak MDF_AllDamageTypeTakenRatio = SkillP01[2]; OnEndBreak restores it (tools/gamedata/stages/super-armor.mjs)"
+        }
+      ],
       "pattern": [
         "skill03"
       ],
@@ -605,9 +615,7 @@
         "notes": "AISkillSequence [301202001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [
-        "passive-not-decoded:Aegis of the Unyielding (SkillP01)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 301202002,
@@ -1058,7 +1066,9 @@
             3,
             0.5
           ],
-          "text": "Deals Ice DMG to a single target and delays their action."
+          "text": "Deals Ice DMG to a single target and delays their action.",
+          "ally_delay": 0.5,
+          "ally_delay_source": "Config/ConfigAbility/Monster/Monster_W1_Soldier01_02_Ability.json: Monster_W1_Soldier01_02_Skill01_Phase02 ModifyActionDelay AbilityTargetEntity AddNormalizedValue Skill01[1]"
         }
       ],
       "max_phase": 1,
@@ -1177,6 +1187,14 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "revenge-action",
+          "attack": "skill02",
+          "modifier": "MMonster_W2_Valkyrie01_02_SkillP01",
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Valkyrie01_02_Ability.json: Monster_W2_Valkyrie01_02_SkillP01 AddModifier MMonster_W2_Valkyrie01_02_SkillP01: OnListenCharacterDie (another TeamDark unit, not a battle event) -> Retarget one random free holder with Flag_RevengeTrigger 0: Flag_RevengeTrigger = 1, AIFlag = 2, SetActionDelay 0; the others Flag_RevengeTrigger = 2; Monster_W2_Valkyrie01_02_Skill02_Phase02 sets Flag_RevengeTrigger = 0; OnBeingBreak / OnModifierAdd (Break, STAT_CTRL, DisableAction) call it off (tools/gamedata/stages/revenge-action.mjs)"
+        }
+      ],
       "pattern": [
         "skill01"
       ],
@@ -1185,9 +1203,7 @@
         "notes": "AISkillSequence [403201001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [
-        "passive-not-decoded:Bitter Fracture (SkillP01)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 403203003,

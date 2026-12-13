@@ -464,7 +464,16 @@
             0.2,
             1
           ],
-          "text": "Deals minor Fire DMG to one designated target, with a high chance to reduce the attacked target's DEF."
+          "text": "Deals minor Fire DMG to one designated target, with a high chance to reduce the attacked target's DEF.",
+          "ally_debuff": {
+            "stat": "def",
+            "value": 0.2,
+            "turns": 1,
+            "chance": 0.8,
+            "modifier": "MCommon_DefenceRatioDown",
+            "effect_hit_rate": 0.36
+          },
+          "ally_debuff_source": "Config/ConfigAbility/Monster/Monster_W5_Eater_00_Ability.json: Monster_W5_Eater_00_Skill01_Phase02 AddModifier MCommon_DefenceRatioDown AbilityTargetEntity Chance Skill01[1], LifeTime Skill01[3], MDF_PropertyValue Skill01[2]; effect hit rate = HardLevelGroup StatusProbability"
         },
         {
           "id": "skill02",
