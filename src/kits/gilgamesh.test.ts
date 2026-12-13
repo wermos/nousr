@@ -691,7 +691,7 @@ describe('Gilgamesh: edge rules (mutation-check gaps)', () => {
 
   it('a memosprite\'s Ultimate-kind action gives no B1 Interest or energy (another character\'s Ultimate only)', () => {
     const t = setup()
-    t.battle.addMemosprite({ id: 'ally.sprite', owner: 'ally', name: 'test_sprite', maxHp: 1000, baseAggro: 1 })
+    t.battle.addMemosprite({ id: 'ally.sprite', owner: 'ally', name: 'test_sprite', maxHp: 1000, baseAggro: 1, takeTurn: () => {} })
     t.battle.performAction('ally.sprite', 'x', 'ultimate', () => {})
     expect(t.q('interest')).toBe(0)
     expect(t.energy()).toBe(0)
