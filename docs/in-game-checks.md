@@ -1567,6 +1567,16 @@ config leave open:
    the k-th attack has min(k, 4) stacks; one action is one attack. Check: his first Basic ATK's damage in a fight, with no other
    buffs, against the sim's number with 1 stack (built) and with 0.
 
+## Cosmic Life Sciences Institute (planar set 328) (local fork, 2026-12-13, branch set-328; `src/equipment/cosmicLifeSciencesInstitute.ts`; check CLSI-1)
+
+The set's DMG% sits on the wearer (`MRelic_328_Sub`, `AllDamageTypeAddedRatio`); the config does not say whether a memosprite's damage
+inherits it.
+
+1. **CLSI-1: a memosprite's damage with the set.** Built: the memosprite gets none (the kernel prices the set on the wearer's own
+   hits). Matters only for a memosprite character with Max Energy above 200 (Evernight 8%, Aglaea 30%). Check: Evernight (or Aglaea)
+   with 2-pc Cosmic Life Sciences Institute against another planar set with no damage effect: does Evey's (Garmentmaker's) damage rise
+   by the set's DMG%?
+
 ## War Armor (local fork, 2026-12-13; `src/battle/enemyMechanics.ts`, `tools/gamedata/stages/war-armor.mjs`; checks WA-*)
 
 Decoded from the configs (`MMonster_Heaven_StoneShieldController` / `MMonster_Heaven_StoneShield`, Monster_W4_Claymore_00_Ability.json;

@@ -23,8 +23,10 @@ import { setWithoutBehaviour } from './equipment'
  * 200, so 0 either way). The game's 0.0019999999 against Fribbels' 0.002 differs by under 2e-8 of DMG%.
  * Max Energy is read once at battle entry, so a later change (Phainon's Transformation, `party.setMaxEnergy`) does not move it, as in
  * Fribbels, which reads `max_sp`.
- * The integration test (`src/kernel/fribbels/cosmicLifeSciencesInstitute.integration.test.ts`) shows the kernel's value at 360, 220 and
- * 160 Max Energy, with benchmark and scanned relics.
+ * The integration test (`src/kernel/fribbels/cosmicLifeSciencesInstitute.integration.test.ts`) shows the kernel's value at 360, 350,
+ * 220 and 130 Max Energy, with benchmark and scanned relics.
+ * Memosprites: the bonus sits on the wearer; whether a memosprite's damage (Evernight's Evey, Aglaea's Garmentmaker) inherits it is
+ * unverified, and the kernel gives them none. IN-GAME CHECK CLSI-1 (`docs/in-game-checks.md`).
  */
 
 export const CosmicLifeSciencesInstitute = setWithoutBehaviour({
