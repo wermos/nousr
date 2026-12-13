@@ -59,6 +59,8 @@ import { ThusBurnsTheDawn } from './thusBurnsTheDawn'
 import { AGroundedAscent } from './aGroundedAscent'
 import { WavestriderCaptain } from './wavestriderCaptain'
 import { AThanklessCoronation } from './aThanklessCoronation'
+import { OnTheFallOfAnAeon } from './onTheFallOfAnAeon'
+import { IAmAsYouBehold } from './iAmAsYouBehold'
 import { ArcadiaOfWovenDreams } from './arcadiaOfWovenDreams'
 import { WelcomeToTheCosmicCity } from './welcomeToTheCosmicCity'
 import { PunklordeStageZero } from './punklordeStageZero'
@@ -197,4 +199,6 @@ export const EQUIPMENT = createRegistry([LongMayRainbowsAdornTheSky, WeAreWildfi
   ResolutionShinesAsPearlsOfSweat, BelobogOfTheArchitects,
   // Aeon Aha's light cone and planar set (kit-aha, 2026-12-11).
   UponTheFirstEchoOfAha, GodsMomentOfJoy,
+  // Gilgamesh's light cones (kit-gilgamesh, 2026-12-13).
+  OnTheFallOfAnAeon, IAmAsYouBehold,
 ])

@@ -1,0 +1,61 @@
+# Gilgamesh (1509)  path Warrior  element Thunder  max energy 360
+
+## Abilities
+
+### Halfhearted Blow [Basic ATK | Single Target] id 150901
+  Lv6 (energy +20, skill points +1, toughness 30/0/0): Deals Lightning DMG equal to 100% of Gilgamesh's ATK to one designated enemy.
+  Lv7 (energy +20, skill points +1, toughness 30/0/0): Deals Lightning DMG equal to 110% of Gilgamesh's ATK to one designated enemy.
+
+### Gate of Babylon [Skill | Blast] id 150902
+  Lv10 (energy +30, toughness 60/0/30): Gains "King's Acknowledgement," allowing this unit to ignore 30% of the target's DEF when dealing DMG, lasting for 3 turn(s). / Deals Lightning DMG equal to 280% of Gilgamesh's ATK to one designated enemy, and deals Lightning DMG equal to 140% of Gilgamesh's ATK to adjacent targets.
+  Lv12 (energy +30, toughness 60/0/30): Gains "King's Acknowledgement," allowing this unit to ignore 33% of the target's DEF when dealing DMG, lasting for 3 turn(s). / Deals Lightning DMG equal to 308% of Gilgamesh's ATK to one designated enemy, and deals Lightning DMG equal to 154% of Gilgamesh's ATK to adjacent targets.
+
+### Enuma Elish [Ultimate | AoE] id 150903
+  Lv10 (energy +5, costs 360 energy, toughness 6/120/0): Deals Lightning DMG equal to 400% of Gilgamesh's ATK to all enemies, and additionally deals 10 instance(s) of DMG, with each instance dealing Lightning DMG equal to 100% of Gilgamesh's ATK to one random enemy.
+  Lv12 (energy +5, costs 360 energy, toughness 6/120/0): Deals Lightning DMG equal to 440% of Gilgamesh's ATK to all enemies, and additionally deals 10 instance(s) of DMG, with each instance dealing Lightning DMG equal to 110% of Gilgamesh's ATK to one random enemy.
+
+### "Amuse Me to the Fullest" [Talent | Enhance] id 150904
+  Lv10 (energy +10, toughness 0/0/0): When a teammate uses their Ultimate, Gilgamesh gains "King's Burden," which increases Ultimate DMG dealt by this unit by 40%, lasting for 3 turn(s). / Initially, automatically uses Basic ATK at the start of this unit's turn. When another ally target takes action, Gilgamesh gains 1 point of "Interest." For each point of "Interest" in possession, increases this unit's SPD by 10%. / When "Interest" reaches 10 for the first time, enters the "Interest Piqued!" state. In that state, can only use Skill, lasting for the entire battle. After using Skill, clears this unit's "Interest."
+  Lv12 (energy +10, toughness 0/0/0): When a teammate uses their Ultimate, Gilgamesh gains "King's Burden," which increases Ultimate DMG dealt by this unit by 44%, lasting for 3 turn(s). / Initially, automatically uses Basic ATK at the start of this unit's turn. When another ally target takes action, Gilgamesh gains 1 point of "Interest." For each point of "Interest" in possession, increases this unit's SPD by 10%. / When "Interest" reaches 10 for the first time, enters the "Interest Piqued!" state. In that state, can only use Skill, lasting for the entire battle. After using Skill, clears this unit's "Interest."
+
+### "I Grant You Permission To Strike" [Talent | AoE] id 150905
+  Lv10 (energy +10, toughness 0/60/0): When Gilgamesh or Saber attacks, the attack tally increases by 1. After any unit attacks, if the attack tally reaches 8, Gilgamesh and Saber launch Joint Follow-Up ATK, dealing Lightning DMG equal to 400% of Gilgamesh's ATK and Wind DMG equal to 600% of Saber's ATK to all enemies, respectively. Then, Gilgamesh gains 3 "Interest." Saber regenerates a fixed 120 Energy, and the next time she uses Ultimate, the DMG dealt becomes 200% of the original DMG. / After using Joint Follow-Up ATK, resets the attack tally.
+  Lv12 (energy +10, toughness 0/60/0): When Gilgamesh or Saber attacks, the attack tally increases by 1. After any unit attacks, if the attack tally reaches 8, Gilgamesh and Saber launch Joint Follow-Up ATK, dealing Lightning DMG equal to 440% of Gilgamesh's ATK and Wind DMG equal to 660% of Saber's ATK to all enemies, respectively. Then, Gilgamesh gains 3 "Interest." Saber regenerates a fixed 120 Energy, and the next time she uses Ultimate, the DMG dealt becomes 216% of the original DMG. / After using Joint Follow-Up ATK, resets the attack tally.
+
+### Attack [ | ] id 150906
+  Lv1 (energy +0, toughness 30/0/0): Attacks an enemy, and after entering combat, reduces their Toughness of the corresponding Type.
+
+### Enkidu [Technique | Impair] id 150907
+  Lv1 (energy +0, toughness 0/0/0): After using Technique, creates 1 Special Dimension lasting for 10 second(s). Enemies in the Special Dimension enter the "King's Permission" state. Enemies in the "King's Permission" state will cease all actions. / When entering combat by actively attacking an enemy in the "King's Permission" state, causes all enemies in the "King's Permission" state to enter combat, and deals Lightning DMG equal to 200% of Gilgamesh's ATK to all enemies after entering combat. Gilgamesh also immediately gains 3 "Interest." Only 1 Dimension Effect created by allies can exist at the same time.
+
+### Halfhearted Blow [Skill | Single Target] id 150909
+  Lv10 (energy +20, toughness 30/0/0): (text not found)
+
+## Memosprite
+(none)
+
+## Traces
+- Epic's Opening: When Gilgamesh uses Ultimate, gains 2 "Interest." When other ally characters use Ultimate, Gilgamesh additionally gains 2 "Interest" and regenerates a fixed amount of Energy equal to 30% of the Energy consumed this time.
+- Hero's Hauteur: During the current battle, for every 1 point of "Interest" gained by Gilgamesh, increases his CRIT DMG by 25%. This effect can stack up to 6 time(s).
+- Hegemon's Strife: While Gilgamesh is on the field, increases all ally targets' ATK by 20% and CRIT DMG by 20%. If the target's Max Energy exceeds 140, for every 1 excess point of Max Energy, additionally increases ATK and CRIT DMG by 1%, up to a maximum additional increase of 100%.
+- stat: CriticalChanceBase +0.027
+- stat: AttackAddedRatio +0.04
+- stat: CriticalChanceBase +0.027
+- stat: ThunderAddedRatio +0.032
+- stat: CriticalChanceBase +0.04
+- stat: AttackAddedRatio +0.06
+- stat: CriticalChanceBase +0.04
+- stat: ThunderAddedRatio +0.048
+- stat: AttackAddedRatio +0.08
+- stat: CriticalChanceBase +0.053
+
+## Eidolons
+- E1 He Who Saw the Deep: When Gilgamesh holds "King's Acknowledgement," its DEF-ignoring effect also applies to other teammates, and "King's Acknowledgement" additionally increases Gilgamesh's ATK by 60%. When using Skill, additionally regenerates a fixed 40 Energy.
+- E2 Wisdom That Encompassed All: When entering combat, Gilgamesh gains 5 "Interest." When using Ultimate, additionally gains 5 "Interest." The DMG multiplier of the Skill "Gate of Babylon" against the primary target increases by 100%, and its DMG multiplier against adjacent targets increases by 50%.
+- E3 Journey That Spanned Far: Skill Lv. +2, up to a maximum of Lv. 15. / Basic ATK Lv. +1, up to a maximum of Lv. 10.
+- E4 King Who Bowed to None: Gilgamesh's Energy Regeneration Rate increases by 20%.
+- E5 Sword That Parted Gods from Man: Ultimate Lv. +2, up to a maximum of Lv. 15. / Talent Lv. +2, up to a maximum of Lv. 15.
+- E6 Soul That Bore Friendship: Increases the bounce DMG multiplier of the Ultimate "Enuma Elish" by 80%. While Gilgamesh is on the field, increases ally characters' All-Type RES PEN by 20%. When a teammate uses Ultimate, Gilgamesh gains 1 point of "Golden Rule," up to a total of 3 points. When this unit uses Ultimate, consumes all "Golden Rule" points, and each point of "Golden Rule" consumed increases the CRIT DMG for the Ultimate DMG dealt by 100%.
+
+## Affinitive Eidolon
+(none)

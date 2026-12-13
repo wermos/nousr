@@ -39,6 +39,7 @@ import { Evernight } from './evernight'
 import { Pela } from './pela'
 import { Saber } from './saber'
 import { AeonAha } from './aeonAha'
+import { Gilgamesh } from './gilgamesh'
 
 /**
  * Every kit the simulator can run, by game character id ('1308'), with a name for error messages.
@@ -189,6 +190,9 @@ export const KITS: ReadonlyMap<string, RegisteredKit> = new Map(
     // Aeon ★ Aha (1511) on the Elation core: local fork 2026-12-11 (kit-aha), from the game text and the ability config; independent
     // review pending (framework kit-status). IN-GAME CHECKs AA-* in the kit header and docs/in-game-checks.md.
     { name: 'Aeon Aha', kit: AeonAha },
+    // Gilgamesh (1509) and his Joint ATK with Saber: local fork 2026-12-13 (kit-gilgamesh), from the game text and his ability config;
+    // tested and mutation-checked, independent review (K5) pending. IN-GAME CHECKs GG-* in the kit header and docs/in-game-checks.md.
+    { name: 'Gilgamesh', kit: Gilgamesh },
   ].map((entry): [string, RegisteredKit] => [entry.kit.characterId, entry]),
 )
 

@@ -1,0 +1,6 @@
+# On the Fall of an Aeon (light cone 24000)  path Warrior  rarity CombatPowerLightconeRarity5
+  S1 [Moth to Flames]: When the wearer attacks, increases their ATK by 8% in this battle. This effect can stack up to 4 time(s). After the wearer breaks an enemy's Weakness, increases DMG dealt by 12%, lasting for 2 turn(s).
+  S2 [Moth to Flames]: When the wearer attacks, increases their ATK by 10% in this battle. This effect can stack up to 4 time(s). After the wearer breaks an enemy's Weakness, increases DMG dealt by 15%, lasting for 2 turn(s).
+  S3 [Moth to Flames]: When the wearer attacks, increases their ATK by 12% in this battle. This effect can stack up to 4 time(s). After the wearer breaks an enemy's Weakness, increases DMG dealt by 18%, lasting for 2 turn(s).
+  S4 [Moth to Flames]: When the wearer attacks, increases their ATK by 14% in this battle. This effect can stack up to 4 time(s). After the wearer breaks an enemy's Weakness, increases DMG dealt by 21%, lasting for 2 turn(s).
+  S5 [Moth to Flames]: When the wearer attacks, increases their ATK by 16% in this battle. This effect can stack up to 4 time(s). After the wearer breaks an enemy's Weakness, increases DMG dealt by 24%, lasting for 2 turn(s).
