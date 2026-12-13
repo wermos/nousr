@@ -649,6 +649,19 @@ export class Enemies {
     }
   }
 
+  /**
+   * Additional DMG from `enemy` to `ally` outside an attack (local fork 2026-12-13, job pf-cc: a Freeze's tick at the frozen turn's
+   * start, AttackType Pursued): `multiplier` x the enemy's ATK, through the ally's DEF, its DMG taken and the enemy's DMG dealt, as an
+   * attack's damage. Not a hit (no `allyHit`). An enemy that has left keeps its numbers (the game snapshots the caster).
+   */
+  allyAdditionalDamage(ally: UnitId, enemy: UnitId, multiplier: number): void {
+    if (!this.party.has(ally) || this.party.get(ally).downed || !(multiplier > 0)) return
+    const known = this.known(enemy)
+    const atk = (known ? this.profileOf(enemy) : this.profile).atk
+    const damage = atk * multiplier * this.defMultiplier(ally, known ? enemy : undefined) * this.party.damageTakenMultiplier(ally) * (known ? (this.outgoing?.(enemy) ?? 1) : 1)
+    if (damage > 0) this.party.takeDamage(ally, damage, enemy)
+  }
+
   private spawnWave(index: number): void {
     this.waveIndex = index
     const added = this.waves[index]!.map((spec) => this.spawn(spec))

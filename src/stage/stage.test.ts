@@ -745,6 +745,14 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
     expect(() => withRv(undefined, { strong_reverberation_lock: { else: 'six' } })).toThrow(/strong_reverberation_lock must be/)
     expect(() => withRv(undefined, { strong_reverberation_lock: { held: 'nope' } })).toThrow(/"nope" is not one of its attacks/)
     expect(() => withRv(undefined, { attacks: [{ id: 'saw', target: 'single', multiplier: 6, energy: 15, dispels_strong_reverberation: 1 }] })).toThrow(/dispels_strong_reverberation must be/)
+    // ally_freeze (Cocolia's Freeze, job pf-cc)
+    const fzOf = (f: unknown) => withRv(undefined, { attacks: [{ id: 'saw', target: 'single', multiplier: 1.5, energy: 10, ally_freeze: f }] }).profile.attacks[0]!
+    expect(fzOf({ chance: 1, effect_hit_rate: 0.28, turns: 2, multiplier: 1.5, delay_cost: 0.5 }).allyFreeze).toEqual({ chance: 1, effectHitRate: 0.28, turns: 2, multiplier: 1.5, delayCost: 0.5 })
+    for (const bad of [{ chance: 1, effect_hit_rate: 0.28, turns: 0, multiplier: 1.5, delay_cost: 0.5 }, { chance: 1, effect_hit_rate: 0.28, turns: 2, multiplier: -1, delay_cost: 0.5 },
+      { chance: 1, effect_hit_rate: 0.28, turns: 2, multiplier: 1.5, delay_cost: 1.5 }, { chance: 2, effect_hit_rate: 0.28, turns: 2, multiplier: 1.5, delay_cost: 0.5 },
+      { chance: 1, effect_hit_rate: 0.28, turns: 2, multiplier: 1.5 }, { chance: 1, effect_hit_rate: 0.28, turns: 1.5, multiplier: 1.5, delay_cost: 0.5 }, 'x']) {
+      expect(() => fzOf(bad)).toThrow(/ally_freeze must be/)
+    }
   })
 
   it('Strong Reverberation (generated, job pf-cc): the MoC n3 Envoy, the PF n1 Envoy\'s lock and the Furiae Warrior', () => {
@@ -761,6 +769,10 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
     const warrior = pf.enemies['furiae-warrior-4012010']!
     expect(warrior.profile.attacks.find((a) => a.id === 'skill01')!.allyReverberation).toEqual({ chance: 0.4, effectHitRate: 0.28, delay: 0.4, turns: 1, whileWarArmor: true })
     expect(warrior.mechanics).toContain('self-reverberation:at-0-war-armor')
+    // Cocolia's Hoarfrost (PF n2): a single-target 150% hit that Freezes (was a target-none no-op).
+    const cocolia = loadStage('pf-2028-4-node2').enemies['cocolia-100401012']!.profile.attacks.find((a) => a.id === 'skill04')!
+    expect(cocolia).toMatchObject({ target: 'single', multiplier: 1.5, energy: 10, allyFreeze: { chance: 1, effectHitRate: 0.28, turns: 2, multiplier: 1.5, delayCost: 0.5 } })
+    expect(cocolia.kind).toBeUndefined()
     // The battle's enemy spec carries the lock (run.ts stageBattleSetup).
     const moc = loadStage('moc-1036-12-node3')
     const specs = stageBattleSetup({ stage: moc, targeting: 'highest-hp', bigHelp: false }).waves.flat()

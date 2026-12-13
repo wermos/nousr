@@ -319,7 +319,7 @@ export interface StageResult {
 }
 
 /** An enemy crowd control an ally can hold (`Battle.allyCrowdControlOf`; DESIGN.md "Ally crowd control"). */
-export type AllyCcKind = 'imprison' | 'strong-reverberation'
+export type AllyCcKind = 'imprison' | 'strong-reverberation' | 'freeze'
 
 export interface BattleSetup {
   members: MemberSetup[]
@@ -633,7 +633,10 @@ export class Battle {
       const random = this.random
       this.enemies.setImprisonSink((ally, _enemy, imprison, hits) => this.imprisonAlly(ally, imprison, hits))
       this.enemies.setAllyCcSink({
-        hit: (ally, _enemy, _attack, hits) => this.allyHitForCc(ally, hits),
+        hit: (ally, enemy, attack, hits) => {
+          this.allyHitForCc(ally, hits)
+          if (attack.allyFreeze !== undefined) this.freezeAlly(ally, enemy, attack.allyFreeze, hits)
+        },
         done: (enemy, attack, hits) => this.allyCcAfterAttack(enemy, attack, hits),
       })
       this.enemies.setCcLockQuery({
@@ -651,6 +654,7 @@ export class Battle {
       this.timeline.bus.on(event, ({ unit }) => {
         this.allyCc.delete(unit)
         this.reverberating.delete(unit)
+        this.frozen.delete(unit)
       })
     }
     // `<member>.ultimates_this_wave` (policy quantity): counted per actor, restarted at each new wave.
@@ -1516,6 +1520,15 @@ export class Battle {
   private readonly reverberating = new Map<UnitId, { delay: number, turns: number }>()
   /** How many Imprisonments landed on allies in this battle (the Monte Carlo option with `random.allyCc`). */
   allyImprisonments = 0
+  /** Frozen allies (`EnemyAttack.allyFreeze`): the freezing enemy, its tick, the frozen turns left and each turn's gauge cost. */
+  private readonly frozen = new Map<UnitId, { enemy: UnitId, multiplier: number, turns: number, delayCost: number }>()
+  /** How many Freezes landed on allies in this battle (the Monte Carlo option with `random.allyCc`). */
+  allyFreezes = 0
+
+  /** True while `unit` is Frozen by an enemy (`EnemyAttack.allyFreeze`). */
+  isFrozen(unit: UnitId): boolean {
+    return this.frozen.has(unit)
+  }
   /** Per kind: how many enemy crowd controls landed on allies, Reverberation (a debuff) included; and Heaven's Fall dispels. */
   readonly allyCcCounts = { reverberation: 0, strongReverberation: 0, dispelled: 0 }
 
@@ -1548,7 +1561,23 @@ export class Battle {
    * delay it gave stays; the ally gets back its next turn and its Ultimate. Returns whether there was one.
    */
   removeEnemyCrowdControl(ally: UnitId): boolean {
+    this.frozen.delete(ally)
     return this.allyCc.delete(ally)
+  }
+
+  /**
+   * An enemy attack with `allyFreeze` hit `ally` `hits` times (Monte Carlo with `random.allyCc`): Freeze lands at min(1, hits) x
+   * min(1, chance x (1 + Effect Hit Rate) x (1 - Effect RES)) (a memosprite counts Effect RES 0). A new one replaces the old
+   * (ReplaceByCaster: from any enemy here). No delay at once; the frozen turns are lost at `runTurn`.
+   */
+  private freezeAlly(ally: UnitId, enemy: UnitId, freeze: NonNullable<EnemyAttack['allyFreeze']>, hits: number): void {
+    if (this.random === undefined || !(hits > 0)) return
+    const res = this.members.some((m) => m.key === ally) ? this.combatStats(ally).RES : 0
+    const p = Math.min(1, hits) * Math.min(1, freeze.chance * (1 + freeze.effectHitRate) * Math.max(0, 1 - res))
+    if (!(p > 0) || !(p >= 1 || this.random.uniform() < p)) return
+    this.frozen.set(ally, { enemy, multiplier: freeze.multiplier, turns: freeze.turns, delayCost: freeze.delayCost })
+    if (!this.allyCc.has(ally)) this.allyCc.set(ally, 'freeze')
+    this.allyFreezes++
   }
 
   /**
@@ -2286,6 +2315,20 @@ export class Battle {
     }
     // An ally under enemy crowd control (`allyCc`: Imprisonment, Strong Reverberation) loses this turn: the state ends with it
     // (Imprisonment at ModifierPhase1End, Strong Reverberation's LifeTime 1); Ultimates may still come.
+    // A Frozen ally (`freezeAlly`): Ice Additional DMG at the turn's start (OnPhase1), the turn lost, and it costs `delayCost` of a
+    // gauge (the next turn comes that much sooner than a full one); one frozen turn used. Another crowd control held ends with it.
+    const frozen = this.frozen.get(turn.unit)
+    if (frozen !== undefined) {
+      this.enemies.allyAdditionalDamage(turn.unit, frozen.enemy, frozen.multiplier)
+      if ((frozen.turns -= 1) <= 0) this.frozen.delete(turn.unit)
+      this.allyCc.delete(turn.unit)
+      if (this.frozen.has(turn.unit)) this.allyCc.set(turn.unit, 'freeze')
+      if (this.timeline.has(turn.unit) && frozen.delayCost < 1) this.timeline.advance(turn.unit, 1 - frozen.delayCost)
+      this.ultimateWindow()
+      this.timeline.bus.emit('turnActionsDone', turn)
+      this.ultimateWindow()
+      return
+    }
     if (this.allyCc.delete(turn.unit)) {
       this.ultimateWindow()
       this.timeline.bus.emit('turnActionsDone', turn)

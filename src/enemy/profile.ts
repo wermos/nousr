@@ -71,6 +71,14 @@ export interface EnemyAttack {
   /** Stages only (2026-12-13): after the attack, Strong Reverberation on the allies it hit is removed (Heaven's Fall); the delay stays. */
   dispelsStrongReverberation?: boolean
   /**
+   * Stages only (local fork 2026-12-13, job pf-cc; DESIGN.md "Ally crowd control"): Freeze (the game's MCommon_CTRL_Frozen, crowd
+   * control) on the ally it hits at min(1, `chance` x (1 + `effectHitRate`) x (1 - Effect RES)), for `turns` of the ally's turns. Each
+   * frozen turn is lost: at its start the ally takes Ice Additional DMG of `multiplier` x the attacker's ATK (OnPhase1), and the
+   * turn costs `delayCost` of a full gauge (ModifyCurrentSkillDelayCost Set); no Ultimate meanwhile. A new Freeze replaces the old one
+   * (ReplaceByCaster). Drawn only with `BattleSetup.random.allyCc`; the expected-value run leaves it out (its target is not one ally).
+   */
+  allyFreeze?: { chance: number, effectHitRate: number, turns: number, multiplier: number, delayCost: number }
+  /**
    * Stages only (2026-12-06): the team gains this much Punchline when the enemy uses it ("grants the target team Punchline", the
    * game's Punchline-gain task in the skill's ability, decoded by tools/gamedata/stages/punchline.mjs).
    */

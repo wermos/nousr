@@ -81,6 +81,18 @@ export const ROTATIONS = {
     attack_overrides: { skill01: { ally_reverberation: { chance: P('Skill01', 1), turns: P('Skill01', 2), delay: P('Skill01', 3), effect_hit_rate: 'level', while_war_armor: true } } },
     mechanics: ['self-reverberation:at-0-war-armor'],
   },
+  100401012: {
+    // Cocolia (PF 2028 node 2, job pf-cc): Boss_Cocolia_P1_Skill04_Phase02 (Monster_W1_CocoliaP1_00_Ability.json) on its projectile hit:
+    // AddModifier MCommon_CTRL_Frozen on the target, Chance 1, LifeTime Skill04[1], Modifier_Frozen_DamagePercentage Skill04[2], then
+    // Ice DMG Skill04[0] (hashes -> params: the config's DynamicValues). MCommon_CTRL_Frozen (GlobalModifier_Common_Specific.json):
+    // OnPhase1 Ice DMG (that percentage of the caster's ATK) and ModifyCurrentSkillDelayCost Set `DelayCost`, which Cocolia does not
+    // pass: read as 0.5, the thaw NouSR's break Freeze uses (THAW_ADVANCE; IN-GAME CHECK FZ1). Its tag "Impair" made the attack a
+    // no-op (target none, its 150% not dealt): a single target here.
+    extend: true,
+    notes: 'Hoarfrost of Eternal Isolation decoded 2026-12-13 (job pf-cc): a single-target hit that Freezes the target (base chance 100%) for 2 turns, Ice DMG at each frozen turn.',
+    targets: { skill04: 'single' },
+    attack_overrides: { skill04: { ally_freeze: { chance: 1, effect_hit_rate: 'level', turns: P('Skill04', 1), multiplier: P('Skill04', 2), delay_cost: 0.5 } } },
+  },
   4064010: {
     // Ichor Memosprite: Judge of Oblivion (2 phases)
     confidence: 'inferred',

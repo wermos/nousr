@@ -250,7 +250,7 @@ const FALLBACK_PATTERN = ['strike', 'strike', 'sweep']
 const INFORMATIONAL_ATTACK_FIELDS = ['id', 'name', 'target', 'multiplier', 'adjacent_multiplier', 'hits', 'energy', 'notes', 'note', 'tag',
   'damage_type', 'skill_id', 'params', 'text', 'kind', 'nousr_fallback', 'targets', 'summon_count', 'main_target_multiplier', 'random_targets',
   'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source', 'ally_delay', 'ally_imprison',
-  'ally_reverberation', 'dispels_strong_reverberation']
+  'ally_reverberation', 'dispels_strong_reverberation', 'ally_freeze']
 
 /** Enemy fields read here or only informative; anything else is reported once as not read. */
 const KNOWN_ENEMY_FIELDS = ['id', 'monster_id', 'name', 'rank', 'level', 'hp', 'atk', 'def', 'spd', 'toughness', 'weaknesses', 'res',
@@ -523,6 +523,19 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     }
   }
   if (a.dispels_strong_reverberation !== undefined && typeof a.dispels_strong_reverberation !== 'boolean') problems.push(`${where}.dispels_strong_reverberation must be true or false`)
+  let allyFreeze: EnemyAttack['allyFreeze']
+  if (a.ally_freeze !== undefined) {
+    const d = isRecord(a.ally_freeze) ? a.ally_freeze : {}
+    const chance = num(d.chance)
+    const effectHitRate = num(d.effect_hit_rate)
+    const turns = num(d.turns)
+    const m = num(d.multiplier)
+    const delayCost = num(d.delay_cost)
+    if (chance === undefined || chance < 0 || chance > 1 || effectHitRate === undefined || effectHitRate < 0 || turns === undefined ||
+      !Number.isInteger(turns) || turns < 1 || m === undefined || m < 0 || delayCost === undefined || delayCost < 0 || delayCost > 1) {
+      problems.push(`${where}.ally_freeze must be { chance (0 to 1), effect_hit_rate (0 or more), turns (a whole number, 1 or more), multiplier (0 or more), delay_cost (0 to 1) }`)
+    } else allyFreeze = { chance, effectHitRate, turns, multiplier: m, delayCost }
+  }
   let dot: EnemyAttack['dot']
   if (a.dot !== undefined) {
     const d = isRecord(a.dot) ? a.dot : {}
@@ -551,6 +564,7 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     ...(allyImprison !== undefined && { allyImprison }),
     ...(allyReverberation !== undefined && { allyReverberation }),
     ...(a.dispels_strong_reverberation === true && { dispelsStrongReverberation: true }),
+    ...(allyFreeze !== undefined && { allyFreeze }),
     ...(sweep !== undefined && { sweep }),
   }
 }

@@ -280,7 +280,7 @@ function profile(monsterId, scale, ctx) {
   const attacks = attacksOf(skills, rot)
   // An Imprisonment's effect hit rate 'level' (rotations.mjs `ally_imprison`): the monster's HardLevelGroup StatusProbability.
   for (const a of attacks) {
-    for (const f of ['ally_imprison', 'ally_reverberation']) {
+    for (const f of ['ally_imprison', 'ally_reverberation', 'ally_freeze']) {
       if (a[f]?.effect_hit_rate !== 'level') continue
       if (typeof e.effectHitLevel !== 'number') throw new Error(`${monsterId} ${a.id}: ${f} needs the level's StatusProbability`)
       a[f] = { ...a[f], effect_hit_rate: e.effectHitLevel }

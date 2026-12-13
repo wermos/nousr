@@ -1205,3 +1205,10 @@ Readings to check (PF 2028 Node 2 recording 2026-12-12 shows four "destroyed the
    warning, and does it act once per turn from then on until broken?
 5. **RV4, the Furiae Warrior at 0 War Armor.** Decoded, not built: it puts MCommon_Unstable_Monster on itself; our next hit should
    then Strongly Reverberate it (its next turn lost, delayed 40%). Check: the Warrior's buff list after its War Armor breaks.
+6. **FZ1, Cocolia's Freeze: when does the frozen ally act again?** Decoded: Hoarfrost of Eternal Isolation Freezes for LifeTime 2
+   (Skill04[1]); each frozen turn deals 150% of Cocolia's ATK as Ice DMG and sets the turn's cost to `DelayCost`, which Cocolia does
+   not pass. Built: 0.5 (the 50% thaw advance of a break Freeze), so the two frozen turns cost one gauge together. Check in PF 2028
+   node 2: after a Freeze, how many turns the ally loses and where it lands in the action order (alternatives: 0 = it comes straight
+   back, 1 = two full gauges).
+7. **FZ2, Freeze's chance.** Built: base chance 100% with Effect Hit Rate 28% (Lv85) against the ally's Effect RES, so it always lands
+   below 21.9% Effect RES. Check: a Freeze resisted ("Resist") on an ally with high Effect RES.

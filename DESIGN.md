@@ -958,16 +958,33 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   - PF Spectral Envoy (201302012): its sequence AI uses only Skill01, so it inflicts nothing and never uses Heaven's Fall, but its
     passive still locks on to a Warrior's Strong Reverberation and so loses its extra action until it is Weakness Broken
     (`strong_reverberation_lock: {}`; read from the data, IN-GAME CHECK RV-PF).
+- **Freeze.** Game data: `MCommon_CTRL_Frozen` (`GlobalModifier_Common_Specific.json`): DisableAction, STAT_CTRL; OnStack
+  `AttachSkillTypeDisable Ultra`; Stacking ReplaceByCaster; OnPhase1 (each turn it is held) Ice DMG of the caster's
+  `Modifier_Frozen_DamagePercentage` (AttackType Pursued, the caster's snapshot ATK) and `ModifyCurrentSkillDelayCost Set DelayCost`
+  (the hash -905709724 is the game hash of "DelayCost"). Stage field `ally_freeze` {chance, effect_hit_rate, turns, multiplier,
+  delay_cost} (`EnemyAttack.allyFreeze`): on a hit, Freeze lands at min(1, hits) x min(1, chance x (1 + EHR) x (1 - Effect RES));
+  each of its `turns` frozen turns is lost, starts with `multiplier` x the attacker's ATK as Ice damage (DEF, DMG taken and the
+  enemy's DMG dealt apply, as an attack; `Enemies.allyAdditionalDamage`) and costs `delay_cost` of a gauge; no delay at landing, no
+  Ultimate while held; a dispel (`removeEnemyCrowdControl`) ends it. Kind `freeze` in the store.
+  - Cocolia (PF 2028 n2, 100401012): Hoarfrost of Eternal Isolation (Skill04, tag "Impair": before, a no-op with its damage left out)
+    is now a single-target hit of Skill04[0] = 150% that Freezes the target, Chance 1 (written in the ability), LifeTime Skill04[1] =
+    2, tick Skill04[2] = 150%. Effect Hit Rate 0.28 (Lv85): it lands for certain on an ally below 21.9% Effect RES.
+  - **[Design · small] DelayCost.** Cocolia does not pass `DelayCost` (a tutorial passes 1); read as 0.5, the thaw advance NouSR
+    uses for a break Freeze (`THAW_ADVANCE`; the KQM speed guide's 50% advance). So her Freeze costs two lost turns worth one gauge
+    together. Alternatives: 0 (both frozen turns cost nothing: only the ticks) or 1 (two full gauges). IN-GAME CHECK FZ1.
 - **Recording.** rec-2038 (framework `.work/runs-out/rec-2038-herta-decode.md` Q6): the Envoy's AoE Strongly Reverberated Tribbie
   at ~158 s, her cycle-2 turn moved into cycle 3 ("70" with a down arrow: the 0.7 delay), Firewall then dispelled it and the delay
   stayed. RV1 ("lost turn vs 70% delay"): both; the data gives the lost turn, the recording the delay surviving a dispel.
 - **Expected value. [Design · big]** Reverberation is chance-based and its conversion needs a second hit: it stays out of the
   expected-value run, as Imprisonment (a lost turn cannot be scaled by a chance; a chance-weighted delay would move every price for an
   effect that often does not happen). Alternatives: (b) the delay part times the landing chance in EV (moves the MoC n3 anchors; not
-  built); (c) the whole CC in EV above a chance threshold (not built). Drawn with `--random-draw ally-cc`.
+  built); (c) the whole CC in EV above a chance threshold (not built). Freeze stays out too, though certain on most allies: the
+  expected-value run does not pick one target for a single-target attack (it spreads it by aggro share), so there is no one ally to
+  freeze (alternative: freeze the ally with the largest share in EV; not built). Drawn with `--random-draw ally-cc`.
 - **Not modelled.** Attacks by allies on allies (Aha's Laughter hits on allies would count as "being attacked": IN-GAME CHECK);
   Skill02's targeting that skips Strongly Reverberating allies; the Warrior's self-Reverberation; Firewall (branch `global-buffs`).
-- **Tests.** `src/battle/allyReverberation.test.ts`, `src/stage/stage.test.ts` (fields, bad values, the generated Envoy / Warrior).
+- **Tests.** `src/battle/allyReverberation.test.ts`, `src/battle/allyFreeze.test.ts`, `src/stage/stage.test.ts` (fields, bad values,
+  the generated Envoy / Warrior / Cocolia).
 
 ## Enemy profiles
 
