@@ -192,10 +192,15 @@
           "text": "Game text: Drowned in the Crimson Sea absorbs \"Furiae Warrior\"; the more absorbed, the higher the DMG dealt."
         },
         {
-          "kind": "note",
-          "modelled": false,
-          "text": "not run: a Weakness Break while it charges (Skill03) cancels Drowned in the Crimson Sea (Skill04); the sim always lands it",
-          "source": "Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: MModifier_Monster_W4_Claymore_00_Skill03_Aim OnBeingBreak: AIFlag 1"
+          "kind": "break-rotation",
+          "when": "charging",
+          "charge": "skill03",
+          "release": "skill04",
+          "then": [],
+          "resume_at": 0,
+          "restart_one_more": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: MModifier_Monster_W4_Claymore_00_Skill03_Aim (added by Skill03, removed by Skill04) OnBeingBreak: SetDynamicValue AIFlag 1, AddModifier OneMorePerTurn, RemoveSelfModifier",
+          "text": "A Weakness Break while it charges (Skill03) cancels Drowned in the Crimson Sea (Skill04): its turns start over (AIFlag 1) and it acts twice a turn again."
         },
         {
           "kind": "war-armor",
@@ -234,7 +239,7 @@
       },
       "rotation": {
         "confidence": "decoded",
-        "notes": "Monster_W4_Claymore_00_AI read by hand (dump.mjs 30127122): the Charging step sweeps instead as the first action of a turn (it holds OneMore then) and stays. Drowned in the Crimson Sea: (Skill04[0] + Skill04[2] x Furiae Warriors absorbed, at most 2) / N per ally unit and Vulnerability Skill04[1] / N for Skill04[3] turns (interactions.mjs absorb-summons; Monster_W4_Claymore_00_Skill04_Phase02). Not modelled: a Weakness Break while Charging (Skill03) cancels Skill04 (MModifier_Monster_W4_Claymore_00_Skill03_Aim OnBeingBreak: AIFlag 1). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Claymore_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Monster_W4_Claymore_00_AI read by hand (dump.mjs 30127122): the Charging step sweeps instead as the first action of a turn (it holds OneMore then) and stays. Drowned in the Crimson Sea: (Skill04[0] + Skill04[2] x Furiae Warriors absorbed, at most 2) / N per ally unit and Vulnerability Skill04[1] / N for Skill04[3] turns (interactions.mjs absorb-summons; Monster_W4_Claymore_00_Skill04_Phase02). A Weakness Break while Charging (Skill03) cancels Skill04 and starts its turns over with OneMorePerTurn back (interactions.mjs break-rotation; MModifier_Monster_W4_Claymore_00_Skill03_Aim OnBeingBreak: AIFlag 1). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Claymore_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W4_Claymore_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "summons": [
@@ -357,6 +362,14 @@
       "max_phase": 1,
       "interactions": [
         {
+          "kind": "self-reverberation",
+          "attack": "skill01",
+          "turns": 1,
+          "delay": 0.4,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Strongman_00_Ability.json: Skill01_Phase02 with no War Armor layer (MMonster_Heaven_StoneShield): if the Caster holds neither MCommon_Unstable_Monster nor MCommon_Shake_Monster, AddModifier MCommon_Unstable_Monster on the Caster (no Chance), LifeTime Skill01[2], MDF_Shake_ActionDelayRatio Skill01[3]; attacked while holding it: MCommon_Shake_Monster (DisableAction, STAT_CTRL, 1 turn, the action delay)",
+          "text": "Game text: at 0 War Armor, Collision of the Third Orbit Reverberates the Warrior itself; the next attack on it makes it lose its next action."
+        },
+        {
           "kind": "war-armor",
           "layers": 3,
           "dmg_reduction": 0.1,
@@ -379,12 +392,10 @@
       ],
       "rotation": {
         "confidence": "auto",
-        "notes": "Collision of the Third Orbit inflicts Reverberation while War Armor holds; at 0 War Armor it Reverberates itself (not modelled). || Config/ConfigAI/Monster_W4_Strongman_00_AI.json: no flag state machine; modelled as its first active skill every turn.",
+        "notes": "Collision of the Third Orbit inflicts Reverberation while War Armor holds; at 0 War Armor it Reverberates itself (self-reverberation interaction). || Config/ConfigAI/Monster_W4_Strongman_00_AI.json: no flag state machine; modelled as its first active skill every turn.",
         "source": "Config/ConfigAI/Monster_W4_Strongman_00_AI.json"
       },
-      "mechanics": [
-        "self-reverberation:at-0-war-armor"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 401201002,
@@ -533,28 +544,38 @@
       "max_phase": 1,
       "interactions": [
         {
-          "kind": "note",
-          "modelled": false,
-          "text": "death passive Monster_W5_Eater_00_Skill03_Phase03 behind a condition (ByTargetListIntersects): not run",
-          "source": "Config/ConfigAbility/Monster/Monster_W5_Eater_00_Ability.json: Monster_W5_Eater_00_Skill02_Phase02 adds MMonster_W5_Eater_00_Skill02_Eater (OnDeathrattle)"
+          "kind": "devour",
+          "skill": "skill02",
+          "instead": "skill04",
+          "atk_loss": {
+            "ratio": 1,
+            "max": 1000
+          },
+          "unrestorable": 0.5,
+          "count": 6,
+          "self_atk": 0.5,
+          "reward": {
+            "ratio": 0.5,
+            "turns": 3
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Eater_00_Ability.json: Skill02_Phase02 on one character (EnemySelect AllowEnemyServant Forbidden; AI SelectAISkillTarget AIModifierNameSelector(MMonster_W5_Eater_00_Skill02_Ate, Inverse), no SortConfig): MMonster_W5_Eater_00_Skill02_Ate OnStack MDF_LoseAttack = min(BaseAttack x Skill02[1], Skill02[2]); _Skill02_LoseAttack AttackAddedRatio = -LoseAttack / BaseAttack; _Skill02_BlackBlood DirtyHPRatio Skill02[0]; MMonster_W5_Eater_00_Skill02_Eater on itself: AttackAddedRatio Skill02[4], CurrentCount Skill02[3]; OnAfterBeingAttacked (TeamLight): count -1, DirtyHPRatio and ATK loss x count / Skill02[3], HealByTargetMaxHP Skill02[0] / Skill02[3]; count 0: TurnInsertAbility Skill03_Phase01 on the 6th attacker (aborted by Break); OnBeingBreak and OnDeathrattle (killer on AllLightTeam: ByTargetListIntersects): Skill03_Phase03; Skill03: AttackConvert = LoseAttack x Skill03[0] for Skill03[1] turns (Stacking Multiple); OnDestroy heals the share left; Monster_W5_Eater_00_AI AIFlag 2: holding Eater -> Skill04, else Skill02; PassiveSkill01 (Sacred Regurgitation) has no params of its own: its text is the Eater modifier above",
+          "text": "Game text: Feast of the Living Offering devours a character (ATK down, Max Restorable HP down) and raises its own ATK; Sacred Regurgitation: each attack on it gives back part of both and heals; Rite of Expiation: whoever ends it gains ATK."
         }
       ],
       "pattern": [
         "skill01",
-        "skill04"
+        "skill02"
       ],
       "one_more_per_turn": {
         "extra": 1,
         "source": "Config/ConfigCharacter/Monster/Monster_W5_Eater_00_Config.json: Monster_W5_Eater_00_PassiveSkillInitiate add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN) (tools/gamedata/stages/extra-actions.mjs)"
       },
       "rotation": {
-        "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W5_Eater_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill04 (else Skill02 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & ByContainBehaviorFlag(Flags=[\"Taunt\"]) & ByTargetListAny(TargetType=TauntOrAggroEnemy.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill04 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & ByContainBehaviorFlag(Flags=[\"Taunt\"]) & NOT ByTargetListAny(TargetType=TauntOrAggroEnemy.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill02 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & NOT ByContainBehaviorFlag(Flags=[\"Taunt\"]) & ByTargetListAny(TargetType=AllLightTeam.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill04 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & NOT ByContainBehaviorFlag(Flags=[\"Taunt\"]) & NOT ByTargetListAny(TargetType=AllLightTeam.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true))). Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W5_Eater_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "confidence": "decoded",
+        "notes": "Monster_W5_Eater_00_AI read by hand: Skill01, then Skill02 (Devour) or, while devouring, Skill04 (the devour interaction swaps it). Not run: under Taunt its pool is the taunting characters. || Config/ConfigAI/Monster_W5_Eater_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill04 (else Skill02 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & ByContainBehaviorFlag(Flags=[\"Taunt\"]) & ByTargetListAny(TargetType=TauntOrAggroEnemy.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill04 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & ByContainBehaviorFlag(Flags=[\"Taunt\"]) & NOT ByTargetListAny(TargetType=TauntOrAggroEnemy.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill02 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & NOT ByContainBehaviorFlag(Flags=[\"Taunt\"]) & ByTargetListAny(TargetType=AllLightTeam.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill04 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & NOT ByContainBehaviorFlag(Flags=[\"Taunt\"]) & NOT ByTargetListAny(TargetType=AllLightTeam.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true))). Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W5_Eater_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W5_Eater_00_AI.json"
       },
-      "mechanics": [
-        "passive-not-decoded:Sacred Regurgitation (PassiveSkill01)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 502302003,
@@ -797,6 +818,7 @@
             "dmg_taken": 0.1,
             "until": "skill03"
           },
+          "unrestorable": 0.5,
           "source": "Config/ConfigAbility/Monster/Monster_W4_Hearse_00_Ability.json: Monster_W4_Hearse_00_Skill01_Phase02: earlier Conquers MDF_KillByHearse 1 + ForceKill; ByCompareCharacterNumber AllLightTeam.RemoveServant 4/3/2/1 -> that many SummonMonster {SummonID1} DelayRatio 0; Monster_W4_HearsePart_00_Passive OnCreate pairs each with the leftmost character without Monster_W4_Hearse_00_AlreadyAdd (LeftToRightLightTeamTarget.RemoveServant), whose Monster_W4_HearsePart_00_Soul gives Defender_AllDamageTypeTakenRatio + Skill01[0] for that character and its servant; Skill02_Phase02 Monster_W4_Hearse_00_Sign (AllDamageTypeTakenRatio Skill02[0]) on AllLightTeam.RemoveServant, removed by its Conquer's kill (KillByHearse 0) and by Skill03; Skill03's MCommon_Confine on alias Monster_W4_Hearse_00_Skill03_Target (Sign holders)",
           "text": "Game text: \"Conquer or Be Conquered\" is summoned for each character and takes more DMG from its paired character and their memosprite; Strife-Granted Fear increases a character's DMG taken until their Conquer is defeated; Fury Falls, and All Bows to Strife Imprisons the characters still in Fear."
         },
@@ -837,12 +859,6 @@
           ],
           "source": "Config/ConfigAbility/Monster/Monster_W4_Hearse_00_Ability.json: Monster_W4_Hearse_00_PhaseController OnLimboWaitHeal: every Conquer MDF_KillByHearse 1 + ForceKill (no HP loss), before the phase-change insert",
           "text": "The Giver's phase change sends the Conquers away without the HP loss."
-        },
-        {
-          "kind": "note",
-          "modelled": false,
-          "text": "not run: Conquered (each paired character's Max Restorable HP -50% x its Conquer's HP ratio, DirtyHPRatio: the engine has no heal cap)",
-          "source": "Config/ConfigAbility/Monster/Monster_W4_HearsePart_00_Ability.json: Monster_W4_HearsePart_00_BlackBlood StackProperty DirtyHPRatio = MDF_DirtyHPRatio"
         }
       ],
       "pattern": [
@@ -867,7 +883,7 @@
             "note": "AIFlag 1 Skill01 -> 2 Skill02 -> 3 Skill04 -> 4 Skill03, two actions per turn (the phase-2 insert's OneMore)."
           }
         ],
-        "notes": "Monster_W4_Hearse_00_AI read by hand (decode-giver.md section 3). Not modelled: Conquered (Max Restorable HP -50% x its Conquer's HP ratio: DirtyHPRatio; no heal cap in the engine); Monster_W4_Hearse_00_LeaveTeam re-adding it to the formation around the phase-change insert (no effect while it is unselectable). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Hearse_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs). It holds OneMorePerTurn; its extra actions are the hand rotation's per_turn / OneMore chains (no one_more_per_turn).",
+        "notes": "Monster_W4_Hearse_00_AI read by hand (decode-giver.md section 3). Conquered (Max Restorable HP -50% x its Conquer's HP ratio, DirtyHPRatio) runs as paired-summons unrestorable. Not modelled: Monster_W4_Hearse_00_LeaveTeam re-adding it to the formation around the phase-change insert (no effect while it is unselectable). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Hearse_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs). It holds OneMorePerTurn; its extra actions are the hand rotation's per_turn / OneMore chains (no one_more_per_turn).",
         "source": "Config/ConfigAI/Monster_W4_Hearse_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "summons": [
@@ -1082,7 +1098,7 @@
           ],
           "text": "Deals Imaginary DMG to all targets and apply \"Glory\". At the same time, this unit obtains \"Titanic Corpus.\" When \"Titanic Corpus\" stacks are reduced to 0, this unit's action is delayed, takes massive Imaginary DMG, and regenerates Energy for all targets. Possessing \"Titanic Corpus\" will greatly increase the DMG dealt by the next attack, with a high chance of inflicting Imprisonment on all attacked targets.",
           "delay_ratio": 1.25,
-          "note": "Skill05: Skill05[0] x ATK on every ally (decoded); its Titanic Corpus, Glory and Charge are not run."
+          "note": "Skill05: Skill05[0] x ATK on every ally (decoded); its Titanic Corpus, Glory and Charge: interactions.mjs stack-shield."
         },
         {
           "id": "skill06",
@@ -1141,10 +1157,35 @@
       ],
       "interactions": [
         {
-          "kind": "note",
-          "modelled": false,
-          "text": "not run: Titanic Corpus (Skill05: 12 layers, DMG taken -30%, War Armor off meanwhile; a Glory holder's attack removes its Glory stacks from it; at 0: its action delayed 10%, every character +15% max Energy, 10% Max HP Imaginary DMG on itself), Glory (+30% DMG, +10% Energy Regeneration Rate a stack, max 2), Charge (Skill06 +20% DMG and a 60% Imprisonment, cancelled with Titanic Corpus); Skill05 deals only its Skill05[0] x ATK",
-          "source": "Config/ConfigAbility/Monster/Monster_W4_Nikadory_00_Ability.json: Monster_W4_Nikadory_00_Skill05_Phase02 (Titanic Corpus, Glory), Skill06 Charge"
+          "kind": "stack-shield",
+          "skill": "skill05",
+          "layers": 12,
+          "dmg_reduction": 0.3,
+          "buff": {
+            "name": "Glory",
+            "start": 1,
+            "max": 2,
+            "dmg_per_stack": 0.3,
+            "err_per_stack": 0.1,
+            "gain_on_skill": true,
+            "gain_on_ultimate": true,
+            "removed_by": "skill06"
+          },
+          "break_delay": 0.1,
+          "energy_ratio": 0.15,
+          "self_damage": 0.1,
+          "element": "imaginary",
+          "charge": {
+            "attack": "skill06",
+            "dmg_dealt": 0.2,
+            "imprison": {
+              "chance": 0.6,
+              "effect_hit_rate": 0.36,
+              "delay": 0.3
+            }
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Nikadory_00_Ability.json: Monster_W4_Nikadory_00_Skill05_Phase02 AddModifier Monster_W4_Nikadory_00_EnhanceShield (Titanic Corpus, layers Skill05[1], AllDamageReduce Skill05[2]; StoneShield removed meanwhile), Monster_W4_Nikadory_00_Brave on AllTeammate characters (Glory: 1 layer, MaxLayer PassiveSkill02[1], MDF_DamageUpRatio_PerLayer PassiveSkill02[0] (AllDamageTypeAddedRatio) and MDF_EnergyAddRatio PassiveSkill02[2] (SPRatioBase) per layer; OnBeforeSkillUse / OnUltraSkillPrepare +1 layer; removed by Skill06), Monster_W4_Nikadory_00_Charge (AllDamageTypeAddedRatio PassiveSkill02[3]); EnhanceShield OnAfterBeingAttacked: layers -= the attacker's Brave layers; at 0: ModifyActionDelay PassiveSkill01[1], AllTeammate ModifySPNew MaxSP x Skill05[3], DamageByAttackProperty Imaginary MaxHP x PassiveSkill01[2], RemoveModifier Charge, StoneShield re-added (LayerAddWhenStack 0); Skill06 with Charge: Imprisonment Chance PassiveSkill02[4] (effect hit rate = HardLevelGroup StatusProbability), ActionDelay PassiveSkill02[5]; decode: .work/runs-out/reset-moc-1037/decode-n2-other.md",
+          "text": "Calamity Eternal (Skill05): \"gains Titanic Corpus ... all characters gain Glory\"; Titanic Corpus: \"DMG taken reduced ... a character with Glory removes layers equal to their Glory stacks ... at 0 layers: action delayed, all characters regenerate Energy, takes Imaginary DMG\"; Glory: \"Increases DMG dealt and Energy Regeneration Rate per stack\"; Charge: \"Increases DMG dealt; the next Skill06 may Imprison\"."
         },
         {
           "kind": "war-armor",
@@ -1162,12 +1203,6 @@
             "STAT_CTRL"
           ],
           "source": "Config/ConfigAbility/Monster/Monster_W4_Nikadory_00_Ability.json: Monster_W4_Nikadory_00_Passive01 AddModifier MMonster_Heaven_StoneShieldController (MDF_MaxLayer = PassiveSkill01[0], MDF_DamageResistance = PassiveSkill01[4], MDF_ModifySP = PassiveSkill01[3], MDF_CrackedEffect = PassiveSkill01[1], MDF_CrackedDamage = PassiveSkill01[2], MDF_CrackedDamageAfter = PassiveSkill01[5]); Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: MMonster_Heaven_StoneShield (Stacking Replace, LayerAddWhenStack -1) OnStack StackProperty AllDamageReduce MDF_DamageResistance unless Layer 0; MMonster_Heaven_StoneShieldController OnAfterBeingAttacked: Layer 1 -> ModifySPNew ParamEntity AddMaxSPRatio (Energy Regeneration Rate applies) MDF_ModifySP, ModifyActionDelay MDF_CrackedEffect, Layer 0, DamageByAttackProperty self ByMaxHP MDF_CrackedDamage imaginary Pursued ByBaseDamage; Layer > 1 -> -1 layer; Layer 0 -> DamageByAttackProperty self ByMaxHP MDF_CrackedDamageAfter; OnPhase2 refill to MDF_MaxLayer unless Break / DisableAction / STAT_CTRL / OneMore (tools/gamedata/stages/war-armor.mjs)"
-        },
-        {
-          "kind": "note",
-          "modelled": false,
-          "text": "War Armor variants not run: Monster_W4_Nikadory_00_EnhanceShield, Monster_W4_Nikadory_00_Passive (the controller's refill / layer rules change while they stand)",
-          "source": "Config/ConfigAbility/Monster/Monster_W4_Nikadory_00_Ability.json: Monster_W4_Nikadory_00_Passive01 AddModifier MMonster_Heaven_StoneShieldController (tools/gamedata/stages/war-armor.mjs)"
         }
       ],
       "pattern": [
@@ -1210,12 +1245,10 @@
             "note": "With The Giver: AIFlag 1 Skill14 -> 2 holds OneMore ? Skill12 (stays) : Skill05 -> 3 holds Monster_W4_Nikadory_00_UltraPrepare (Calamity Eternal, the step before, gives it) ? Skill06 : Skill13 -> 4 holds OneMore ? Skill13 (stays) : Skill11 -> 5 Skill12 -> 6 holds OneMore ? Skill11 (stays) : Skill13 -> 1. Read: step 3 is Skill06 (UltraPrepare from the Skill05 just used; inferred)."
           }
         ],
-        "notes": "Monster_W4_Nikadory_00_AI with Monster_W4_Nikadory_00_Config_WithHearse, read by hand (dump.mjs 30127122). Summoned by The Giver with one shared HP pool; its phase follows The Giver's (interactions.mjs, The Giver 4014020). Not modelled (framework job reset-moc-1037): Titanic Corpus (Skill05: 12 layers, DMG taken -30%, War Armor removed meanwhile; each attack of a Glory holder removes its Glory stacks; at 0: +10% delay, every character +15% max Energy, 10% Max HP Imaginary DMG on itself), Glory (+30% DMG and +10% Energy Regeneration Rate per stack, max 2, +1 before each Skill / Ultimate, removed by Skill06), Charge (Skill06 +20% DMG and a 60% Imprisonment, cancelled with Titanic Corpus). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Nikadory_00_Config_WithHearse.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Monster_W4_Nikadory_00_AI with Monster_W4_Nikadory_00_Config_WithHearse, read by hand (dump.mjs 30127122). Summoned by The Giver with one shared HP pool; its phase follows The Giver's (interactions.mjs, The Giver 4014020). Titanic Corpus, Glory and Charge run as interactions.mjs stack-shield (framework job moc1037-gaps). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Nikadory_00_Config_WithHearse.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W4_Nikadory_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
-      "mechanics": [
-        "passive-not-decoded:Valorous Death Before Glorious Return (PassiveSkill02)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 401401211,

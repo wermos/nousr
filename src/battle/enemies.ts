@@ -290,6 +290,9 @@ interface AllyDot {
   hpScale: number
   atk: number
   enemy: UnitId
+  /** A layered DoT (`dot.layers`): its expected layers (the DMG multiple instead of `chance`) and the ally turns it has left. */
+  layers?: number
+  turnsLeft?: number
 }
 
 /** A barrier standing on an enemy (`Barrier`): what is left of it, its size, and the share its timer took when it finished it. */
@@ -434,6 +437,10 @@ export class Enemies {
   private readonly held = new Map<UnitId, number>()
   private readonly turnsTaken = new Map<UnitId, number>()
   private readonly forcedTargets = new Map<UnitId, UnitId>()
+  /** Per enemy: an ally its single-target / blast choices avoid while another stands (`setAvoidedTarget`). */
+  private readonly avoidedTargets = new Map<UnitId, UnitId>()
+  /** Enemies alive but off the line for now (`setOffLine`): no ally can select or hit them; they keep their turns. */
+  private readonly offLine = new Set<UnitId>()
   /** Current HP per enemy. Empty when the profile has no HP. May go below 0 (never, once settled, for a stage). */
   private readonly currentHp = new Map<UnitId, number>()
   private readonly targeting: Targeting
@@ -660,15 +667,16 @@ export class Enemies {
     const dots = this.allyDots.get(ally)
     if (dots === undefined || !this.party.has(ally) || this.party.get(ally).downed) return
     for (const dot of dots.values()) {
-      const m = this.party.get(ally)
-      const hpShare = m.maxHp > 0 ? Math.max(0, m.hp) / m.maxHp : 0
-      const level = this.known(dot.enemy) ? this.profileOf(dot.enemy).level : this.profile.level
-      const def = this.party.effectiveDef(ally)
-      const defMult = 1 - def / (def + 200 + 10 * level)
-      const damage = dot.chance * dot.atk * dot.multiplier * (1 + dot.hpScale * hpShare) * defMult * this.party.damageTakenMultiplier(ally)
+      const damage = this.dotTick(ally, dot)
       // A DoT is not a hit: no `allyHit`, so nothing that reacts to being attacked sees it.
       if (damage > 0) this.party.takeDamage(ally, damage, dot.enemy)
       if (!this.party.has(ally) || this.party.get(ally).downed) return
+    }
+    // A layered DoT's time (its LifeTime counts the holder's turns): gone after its last tick.
+    for (const [key, dot] of [...dots]) {
+      if (dot.turnsLeft === undefined) continue
+      dot.turnsLeft -= 1
+      if (dot.turnsLeft <= 0) dots.delete(key)
     }
   }
 
@@ -708,7 +716,10 @@ export class Enemies {
    * Puts one enemy on the field with a full gauge: at the end of the line, or with `place` just before or after its summoner (a
    * linked summon, `LinkedSummons`).
    */
-  private spawn(spec: EnemySpec, summoner?: UnitId, place?: 'before' | 'after', sharesHp = false, gauge = spec.initialDelay ?? 1, hpRatio = 1): UnitId {
+  private spawn(
+    spec: EnemySpec, summoner?: UnitId, place?: 'before' | 'after', sharesHp = false, gauge = spec.initialDelay ?? 1, hpRatio = 1,
+    slot?: { order: number, at: number },
+  ): UnitId {
     const id = `enemy${++this.spawned}`
     let corrosion = spec.corrosion
     if (corrosion !== undefined && summoner !== undefined && spec.voracityPattern !== undefined && spec.voracityPattern.length > 0) {
@@ -729,6 +740,7 @@ export class Enemies {
       order = (own + other) / 2
       at = place === 'before' ? i : i + 1
     }
+    if (slot !== undefined) ({ order, at } = slot)
     this.states.set(id, {
       spec, wave: this.waveIndex + 1, maxHp, alive: true, suppressed: 0, relocks: 0, phase: 1, order,
       ...(corrosion !== undefined && { corrosion }),
@@ -936,6 +948,11 @@ export class Enemies {
     if (/^enemy[1-9][0-9]*$/.test(target)) return Number(target.slice(5)) <= this.waves.reduce((n, w) => n + w.length, 0)
     // A stage enemy key: one of the waves' enemies or something they summon.
     return this.anySpec((e) => e.name === target)
+  }
+
+  /** The primary-target override in force (a policy rule's or a mechanic's for the action in progress), if any. */
+  get primaryOverride(): UnitId | undefined {
+    return this.override
   }
 
   /** Makes `enemy` the primary target until cleared (undefined), for one policy rule's action. Ignored for enemy profiles. */
@@ -1511,6 +1528,8 @@ export class Enemies {
     if (this.field.length > 0) return
     // An untargetable enemy of the wave still standing (`Untargetable`) keeps the wave going.
     if ([...this.states.values()].some((s) => s.alive && s.wave === this.waveIndex + 1 && untargetable(s.spec))) return
+    // So does one off the line for now (`setOffLine`).
+    if ([...this.offLine].some((id) => this.has(id))) return
     const done = { wave: this.waveIndex + 1, at: this.timeline.now, cycle: this.timeline.cycle }
     this.waveClears.push(done)
     this.timeline.bus.emit('waveCleared', done)
@@ -1586,6 +1605,8 @@ export class Enemies {
     this.currentHp.set(id, 0)
     const at = this.field.indexOf(id)
     if (at >= 0) this.field.splice(at, 1)
+    this.offLine.delete(id)
+    this.avoidedTargets.delete(id)
     this.broken.delete(id)
     this.frozen.delete(id)
     this.held.delete(id)
@@ -1658,6 +1679,37 @@ export class Enemies {
     return this.spawn(spec, owner, undefined, false, gauge, hpRatio)
   }
 
+  /** Whether `dead` stood leftmost: no enemy in the line now stood left of it (`DeathSplit.swapUnlessLeft`). */
+  stoodLeftmost(dead: UnitId): boolean {
+    const own = this.state(dead).order
+    return this.field.every((id) => this.state(id).order > own)
+  }
+
+  /**
+   * One child of a defeated enemy's split (`DeathSplit`): `spec` just `place` before / after where `dead` stood (next to it, inside the
+   * children placed earlier), with no summoner (the dead unit's leaving does not take it, and the wave needs it defeated), its first turn
+   * after `gauge` full gauges, at `hpRatio` of its own Max HP and `toughnessRatio` of its full bar. While the field has room. Returns the
+   * new enemy, or undefined.
+   */
+  splitChild(dead: UnitId, spec: EnemySpec, place: 'before' | 'after', gauge: number, hpRatio: number, toughnessRatio: number): UnitId | undefined {
+    if (this.field.length >= MAX_FIELD) return undefined
+    if (!(gauge >= 0) || !(hpRatio > 0 && hpRatio <= 1) || !(toughnessRatio >= 0 && toughnessRatio <= 1)) {
+      throw new Error(`A split child needs a gauge of 0 or more and ratios in (0, 1], got ${gauge} / ${hpRatio} / ${toughnessRatio}`)
+    }
+    const own = this.state(dead).order
+    const left = this.field.filter((id) => this.state(id).order < own).map((id) => this.state(id).order)
+    const right = this.field.filter((id) => this.state(id).order > own).map((id) => this.state(id).order)
+    const order = place === 'before'
+      ? (own + (left.length > 0 ? Math.max(...left) : own - 1)) / 2
+      : (own + (right.length > 0 ? Math.min(...right) : own + 1)) / 2
+    const at = this.field.filter((id) => this.state(id).order < order).length
+    const id = this.spawn(spec, undefined, undefined, false, gauge, 1, { order, at })
+    const state = this.state(id)
+    if (state.maxHp !== undefined) this.currentHp.set(id, state.maxHp * hpRatio)
+    this.toughnessLeft.set(id, this.maxToughness(id) * toughnessRatio)
+    return id
+  }
+
   /**
    * A linked summon enters its own next phase with its owner (`LinkedSummons.followsPhase`): as its own phase change (Max HP, a full
    * bar, its order from the start, its phase's `enter`). Nothing when it is not on the field or has no later phase.
@@ -1679,13 +1731,14 @@ export class Enemies {
 
   /**
    * What an attack deals as an enemy mechanic changes it (`AbsorbSummons`): read right after the attack's `enemyAction` (so an absorb
-   * at its start counts). Returns the attack to use for its hits (multiplier / maxHpRatio changed), or the same one.
+   * at its start counts). Returns the attack to use for its hits (multiplier / maxHpRatio changed), or the same one. Several scalers
+   * apply in the order they were added (`StackShield`'s charge adds one).
    */
-  setAttackScaler(scaler: (enemy: UnitId, attack: EnemyAttack) => EnemyAttack): void {
-    this.attackScaler = scaler
+  addAttackScaler(scaler: (enemy: UnitId, attack: EnemyAttack) => EnemyAttack): void {
+    this.attackScalers.push(scaler)
   }
 
-  private attackScaler: ((enemy: UnitId, attack: EnemyAttack) => EnemyAttack) | undefined
+  private readonly attackScalers: ((enemy: UnitId, attack: EnemyAttack) => EnemyAttack)[] = []
 
   /** Which allies an attack's Imprisonment may land on (`PairedSummons.mark`); default: every ally it hits. */
   setImprisonFilter(filter: (enemy: UnitId, attackId: string, ally: UnitId) => boolean): void {
@@ -1718,7 +1771,70 @@ export class Enemies {
     this.turnsTaken.set(enemy, 0)
   }
 
+  /**
+   * A mechanic moves the enemy's order (the game's AIFlag set by a Weakness Break, `BreakRotation`): from its next action `then` (its
+   * attack ids) once, then its current pattern from step `at` (0: the start), then the pattern repeating.
+   */
+  jumpRotation(enemy: UnitId, then: readonly string[], at: number): void {
+    const spec = this.specOf(enemy)
+    const phase = spec.phases?.[this.state(enemy).phase - 1]
+    const pattern = this.rotations.get(enemy)?.pattern ?? phase?.pattern ?? spec.profile.pattern
+    const attacks = then.map((id) => {
+      const a = spec.profile.attacks.find((x) => x.id === id)
+      if (a === undefined) throw new Error(`${spec.name}: rotation jump attack "${id}" is not one of its attacks`)
+      return a
+    })
+    this.setRotation(enemy, { opening: [...attacks, ...pattern.slice(Math.max(0, at))], pattern })
+  }
+
   // ---------------------------------------------------------------- turns
+
+  /**
+   * This enemy's single-target / blast choices avoid `ally` while another ally stands (local fork 2026-12-14: the Harbinger's command
+   * "Sam01CommandCaster" targets characters without Nemesis). Undefined clears it.
+   */
+  setAvoidedTarget(enemy: UnitId, ally: UnitId | undefined): void {
+    this.requireEnemy(enemy)
+    if (ally === undefined) this.avoidedTargets.delete(enemy)
+    else this.avoidedTargets.set(enemy, ally)
+  }
+
+  /**
+   * Takes an enemy off the line for now (`off`: no ally can select or hit it; it keeps its turns and keeps the wave going) or puts it
+   * back at its place (spawn order). Local fork 2026-12-14: the Harbinger's Stings are selectable only during the Nemesis holder's
+   * actions (src/battle/swarmState.ts).
+   */
+  setOffLine(id: UnitId, off: boolean): void {
+    if (!this.has(id)) {
+      this.offLine.delete(id)
+      return
+    }
+    const at = this.field.indexOf(id)
+    if (off) {
+      if (at >= 0) {
+        this.field.splice(at, 1)
+        this.offLine.add(id)
+      }
+      return
+    }
+    if (!this.offLine.delete(id) || at >= 0) return
+    const order = this.state(id).order
+    const after = this.field.findIndex((other) => this.state(other).order > order)
+    if (after < 0) this.field.push(id)
+    else this.field.splice(after, 0, id)
+  }
+
+  /** The enemies off the line for now (`setOffLine`) still standing, in spawn order. */
+  offLineStanding(): UnitId[] {
+    return [...this.offLine].filter((id) => this.has(id)).sort((a, b) => this.state(a).order - this.state(b).order)
+  }
+
+  /** The attack ids of its pattern now (a mechanic's order, else its phase's, else its profile's). */
+  patternIdsOf(enemy: UnitId): string[] {
+    const spec = this.specOf(enemy)
+    const phase = spec.phases?.[this.state(enemy).phase - 1]
+    return (this.rotations.get(enemy)?.pattern ?? phase?.pattern ?? spec.profile.pattern).map((a) => a.id)
+  }
 
   /** Taunt: this enemy's single-target choices all go to `ally` while it stands. Undefined clears it. */
   setForcedTarget(enemy: UnitId, ally: UnitId | undefined): void {
@@ -1806,7 +1922,7 @@ export class Enemies {
   }
 
   /** `SharedState.assist`: how many other holders join this attack (they hold the state and can act), at most `max`; 0 for none. */
-  private assistsFor(enemy: UnitId, attack: EnemyAttack): { count: number, multiplier: number, energyRatio: number } {
+  assistsFor(enemy: UnitId, attack: EnemyAttack): { count: number, multiplier: number, energyRatio: number } {
     const spec = this.specOf(enemy)
     for (const [key, st] of Object.entries(spec.sharedStates ?? {})) {
       if (st.assist === undefined || st.assist.attack !== attack.id) continue
@@ -1814,13 +1930,36 @@ export class Enemies {
         !this.isBroken(o) && !this.isFrozen(o)).length
       return { count: Math.min(st.assist.max, count), multiplier: st.assist.multiplier, energyRatio: st.assist.energyRatio }
     }
+    // `FamilyAssist` (Joy Ascendant's Jubilation): every other family member that can act adds `perMember` mini hits per main hit
+    // (IN-GAME CHECK J37-5: "can act" read as not broken, not Frozen, no crowd control).
+    for (const x of spec.interactions ?? []) {
+      if (x.kind !== 'family-assist' || x.attack !== attack.id) continue
+      const able = this.field.filter((o) => o !== enemy && x.family.includes(this.specOf(o).name) && !this.isBroken(o) && !this.isFrozen(o) && this.canActOutOfTurn(o)).length
+      return { count: Math.min(x.max, x.perMember * able), multiplier: x.ratio * attack.multiplier, energyRatio: x.ratio }
+    }
     return { count: 0, multiplier: 0, energyRatio: 0 }
   }
 
   /** A failed `conditional` swaps the attack (fewer than `fieldBelow` enemies on the field: the attack itself). */
   private swapped(enemy: UnitId, attack: EnemyAttack): EnemyAttack {
     const swap = this.specOf(enemy).conditional?.[attack.id]
-    return swap !== undefined && !(this.field.length < swap.fieldBelow) ? swap.else : attack
+    const step = swap !== undefined && !(this.field.length < swap.fieldBelow) ? swap.else : attack
+    for (const rule of this.attackSwaps) {
+      const id = rule(enemy, step.id)
+      if (id === undefined) continue
+      const other = this.profileOf(enemy).attacks.find((a) => a.id === id)
+      if (other === undefined) throw new Error(`${this.specOf(enemy).name}: a mechanic swaps ${step.id} for "${id}", not one of its attacks`)
+      return other
+    }
+    return step
+  }
+
+  /** Rules a mechanic adds that swap an enemy's next step for another of its attacks (an AI decision on a state of the mechanic). */
+  private readonly attackSwaps: ((enemy: UnitId, attack: string) => string | undefined)[] = []
+
+  /** Adds a swap rule: it returns the attack id to use instead of `attack`, or undefined to keep it (local fork 2026-12-14: Devour). */
+  addAttackSwap(rule: (enemy: UnitId, attack: string) => string | undefined): void {
+    this.attackSwaps.push(rule)
   }
 
   /** Resolves one enemy turn. Call from the timeline's turn handler when the unit is an enemy. */
@@ -2023,9 +2162,9 @@ export class Enemies {
     // `charactersOnly` (job pf-cc): AllLightTeam.RemoveServant, no memosprites.
     const allies = attack.charactersOnly === true ? this.party.standing().filter((u) => this.party.get(u).kind === 'character') : this.party.standing()
     if (allies.length === 0) return
-    // An enemy mechanic's change to what it deals (`setAttackScaler`), then "distributed evenly among the targets" (`splitEvenly`):
+    // An enemy mechanic's change to what it deals (`addAttackScaler`), then "distributed evenly among the targets" (`splitEvenly`):
     // the total multiplier (and Vulnerability) over the N units it hits, read now (the data's count of the alive targets).
-    if (this.attackScaler !== undefined) attack = this.attackScaler(enemy, attack)
+    for (const scale of this.attackScalers) attack = scale(enemy, attack)
     if (attack.splitEvenly === true) {
       const n = allies.length
       attack = { ...attack, multiplier: attack.multiplier / n, ...(attack.allyDebuff !== undefined && { allyDebuff: { ...attack.allyDebuff, value: attack.allyDebuff.value / n } }) }
@@ -2185,18 +2324,87 @@ export class Enemies {
     this.allyEffectRes = read
   }
 
+  /** One tick of an enemy DoT on an ally, in expected value (its layers, or the chance it holds it), after DEF and DMG taken. */
+  private dotTick(ally: UnitId, dot: AllyDot): number {
+    const m = this.party.get(ally)
+    const hpShare = m.maxHp > 0 ? Math.max(0, m.hp) / m.maxHp : 0
+    const level = this.known(dot.enemy) ? this.profileOf(dot.enemy).level : this.profile.level
+    const def = this.party.effectiveDef(ally)
+    const defMult = 1 - def / (def + 200 + 10 * level)
+    return (dot.layers ?? dot.chance) * dot.atk * dot.multiplier * (1 + dot.hpScale * hpShare) * defMult * this.party.damageTakenMultiplier(ally)
+  }
+
+  /**
+   * An enemy DoT from outside an attack's hits (`ally-dots`, local fork 2026-12-14: MoC 1037's Present Inebriated in Revelry), landing
+   * with chance `chance` (the caller's aggro share, landing chance and pick already in it).
+   */
+  applyAllyDot(ally: UnitId, enemy: UnitId, dot: NonNullable<EnemyAttack['dot']>, chance: number): void {
+    if (!this.party.has(ally) || this.party.get(ally).downed) return
+    this.addDot(ally, enemy, dot, chance)
+  }
+
+  /** The chance an enemy debuff with base chance `base` and Effect Hit Rate `ehr` lands on an ally (its Effect RES; at most 1). */
+  landChance(ally: UnitId, base: number, ehr: number): number {
+    return Math.min(1, base * (1 + ehr) * Math.max(0, 1 - this.allyEffectRes(ally)))
+  }
+
+  /** Each enemy DoT on an ally deals `ratio` x one tick at once (a detonation); `keys` limits it to those DoTs. Returns the DMG dealt. */
+  detonateAllyDots(ally: UnitId, ratio: number, keys?: readonly string[]): number {
+    const dots = this.allyDots.get(ally)
+    if (dots === undefined || !this.party.has(ally) || this.party.get(ally).downed) return 0
+    let total = 0
+    for (const [key, dot] of [...dots]) {
+      if (keys !== undefined && !keys.includes(key)) continue
+      const damage = ratio * this.dotTick(ally, dot)
+      if (damage > 0) this.party.takeDamage(ally, damage, dot.enemy)
+      total += damage
+      if (!this.party.has(ally) || this.party.get(ally).downed) break
+    }
+    return total
+  }
+
+  /** Every enemy DoT on an ally is dispelled. */
+  dispelAllyDots(ally: UnitId): void {
+    this.allyDots.delete(ally)
+  }
+
+  /** The chance some ally holds an enemy DoT now (1 - the product of the chances each holds none). */
+  anyAllyDotChance(): number {
+    let none = 1
+    for (const [ally, dots] of this.allyDots) {
+      if (!this.party.has(ally) || this.party.get(ally).downed) continue
+      for (const dot of dots.values()) none *= 1 - Math.min(1, dot.chance)
+    }
+    return 1 - none
+  }
+
+  /** The aggro share of each ally for `enemy`'s single-target attack now (its forced and avoided targets in it). */
+  targetSharesOf(enemy: UnitId): ReadonlyMap<UnitId, number> {
+    return this.shares(enemy)
+  }
+
   /** An enemy DoT lands on an ally with chance `chance`: the chance it holds that DoT becomes 1 - (1 - before)(1 - chance). */
   private addDot(ally: UnitId, enemy: UnitId, dot: NonNullable<EnemyAttack['dot']>, chance: number): void {
     if (!(chance > 0)) return
     let dots = this.allyDots.get(ally)
     if (dots === undefined) this.allyDots.set(ally, (dots = new Map()))
-    const before = dots.get(dot.key)?.chance ?? 0
-    dots.set(dot.key, { chance: 1 - (1 - before) * (1 - chance), multiplier: dot.multiplier, hpScale: dot.hpScale, atk: this.profileOf(enemy).atk, enemy })
+    const old = dots.get(dot.key)
+    const before = old?.chance ?? 0
+    const layered = dot.layers !== undefined && dot.maxLayers !== undefined && dot.turns !== undefined
+      ? { layers: Math.min(dot.maxLayers, (old?.layers ?? 0) + chance * dot.layers), turnsLeft: dot.turns }
+      : {}
+    dots.set(dot.key, { chance: 1 - (1 - before) * (1 - chance), multiplier: dot.multiplier, hpScale: dot.hpScale, atk: this.profileOf(enemy).atk, enemy, ...layered })
   }
 
   /** The chance an ally holds the enemy DoT `key` (0: none). */
   dotChance(ally: UnitId, key: string): number {
     return this.allyDots.get(ally)?.get(key)?.chance ?? 0
+  }
+
+  /** The expected layers of a layered enemy DoT `key` on an ally and its turns left (undefined: none, or not layered). */
+  dotLayers(ally: UnitId, key: string): { layers: number, turnsLeft: number } | undefined {
+    const dot = this.allyDots.get(ally)?.get(key)
+    return dot?.layers === undefined || dot.turnsLeft === undefined ? undefined : { layers: dot.layers, turnsLeft: dot.turnsLeft }
   }
 
   /** The share of an enemy's damage that gets past an ally's DEF (the enemy's level; default: the first enemy's). */
@@ -2211,7 +2419,12 @@ export class Enemies {
     // A forced target that cannot be targeted now (off the field: Phainon's transformation) leaves the attack to aggro (job pf-cc).
     const standing = this.party.standing()
     if (forced !== undefined && standing.includes(forced)) return new Map(standing.map((id) => [id, id === forced ? 1 : 0]))
-    return this.party.targetShares()
+    const shares = this.party.targetShares()
+    const avoided = this.avoidedTargets.get(enemy)
+    if (avoided === undefined || !shares.has(avoided)) return shares
+    const rest = [...shares].filter(([id]) => id !== avoided).reduce((sum, [, x]) => sum + x, 0)
+    if (!(rest > 0)) return shares
+    return new Map([...shares].map(([id, x]) => [id, id === avoided ? 0 : x / rest]))
   }
 
   private state(id: UnitId): EnemyState {

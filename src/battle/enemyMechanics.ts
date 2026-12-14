@@ -13,6 +13,17 @@ import { BREAK_BASE_DELAY } from './enemies'
 import { ReductionDispels } from './reductionDispel'
 import { RevengeActions } from './revengeAction'
 import { PairedSummonRules } from './pairedSummons'
+import { DeathSplitRules } from './deathSplit'
+import { AllyMarkRules } from './allyMarks'
+import { BreakRotationRules } from './breakRotation'
+import { StackShieldRules } from './stackShield'
+import { OwnerInsertRules } from './ownerInsert'
+import { AllyCorrosionRules } from './allyCorrosion'
+import { SwarmStateRules } from './swarmState'
+import { AllyDotRules } from './allyDots'
+import { DevourRules } from './devour'
+import { AhaReactionRules } from './ahaReaction'
+import { SelfReverberationRules } from './selfReverberation'
 import type { EnemyAttack } from '../enemy/profile'
 
 /**
@@ -206,6 +217,28 @@ export class EnemyMechanics {
   readonly revenge: RevengeActions
   /** Turn-linked hidden holders, phase-following linked summons, paired and absorbed summons (src/battle/pairedSummons.ts). */
   readonly paired: PairedSummonRules
+  /** Splitting on death (src/battle/deathSplit.ts). */
+  readonly splits: DeathSplitRules
+  /** Marks on allies a later enemy attack consumes (src/battle/allyMarks.ts). */
+  readonly allyMarks: AllyMarkRules
+  /** Weakness Breaks that move an enemy's turns (src/battle/breakRotation.ts). */
+  readonly breakRotations: BreakRotationRules
+  /** Stack shields with a team buff and a charge (src/battle/stackShield.ts). */
+  readonly stackShields: StackShieldRules
+  /** Summons that attack after their summoner's attacks (src/battle/ownerInsert.ts). */
+  readonly ownerInserts: OwnerInsertRules
+  /** Corrosion on allies (src/battle/allyCorrosion.ts). */
+  readonly corrosion: AllyCorrosionRules
+  /** Summoned swarm states with a player pick (src/battle/swarmState.ts). */
+  readonly swarms: SwarmStateRules
+  /** Enemy DoTs from attacks without hits, and their detonation (src/battle/allyDots.ts). */
+  readonly allyDots: AllyDotRules
+  /** Devour on one character (src/battle/devour.ts). */
+  readonly devour: DevourRules
+  /** Enemy reactions to an Aha Instant (src/battle/ahaReaction.ts). */
+  readonly ahaReactions: AhaReactionRules
+  /** An enemy's Reverberation on itself at 0 War Armor (src/battle/selfReverberation.ts). */
+  readonly selfReverberations: SelfReverberationRules
 
   constructor(private readonly battle: Battle) {
     const { timeline, enemies } = battle
@@ -222,6 +255,37 @@ export class EnemyMechanics {
       },
       (id) => this.appeared(id),
     )
+    this.splits = new DeathSplitRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS, (id) => this.appeared(id))
+    this.allyMarks = new AllyMarkRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
+    this.breakRotations = new BreakRotationRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
+    this.stackShields = new StackShieldRules(
+      battle,
+      (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS,
+      {
+        set: (enemy, state) => {
+          const run = this.armorRun(enemy)
+          if (run !== undefined) run.layers = state === 'full' ? run.def.layers : 0
+        },
+      },
+      (enemy, element, amount) => {
+        if (!enemies.has(enemy)) return
+        const dealt = this.plainHit(enemy, element, amount)
+        if (dealt > 0) enemies.takeDamage(enemy, dealt)
+      },
+    )
+    this.ownerInserts = new OwnerInsertRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
+    this.corrosion = new AllyCorrosionRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
+    this.allyDots = new AllyDotRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
+    this.devour = new DevourRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
+    this.selfReverberations = new SelfReverberationRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS, (enemy) => this.armorRun(enemy)?.layers)
+    this.ahaReactions = new AhaReactionRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS, (other, element, amount, toughness) => {
+      if (!enemies.has(other)) return
+      const dealt = this.plainHit(other, element, amount)
+      enemies.takeDamage(other, dealt)
+      // Toughness only through a Weakness to its Type (StanceDamageType), at an applied Weakness's chance, as for a death blast.
+      const weak = toughness > 0 && enemies.has(other) && !enemies.isBroken(other) ? this.battle.weaknessChance(other, element) : 0
+      if (weak > 0 && enemies.reduceToughness(other, toughness * weak)) this.mechanicBreak(other)
+    })
     for (const id of [...enemies.ids, ...enemies.untargetableStanding()]) this.appeared(id)
     bus.on('waveStarted', ({ enemies: added }) => { for (const id of added) this.appeared(id) })
     // A layer emptied by an enemy's own Toughness reduction: that enemy's own Break DMG (`ownLayerBreak`).
@@ -319,6 +383,8 @@ export class EnemyMechanics {
       this.skillSummons(enemy, attack)
       this.markAfter(enemy, attack)
     })
+    // After the enemyAction listener above: a swarm state starts once its skill's summons stand (skillSummons).
+    this.swarms = new SwarmStateRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS, (enemy) => this.forceBreak(enemy))
     bus.on('punchlineChanged', ({ delta, reason }) => {
       if (reason !== 'gain' || !(delta > 0)) return
       for (const run of this.helpers.values()) this.chargeHelper(run, delta * run.def.perPunchline)
@@ -417,6 +483,7 @@ export class EnemyMechanics {
     for (const m of this.battle.timeline.modifiers.on(attacker)) {
       for (const b of this.timedBuffs.get(m.id) ?? []) soul.push({ stat: b.stat, value: b.value, target: 'self', label: b.label })
     }
+    soul.push(...this.stackShields.attackerBuffs(attacker), ...this.corrosion.attackerBuffs(attacker), ...this.swarms.attackerBuffs(attacker), ...this.devour.attackerBuffs(attacker))
     if (this.negative === undefined || !enemies.has(this.negative.enemy) || !party.has(attacker) || !(party.get(attacker).hp < 0)) return soul
     const out: InjectedBuff[] = [...soul, { stat: 'FINAL_DMG_MULTIPLY', value: -this.negative.def.dmgDown, target: 'self', label: 'Negative HP (Death Rattle): DMG dealt' }]
     if (this.negative.def.breakDown > 0) out.push({ stat: 'BREAK_EFFICIENCY', value: -this.negative.def.breakDown, target: 'self', label: 'Negative HP (Death Rattle): Weakness Break Efficiency' })
@@ -467,6 +534,8 @@ export class EnemyMechanics {
     }
   }
   private readonly barrierTimers = new Map<UnitId, string>()
+  /** Layers of each death blast's DMG taken modifier (`DeathBlast.dmgTakenUp`). */
+  private readonly blastLayers = new Map<string, number>()
 
   /**
    * Kernel buffs for hits on `enemy`: super armor's DMG reduction while unbroken, its DMG taken while broken; a charge state's reduction.
@@ -510,11 +579,16 @@ export class EnemyMechanics {
     if (run?.protections === true && run.def.dmgReduction > 0) {
       out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -run.def.dmgReduction, target: 'team', label: 'Enemy charge state (DMG reduction)' })
     }
+    out.push(...this.stackShields.enemyBuffs(enemy), ...this.swarms.enemyBuffs(enemy), ...this.ahaReactions.enemyBuffs(enemy))
     out.push(...this.traitBuffs(enemy))
     // Death blasts' DEF reduction (`DeathBlast.defDown`), one per blasting enemy, at most 100% in all.
     let defDown = 0
     for (const m of this.battle.timeline.modifiers.on(enemy)) for (const b of this.timedBuffs.get(m.id) ?? []) if (b.stat === 'DEF_PEN') defDown += b.value
     if (defDown > 0) out.push({ stat: 'DEF_PEN', value: Math.min(1, defDown), target: 'team', label: 'Death blast DEF reduction' })
+    // Death blasts' DMG taken (`DeathBlast.dmgTakenUp`).
+    let taken = 0
+    for (const m of this.battle.timeline.modifiers.on(enemy)) for (const b of this.timedBuffs.get(m.id) ?? []) if (b.stat === 'VULNERABILITY' && b.label === 'Death blast DMG taken') taken += b.value
+    if (taken > 0) out.push({ stat: 'VULNERABILITY', value: taken, target: 'team', label: 'Death blast DMG taken' })
     return out
   }
 
@@ -854,7 +928,7 @@ export class EnemyMechanics {
 
   /** An ally's hit on a War Armor holder: the attack in progress counts once for it, credited to the first attacker that hit it. */
   private noteArmorHit(attacker: UnitId, enemy: UnitId, chance: number): void {
-    if (!(chance >= 0.5) || !this.battle.party.has(attacker) || this.armorRun(enemy) === undefined) return
+    if (!(chance >= 0.5) || !this.battle.party.has(attacker) || (this.armorRun(enemy) === undefined && !this.stackShields.has(enemy))) return
     const into = this.battle.attackInProgress?.standalone === true ? this.armorOwn : this.armorHits
     if (!into.has(enemy)) into.set(enemy, attacker)
   }
@@ -871,6 +945,8 @@ export class EnemyMechanics {
     else this.armorHits = new Map()
     const { enemies, party, timeline } = this.battle
     for (const [enemy, attacker] of hits) {
+      // A standing stack shield takes the attack instead (War Armor is off meanwhile; src/battle/stackShield.ts).
+      if (enemies.has(enemy) && this.stackShields.attacked(enemy, attacker)) continue
       const run = this.armorRun(enemy)
       // A holder the attack took to 0 HP (in limbo until the settle) still counts it: the controller keeps through the deathrattle
       // (BehaviorFlag KeepOnDeathrattle) and its Energy for the attacker is not gated by the holder being alive (WA-D).
@@ -917,7 +993,7 @@ export class EnemyMechanics {
     if (turn?.unit !== unit || !turn.acted) return
     const { enemies } = this.battle
     const run = this.armorRun(unit)
-    if (run === undefined || !enemies.has(unit)) return
+    if (run === undefined || !enemies.has(unit) || this.stackShields.holds(unit)) return
     if (enemies.isBroken(unit) || enemies.isFrozen(unit) || !enemies.canActOutOfTurn(unit)) return
     run.layers = run.def.layers
   }
@@ -1587,6 +1663,7 @@ export class EnemyMechanics {
     for (const holder of enemies.ids) for (const def of this.of<EnemyCountAura>(holder, 'enemy-count-aura')) up += this.auraCount(holder, def) * def.dmgDealt
     up += this.stanceOf(enemy)?.dmgDealt ?? 0
     up += this.dispels.dmgDealt(enemy)
+    up += this.stackShields.dmgDealt(enemy)
     const summoner = enemies.summonerOf(enemy)
     if (summoner !== undefined && this.marked.get(summoner)?.has(enemy) === true) up += this.of<MarkedSummons>(summoner, 'marked-summons')[0]?.markedDmgDealt ?? 0
     // A charm's ATK up (MCommon_AttackRatioUp): the enemy's hits scale with its ATK, a factor of its own.
@@ -1812,10 +1889,11 @@ export class EnemyMechanics {
   /** Per enemy with a `death-punchline`: the DMG the action in progress (its serial; a blast: its own key) dealt to it so far. */
   private readonly actionDamage = new Map<UnitId, { serial: number | string, total: number }>()
   /**
-   * Timed buffs and debuffs these mechanics keep as modifiers (killer buffs, death-blast DEF reduction): modifier id -> the kernel
-   * stats it carries (a killer buff: its DMG and its SPD, so the kernel's SPD agrees with the timeline's).
+   * Timed buffs and debuffs these mechanics keep as modifiers (killer buffs, death-blast DEF reduction and DMG taken): modifier id -> the
+   * kernel stats it carries (a killer buff: its DMG and its SPD, so the kernel's SPD agrees with the timeline's). Killer buffs sit on
+   * allies (`attackerInjectedBuffs`), death-blast debuffs on enemies (`injectedBuffs`): a modifier is on one side only.
    */
-  private readonly timedBuffs = new Map<string, { stat: 'ELATION' | 'DEF_PEN' | 'DMG_PERCENT' | 'SPD_PERCENT', value: number, label: string }[]>()
+  private readonly timedBuffs = new Map<string, { stat: 'ELATION' | 'DEF_PEN' | 'DMG_PERCENT' | 'SPD_PERCENT' | 'VULNERABILITY', value: number, label: string }[]>()
   private deathSerial = 0
   /** Every `killer-buff` given: by which enemy, to whom, when (for reports and tests). */
   readonly killerBuffs: { enemy: UnitId, killer: UnitId, at: number }[] = []
@@ -1843,6 +1921,15 @@ export class EnemyMechanics {
       // implant) at its chance (`Battle.weaknessChance`).
       const weak = toughness > 0 && enemies.has(other) && !enemies.isBroken(other) ? this.battle.weaknessChance(other, def.element) : 0
       if (weak > 0 && enemies.reduceToughness(other, toughness * weak)) this.mechanicBreak(other)
+      const up = def.dmgTakenUp
+      if (up !== undefined && up.perLayer > 0 && up.turns > 0 && enemies.has(other)) {
+        // One modifier for the blasting kind (Monster_SW_Boss_00_DamageTakenUp: +1 layer, MaxLayer, LifeTime refreshed), certain.
+        const id = `death-blast.dmg-taken:${enemies.specOf(enemy).name}:${other}`
+        const layers = Math.min(up.maxLayers, (timeline.modifiers.has(other, id) ? (this.blastLayers.get(id) ?? 0) : 0) + 1)
+        this.blastLayers.set(id, layers)
+        this.timedBuffs.set(id, [{ stat: 'VULNERABILITY', value: layers * up.perLayer, label: 'Death blast DMG taken' }])
+        timeline.modifiers.apply({ id, target: other, source: enemy, debuff: true, duration: { turns: up.turns, tick: 'turnEnd' } })
+      }
       const d = def.defDown
       if (d === undefined || !(d.value > 0) || !(d.turns > 0) || !enemies.has(other)) continue
       const chance = Math.min(1, d.chance * (1 + d.effectHitRate) * (1 - (enemies.specOf(other).effectRes ?? 0)))

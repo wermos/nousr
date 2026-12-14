@@ -601,8 +601,10 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     const d = isRecord(a.dot) ? a.dot : {}
     const m = num(d.multiplier)
     const h = num(d.hp_scale) ?? 0
-    if (typeof d.key !== 'string' || m === undefined || m < 0) problems.push(`${where}.dot must be { key, multiplier, hp_scale? }`)
-    else dot = { key: d.key, multiplier: m, hpScale: h }
+    const layers = num(d.layers), maxLayers = num(d.max_layers), turns = num(d.turns)
+    if (typeof d.key !== 'string' || m === undefined || m < 0) problems.push(`${where}.dot must be { key, multiplier, hp_scale?, layers?, max_layers?, turns? }`)
+    else if (layers !== undefined && (!(layers > 0) || maxLayers === undefined || !(maxLayers >= layers) || turns === undefined || !Number.isInteger(turns) || turns < 1)) problems.push(`${where}.dot.layers needs max_layers (at least layers) and turns (a whole number)`)
+    else dot = { key: d.key, multiplier: m, hpScale: h, ...(layers !== undefined && { layers, maxLayers, turns }) }
   }
   return {
     id: a.id,
@@ -930,7 +932,9 @@ function parseStageEnemy(
     const linked = Array.isArray(raw.interactions) && raw.interactions.some((x) => isRecord(x) && x.kind === 'linked-summons' && x.modelled !== false)
     const byPhase = Array.isArray(raw.interactions) && raw.interactions.some((x) => isRecord(x) && x.kind === 'phase-summons' && x.modelled !== false)
     const bySkill = Array.isArray(raw.interactions) && raw.interactions.some((x) => isRecord(x) && (x.kind === 'skill-summons' || x.kind === 'paired-summons') && x.modelled !== false)
-    if (bySkill) assumptions.push(`${key}: its summons ${summons.join(', ')} come with the skill that summons them (skill-summons / paired-summons${linked ? ', linked-summons from its appearance' : ''}, interactions); they leave when it is defeated and are not needed to clear the wave (IN-GAME CHECK)`)
+    const bySplit = Array.isArray(raw.interactions) && raw.interactions.some((x) => isRecord(x) && x.kind === 'death-split' && x.modelled !== false)
+    if (bySplit) assumptions.push(`${key}: its summons ${summons.join(', ')} are what it splits into when defeated (death-split, interactions); they stay on the field and must be defeated to clear the wave (IN-GAME CHECK)`)
+    else if (bySkill) assumptions.push(`${key}: its summons ${summons.join(', ')} come with the skill that summons them (skill-summons / paired-summons${linked ? ', linked-summons from its appearance' : ''}, interactions); they leave when it is defeated and are not needed to clear the wave (IN-GAME CHECK)`)
     else if (summonAttack === undefined && byPhase) assumptions.push(`${key}: its summons ${summons.join(', ')} come at its phase starts (phase-summons, interactions); they leave when it is defeated and are not needed to clear the wave (IN-GAME CHECK)`)
     else if (summonAttack === undefined && !timer && !linked) unmodelled.push(`${key}: summons ${summons.join(', ')} but has no summon attack; they never appear`)
     else if (summonAttack === undefined && linked) assumptions.push(`${key}: its summons ${summons.join(', ')} stand on the field from its appearance (linked-summons); they leave when it is defeated and are not needed to clear the wave (IN-GAME CHECK)`)
@@ -946,9 +950,12 @@ function parseStageEnemy(
   for (const x of interactions) if (x.kind === 'revenge-action' && !byId.has(x.attack)) problems.push(`${at}.interactions: revenge-action attack "${x.attack}" is not one of its attacks`)
   for (const x of interactions) {
     const ids = x.kind === 'paired-summons' ? [x.skill, ...(x.mark !== undefined ? [x.mark.skill, x.mark.until] : [])]
-      : x.kind === 'absorb-summons' ? [x.skill, ...(x.attack !== undefined ? [x.attack] : [])] : []
+      : x.kind === 'absorb-summons' ? [x.skill, ...(x.attack !== undefined ? [x.attack] : [])]
+      : x.kind === 'owner-attack-insert' ? x.after : x.kind === 'ally-corrosion' ? [...x.apply, ...(x.detonate !== undefined ? [x.detonate.attack] : [])]
+      : x.kind === 'ally-dots' ? [...x.attacks.map((a) => a.attack), ...(x.detonate !== undefined ? [x.detonate.attack] : [])] : []
     for (const id of ids) if (!byId.has(id)) problems.push(`${at}.interactions: ${x.kind} attack "${id}" is not one of its attacks`)
-    const keys = x.kind === 'paired-summons' ? [x.summon] : x.kind === 'absorb-summons' ? x.summons : x.kind === 'turn-link' ? [x.leader] : []
+    const keys = x.kind === 'paired-summons' ? [x.summon] : x.kind === 'absorb-summons' ? x.summons : x.kind === 'turn-link' ? [x.leader]
+      : x.kind === 'death-split' ? x.children.map((c) => c.key) : x.kind === 'owner-attack-insert' ? [x.summon] : x.kind === 'swarm-state' ? [x.summon] : []
     for (const k of keys) if (!summons.includes(k)) problems.push(`${at}.interactions: ${x.kind} summon "${k}" is not one of its summons`)
   }
   // HardLevel-gated boss traits (tools/gamedata/stages/traits.mjs): where each active one is applied, or that it is not.

@@ -373,6 +373,8 @@ export interface DamageKernel {
 export interface BasicStats extends CombatStats {
   /** Character plus light cone base SPD: the part that SPD% bonuses scale. */
   baseSPD: number
+  /** Character plus light cone base ATK (the game's BaseAttack). Optional: a kernel that does not report it leaves it out. */
+  baseATK?: number
 }
 
 /** What a scenario run needs from the kernel besides per-action damage. */

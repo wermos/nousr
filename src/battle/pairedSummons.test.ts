@@ -297,4 +297,28 @@ describe.skipIf(!HAVE)('MoC 1037 Node 2 wave 1: the Furiae Praetor\'s Drowned in
     expect(h - b.party.get('a').hp).toBeCloseTo(atk * (20 / 3) * mit, 6)
     expect(b.party.damageTakenMultiplier('a')).toBeCloseTo(1 + 1.2 / 3, 12)
   })
+
+  it('a Weakness Break while it charges (Skill03) cancels Drowned in the Crimson Sea: its turns start over and it acts twice a turn again', () => {
+    const field = wave(0).filter((e) => e.name === 'furiae-praetor-4013010')
+    const b = new Battle({
+      members: ['a', 'b', 'c'].map(member),
+      policy: ['a', 'b', 'c'].map((unit) => ({ unit, use: 'basic' as const, when: [] })),
+      profile: field[0]!.profile,
+      enemyCount: 1,
+      weaknesses: ['Ice'],
+      cycles: 1,
+      start: { energy: 0, skillPoints: 3, techniques: false },
+      kernel,
+      stage: { id: 'moc-1037-12-node2', waves: [field], targeting: 'highest-hp' },
+    })
+    const praetor = b.enemies.ids[0]!
+    const stopped = () => (b.enemies as unknown as { oneMoreStopped: Set<string> }).oneMoreStopped.has(praetor)
+    // Its own turn's Skill03 (useAttack is the insert path: the OneMore stop is applied as `takeTurn` does).
+    b.enemies.useAttack(praetor, 'skill03')
+    b.enemies.applySkillOneMore(praetor, 'skill03')
+    expect(stopped()).toBe(true)
+    b.timeline.bus.emit('weaknessBroken', { enemy: praetor, attacker: 'a', element: 'Ice', at: b.timeline.now, cycle: 1 })
+    expect(stopped()).toBe(false)
+    expect(b.enemies.nextAttack(praetor, false).id).not.toBe('skill04')
+  })
 })

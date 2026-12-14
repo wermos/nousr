@@ -1277,7 +1277,7 @@ SkillP01 [0.6, 0.75, 0.5]). DESIGN.md "Dispellable DMG-taken reduction" / "Super
    turn start when it is Frozen or cannot act (a control applied and gone before its turn is not seen). Check: break the Axe with a
    follow-up or Ultimate between the kill and its turn: no Fire of Vengeance.
 
-## MoC 1037 "Echo of Darkness" (local fork, 2026-12-14; framework job reset-moc-1037; checks MT1-MT3, E37-1 to E37-7, G37-1 to G37-9)
+## MoC 1037 "Echo of Darkness" (local fork, 2026-12-14; framework jobs reset-moc-1037 and moc1037-gaps; checks MT1-MT3, E37-1 to E37-7, G37-1 to G37-15, A37, B37, C37, D37, H37, J37, P37, R37, S37)
 
 Period (`src/periods/moc202612EchoOfDarkness.ts`, header has the decode):
 
@@ -1332,10 +1332,58 @@ Node 2 wave 2, The Giver / the Savage God / Conquer or Be Conquered (built 2026-
     with a memosprite on the field (N = 5: 2.8 x ATK).
 19. **G37-9, Rise from the Grave.** Built: 2 Furiae Warriors per Skill05 (its side has at most 3 units then). Check: the count.
 
-Not built (each node's `unmodelled` list, run warnings): Node 1: the Dark Sun Gryphon's Archers attacking after each Gryphon attack (the
-sim gives them own turns), Corrosion and Carol of Heat Death, the Harbinger's Juvenile Stings / Nemesis / Mortal Instinct / Whirling
-Carapace / Wingflap poison, the Rocking Rebel's Aha-Instant cancel and Frenzied Rendition. Node 2: the Savage God's Titanic Corpus,
-Glory and Charge (Skill05: DMG taken -30% and War Armor off until its next action, every character +30% DMG / +10% ERR per Glory stack
-(max 2, +1 before each Skill / Ultimate), Corpus layers removed by Glory holders' attacks, at 0 its 10% Max HP hit / +10% delay /
-+15% Energy; Charge: Skill06 +20% DMG and a 60% Imprisonment), Conquered (Max Restorable HP -50% x the Conquer's HP ratio), the
-Praetor's charge cancelled by a Weakness Break, the Offspring's Devour (ATK theft, unrestorable HP, the closer's ATK reward). Node 3: Joy Ascendant's split into Preludes / Finales, the Present's Carousal DoT and its detonation.
+The rest of the enemy mechanics (built 2026-12-14, framework job moc1037-gaps; DESIGN.md "MoC 1037's remaining enemy mechanics"). Node 1:
+
+20. **A37-1, the Archers of the Dark Sun.** Built: no turns of their own; after each Gryphon attack with damage (Skill01 / Skill04),
+    each Archer standing inserts its attack in field order; a broken / controlled Archer is recovered instead. Check: their order, and
+    whether a Gryphon action without damage sets them off.
+21. **C37-1 to C37-4, Corrosion.** Read: Corrosion survives the wave change (C37-1); DoT ticks do not convert HP into Corrosion (C37-2);
+    a memosprite's attack heals its owner's Corrosion (C37-3); Carol of Heat Death's flat part is not split by its HitSplitRatio (C37-4).
+    Check: one character's Corrosion bar across the wave change and after a memosprite attack; one Carol hit.
+22. **H37-1, the Nemesis.** Read: the team's first character slot (the auto battle's HighWEDO_DamageCarry). Check: who gets Nemesis at
+    Gene Duplication.
+23. **H37-5, Meiotic Division (not run, run warning).** Unresolved: whether the Unselectable Juvenile Stings count for AllDarkTeam.
+    Read A (not counted): every Sting splits at its first turn and every 2 turns; read B (counted): only after a Sting dies. Check:
+    the number of Stings during the swarm state with none defeated.
+    **H37-6, player play (not game data).** In the Nemesis holder's actions its single-target / blast attacks aim at the Sting with
+    the least HP (a policy rule's own target wins), because defeating every Sting ends the state; the stage's sticky default target
+    (the boss) would never pick them and the team was downed (before this, 2026-12-14: no Phainon team cleared Node 1). Check: how a
+    player clears the swarm state (all Stings first? which holder?).
+24. **R37-1 / R37-2, the Rocking Rebel.** Built: any Aha Instant's start (also a fixed-Punchline one) cancels Performance Rehearsal
+    without costing it a turn (Punchline, DMG taken up, its turns resume at step 3); a Weakness Break cancels it without the bonus
+    (R37-1). In Frenzied Rendition, Get Hyped! deals Max HP x Skill05[5] Imaginary DMG to the other enemies, Toughness only through an
+    Imaginary Weakness (R37-2). Revelry is not run (chance-based crowd control on enemies). Check: an Aha Instant during the charge;
+    a Frenzied Get Hyped! on an enemy without an Imaginary Weakness (no Toughness change).
+
+Node 2:
+
+25. **B37-1, the Praetor's charge cancelled by a Weakness Break.** Built: a break while it charges (Skill03) cancels Drowned in the
+    Crimson Sea: its turns start over and it acts twice a turn again (also the Gryphon's every-break restart, Node 1, and Joy's Euphoric
+    Spiral, Node 3). Check: its next turns after the break.
+26. **G37-10 to G37-14, Titanic Corpus / Glory / Charge.** Read: an attack removes layers as it "hits" War Armor (G37-10), by the
+    credited attacker's Glory stacks (G37-11; a memosprite's: its owner's); Glory's +1 comes before the holder's Skill / Ultimate,
+    so that attack counts it (G37-12); a memosprite's own Skill adds none (G37-13); at 0 layers War Armor is back at 0 layers, so each
+    hit deals War Armor's after-damage until its refill (G37-14). Charge's Imprisonment is drawn only. Check: the layer count after
+    one character's Skill with 1 and 2 stacks; the HP loss on hits at 0 layers.
+27. **G37-15, Conquered.** Built: Max Restorable HP -Skill01[0] x the Conquer's HP ratio, updated at each hit on it, kept when the
+    Savage God absorbs it, gone when the team defeats it and with Fear at Skill03. Check: a heal on a Conquered character.
+28. **D37-1 / D37-2, Devour.** Read: current HP above the lowered cap is kept (D37-1); one count per ally attack, memosprites included
+    (D37-2). Built in EV over who is devoured (no draw in the Monte Carlo). Check: the count after a memosprite attack; the devoured
+    character's HP bar when devoured.
+29. **S37-1, the Furiae Warrior's Reverberation on itself.** Read: its LifeTime counts from its next turn; its Control RES does not
+    stop its own Shake. Check: attack it after its Skill01 at 0 War Armor (does it lose its next turn?).
+
+Node 3:
+
+30. **J37-1 to J37-4, Illwish Fission.** Read: the split is a real defeat (kill credit, kill Energy) (J37-1); the children come at
+    once, so the wave never clears in between (J37-2); "Left" = no enemy standing left of it (J37-3); the children's Toughness share,
+    a break recovery refilling the whole bar (J37-4). Check: Energy on the kill; the children's first turns for the leftmost and
+    another Joy Ascendant.
+31. **J37-5, Jubilation's assist.** Read: a family member "can act" when not broken, not Frozen and not under crowd control. Check:
+    the mini hits with one Prelude broken.
+32. **J37-6 / J37-7, Paramount Bliss.** Built in EV: an ally holds it (for Skill Points and delay) at a chance of 1/2 or more; the
+    holder's Basic ATK removes it, its Skill Point at a high chance. Check: the Skill Point after the holder's Basic ATK; Euphoric
+    Spiral's delay on a holder.
+33. **P37-1 / P37-2, the Present's Carousals.** Read: a re-application refreshes the duration (P37-1); Phase1 = the holder's turn
+    start, a duration of 2 = two ticks (P37-2). Built in expected layers (no draw of the 50 / 50 or the landing). Check: a Carousal's
+    ticks and layers across two applications; one Wash Away All Sins detonation.

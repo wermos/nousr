@@ -495,13 +495,61 @@ export class Party {
   heal(id: UnitId, amount: number, source: UnitId): number {
     const m = this.state(id)
     if (m.downed || !(amount > 0)) return 0
-    const restored = Math.min(amount, m.maxHp - m.hp)
+    // Unrestorable HP (the game's DirtyHPRatio, `setUnrestorable`): a heal stops at Max HP x (1 - the share); HP above it stays.
+    const line = m.maxHp * (1 - this.unrestorableOf(id))
+    const restored = Math.max(0, Math.min(amount, line - m.hp))
     m.hp += restored
     this.bus.emit('healed', { unit: id, amount: restored, overheal: amount - restored, source })
     return restored
   }
 
+  /** Unrestorable shares of Max HP by source (local fork 2026-12-14: MoC 1037's Conquered and Devour, the game's DirtyHPRatio). */
+  private readonly unrestorable = new Map<UnitId, Map<string, number>>()
+
+  /**
+   * Sets (undefined or 0: removes) the share of `id`'s Max HP that heals cannot restore, from `key` (the game's StackProperty
+   * DirtyHPRatio; the shares add up, at most 1). Current HP is not cut (decode-n3.md section 4: reading I, IN-GAME CHECK).
+   */
+  setUnrestorable(id: UnitId, key: string, share: number | undefined): void {
+    let m = this.unrestorable.get(id)
+    if (share === undefined || !(share > 0)) {
+      m?.delete(key)
+      return
+    }
+    if (m === undefined) this.unrestorable.set(id, (m = new Map()))
+    m.set(key, share)
+  }
+
+  /** The share of `id`'s Max HP that heals cannot restore now (0 to 1). */
+  unrestorableOf(id: UnitId): number {
+    let total = 0
+    for (const x of this.unrestorable.get(id)?.values() ?? []) total += x
+    return Math.min(1, total)
+  }
+
   // ---------------------------------------------------------------- energy
+
+  /** Energy Regeneration Rate from outside the unit's own stats, by source (an enemy's buff on allies: the Savage God's Glory). */
+  private readonly regenBonus = new Map<UnitId, Map<string, number>>()
+
+  /** Sets (undefined: removes) an Energy Regeneration Rate bonus of `id` from `key` (local fork 2026-12-14). */
+  setEnergyRegenBonus(id: UnitId, key: string, value: number | undefined): void {
+    let m = this.regenBonus.get(id)
+    if (value === undefined || value === 0) {
+      m?.delete(key)
+      return
+    }
+    if (!Number.isFinite(value)) throw new Error(`Combatant ${id}: Energy Regeneration Rate bonus ${key} must be a number, got ${value}`)
+    if (m === undefined) this.regenBonus.set(id, (m = new Map()))
+    m.set(key, value)
+  }
+
+  /** The unit's Energy Regeneration Rate: its stats' plus every `setEnergyRegenBonus`. */
+  energyRegenOf(id: UnitId): number {
+    let bonus = 0
+    for (const v of this.regenBonus.get(id)?.values() ?? []) bonus += v
+    return this.state(id).energyRegen + bonus
+  }
 
   /**
    * Adds energy. Scaled by the unit's Energy Regeneration Rate unless `fixed` is set, for the
@@ -510,7 +558,7 @@ export class Party {
   gainEnergy(id: UnitId, amount: number, options: { fixed?: boolean } = {}): number {
     const m = this.state(id)
     if (m.downed || m.maxEnergy <= 0 || !(amount > 0)) return 0
-    const scaled = options.fixed ? amount : amount * (1 + m.energyRegen)
+    const scaled = options.fixed ? amount : amount * (1 + this.energyRegenOf(id))
     const added = Math.min(scaled, m.maxEnergy - m.energy)
     m.energy += added
     if (added > 0) this.bus.emit('energyGained', { unit: id, amount: added })

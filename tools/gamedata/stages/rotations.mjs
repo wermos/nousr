@@ -32,6 +32,12 @@
 
 const P = (key, i) => ({ param: [key, i] })
 
+/** Joy Ascendant's family: Jubilation's 4 random hits (counted DamageByAttackProperty tasks) and Euphoric Spiral's AoE (decode-n3.md 1d). */
+const JOY_ATTACKS = {
+  skill02: { hits: 4, note: 'Jubilation: 4 hits of Skill02[0] x ATK on random allies (Skill02_Phase03: FirstHit, 2 x DamageWithRandomEffect, a last hit).' },
+  skill04: { target: 'aoe', multiplier: P('Skill04', 0), kind: undefined, note: 'Euphoric Spiral: Skill04[0] x ATK on every ally (Skill04_Phase02).' },
+}
+
 export const ROTATIONS = {
   // ---------------- MoC 1036 floor 12, node 3 (Starward) ----------------
   4063010: {
@@ -76,9 +82,9 @@ export const ROTATIONS = {
     // Furiae Warrior (job pf-cc): Skill01_Phase02 after the damage, while it holds War Armor (MMonster_Heaven_StoneShield Layer >= 1):
     // AddModifier MCommon_Unstable on the target holding neither Reverberation nor Strong Reverberation, Chance Skill01[1], LifeTime
     // Skill01[2], MDF_Shake_ActionDelayRatio Skill01[3] (Monster_W4_Strongman_00_Config.json). At 0 layers it puts
-    // MCommon_Unstable_Monster on itself instead (enemy-side Reverberation: not modelled, mechanics warning).
+    // MCommon_Unstable_Monster on itself instead (no Chance): the self-reverberation interaction (interactions.mjs 4012010).
     extend: true,
-    notes: 'Collision of the Third Orbit inflicts Reverberation while War Armor holds; at 0 War Armor it Reverberates itself (not modelled).',
+    notes: 'Collision of the Third Orbit inflicts Reverberation while War Armor holds; at 0 War Armor it Reverberates itself (self-reverberation interaction).',
     attack_overrides: { skill01: { ally_reverberation: { chance: P('Skill01', 1), turns: P('Skill01', 2), delay: P('Skill01', 3), effect_hit_rate: 'level', while_war_armor: true } } },
     mechanics: ['self-reverberation:at-0-war-armor'],
   },
@@ -368,6 +374,8 @@ export const ROTATIONS = {
 
   // ---------------- MoC 1037 "Echo of Darkness" floor 12 (2026-12-14, framework job reset-moc-1037) ----------------
   4033030: {
+    // Icon of Evernight summons 2 Archers (LoopExecuteTaskListWithInterval MaxLoopCount 2: decode-n1.md 1a).
+    attack_overrides: { skill02: { summon_count: 2, note: 'Skill02: 2 Archers of the Dark Sun (Skill02_Phase02 loops its SummonMonster twice; decoded).' } },
     // Dark Sun Gryphon (node 1, wave 1)
     confidence: 'inferred',
     // Monster_W4_Griffin_01_AI (CurrentPhase Phase01; it holds OneMorePerTurn: extra-actions.mjs): AIFlag 1 Skill01 -> 2: holds OneMore
@@ -377,8 +385,20 @@ export const ROTATIONS = {
     // is "first?skill01!:field<5?skill02:skill01" (a branch in the else position: src/stage/stage.ts).
     pattern: ['skill01', 'first?skill01!:field<5?skill02:skill01', 'skill01', 'first?skill01!:skill03', 'skill04'],
     notes:
-      'Monster_W4_Griffin_01_AI read by hand (dump.mjs 30127121). Icon of Evernight (Skill02_Phase02) loops its SummonMonster twice: 2 Archers of the Dark Sun per use (summons.mjs decodes it); an Archer\'s defeat costs it Skill02[2] (12%) of its Max HP (summon-defeated). Not modelled: the Archers never take turns of their own (the game: "Archers of the Dark Sun will not actively take action. After this unit attacks, all summoned Archers of the Dark Sun will perform one attack." - OnListenAfterAttack insert; the sim gives them their own turns at their SPD); Corrosion (part of the HP lost stays recoverable; Carol of Heat Death scales with it and removes it).',
+      'Monster_W4_Griffin_01_AI read by hand (dump.mjs 30127121). Icon of Evernight (Skill02_Phase02) loops its SummonMonster twice: 2 Archers of the Dark Sun per use (summon_count 2); an Archer\'s defeat costs it Skill02[2] (12%) of its Max HP (summon-defeated). The Archers take no turns of their own and attack after its Skill01 / Skill04 (interactions.mjs owner-attack-insert); Corrosion and Carol of Heat Death\'s Corrosion DMG: interactions.mjs ally-corrosion.',
     mechanics: ['summons-attack-after-owner', 'corrosion-hp-conversion'],
+  },
+  8022012: {
+    // Juvenile Sting (node 1, wave 2; the Harbinger's summon): AISkillSequence [802201201] = Skill01 (Wingflap) only.
+    confidence: 'decoded',
+    pattern: ['skill01'],
+    // Wingflap (Monster_SW_Minion01_00_Skill01_Phase02): Wind Skill01[0], then Monster_SW_Boss_00_DOT_Poison (Wind Shear) Chance 1,
+    // +Skill01[1] layer(s), MaxLayer Skill01[4], LifeTime Skill01[3], Stacking Replace; at the holder's turn start (OnPhase1) Wind DoT
+    // Skill01[2] x layers x the Sting's ATK (UseSnapshotEntity). decode-n1.md 2h.
+    attack_overrides: {
+      skill01: { dot: { key: 'wind-shear', multiplier: P('Skill01', 2), hp_scale: 0, layers: P('Skill01', 1), max_layers: P('Skill01', 4), turns: P('Skill01', 3) }, note: 'Wingflap: Wind Shear, Skill01[2] x ATK a layer, +Skill01[1] layer a hit (at most Skill01[4]), Skill01[3] turns (decoded).' },
+    },
+    notes: 'AISkillSequence [802201201] (Monster_Common_SequenceThree_AI): Wingflap (Skill01) only; Skill03 (Pursued) is never used. Wingflap\'s Wind Shear stacks (attack_overrides dot layers). Meiotic Division is a passive insert, not in the sequence (interactions.mjs note: not run, unresolved).',
   },
   3024030: {
     // Harbinger of Death: Swarm Nightmare (node 1 boss)
@@ -387,7 +407,7 @@ export const ROTATIONS = {
     // MonsterSkillConfig row has no ParamList, so the generic reading gave 0.
     attack_overrides: { skill01pre: { multiplier: P('Skill01', 0) } },
     notes:
-      'Skill01Pre reads Skill01[0] (2.4) by hand. Not modelled (framework job reset-moc-1037 decode): Gene Duplication\'s 4 Juvenile Stings (delays 0.75 / 1.0 / 1.25 / 1.5), the player\'s Nemesis pick (acts at once, Break Effect up), Stings unselectable except to Nemesis and no crits on them from others, Mortal Instinct (Primordial Tide at 5 stacks, heals the Corrosion), extra hits per living Sting, Whirling Carapace Corrosion, the end of Gene Duplication (DMG taken up, Corrosion cleared).',
+      'Skill01Pre reads Skill01[0] (2.4) by hand. Gene Duplication (4 Juvenile Stings, Nemesis, Mortal Instinct, extra hits per Sting, Primal Hunger, its end, Whirling Carapace): interactions.mjs skill-summons / swarm-state (framework job moc1037-gaps). Not modelled: no CRIT on the Stings from attackers other than the Nemesis holder (only matters inside the holder\'s actions), the Skill05 turn\'s missing extra action (RemoveModifier OneMorePerTurn until Skill05 re-adds it).',
   },
   4013010: {
     // Furiae Praetor (node 2, wave 1)
@@ -406,7 +426,7 @@ export const ROTATIONS = {
       skill04: { ally_debuff: { stat: 'dmg-taken', value: P('Skill04', 1), turns: P('Skill04', 3), chance: 1, effect_hit_rate: 0, certain: true, modifier: 'MModifier_Monster_W4_Claymore_00_Skill04_DamageTakenUp' } },
       skill05: { summon_count: 2 },
     },
-    notes: 'Monster_W4_Claymore_00_AI read by hand (dump.mjs 30127122): the Charging step sweeps instead as the first action of a turn (it holds OneMore then) and stays. Drowned in the Crimson Sea: (Skill04[0] + Skill04[2] x Furiae Warriors absorbed, at most 2) / N per ally unit and Vulnerability Skill04[1] / N for Skill04[3] turns (interactions.mjs absorb-summons; Monster_W4_Claymore_00_Skill04_Phase02). Not modelled: a Weakness Break while Charging (Skill03) cancels Skill04 (MModifier_Monster_W4_Claymore_00_Skill03_Aim OnBeingBreak: AIFlag 1).',
+    notes: 'Monster_W4_Claymore_00_AI read by hand (dump.mjs 30127122): the Charging step sweeps instead as the first action of a turn (it holds OneMore then) and stays. Drowned in the Crimson Sea: (Skill04[0] + Skill04[2] x Furiae Warriors absorbed, at most 2) / N per ally unit and Vulnerability Skill04[1] / N for Skill04[3] turns (interactions.mjs absorb-summons; Monster_W4_Claymore_00_Skill04_Phase02). A Weakness Break while Charging (Skill03) cancels Skill04 and starts its turns over with OneMorePerTurn back (interactions.mjs break-rotation; MModifier_Monster_W4_Claymore_00_Skill03_Aim OnBeingBreak: AIFlag 1).',
   },
   4014020: {
     // The Giver, Master of Legions, Lance of Fury (node 2, wave 2): Monster_W4_Hearse_00_AI phase 1 AIFlag 1 Skill01 (stays 1); phase 2
@@ -430,7 +450,7 @@ export const ROTATIONS = {
         note: 'Skill03Damage x target Max HP, DEF ignored; the ratio by the Conquers absorbed at Skill04 (absorb-summons max_hp_by_count). Imprisonment only on the Strife-Granted Fear holders.',
       },
     },
-    notes: 'Monster_W4_Hearse_00_AI read by hand (decode-giver.md section 3). Not modelled: Conquered (Max Restorable HP -50% x its Conquer\'s HP ratio: DirtyHPRatio; no heal cap in the engine); Monster_W4_Hearse_00_LeaveTeam re-adding it to the formation around the phase-change insert (no effect while it is unselectable).',
+    notes: 'Monster_W4_Hearse_00_AI read by hand (decode-giver.md section 3). Conquered (Max Restorable HP -50% x its Conquer\'s HP ratio, DirtyHPRatio) runs as paired-summons unrestorable. Not modelled: Monster_W4_Hearse_00_LeaveTeam re-adding it to the formation around the phase-change insert (no effect while it is unselectable).',
   },
   4014012: {
     // Savage God, Mad King, Incarnation of Strife (node 2, wave 2; summoned by The Giver)
@@ -445,15 +465,15 @@ export const ROTATIONS = {
     // MMonster_W4_Nikadory_00_FT_SpecialAction, which nothing on this stage adds (decoded).
     // Skill14 (Ruination of Night and Light): Skill04Damage = Skill04[0] per hit, 1 hit on TauntOrRandomEnemy then Skill04[2] - 1 more random
     // ones: Skill04[2] (10) hits (decoded). Skill04 (Sky-Piercing Lance, not used here: empty PhaseList) is Skill04[1] (5) hits.
-    // Skill05 (Calamity Eternal): DamageByAttackProperty on every ally, Skill05[0] (decoded); then Titanic Corpus / Glory / Charge (not run).
+    // Skill05 (Calamity Eternal): DamageByAttackProperty on every ally, Skill05[0] (decoded); then Titanic Corpus / Glory / Charge (interactions.mjs stack-shield).
     attack_overrides: {
       skill13: { multiplier: P('Skill03', 1), note: 'Skill13: 5 hits of 0.2 x Skill03[1] (1.8 in all) on every ally (decoded).' },
       skill14: { multiplier: P('Skill04', 0), hits: P('Skill04', 2), note: 'Skill14: Skill04[0] per hit, Skill04[2] hits (decoded).' },
       skill04: { hits: P('Skill04', 1) },
-      skill05: { target: 'aoe', multiplier: P('Skill05', 0), kind: undefined, note: 'Skill05: Skill05[0] x ATK on every ally (decoded); its Titanic Corpus, Glory and Charge are not run.' },
+      skill05: { target: 'aoe', multiplier: P('Skill05', 0), kind: undefined, note: 'Skill05: Skill05[0] x ATK on every ally (decoded); its Titanic Corpus, Glory and Charge: interactions.mjs stack-shield.' },
     },
     notes:
-      'Monster_W4_Nikadory_00_AI with Monster_W4_Nikadory_00_Config_WithHearse, read by hand (dump.mjs 30127122). Summoned by The Giver with one shared HP pool; its phase follows The Giver\'s (interactions.mjs, The Giver 4014020). Not modelled (framework job reset-moc-1037): Titanic Corpus (Skill05: 12 layers, DMG taken -30%, War Armor removed meanwhile; each attack of a Glory holder removes its Glory stacks; at 0: +10% delay, every character +15% max Energy, 10% Max HP Imaginary DMG on itself), Glory (+30% DMG and +10% Energy Regeneration Rate per stack, max 2, +1 before each Skill / Ultimate, removed by Skill06), Charge (Skill06 +20% DMG and a 60% Imprisonment, cancelled with Titanic Corpus).',
+      'Monster_W4_Nikadory_00_AI with Monster_W4_Nikadory_00_Config_WithHearse, read by hand (dump.mjs 30127122). Summoned by The Giver with one shared HP pool; its phase follows The Giver\'s (interactions.mjs, The Giver 4014020). Titanic Corpus, Glory and Charge run as interactions.mjs stack-shield (framework job moc1037-gaps).',
   },
   4012060: {
     // Conquer or Be Conquered (node 2, wave 2; summoned by The Giver's Skill01, one per character). Its AISkillSequence holds only
@@ -461,6 +481,29 @@ export const ROTATIONS = {
     confidence: 'decoded',
     pattern: ['skill01'],
     notes: 'Skill01: Tyrant of the Vanquished, "will not take action": no turns. Its params are read by The Giver (interactions.mjs 4014020: Skill01[0] DMG taken from its paired character, Skill01[2] The Giver\'s HP loss when it is defeated, Skill01[4] its HP x1.2 in phase 2). PassiveSkill01: Bearing All Wounds (more DMG from its paired character and their memosprite; a killing blow takes The Giver\'s HP): built as The Giver\'s paired-summons pair_dmg_taken and summon-defeated hp_loss.',
+  },
+  // Joy Ascendant's family (node 3, wave 1; local fork 2026-12-14, framework job moc1037-gaps, decode-n3.md section 1d). Skill02 Jubilation
+  // (Skill02_Phase03): FirstHit + 2 x DamageWithRandomEffect + a last hit = 4 hits on random allies, each Skill02[0] x ATK (the generic
+  // reading had 1). Skill04 Euphoric Spiral (Skill04_Phase02): DamageByAttackProperty Skill04[0] on every ally (its tag Impair hid it).
+  5023010: { extend: true, attack_overrides: JOY_ATTACKS, notes: 'Joy Ascendant: Skill02 is 4 random hits, Skill04 an AoE (read by hand, Monster_XP_Elite02_03_Ability.json).' },
+  // The children start at AIFlag 7 (Monster_XP_Elite02_03_InitHP_LV1 / LV2: SetDynamicValue AIFlag 7): [Skill02 + Skill03], then
+  // [Skill04 + Skill01], [Skill02 + Skill03], ... (Monster_XP_Elite02_03_AI: 7 Skill02 -> 8 holds OneMore ? Skill02 (stays) : Skill03 ->
+  // 5 Skill04 -> 6 Skill01 (holds OneMore: Skill02, sets 8) -> 7).
+  ...Object.fromEntries([5023011, 5023012].map((id) => [id, {
+    confidence: 'decoded',
+    opening: ['skill02', 'first?skill02!:skill03'],
+    pattern: ['skill04', 'skill01', 'skill02', 'first?skill02!:skill03'],
+    attack_overrides: JOY_ATTACKS,
+    notes: 'Monster_XP_Elite02_03_AI walked by hand from AIFlag 7 (its InitHP modifier sets it at the split): AIFlag 7 Skill02 -> 8 holds OneMore ? Skill02 (stays) : Skill03 (Budding) -> 5 Skill04 -> 6 Skill01 -> 7. Skill02 is 4 random hits, Skill04 an AoE (as Joy Ascendant).',
+  }])),
+  5023020: {
+    // God-Devourer Offspring (node 2, wave 1): Monster_W5_Eater_00_AI AIFlag 1 Skill01 -> 2; AIFlag 2 holding
+    // MMonster_W5_Eater_00_Skill02_Eater (devouring) ? Skill04 : Skill02 (a character not devoured left) -> 1. The devour interaction
+    // swaps Skill02 for Skill04 while it devours (interactions.mjs 5023020). OneMorePerTurn from the automatic walk.
+    extend: true,
+    confidence: 'decoded',
+    pattern: ['skill01', 'skill02'],
+    notes: 'Monster_W5_Eater_00_AI read by hand: Skill01, then Skill02 (Devour) or, while devouring, Skill04 (the devour interaction swaps it). Not run: under Taunt its pool is the taunting characters.',
   },
   3003050: {
     // Present Inebriated in Revelry (node 3, wave 1)
@@ -473,9 +516,16 @@ export const ROTATIONS = {
     // Its OneMorePerTurn: MonsterConfig 3003050 AbilityNameList Monster_W3_Figure_Solo_PassiveSkill_Initiate (defined in
     // Config/ConfigAbility/Monster/Monster_W3_FigureBoss_00_Ability.json, outside the files fetched for the stages: read by hand).
     one_more_per_turn: { extra: 1, source: 'MonsterConfig 3003050 AbilityNameList: Monster_W3_Figure_Solo_PassiveSkill_Initiate (Monster_W3_FigureBoss_00_Ability.json) adds OneMorePerTurn; read by hand (rotations.mjs), its AI file branches on OneMore' },
+    // Skill05 "Wash Away All Sins For You" has no DamageByAttackProperty (decode-n3.md 2a): no hits of its own; its detonation is the
+    // `ally-dots` interaction (interactions.mjs 3003050).
+    attack_overrides: {
+      skill01: { note: 'no damage of its own (no DamageByAttackProperty): a Carousal on one ally (ally-dots interaction)' },
+      skill02: { note: 'no damage of its own (no DamageByAttackProperty): a Carousal on every ally (ally-dots interaction)' },
+      skill04: { note: 'no damage of its own (no DamageByAttackProperty): both Carousals on every ally (ally-dots interaction)' },
+      skill05: { target: 'none', multiplier: 0, kind: 'dot-detonate', note: 'no damage of its own (no DamageByAttackProperty): each Carousal on each ally deals Skill05[0] x one tick, then every ally DoT is dispelled (ally-dots interaction)' },
+    },
     notes:
-      'Monster_W3_Figure_01_AI_Solo read by hand (dump.mjs 30127123). Not modelled: Carousal of Wantonness / Revelry (Skill01 / 02 / 04 params [1, 2, 1.2]: a DoT of 120% ATK for 2 turns) and Wash Away All Sins (Skill05: every DoT on every ally deals its damage once more and is dispelled; the sim prices it as its listed 125% AoE).',
-    mechanics: ['dot:carousal', 'dot-detonate'],
+      'Monster_W3_Figure_01_AI_Solo read by hand (dump.mjs 30127123). The Carousals (Skill01 / 02 / 04) and Wash Away All Sins (Skill05) run as the ally-dots interaction; a Weakness Break (AIFlag 7) runs Skill02, Skill01 and the pattern from its start (break-rotation). Not run: the "no ally holds a DoT" branch at step 2 (Skill01, back to step 1): after Skill02 every ally holds a Carousal unless its Effect RES is above 26.5%; and the skip of Skill05 when the allies cleanse every DoT during the charge (AIFlag 7 by the DotMarkListener).',
   },
 
   503201002: {

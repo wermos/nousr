@@ -116,6 +116,7 @@ export class FribbelsKernel implements ScenarioKernel {
       // Out-of-combat Elation, as the character screen shows it (only Elation-path characters have any).
       elation: c[BasicKey.ELATION] ?? 0,
       baseSPD: context.baseSPD,
+      baseATK: context.baseATK,
     }
   }
 
