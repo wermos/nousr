@@ -114,6 +114,24 @@ describe.skipIf(!HAVE)('MoC 1037 Node 1: Gene Duplication in a battle', () => {
     expect(b.party.get('b').hp).toBeLessThan(1_000_000)
   })
 
+  it('player play (H37-6): in the holder\'s actions the primary target is the Sting with the least HP; after it, the Harbinger again', () => {
+    const b = battle()
+    const h = b.enemies.ids[0]!
+    b.enemies.useAttack(h, 'skill04')
+    const [s1, s2] = stings(b) as [string, string]
+    b.enemies.takeDamage(s2, 1000, 0, { unit: 'a', memosprite: false })
+    let aimed = ''
+    b.performAction('a', 'basic', 'basic', () => { aimed = b.enemies.primary })
+    expect(aimed).toBe(s2)
+    expect(s1).not.toBe(s2)
+    b.performAction('b', 'basic', 'basic', () => { aimed = b.enemies.primary })
+    expect(aimed).toBe(h)
+    // A policy rule's own override in the holder's action is kept.
+    b.enemies.setPrimaryOverride(h)
+    b.performAction('a', 'basic', 'basic', () => { aimed = b.enemies.primary })
+    expect(aimed).toBe(h)
+  })
+
   it('Mortal Instinct: from 1, each Sting attack +1; at 5 the Harbinger acts at once with Primordial Tide, then Skill01', () => {
     const b = battle()
     const h = b.enemies.ids[0]!

@@ -783,7 +783,8 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   attacks heal it per enemy hit (a full recovery gives the next attack +DMG), the detonation deals a multiple of each ally's Corrosion.
   *`swarm-state`* (src/battle/swarmState.ts; the Harbinger's Gene Duplication, Mortal Instinct, Whirling Carapace): SPD, the Nemesis
   holder (Break Effect, acts at once, the summons selectable only in its actions and aimed at it), the summon counters and extra hits,
-  the end on the last summon's defeat (DMG taken, Weakness Break, delay, a new state), the carapace's recoverable HP and heal.
+  the end on the last summon's defeat (DMG taken, Weakness Break, delay, a new state), the carapace's recoverable HP and heal;
+  as player play (not data, H37-6) the holder's attacks aim at the Sting with the least HP (`Enemies.primaryOverride` for that action).
   *Layered DoTs on allies* (`dot.layers` / `maxLayers` / `turns`, the Juvenile Sting's Wind Shear; its LifeTime counts the holder's
   turns) and *`death-blast.dmgTakenUp`* (Entomon Eulogy: other enemies' DMG taken +x a layer). *`ally-dots`*
   (src/battle/allyDots.ts; the Present's Carousals and Wash Away All Sins): DoTs from attacks with no hits, in expected layers, and

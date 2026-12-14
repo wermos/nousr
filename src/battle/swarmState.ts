@@ -37,11 +37,16 @@ interface SwarmRun {
  *   Break ends, a Weakness Break if it is not broken, delayed `end.delay` x a gauge, its turns from its opening again (a new state);
  * - `carapace`: per ally attack on it, up to `perAttack` x its Max HP of the HP lost stays recoverable (at most `cap` x Max HP);
  *   `healOn` heals min(that, `healCap` x Max HP) at its start.
+ * Player play (an assumption, not game data; IN-GAME CHECK H37-6): in the holder's actions its single-target / blast attacks aim at the
+ * standing summon with the least HP (a mechanic-set primary-target override for that action, unless a policy rule set one), since
+ * defeating every summon is what ends the state; the stage's sticky default (the boss, highest rank) would never pick them.
  */
 export class SwarmStateRules {
   private readonly runs = new Map<UnitId, SwarmRun>()
   /** Per holder: HP lost to the ally action in progress (Whirling Carapace). */
   private readonly lostNow = new Map<UnitId, number>()
+  /** The summon this rule made the primary target for the holder's action in progress (cleared at its end). */
+  private aimed: UnitId | undefined
   /** Every state start / counter attack / end (for reports and tests). */
   readonly log: { enemy: UnitId, at: number, event: 'start' | 'counter' | 'end' | 'tide-heal', value?: number | string }[] = []
 
@@ -113,6 +118,7 @@ export class SwarmStateRules {
       this.lostNow.set(enemy, (this.lostNow.get(enemy) ?? 0) + damage)
     })
     bus.on('actionUsed', () => {
+      this.unaim()
       for (const [holder, lost] of this.lostNow) {
         const run = this.runs.get(holder)
         if (run === undefined || !enemies.has(holder) || !(lost > 0)) continue
@@ -213,7 +219,23 @@ export class SwarmStateRules {
       if (!run.active) continue
       const on = actor !== undefined && run.nemesis !== undefined && actor === run.nemesis
       for (const id of this.summonsOf(holder, run.def)) enemies.setOffLine(id, !on)
+      if (on && enemies.primaryOverride === undefined) {
+        const standing = this.summonsOf(holder, run.def).filter((id) => enemies.has(id))
+        const pick = standing.sort((a, b) => enemies.hp(a) - enemies.hp(b))[0]
+        if (pick !== undefined) {
+          enemies.setPrimaryOverride(pick)
+          this.aimed = pick
+        }
+      }
     }
+    if (actor === undefined) this.unaim()
+  }
+
+  /** The holder's action is over: the summon it aimed at is no longer the primary target (a policy rule's own override stays). */
+  private unaim(): void {
+    const { enemies } = this.battle
+    if (this.aimed !== undefined && enemies.primaryOverride === this.aimed) enemies.setPrimaryOverride(undefined)
+    this.aimed = undefined
   }
 
   private counterAttack(enemy: UnitId, def: SwarmState): void {

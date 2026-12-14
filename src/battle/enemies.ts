@@ -950,6 +950,11 @@ export class Enemies {
     return this.anySpec((e) => e.name === target)
   }
 
+  /** The primary-target override in force (a policy rule's or a mechanic's for the action in progress), if any. */
+  get primaryOverride(): UnitId | undefined {
+    return this.override
+  }
+
   /** Makes `enemy` the primary target until cleared (undefined), for one policy rule's action. Ignored for enemy profiles. */
   setPrimaryOverride(enemy: UnitId | undefined): void {
     this.override = this.targeting === 'middle' ? undefined : enemy

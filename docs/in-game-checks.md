@@ -1345,6 +1345,10 @@ The rest of the enemy mechanics (built 2026-12-14, framework job moc1037-gaps; D
 23. **H37-5, Meiotic Division (not run, run warning).** Unresolved: whether the Unselectable Juvenile Stings count for AllDarkTeam.
     Read A (not counted): every Sting splits at its first turn and every 2 turns; read B (counted): only after a Sting dies. Check:
     the number of Stings during the swarm state with none defeated.
+    **H37-6, player play (not game data).** In the Nemesis holder's actions its single-target / blast attacks aim at the Sting with
+    the least HP (a policy rule's own target wins), because defeating every Sting ends the state; the stage's sticky default target
+    (the boss) would never pick them and the team was downed (before this, 2026-12-14: no Phainon team cleared Node 1). Check: how a
+    player clears the swarm state (all Stings first? which holder?).
 24. **R37-1 / R37-2, the Rocking Rebel.** Built: any Aha Instant's start (also a fixed-Punchline one) cancels Performance Rehearsal
     without costing it a turn (Punchline, DMG taken up, its turns resume at step 3); a Weakness Break cancels it without the bonus
     (R37-1). In Frenzied Rendition, Get Hyped! deals Max HP x Skill05[5] Imaginary DMG to the other enemies, Toughness only through an
