@@ -503,6 +503,28 @@ export class Party {
 
   // ---------------------------------------------------------------- energy
 
+  /** Energy Regeneration Rate from outside the unit's own stats, by source (an enemy's buff on allies: the Savage God's Glory). */
+  private readonly regenBonus = new Map<UnitId, Map<string, number>>()
+
+  /** Sets (undefined: removes) an Energy Regeneration Rate bonus of `id` from `key` (local fork 2026-12-14). */
+  setEnergyRegenBonus(id: UnitId, key: string, value: number | undefined): void {
+    let m = this.regenBonus.get(id)
+    if (value === undefined || value === 0) {
+      m?.delete(key)
+      return
+    }
+    if (!Number.isFinite(value)) throw new Error(`Combatant ${id}: Energy Regeneration Rate bonus ${key} must be a number, got ${value}`)
+    if (m === undefined) this.regenBonus.set(id, (m = new Map()))
+    m.set(key, value)
+  }
+
+  /** The unit's Energy Regeneration Rate: its stats' plus every `setEnergyRegenBonus`. */
+  energyRegenOf(id: UnitId): number {
+    let bonus = 0
+    for (const v of this.regenBonus.get(id)?.values() ?? []) bonus += v
+    return this.state(id).energyRegen + bonus
+  }
+
   /**
    * Adds energy. Scaled by the unit's Energy Regeneration Rate unless `fixed` is set, for the
    * effects that grant a flat amount. Returns the energy actually added.
@@ -510,7 +532,7 @@ export class Party {
   gainEnergy(id: UnitId, amount: number, options: { fixed?: boolean } = {}): number {
     const m = this.state(id)
     if (m.downed || m.maxEnergy <= 0 || !(amount > 0)) return 0
-    const scaled = options.fixed ? amount : amount * (1 + m.energyRegen)
+    const scaled = options.fixed ? amount : amount * (1 + this.energyRegenOf(id))
     const added = Math.min(scaled, m.maxEnergy - m.energy)
     m.energy += added
     if (added > 0) this.bus.emit('energyGained', { unit: id, amount: added })

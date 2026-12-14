@@ -114,7 +114,8 @@
             0.7
           ],
           "text": "Consecutively deals Wind DMG to random single targets. Each hit has a chance to inflict \"Paramount Bliss\" on the attacked target. When this ability is used, if there are other \"Joy Ascendants\" on the field, they will also use this ability simultaneously.",
-          "hits": 1
+          "hits": 4,
+          "note": "Jubilation: 4 hits of Skill02[0] x ATK on random allies (Skill02_Phase03: FirstHit, 2 x DamageWithRandomEffect, a last hit)."
         },
         {
           "id": "skill03",
@@ -132,8 +133,8 @@
         {
           "id": "skill04",
           "name": "Euphoric Spiral",
-          "target": "none",
-          "multiplier": 0,
+          "target": "aoe",
+          "multiplier": 5,
           "energy": 10,
           "tag": "Impair",
           "damage_type": "wind",
@@ -144,23 +145,75 @@
             1
           ],
           "text": "Deals DMG to all targets. If a target has the \"Paramount Bliss\" effect, removes \"Paramount Bliss,\" delays their action, and reduces Skill Point(s).",
-          "kind": "impair",
-          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+          "note": "Euphoric Spiral: Skill04[0] x ATK on every ally (Skill04_Phase02)."
         }
       ],
       "max_phase": 1,
       "interactions": [
         {
-          "kind": "note",
-          "modelled": false,
-          "text": "death passive Monster_XP_Elite02_03_Deathrattle_LV1 behind a condition (ByAnd): not run",
-          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Monster_XP_Elite02_03_PassiveSkill01_Phase02 adds Modifier_Monster_XP_Elite02_03_Deathrattle (OnDeathrattle)"
+          "kind": "death-split",
+          "children": [
+            {
+              "key": "joy-ascendant-prelude-5023011",
+              "place": "before",
+              "delay": 0.4
+            },
+            {
+              "key": "joy-ascendant-prelude-5023011",
+              "place": "after",
+              "delay": 1.2
+            }
+          ],
+          "swap_unless_left": true,
+          "hp_ratio": 0.85,
+          "toughness_ratio": 0.857,
+          "punchline": 5,
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Modifier_Monster_XP_Elite02_03_Deathrattle OnDeathrattle (layer 1) TurnInsertAbility Monster_XP_Elite02_03_Deathrattle_LV1 then SetDieImmediately; Deathrattle_LV1: RemoveEntityFromTeamFormation, SummonMonster MonsterIDFromCustomValue SummonID1 BeforeCaster / AfterCaster (DelayRatio PassiveSkill01[1] / [2] when ByIsTeamLocationIndexType Left, else swapped), AddModifier Monster_XP_Elite02_03_InitHP_LV1 on CasterSummonedMinions (LoseHPByRatio MaxHP 1 - PassiveSkill01[0], ReduceStanceRatio 1 - PassiveSkill01[7], AIFlag 7), the Punchline task (punchline.mjs) PassiveSkill01[6]",
+          "text": "Game text (Illwish Fission): \"Upon receiving fatal damage, splits into 2 ... and grants targets a certain amount of Punchline.\""
         },
         {
-          "kind": "note",
-          "modelled": false,
-          "text": "death passive Monster_XP_Elite02_03_Deathrattle_LV2 behind a condition (ByAnd / ByAnd): not run",
-          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Monster_XP_Elite02_03_PassiveSkill01_Phase02 adds Modifier_Monster_XP_Elite02_03_Deathrattle (OnDeathrattle)"
+          "kind": "family-assist",
+          "attack": "skill02",
+          "family": [
+            "joy-ascendant-5023010",
+            "joy-ascendant-prelude-5023011",
+            "joy-ascendant-finale-5023012"
+          ],
+          "per_member": 2,
+          "max": 4,
+          "ratio": 0.35,
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Monster_XP_Elite02_03_Skill02_Phase02 SameMonsterNum (tag XP_Elite02_03_Mark, not STAT_CTRL / DisableAction / Break) > 1 -> each other one Assist_01 and Assist_03 (+1 Skill02_AssistCount each, MaxLayer 4); Skill02_Phase03 each main hit + AssistCount x Skill02_TaskTemplate_Assist_01_Damage (DamagePercentage Skill02[0] x Skill02[2], SPHitRatio Skill02[2]) on random other allies",
+          "text": "Game text (Jubilation): \"When this ability is used, if there are other Joy Ascendants on the field, they will also use this ability simultaneously.\""
+        },
+        {
+          "kind": "ally-mark",
+          "mark": "paramount-bliss",
+          "apply": {
+            "attack": "skill02",
+            "chance": 0.5
+          },
+          "consume": {
+            "attack": "skill04",
+            "sp_loss": 1,
+            "delay": 0.3
+          },
+          "on_basic": {
+            "sp": 1,
+            "chance": 0.7
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Skill02_Phase03 each hit ByRandomChance Skill02[1] AddModifier Modifier_Monster_XP_Elite02_03_ElationControl (OnAfterSkillUse Basic ATK: ByRandomChance Skill02_P4_BuffChance = Skill02[3] ModifyTeamBoostPoint +1, then removed); Skill04_Phase02 on its holders ModifyTeamBoostPoint 0 - Skill04[2], ModifyActionDelay AddNormalizedValue Skill04[1], RemoveModifier",
+          "text": "Game text: Jubilation's hits may inflict \"Paramount Bliss\" (removed after the holder's Basic ATK, with a high chance of an extra Skill Point); Euphoric Spiral removes it, delays the holder and reduces Skill Points."
+        },
+        {
+          "kind": "break-rotation",
+          "when": "charging",
+          "charge": "skill03",
+          "release": "skill04",
+          "then": [],
+          "resume_at": 2,
+          "restart_one_more": false,
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Monster_XP_Elite02_03_PhaseControl OnBeingBreak: ByCompareDynamicValue AIFlag == 5 -> SetDynamicValue AIFlag 7; Monster_XP_Elite02_03_Charge removed OnBeingBreak (Monster_XP_Elite02_03_AI: 5 Skill04, 7 Skill02)",
+          "text": "A Weakness Break while it is Budding (after Blossoming Smile) cancels Euphoric Spiral: its next actions are Jubilation, then Blossoming Smile again."
         }
       ],
       "opening": [
@@ -184,9 +237,12 @@
       },
       "rotation": {
         "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_XP_Elite02_03_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: first?skill01!:skill02 | AIFlag=3: Skill02 | AIFlag=4: first?skill01!:skill03 | AIFlag=5: Skill04 | AIFlag=6: Skill01 (else Skill02 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=7: Skill02 | AIFlag=8: first?skill02!:skill03. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_XP_Elite02_03_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Joy Ascendant: Skill02 is 4 random hits, Skill04 an AoE (read by hand, Monster_XP_Elite02_03_Ability.json). || Config/ConfigAI/Monster_XP_Elite02_03_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: first?skill01!:skill02 | AIFlag=3: Skill02 | AIFlag=4: first?skill01!:skill03 | AIFlag=5: Skill04 | AIFlag=6: Skill01 (else Skill02 if ByIsContainModifier(ModifierName=OneMore)) | AIFlag=7: Skill02 | AIFlag=8: first?skill02!:skill03. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_XP_Elite02_03_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_XP_Elite02_03_AI.json"
       },
+      "summons": [
+        "joy-ascendant-prelude-5023011"
+      ],
       "mechanics": [],
       "passives": [
         {
@@ -213,6 +269,485 @@
         "ratios": {
           "template": {
             "hp": 558,
+            "atk": 18,
+            "def": 210,
+            "spd": 144,
+            "toughness": 420
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 175,
+            "hp": 12.5,
+            "atk": 1.2,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_XP_Elite02_03_AI.json"
+      }
+    },
+    "joy-ascendant-prelude-5023011": {
+      "id": "joy-ascendant-prelude-5023011",
+      "monster_id": 5023011,
+      "name": "Joy Ascendant: Prelude",
+      "rank": "Elite",
+      "level": 95,
+      "hp": 2291348,
+      "atk": 750.61,
+      "def": 1150,
+      "spd": 190.08,
+      "toughness": 420,
+      "weaknesses": [
+        "fire",
+        "lightning",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Rapturous Exhalation",
+          "target": "single",
+          "multiplier": 3,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "wind",
+          "skill_id": 502301101,
+          "params": [
+            3
+          ],
+          "text": "Deals Wind DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Jubilation",
+          "target": "bounce",
+          "multiplier": 2,
+          "energy": 5,
+          "tag": "Bounce",
+          "damage_type": "wind",
+          "skill_id": 502301102,
+          "params": [
+            2,
+            0.5,
+            0.35,
+            0.7
+          ],
+          "text": "Consecutively deals Wind DMG to random single targets. Each hit has a chance to inflict \"Paramount Bliss\" on the attacked target. When this ability is used, if there are other \"Joy Ascendants\" on the field, they will also use this ability simultaneously.",
+          "hits": 4,
+          "note": "Jubilation: 4 hits of Skill02[0] x ATK on random allies (Skill02_Phase03: FirstHit, 2 x DamageWithRandomEffect, a last hit)."
+        },
+        {
+          "id": "skill03",
+          "name": "Blossoming Smile",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "damage_type": "wind",
+          "skill_id": 502301103,
+          "params": [],
+          "text": "Enters the \"Budding\" state. Uses \"Euphoric Spiral\" on all targets during the next action.",
+          "kind": "charging"
+        },
+        {
+          "id": "skill04",
+          "name": "Euphoric Spiral",
+          "target": "aoe",
+          "multiplier": 3.8,
+          "energy": 10,
+          "tag": "Impair",
+          "damage_type": "wind",
+          "skill_id": 502301104,
+          "params": [
+            3.8,
+            0.25,
+            1
+          ],
+          "text": "Deals DMG to all targets. If a target has the \"Paramount Bliss\" effect, removes \"Paramount Bliss,\" delays their action, and reduces Skill Point(s).",
+          "note": "Euphoric Spiral: Skill04[0] x ATK on every ally (Skill04_Phase02)."
+        }
+      ],
+      "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "death-split",
+          "children": [
+            {
+              "key": "joy-ascendant-finale-5023012",
+              "place": "before",
+              "delay": 0.4
+            },
+            {
+              "key": "joy-ascendant-finale-5023012",
+              "place": "after",
+              "delay": 1.2
+            }
+          ],
+          "swap_unless_left": true,
+          "hp_ratio": 0.66,
+          "toughness_ratio": 0.571,
+          "punchline": 5,
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Modifier_Monster_XP_Elite02_03_Deathrattle OnDeathrattle (layer 2) TurnInsertAbility Monster_XP_Elite02_03_Deathrattle_LV2 then SetDieImmediately; Deathrattle_LV2: RemoveEntityFromTeamFormation, SummonMonster MonsterIDFromCustomValue SummonID2 BeforeCaster / AfterCaster (DelayRatio PassiveSkill01[4] / [5] when ByIsTeamLocationIndexType Left, else swapped), AddModifier Monster_XP_Elite02_03_InitHP_LV2 on CasterSummonedMinions (LoseHPByRatio MaxHP 1 - PassiveSkill01[3], ReduceStanceRatio 1 - PassiveSkill01[8], AIFlag 7), the Punchline task (punchline.mjs) PassiveSkill01[6]",
+          "text": "Game text (Illwish Fission): \"Upon receiving fatal damage, splits into 2 ... and grants targets a certain amount of Punchline.\""
+        },
+        {
+          "kind": "family-assist",
+          "attack": "skill02",
+          "family": [
+            "joy-ascendant-5023010",
+            "joy-ascendant-prelude-5023011",
+            "joy-ascendant-finale-5023012"
+          ],
+          "per_member": 2,
+          "max": 4,
+          "ratio": 0.35,
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Monster_XP_Elite02_03_Skill02_Phase02 SameMonsterNum (tag XP_Elite02_03_Mark, not STAT_CTRL / DisableAction / Break) > 1 -> each other one Assist_01 and Assist_03 (+1 Skill02_AssistCount each, MaxLayer 4); Skill02_Phase03 each main hit + AssistCount x Skill02_TaskTemplate_Assist_01_Damage (DamagePercentage Skill02[0] x Skill02[2], SPHitRatio Skill02[2]) on random other allies",
+          "text": "Game text (Jubilation): \"When this ability is used, if there are other Joy Ascendants on the field, they will also use this ability simultaneously.\""
+        },
+        {
+          "kind": "ally-mark",
+          "mark": "paramount-bliss",
+          "apply": {
+            "attack": "skill02",
+            "chance": 0.5
+          },
+          "consume": {
+            "attack": "skill04",
+            "sp_loss": 1,
+            "delay": 0.25
+          },
+          "on_basic": {
+            "sp": 1,
+            "chance": 0.7
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Skill02_Phase03 each hit ByRandomChance Skill02[1] AddModifier Modifier_Monster_XP_Elite02_03_ElationControl (OnAfterSkillUse Basic ATK: ByRandomChance Skill02_P4_BuffChance = Skill02[3] ModifyTeamBoostPoint +1, then removed); Skill04_Phase02 on its holders ModifyTeamBoostPoint 0 - Skill04[2], ModifyActionDelay AddNormalizedValue Skill04[1], RemoveModifier",
+          "text": "Game text: Jubilation's hits may inflict \"Paramount Bliss\" (removed after the holder's Basic ATK, with a high chance of an extra Skill Point); Euphoric Spiral removes it, delays the holder and reduces Skill Points."
+        },
+        {
+          "kind": "break-rotation",
+          "when": "charging",
+          "charge": "skill03",
+          "release": "skill04",
+          "then": [],
+          "resume_at": 2,
+          "restart_one_more": false,
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Monster_XP_Elite02_03_PhaseControl OnBeingBreak: ByCompareDynamicValue AIFlag == 5 -> SetDynamicValue AIFlag 7; Monster_XP_Elite02_03_Charge removed OnBeingBreak (Monster_XP_Elite02_03_AI: 5 Skill04, 7 Skill02)",
+          "text": "A Weakness Break while it is Budding (after Blossoming Smile) cancels Euphoric Spiral: its next actions are Jubilation, then Blossoming Smile again."
+        }
+      ],
+      "opening": [
+        "skill02",
+        "first?skill02!:skill03"
+      ],
+      "pattern": [
+        "skill04",
+        "skill01",
+        "skill02",
+        "first?skill02!:skill03"
+      ],
+      "one_more_per_turn": {
+        "extra": 1,
+        "ends_turn": [
+          "skill03"
+        ],
+        "source": "Config/ConfigCharacter/Monster/Monster_XP_Elite02_03_Config_Middle.json: Monster_XP_Elite02_03_PassiveSkill01_Phase01 add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMore: skill03 (tools/gamedata/stages/extra-actions.mjs)"
+      },
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "Monster_XP_Elite02_03_AI walked by hand from AIFlag 7 (its InitHP modifier sets it at the split): AIFlag 7 Skill02 -> 8 holds OneMore ? Skill02 (stays) : Skill03 (Budding) -> 5 Skill04 -> 6 Skill01 -> 7. Skill02 is 4 random hits, Skill04 an AoE (as Joy Ascendant). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_XP_Elite02_03_Config_Middle.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "source": "Config/ConfigAI/Monster_XP_Elite02_03_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "summons": [
+        "joy-ascendant-finale-5023012"
+      ],
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 502301105,
+          "key": "PassiveSkill01",
+          "name": "Illwish Fission",
+          "params": [
+            0.85,
+            0.4,
+            1.2,
+            0.66,
+            0.4,
+            1.2,
+            5,
+            0.857,
+            0.571
+          ],
+          "text": "Upon receiving fatal damage, splits into 2 \"Joy Ascendant: Prelude\" and grants targets a certain amount of Punchline. When \"Joy Ascendant: Prelude\" receives fatal damage, it splits into 2 \"Joy Ascendant: Finale\" and grants targets a certain amount of Punchline. \"Joy Ascendant: Finale\" will not split further."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 5023011 base x MonsterConfig 5023011 ratio x EliteGroup 175 x HardLevelGroup 3 Lv95. Summoned (by joy-ascendant-5023010); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5023011, MonsterTemplateConfig 5023011, EliteGroup 175, HardLevelGroup 3:95, MonsterSkillConfig 502301101/502301102/502301103/502301104/502301105",
+        "ratios": {
+          "template": {
+            "hp": 488.25,
+            "atk": 18,
+            "def": 210,
+            "spd": 144,
+            "toughness": 420
+          },
+          "monster": {
+            "hp": 1,
+            "atk": 1,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "eliteGroup": {
+            "id": 175,
+            "hp": 12.5,
+            "atk": 1.2,
+            "def": 1,
+            "spd": 1,
+            "toughness": 1
+          },
+          "hardLevel": {
+            "group": 3,
+            "level": 95,
+            "hp": 375.4385,
+            "atk": 34.75065,
+            "def": 5.47619,
+            "spd": 1.32,
+            "toughness": 1
+          }
+        },
+        "ai": "Config/ConfigAI/Monster_XP_Elite02_03_AI.json"
+      }
+    },
+    "joy-ascendant-finale-5023012": {
+      "id": "joy-ascendant-finale-5023012",
+      "monster_id": 5023012,
+      "name": "Joy Ascendant: Finale",
+      "rank": "Elite",
+      "level": 95,
+      "hp": 1964013,
+      "atk": 750.61,
+      "def": 1150,
+      "spd": 190.08,
+      "toughness": 420,
+      "weaknesses": [
+        "fire",
+        "lightning",
+        "imaginary"
+      ],
+      "res": 0.2,
+      "res_by_element": {
+        "physical": 0.2,
+        "fire": 0,
+        "ice": 0.2,
+        "lightning": 0,
+        "wind": 0.2,
+        "quantum": 0.2,
+        "imaginary": 0
+      },
+      "control_res": 0,
+      "debuff_res": {},
+      "effect_res": 0.3,
+      "initial_delay_ratio": 1,
+      "attacks": [
+        {
+          "id": "skill01",
+          "name": "Rapturous Exhalation",
+          "target": "single",
+          "multiplier": 2.5,
+          "energy": 10,
+          "tag": "Single Target",
+          "damage_type": "wind",
+          "skill_id": 502301201,
+          "params": [
+            2.5
+          ],
+          "text": "Deals Wind DMG to one designated target."
+        },
+        {
+          "id": "skill02",
+          "name": "Jubilation",
+          "target": "bounce",
+          "multiplier": 1.3,
+          "energy": 5,
+          "tag": "Bounce",
+          "damage_type": "wind",
+          "skill_id": 502301202,
+          "params": [
+            1.3,
+            0.5,
+            0.35,
+            0.7
+          ],
+          "text": "Consecutively deals Wind DMG to random single targets. Each hit has a chance to inflict \"Paramount Bliss\" on the attacked target. When this ability is used, if there are other \"Joy Ascendants\" on the field, they will also use this ability simultaneously.",
+          "hits": 4,
+          "note": "Jubilation: 4 hits of Skill02[0] x ATK on random allies (Skill02_Phase03: FirstHit, 2 x DamageWithRandomEffect, a last hit)."
+        },
+        {
+          "id": "skill03",
+          "name": "Blossoming Smile",
+          "target": "none",
+          "multiplier": 0,
+          "energy": 0,
+          "tag": "Charging",
+          "damage_type": "wind",
+          "skill_id": 502301203,
+          "params": [],
+          "text": "Enters the \"Budding\" state. Uses \"Euphoric Spiral\" on all targets during the next action.",
+          "kind": "charging"
+        },
+        {
+          "id": "skill04",
+          "name": "Euphoric Spiral",
+          "target": "aoe",
+          "multiplier": 2.5,
+          "energy": 10,
+          "tag": "Impair",
+          "damage_type": "wind",
+          "skill_id": 502301204,
+          "params": [
+            2.5,
+            0.2,
+            1
+          ],
+          "text": "Deals DMG to all targets. If a target has the \"Paramount Bliss\" effect, removes \"Paramount Bliss,\" delays their action, and reduces Skill Point(s).",
+          "note": "Euphoric Spiral: Skill04[0] x ATK on every ally (Skill04_Phase02)."
+        }
+      ],
+      "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "family-assist",
+          "attack": "skill02",
+          "family": [
+            "joy-ascendant-5023010",
+            "joy-ascendant-prelude-5023011",
+            "joy-ascendant-finale-5023012"
+          ],
+          "per_member": 2,
+          "max": 4,
+          "ratio": 0.35,
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Monster_XP_Elite02_03_Skill02_Phase02 SameMonsterNum (tag XP_Elite02_03_Mark, not STAT_CTRL / DisableAction / Break) > 1 -> each other one Assist_01 and Assist_03 (+1 Skill02_AssistCount each, MaxLayer 4); Skill02_Phase03 each main hit + AssistCount x Skill02_TaskTemplate_Assist_01_Damage (DamagePercentage Skill02[0] x Skill02[2], SPHitRatio Skill02[2]) on random other allies",
+          "text": "Game text (Jubilation): \"When this ability is used, if there are other Joy Ascendants on the field, they will also use this ability simultaneously.\""
+        },
+        {
+          "kind": "ally-mark",
+          "mark": "paramount-bliss",
+          "apply": {
+            "attack": "skill02",
+            "chance": 0.5
+          },
+          "consume": {
+            "attack": "skill04",
+            "sp_loss": 1,
+            "delay": 0.2
+          },
+          "on_basic": {
+            "sp": 1,
+            "chance": 0.7
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Skill02_Phase03 each hit ByRandomChance Skill02[1] AddModifier Modifier_Monster_XP_Elite02_03_ElationControl (OnAfterSkillUse Basic ATK: ByRandomChance Skill02_P4_BuffChance = Skill02[3] ModifyTeamBoostPoint +1, then removed); Skill04_Phase02 on its holders ModifyTeamBoostPoint 0 - Skill04[2], ModifyActionDelay AddNormalizedValue Skill04[1], RemoveModifier",
+          "text": "Game text: Jubilation's hits may inflict \"Paramount Bliss\" (removed after the holder's Basic ATK, with a high chance of an extra Skill Point); Euphoric Spiral removes it, delays the holder and reduces Skill Points."
+        },
+        {
+          "kind": "break-rotation",
+          "when": "charging",
+          "charge": "skill03",
+          "release": "skill04",
+          "then": [],
+          "resume_at": 2,
+          "restart_one_more": false,
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Monster_XP_Elite02_03_PhaseControl OnBeingBreak: ByCompareDynamicValue AIFlag == 5 -> SetDynamicValue AIFlag 7; Monster_XP_Elite02_03_Charge removed OnBeingBreak (Monster_XP_Elite02_03_AI: 5 Skill04, 7 Skill02)",
+          "text": "A Weakness Break while it is Budding (after Blossoming Smile) cancels Euphoric Spiral: its next actions are Jubilation, then Blossoming Smile again."
+        },
+        {
+          "kind": "death-split",
+          "children": [],
+          "hp_ratio": 1,
+          "toughness_ratio": 1,
+          "punchline": 0,
+          "source": "Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json: Modifier_Monster_XP_Elite02_03_Deathrattle (LayerAddWhenStack 1, MaxLayer 3) is added once by PassiveSkill01_Phase02 and twice more by Monster_XP_Elite02_03_Config_Small's PassiveSkill03_Phase01_LV2: layer 3; OnDeathrattle inserts Deathrattle_LV1 only at layer 1 and _LV2 only at layer 2",
+          "text": "Game text (Illwish Fission): \"Joy Ascendant: Finale\" will not split further."
+        }
+      ],
+      "opening": [
+        "skill02",
+        "first?skill02!:skill03"
+      ],
+      "pattern": [
+        "skill04",
+        "skill01",
+        "skill02",
+        "first?skill02!:skill03"
+      ],
+      "one_more_per_turn": {
+        "extra": 1,
+        "ends_turn": [
+          "skill03"
+        ],
+        "source": "Config/ConfigCharacter/Monster/Monster_XP_Elite02_03_Config_Small.json: Monster_XP_Elite02_03_PassiveSkill01_Phase01 add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMore: skill03 (tools/gamedata/stages/extra-actions.mjs)"
+      },
+      "rotation": {
+        "confidence": "decoded",
+        "notes": "Monster_XP_Elite02_03_AI walked by hand from AIFlag 7 (its InitHP modifier sets it at the split): AIFlag 7 Skill02 -> 8 holds OneMore ? Skill02 (stays) : Skill03 (Budding) -> 5 Skill04 -> 6 Skill01 -> 7. Skill02 is 4 random hits, Skill04 an AoE (as Joy Ascendant). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_XP_Elite02_03_Config_Small.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "source": "Config/ConfigAI/Monster_XP_Elite02_03_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "mechanics": [],
+      "passives": [
+        {
+          "skill_id": 502301205,
+          "key": "PassiveSkill01",
+          "name": "Illwish Fission",
+          "params": [
+            0.85,
+            0.4,
+            1.2,
+            0.66,
+            0.4,
+            1.2,
+            5,
+            0.857,
+            0.571
+          ],
+          "text": "Upon receiving fatal damage, splits into 2 \"Joy Ascendant: Prelude\" and grants targets a certain amount of Punchline. When \"Joy Ascendant: Prelude\" receives fatal damage, it splits into 2 \"Joy Ascendant: Finale\" and grants targets a certain amount of Punchline. \"Joy Ascendant: Finale\" will not split further."
+        }
+      ],
+      "notes": "Stats = MonsterTemplateConfig 5023012 base x MonsterConfig 5023012 ratio x EliteGroup 175 x HardLevelGroup 3 Lv95. Summoned (by joy-ascendant-prelude-5023011); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "source": {
+        "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 5023012, MonsterTemplateConfig 5023012, EliteGroup 175, HardLevelGroup 3:95, MonsterSkillConfig 502301201/502301202/502301203/502301204/502301205",
+        "ratios": {
+          "template": {
+            "hp": 418.5,
             "atk": 18,
             "def": 210,
             "spd": 144,

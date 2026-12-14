@@ -349,6 +349,17 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "break-rotation",
+          "when": "always",
+          "then": [],
+          "resume_at": 0,
+          "restart_one_more": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Griffin_01_Ability.json: MMonster_W4_Griffin_01_AI OnBeingBreak DefineDynamicValue AIFlag 1 (OneMorePerTurn refreshed when held); MMonster_W4_Griffin_01_Skill03_Enhance (the charge, from Skill03) OnBeingBreak AIFlag <= 2 ? 1 : 3, AddModifier OneMorePerTurn, RemoveSelfModifier: AIFlag ends at 1 in either order",
+          "text": "A Weakness Break starts its turns over (AIFlag 1): a charged Carol of Heat Death (Skill04) is cancelled and it acts twice a turn again."
+        }
+      ],
       "pattern": [
         "skill01",
         "first?skill01!:field<5?skill02:skill01",

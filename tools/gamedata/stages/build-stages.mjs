@@ -17,7 +17,7 @@ import { resolve } from 'node:path'
 import { v } from '../lib.mjs'
 import { aiPhases, stepSkills, walkFlagAi } from './ai-rotation.mjs'
 import { COMMIT, ELEMENT_KEY, buffText, enemySkills, enemyStats, loadData, readConfig, slug, stageConfigData, stageWaves } from './data.mjs'
-import { resolveInteractions } from './interactions.mjs'
+import { INTERACTIONS, resolveInteractions } from './interactions.mjs'
 import { activeMarkers, traitInteractions, traitLines } from './traits.mjs'
 import { decodePhases } from './phases.mjs'
 import { decodeExtraTurns } from './extra-actions.mjs'
@@ -276,8 +276,27 @@ function autoRotation(e) {
   }
 }
 
+/**
+ * What a monster can bring onto the field: its MonsterConfig SummonIDList, then the children of a hand-read `death-split`
+ * (interactions.mjs: a SummonMonster whose MonsterID comes from a MonsterConfig CustomValues name, Joy Ascendant's SummonID1 / SummonID2).
+ */
+function summonIdsOf(e) {
+  const ids = [...e.summons]
+  for (const x of INTERACTIONS[e.template.MonsterTemplateID] ?? []) {
+    if (x.kind !== 'death-split') continue
+    for (const c of x.children ?? []) {
+      const name = c.key?.customValueSummon
+      const id = e.customValues[name]
+      if (typeof id !== 'number') throw new Error(`${e.name}: death-split child ${JSON.stringify(c.key)}: MonsterConfig CustomValues has no ${name}`)
+      if (!ids.includes(id)) ids.push(id)
+    }
+  }
+  return ids
+}
+
 function profile(monsterId, scale, ctx) {
   const e = enemyStats(d, monsterId, scale)
+  e.summons = summonIdsOf(e)
   const skills = enemySkills(d, e.monster)
   const rot = rotationOf(e)
   const attacks = attacksOf(skills, rot)
@@ -360,6 +379,7 @@ function profile(monsterId, scale, ctx) {
     damageTypes: [...new Set(skills.filter((s) => !s.missing && s.damage_type).map((s) => s.damage_type))],
     skillOfAbility: (name) => readConfig(e.template.JsonConfig)?.SkillAbilityList?.find((x) => /^Skill\d+$/.test(x.Skill) && (x.AbilityList ?? []).includes(name))?.Skill.toLowerCase(),
     summonSkills: (n) => (e.summons[n] === undefined ? undefined : enemySkills(d, d.monsters.get(e.summons[n]))),
+    effectHitLevel: e.effectHitLevel,
   })
   for (const c of inter?.covers ?? []) mechanics.delete(c)
   // Interactions its active HardLevel trait markers add (traits.mjs TRAITS[marker].interactions), resolved for this monster.
@@ -401,7 +421,9 @@ function profile(monsterId, scale, ctx) {
   }
   // On-death passives (death-rattle.mjs, decoded for any monster); a hand-read death blast (interactions.mjs: the Speartip's marked
   // variant) takes precedence.
-  const handBlast = (inter?.interactions ?? []).some((x) => x.kind === 'death-blast')
+  // A hand-read death split (interactions.mjs: Joy Ascendant's Illwish Fission, whose Deathrattle_LV1 / LV2 branch on the Deathrattle
+  // modifier's layer, which death-rattle.mjs cannot evaluate) is its death passive.
+  const handBlast = (inter?.interactions ?? []).some((x) => x.kind === 'death-blast' || x.kind === 'death-split')
   const deathRattle = handBlast ? [] : decodeDeathRattle({ e, skills })
   // Standing DMG-taken reductions gated by attack type (damage-reduce.mjs, decoded for any monster): they cover the hand mechanic tag.
   const reductions = decodeDamageReduce({ e, skills })
@@ -418,7 +440,7 @@ function profile(monsterId, scale, ctx) {
   const superArmor = (inter?.interactions ?? []).some((x) => x.kind === 'super-armor') ? [] : decodeSuperArmor({ e, skills })
   // "When other friendly units are defeated, this unit immediately takes action" (Bitter Fracture; revenge-action.mjs).
   const revenge = decodeRevengeAction({ e, skills })
-  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle, ...reductions, ...warArmor, ...killCount, ...charm, ...killerBuff, ...dispelReduce, ...superArmor, ...revenge]
+  const interactions = [...(inter?.interactions ?? []), ...(fromTraits?.interactions ?? []), ...skillSummons.map(({ covers, ...x }) => x), ...timers.map(({ covers, ...x }) => x), ...deathRattle, ...reductions, ...warArmor.filter((x) => !(inter?.covers ?? []).includes(x.covered_by)).map(({ covered_by, ...x }) => x), ...killCount, ...charm, ...killerBuff, ...dispelReduce, ...superArmor, ...revenge]
   const idx = abilityIndex()
   const unresolved = e.template.JsonConfig ? configAbilityNames(readConfig(e.template.JsonConfig)).filter((n) => !idx.abilities.has(n) && !isCameraAbility(n)) : []
   const nonWeak = Object.entries(e.res).filter(([el]) => !e.weaknesses.includes(el)).map(([, r]) => r)
@@ -501,7 +523,7 @@ function addEnemy(map, monsterId, scale, ctx = {}) {
   const p = profile(monsterId, scale, ctx)
   if (map[p.id]) return p.id
   map[p.id] = p
-  for (const s of d.monsters.get(monsterId).SummonIDList ?? []) addEnemy(map, s, scale, { summon: p.id, summonerMonster: monsterId })
+  for (const s of summonIdsOf(enemyStats(d, monsterId, scale))) addEnemy(map, s, scale, { summon: p.id, summonerMonster: monsterId })
   return p.id
 }
 

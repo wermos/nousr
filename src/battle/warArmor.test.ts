@@ -313,13 +313,15 @@ describe('war-armor in the stage file', () => {
     }))
   })
 
-  it('PF 2028 node 1 and MoC 1037 node 2: the Furiae Warrior the same; the Praetor and the Savage God their own; the Savage God\'s variants a note', () => {
+  it('PF 2028 node 1 and MoC 1037 node 2: the Furiae Warrior the same; the Praetor and the Savage God their own; the Savage God\'s variants run (stack-shield)', () => {
     expect(loadStage('pf-2028-4-node1').enemies['furiae-warrior-4012010']!.interactions).toContainEqual(expect.objectContaining({ kind: 'war-armor', layers: 3, energyRatio: 0.06 }))
     const moc = loadStage('moc-1037-12-node2')
     // Praetor PassiveSkillInitiate [6, 0.2, 0.1, 0.03, 0.15, 0.15]; Savage God PassiveSkill01 [7, 0.1, 0.1, 0.15, 0.1, 0.01] (other hashes).
     expect(moc.enemies['furiae-praetor-4013010']!.interactions).toContainEqual(expect.objectContaining({ kind: 'war-armor', layers: 6, destroyDelay: 0.2, dmgReduction: 0.1, afterDamage: 0.03, energyRatio: 0.15, destroyDamage: 0.15 }))
     expect(moc.enemies['savage-god-mad-king-incarnation-of-strife-4014012']!.interactions).toContainEqual(expect.objectContaining({ kind: 'war-armor', layers: 7, energyRatio: 0.15, destroyDamage: 0.1, afterDamage: 0.01 }))
-    expect(moc.unmodelled.some((u) => /War Armor variants not run: Monster_W4_Nikadory_00_EnhanceShield/.test(u))).toBe(true)
+    // Its variants (Titanic Corpus, EnhanceShield) run as the hand-read stack-shield, which covers the decoder's note (src/battle/stackShield.ts).
+    expect(moc.unmodelled.some((u) => /War Armor variants not run/.test(u))).toBe(false)
+    expect(moc.enemies['savage-god-mad-king-incarnation-of-strife-4014012']!.interactions).toContainEqual(expect.objectContaining({ kind: 'stack-shield' }))
   })
 })
 

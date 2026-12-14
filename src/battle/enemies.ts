@@ -708,7 +708,10 @@ export class Enemies {
    * Puts one enemy on the field with a full gauge: at the end of the line, or with `place` just before or after its summoner (a
    * linked summon, `LinkedSummons`).
    */
-  private spawn(spec: EnemySpec, summoner?: UnitId, place?: 'before' | 'after', sharesHp = false, gauge = spec.initialDelay ?? 1, hpRatio = 1): UnitId {
+  private spawn(
+    spec: EnemySpec, summoner?: UnitId, place?: 'before' | 'after', sharesHp = false, gauge = spec.initialDelay ?? 1, hpRatio = 1,
+    slot?: { order: number, at: number },
+  ): UnitId {
     const id = `enemy${++this.spawned}`
     let corrosion = spec.corrosion
     if (corrosion !== undefined && summoner !== undefined && spec.voracityPattern !== undefined && spec.voracityPattern.length > 0) {
@@ -729,6 +732,7 @@ export class Enemies {
       order = (own + other) / 2
       at = place === 'before' ? i : i + 1
     }
+    if (slot !== undefined) ({ order, at } = slot)
     this.states.set(id, {
       spec, wave: this.waveIndex + 1, maxHp, alive: true, suppressed: 0, relocks: 0, phase: 1, order,
       ...(corrosion !== undefined && { corrosion }),
@@ -1658,6 +1662,37 @@ export class Enemies {
     return this.spawn(spec, owner, undefined, false, gauge, hpRatio)
   }
 
+  /** Whether `dead` stood leftmost: no enemy in the line now stood left of it (`DeathSplit.swapUnlessLeft`). */
+  stoodLeftmost(dead: UnitId): boolean {
+    const own = this.state(dead).order
+    return this.field.every((id) => this.state(id).order > own)
+  }
+
+  /**
+   * One child of a defeated enemy's split (`DeathSplit`): `spec` just `place` before / after where `dead` stood (next to it, inside the
+   * children placed earlier), with no summoner (the dead unit's leaving does not take it, and the wave needs it defeated), its first turn
+   * after `gauge` full gauges, at `hpRatio` of its own Max HP and `toughnessRatio` of its full bar. While the field has room. Returns the
+   * new enemy, or undefined.
+   */
+  splitChild(dead: UnitId, spec: EnemySpec, place: 'before' | 'after', gauge: number, hpRatio: number, toughnessRatio: number): UnitId | undefined {
+    if (this.field.length >= MAX_FIELD) return undefined
+    if (!(gauge >= 0) || !(hpRatio > 0 && hpRatio <= 1) || !(toughnessRatio >= 0 && toughnessRatio <= 1)) {
+      throw new Error(`A split child needs a gauge of 0 or more and ratios in (0, 1], got ${gauge} / ${hpRatio} / ${toughnessRatio}`)
+    }
+    const own = this.state(dead).order
+    const left = this.field.filter((id) => this.state(id).order < own).map((id) => this.state(id).order)
+    const right = this.field.filter((id) => this.state(id).order > own).map((id) => this.state(id).order)
+    const order = place === 'before'
+      ? (own + (left.length > 0 ? Math.max(...left) : own - 1)) / 2
+      : (own + (right.length > 0 ? Math.min(...right) : own + 1)) / 2
+    const at = this.field.filter((id) => this.state(id).order < order).length
+    const id = this.spawn(spec, undefined, undefined, false, gauge, 1, { order, at })
+    const state = this.state(id)
+    if (state.maxHp !== undefined) this.currentHp.set(id, state.maxHp * hpRatio)
+    this.toughnessLeft.set(id, this.maxToughness(id) * toughnessRatio)
+    return id
+  }
+
   /**
    * A linked summon enters its own next phase with its owner (`LinkedSummons.followsPhase`): as its own phase change (Max HP, a full
    * bar, its order from the start, its phase's `enter`). Nothing when it is not on the field or has no later phase.
@@ -1679,13 +1714,14 @@ export class Enemies {
 
   /**
    * What an attack deals as an enemy mechanic changes it (`AbsorbSummons`): read right after the attack's `enemyAction` (so an absorb
-   * at its start counts). Returns the attack to use for its hits (multiplier / maxHpRatio changed), or the same one.
+   * at its start counts). Returns the attack to use for its hits (multiplier / maxHpRatio changed), or the same one. Several scalers
+   * apply in the order they were added (`StackShield`'s charge adds one).
    */
-  setAttackScaler(scaler: (enemy: UnitId, attack: EnemyAttack) => EnemyAttack): void {
-    this.attackScaler = scaler
+  addAttackScaler(scaler: (enemy: UnitId, attack: EnemyAttack) => EnemyAttack): void {
+    this.attackScalers.push(scaler)
   }
 
-  private attackScaler: ((enemy: UnitId, attack: EnemyAttack) => EnemyAttack) | undefined
+  private readonly attackScalers: ((enemy: UnitId, attack: EnemyAttack) => EnemyAttack)[] = []
 
   /** Which allies an attack's Imprisonment may land on (`PairedSummons.mark`); default: every ally it hits. */
   setImprisonFilter(filter: (enemy: UnitId, attackId: string, ally: UnitId) => boolean): void {
@@ -1716,6 +1752,22 @@ export class Enemies {
     if (rotation === undefined) this.rotations.delete(enemy)
     else this.rotations.set(enemy, rotation)
     this.turnsTaken.set(enemy, 0)
+  }
+
+  /**
+   * A mechanic moves the enemy's order (the game's AIFlag set by a Weakness Break, `BreakRotation`): from its next action `then` (its
+   * attack ids) once, then its current pattern from step `at` (0: the start), then the pattern repeating.
+   */
+  jumpRotation(enemy: UnitId, then: readonly string[], at: number): void {
+    const spec = this.specOf(enemy)
+    const phase = spec.phases?.[this.state(enemy).phase - 1]
+    const pattern = this.rotations.get(enemy)?.pattern ?? phase?.pattern ?? spec.profile.pattern
+    const attacks = then.map((id) => {
+      const a = spec.profile.attacks.find((x) => x.id === id)
+      if (a === undefined) throw new Error(`${spec.name}: rotation jump attack "${id}" is not one of its attacks`)
+      return a
+    })
+    this.setRotation(enemy, { opening: [...attacks, ...pattern.slice(Math.max(0, at))], pattern })
   }
 
   // ---------------------------------------------------------------- turns
@@ -1806,13 +1858,19 @@ export class Enemies {
   }
 
   /** `SharedState.assist`: how many other holders join this attack (they hold the state and can act), at most `max`; 0 for none. */
-  private assistsFor(enemy: UnitId, attack: EnemyAttack): { count: number, multiplier: number, energyRatio: number } {
+  assistsFor(enemy: UnitId, attack: EnemyAttack): { count: number, multiplier: number, energyRatio: number } {
     const spec = this.specOf(enemy)
     for (const [key, st] of Object.entries(spec.sharedStates ?? {})) {
       if (st.assist === undefined || st.assist.attack !== attack.id) continue
       const count = this.field.filter((o) => o !== enemy && this.specOf(o).name === spec.name && this.holdsState(o, key) &&
         !this.isBroken(o) && !this.isFrozen(o)).length
       return { count: Math.min(st.assist.max, count), multiplier: st.assist.multiplier, energyRatio: st.assist.energyRatio }
+    }
+    // `FamilyAssist` (Joy Ascendant's Jubilation): every other family member that can act adds `perMember` mini hits per main hit.
+    for (const x of spec.interactions ?? []) {
+      if (x.kind !== 'family-assist' || x.attack !== attack.id) continue
+      const able = this.field.filter((o) => o !== enemy && x.family.includes(this.specOf(o).name) && !this.isBroken(o) && !this.isFrozen(o) && this.canActOutOfTurn(o)).length
+      return { count: Math.min(x.max, x.perMember * able), multiplier: x.ratio * attack.multiplier, energyRatio: x.ratio }
     }
     return { count: 0, multiplier: 0, energyRatio: 0 }
   }
@@ -2023,9 +2081,9 @@ export class Enemies {
     // `charactersOnly` (job pf-cc): AllLightTeam.RemoveServant, no memosprites.
     const allies = attack.charactersOnly === true ? this.party.standing().filter((u) => this.party.get(u).kind === 'character') : this.party.standing()
     if (allies.length === 0) return
-    // An enemy mechanic's change to what it deals (`setAttackScaler`), then "distributed evenly among the targets" (`splitEvenly`):
+    // An enemy mechanic's change to what it deals (`addAttackScaler`), then "distributed evenly among the targets" (`splitEvenly`):
     // the total multiplier (and Vulnerability) over the N units it hits, read now (the data's count of the alive targets).
-    if (this.attackScaler !== undefined) attack = this.attackScaler(enemy, attack)
+    for (const scale of this.attackScalers) attack = scale(enemy, attack)
     if (attack.splitEvenly === true) {
       const n = allies.length
       attack = { ...attack, multiplier: attack.multiplier / n, ...(attack.allyDebuff !== undefined && { allyDebuff: { ...attack.allyDebuff, value: attack.allyDebuff.value / n } }) }

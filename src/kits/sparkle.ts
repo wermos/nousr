@@ -191,8 +191,9 @@ export const Sparkle: Kit = {
     }
 
     // Talent, Almanac and Artificial Flower: every consumption of Skill Points.
-    timeline.bus.on('skillPointsChanged', ({ by, delta }) => {
-      if (!(delta < 0)) return
+    timeline.bus.on('skillPointsChanged', ({ by, delta, removed }) => {
+      // An enemy taking Skill Points (`removed`) is no ally's consumption.
+      if (!(delta < 0) || removed === true) return
       const consumed = -delta
       if (alive()) {
         const stacks = Math.min(FIGMENT_MAX_STACKS, (modifiers.get(me, FIGMENT_MODIFIER)?.stacks ?? 0) + consumed)

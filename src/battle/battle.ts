@@ -801,6 +801,19 @@ export class Battle {
     })
   }
 
+  /**
+   * An enemy takes up to `n` Skill Points from the team's pool (never below 0; local fork 2026-12-14, the game's ModifyTeamBoostPoint with a
+   * negative value from a monster). Emits `skillPointsChanged` with `by: enemy`, a negative delta (0 on an empty pool) and `removed`.
+   */
+  removeSkillPoints(n: number, enemy: UnitId): void {
+    if (!(n >= 0)) throw new Error(`removeSkillPoints needs a non-negative amount, got ${n}`)
+    const before = this.skillPointCount
+    this.skillPointCount = Math.max(0, this.skillPointCount - n)
+    this.timeline.bus.emit('skillPointsChanged', {
+      by: enemy, requested: -n, delta: this.skillPointCount - before, before, after: this.skillPointCount, at: this.timeline.now, removed: true,
+    })
+  }
+
   /** `by` as for `gainSkillPoints`. Emits `skillPointsChanged` with a negative delta. */
   spendSkillPoints(n: number, by?: UnitId): void {
     if (n > this.skillPointCount + 1e-9) throw new Error(`Tried to spend ${n} skill points with ${this.skillPointCount}`)

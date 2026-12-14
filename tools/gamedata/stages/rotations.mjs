@@ -32,6 +32,12 @@
 
 const P = (key, i) => ({ param: [key, i] })
 
+/** Joy Ascendant's family: Jubilation's 4 random hits (counted DamageByAttackProperty tasks) and Euphoric Spiral's AoE (decode-n3.md 1d). */
+const JOY_ATTACKS = {
+  skill02: { hits: 4, note: 'Jubilation: 4 hits of Skill02[0] x ATK on random allies (Skill02_Phase03: FirstHit, 2 x DamageWithRandomEffect, a last hit).' },
+  skill04: { target: 'aoe', multiplier: P('Skill04', 0), kind: undefined, note: 'Euphoric Spiral: Skill04[0] x ATK on every ally (Skill04_Phase02).' },
+}
+
 export const ROTATIONS = {
   // ---------------- MoC 1036 floor 12, node 3 (Starward) ----------------
   4063010: {
@@ -406,7 +412,7 @@ export const ROTATIONS = {
       skill04: { ally_debuff: { stat: 'dmg-taken', value: P('Skill04', 1), turns: P('Skill04', 3), chance: 1, effect_hit_rate: 0, certain: true, modifier: 'MModifier_Monster_W4_Claymore_00_Skill04_DamageTakenUp' } },
       skill05: { summon_count: 2 },
     },
-    notes: 'Monster_W4_Claymore_00_AI read by hand (dump.mjs 30127122): the Charging step sweeps instead as the first action of a turn (it holds OneMore then) and stays. Drowned in the Crimson Sea: (Skill04[0] + Skill04[2] x Furiae Warriors absorbed, at most 2) / N per ally unit and Vulnerability Skill04[1] / N for Skill04[3] turns (interactions.mjs absorb-summons; Monster_W4_Claymore_00_Skill04_Phase02). Not modelled: a Weakness Break while Charging (Skill03) cancels Skill04 (MModifier_Monster_W4_Claymore_00_Skill03_Aim OnBeingBreak: AIFlag 1).',
+    notes: 'Monster_W4_Claymore_00_AI read by hand (dump.mjs 30127122): the Charging step sweeps instead as the first action of a turn (it holds OneMore then) and stays. Drowned in the Crimson Sea: (Skill04[0] + Skill04[2] x Furiae Warriors absorbed, at most 2) / N per ally unit and Vulnerability Skill04[1] / N for Skill04[3] turns (interactions.mjs absorb-summons; Monster_W4_Claymore_00_Skill04_Phase02). A Weakness Break while Charging (Skill03) cancels Skill04 and starts its turns over with OneMorePerTurn back (interactions.mjs break-rotation; MModifier_Monster_W4_Claymore_00_Skill03_Aim OnBeingBreak: AIFlag 1).',
   },
   4014020: {
     // The Giver, Master of Legions, Lance of Fury (node 2, wave 2): Monster_W4_Hearse_00_AI phase 1 AIFlag 1 Skill01 (stays 1); phase 2
@@ -445,15 +451,15 @@ export const ROTATIONS = {
     // MMonster_W4_Nikadory_00_FT_SpecialAction, which nothing on this stage adds (decoded).
     // Skill14 (Ruination of Night and Light): Skill04Damage = Skill04[0] per hit, 1 hit on TauntOrRandomEnemy then Skill04[2] - 1 more random
     // ones: Skill04[2] (10) hits (decoded). Skill04 (Sky-Piercing Lance, not used here: empty PhaseList) is Skill04[1] (5) hits.
-    // Skill05 (Calamity Eternal): DamageByAttackProperty on every ally, Skill05[0] (decoded); then Titanic Corpus / Glory / Charge (not run).
+    // Skill05 (Calamity Eternal): DamageByAttackProperty on every ally, Skill05[0] (decoded); then Titanic Corpus / Glory / Charge (interactions.mjs stack-shield).
     attack_overrides: {
       skill13: { multiplier: P('Skill03', 1), note: 'Skill13: 5 hits of 0.2 x Skill03[1] (1.8 in all) on every ally (decoded).' },
       skill14: { multiplier: P('Skill04', 0), hits: P('Skill04', 2), note: 'Skill14: Skill04[0] per hit, Skill04[2] hits (decoded).' },
       skill04: { hits: P('Skill04', 1) },
-      skill05: { target: 'aoe', multiplier: P('Skill05', 0), kind: undefined, note: 'Skill05: Skill05[0] x ATK on every ally (decoded); its Titanic Corpus, Glory and Charge are not run.' },
+      skill05: { target: 'aoe', multiplier: P('Skill05', 0), kind: undefined, note: 'Skill05: Skill05[0] x ATK on every ally (decoded); its Titanic Corpus, Glory and Charge: interactions.mjs stack-shield.' },
     },
     notes:
-      'Monster_W4_Nikadory_00_AI with Monster_W4_Nikadory_00_Config_WithHearse, read by hand (dump.mjs 30127122). Summoned by The Giver with one shared HP pool; its phase follows The Giver\'s (interactions.mjs, The Giver 4014020). Not modelled (framework job reset-moc-1037): Titanic Corpus (Skill05: 12 layers, DMG taken -30%, War Armor removed meanwhile; each attack of a Glory holder removes its Glory stacks; at 0: +10% delay, every character +15% max Energy, 10% Max HP Imaginary DMG on itself), Glory (+30% DMG and +10% Energy Regeneration Rate per stack, max 2, +1 before each Skill / Ultimate, removed by Skill06), Charge (Skill06 +20% DMG and a 60% Imprisonment, cancelled with Titanic Corpus).',
+      'Monster_W4_Nikadory_00_AI with Monster_W4_Nikadory_00_Config_WithHearse, read by hand (dump.mjs 30127122). Summoned by The Giver with one shared HP pool; its phase follows The Giver\'s (interactions.mjs, The Giver 4014020). Titanic Corpus, Glory and Charge run as interactions.mjs stack-shield (framework job moc1037-gaps).',
   },
   4012060: {
     // Conquer or Be Conquered (node 2, wave 2; summoned by The Giver's Skill01, one per character). Its AISkillSequence holds only
@@ -462,6 +468,20 @@ export const ROTATIONS = {
     pattern: ['skill01'],
     notes: 'Skill01: Tyrant of the Vanquished, "will not take action": no turns. Its params are read by The Giver (interactions.mjs 4014020: Skill01[0] DMG taken from its paired character, Skill01[2] The Giver\'s HP loss when it is defeated, Skill01[4] its HP x1.2 in phase 2). PassiveSkill01: Bearing All Wounds (more DMG from its paired character and their memosprite; a killing blow takes The Giver\'s HP): built as The Giver\'s paired-summons pair_dmg_taken and summon-defeated hp_loss.',
   },
+  // Joy Ascendant's family (node 3, wave 1; local fork 2026-12-14, framework job moc1037-gaps, decode-n3.md section 1d). Skill02 Jubilation
+  // (Skill02_Phase03): FirstHit + 2 x DamageWithRandomEffect + a last hit = 4 hits on random allies, each Skill02[0] x ATK (the generic
+  // reading had 1). Skill04 Euphoric Spiral (Skill04_Phase02): DamageByAttackProperty Skill04[0] on every ally (its tag Impair hid it).
+  5023010: { extend: true, attack_overrides: JOY_ATTACKS, notes: 'Joy Ascendant: Skill02 is 4 random hits, Skill04 an AoE (read by hand, Monster_XP_Elite02_03_Ability.json).' },
+  // The children start at AIFlag 7 (Monster_XP_Elite02_03_InitHP_LV1 / LV2: SetDynamicValue AIFlag 7): [Skill02 + Skill03], then
+  // [Skill04 + Skill01], [Skill02 + Skill03], ... (Monster_XP_Elite02_03_AI: 7 Skill02 -> 8 holds OneMore ? Skill02 (stays) : Skill03 ->
+  // 5 Skill04 -> 6 Skill01 (holds OneMore: Skill02, sets 8) -> 7).
+  ...Object.fromEntries([5023011, 5023012].map((id) => [id, {
+    confidence: 'decoded',
+    opening: ['skill02', 'first?skill02!:skill03'],
+    pattern: ['skill04', 'skill01', 'skill02', 'first?skill02!:skill03'],
+    attack_overrides: JOY_ATTACKS,
+    notes: 'Monster_XP_Elite02_03_AI walked by hand from AIFlag 7 (its InitHP modifier sets it at the split): AIFlag 7 Skill02 -> 8 holds OneMore ? Skill02 (stays) : Skill03 (Budding) -> 5 Skill04 -> 6 Skill01 -> 7. Skill02 is 4 random hits, Skill04 an AoE (as Joy Ascendant).',
+  }])),
   3003050: {
     // Present Inebriated in Revelry (node 3, wave 1)
     confidence: 'inferred',

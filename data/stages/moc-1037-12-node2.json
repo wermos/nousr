@@ -192,10 +192,15 @@
           "text": "Game text: Drowned in the Crimson Sea absorbs \"Furiae Warrior\"; the more absorbed, the higher the DMG dealt."
         },
         {
-          "kind": "note",
-          "modelled": false,
-          "text": "not run: a Weakness Break while it charges (Skill03) cancels Drowned in the Crimson Sea (Skill04); the sim always lands it",
-          "source": "Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: MModifier_Monster_W4_Claymore_00_Skill03_Aim OnBeingBreak: AIFlag 1"
+          "kind": "break-rotation",
+          "when": "charging",
+          "charge": "skill03",
+          "release": "skill04",
+          "then": [],
+          "resume_at": 0,
+          "restart_one_more": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: MModifier_Monster_W4_Claymore_00_Skill03_Aim (added by Skill03, removed by Skill04) OnBeingBreak: SetDynamicValue AIFlag 1, AddModifier OneMorePerTurn, RemoveSelfModifier",
+          "text": "A Weakness Break while it charges (Skill03) cancels Drowned in the Crimson Sea (Skill04): its turns start over (AIFlag 1) and it acts twice a turn again."
         },
         {
           "kind": "war-armor",
@@ -234,7 +239,7 @@
       },
       "rotation": {
         "confidence": "decoded",
-        "notes": "Monster_W4_Claymore_00_AI read by hand (dump.mjs 30127122): the Charging step sweeps instead as the first action of a turn (it holds OneMore then) and stays. Drowned in the Crimson Sea: (Skill04[0] + Skill04[2] x Furiae Warriors absorbed, at most 2) / N per ally unit and Vulnerability Skill04[1] / N for Skill04[3] turns (interactions.mjs absorb-summons; Monster_W4_Claymore_00_Skill04_Phase02). Not modelled: a Weakness Break while Charging (Skill03) cancels Skill04 (MModifier_Monster_W4_Claymore_00_Skill03_Aim OnBeingBreak: AIFlag 1). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Claymore_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Monster_W4_Claymore_00_AI read by hand (dump.mjs 30127122): the Charging step sweeps instead as the first action of a turn (it holds OneMore then) and stays. Drowned in the Crimson Sea: (Skill04[0] + Skill04[2] x Furiae Warriors absorbed, at most 2) / N per ally unit and Vulnerability Skill04[1] / N for Skill04[3] turns (interactions.mjs absorb-summons; Monster_W4_Claymore_00_Skill04_Phase02). A Weakness Break while Charging (Skill03) cancels Skill04 and starts its turns over with OneMorePerTurn back (interactions.mjs break-rotation; MModifier_Monster_W4_Claymore_00_Skill03_Aim OnBeingBreak: AIFlag 1). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Claymore_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W4_Claymore_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "summons": [
@@ -1082,7 +1087,7 @@
           ],
           "text": "Deals Imaginary DMG to all targets and apply \"Glory\". At the same time, this unit obtains \"Titanic Corpus.\" When \"Titanic Corpus\" stacks are reduced to 0, this unit's action is delayed, takes massive Imaginary DMG, and regenerates Energy for all targets. Possessing \"Titanic Corpus\" will greatly increase the DMG dealt by the next attack, with a high chance of inflicting Imprisonment on all attacked targets.",
           "delay_ratio": 1.25,
-          "note": "Skill05: Skill05[0] x ATK on every ally (decoded); its Titanic Corpus, Glory and Charge are not run."
+          "note": "Skill05: Skill05[0] x ATK on every ally (decoded); its Titanic Corpus, Glory and Charge: interactions.mjs stack-shield."
         },
         {
           "id": "skill06",
@@ -1141,10 +1146,35 @@
       ],
       "interactions": [
         {
-          "kind": "note",
-          "modelled": false,
-          "text": "not run: Titanic Corpus (Skill05: 12 layers, DMG taken -30%, War Armor off meanwhile; a Glory holder's attack removes its Glory stacks from it; at 0: its action delayed 10%, every character +15% max Energy, 10% Max HP Imaginary DMG on itself), Glory (+30% DMG, +10% Energy Regeneration Rate a stack, max 2), Charge (Skill06 +20% DMG and a 60% Imprisonment, cancelled with Titanic Corpus); Skill05 deals only its Skill05[0] x ATK",
-          "source": "Config/ConfigAbility/Monster/Monster_W4_Nikadory_00_Ability.json: Monster_W4_Nikadory_00_Skill05_Phase02 (Titanic Corpus, Glory), Skill06 Charge"
+          "kind": "stack-shield",
+          "skill": "skill05",
+          "layers": 12,
+          "dmg_reduction": 0.3,
+          "buff": {
+            "name": "Glory",
+            "start": 1,
+            "max": 2,
+            "dmg_per_stack": 0.3,
+            "err_per_stack": 0.1,
+            "gain_on_skill": true,
+            "gain_on_ultimate": true,
+            "removed_by": "skill06"
+          },
+          "break_delay": 0.1,
+          "energy_ratio": 0.15,
+          "self_damage": 0.1,
+          "element": "imaginary",
+          "charge": {
+            "attack": "skill06",
+            "dmg_dealt": 0.2,
+            "imprison": {
+              "chance": 0.6,
+              "effect_hit_rate": 0.36,
+              "delay": 0.3
+            }
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Nikadory_00_Ability.json: Monster_W4_Nikadory_00_Skill05_Phase02 AddModifier Monster_W4_Nikadory_00_EnhanceShield (Titanic Corpus, layers Skill05[1], AllDamageReduce Skill05[2]; StoneShield removed meanwhile), Monster_W4_Nikadory_00_Brave on AllTeammate characters (Glory: 1 layer, MaxLayer PassiveSkill02[1], MDF_DamageUpRatio_PerLayer PassiveSkill02[0] (AllDamageTypeAddedRatio) and MDF_EnergyAddRatio PassiveSkill02[2] (SPRatioBase) per layer; OnBeforeSkillUse / OnUltraSkillPrepare +1 layer; removed by Skill06), Monster_W4_Nikadory_00_Charge (AllDamageTypeAddedRatio PassiveSkill02[3]); EnhanceShield OnAfterBeingAttacked: layers -= the attacker's Brave layers; at 0: ModifyActionDelay PassiveSkill01[1], AllTeammate ModifySPNew MaxSP x Skill05[3], DamageByAttackProperty Imaginary MaxHP x PassiveSkill01[2], RemoveModifier Charge, StoneShield re-added (LayerAddWhenStack 0); Skill06 with Charge: Imprisonment Chance PassiveSkill02[4] (effect hit rate = HardLevelGroup StatusProbability), ActionDelay PassiveSkill02[5]; decode: .work/runs-out/reset-moc-1037/decode-n2-other.md",
+          "text": "Calamity Eternal (Skill05): \"gains Titanic Corpus ... all characters gain Glory\"; Titanic Corpus: \"DMG taken reduced ... a character with Glory removes layers equal to their Glory stacks ... at 0 layers: action delayed, all characters regenerate Energy, takes Imaginary DMG\"; Glory: \"Increases DMG dealt and Energy Regeneration Rate per stack\"; Charge: \"Increases DMG dealt; the next Skill06 may Imprison\"."
         },
         {
           "kind": "war-armor",
@@ -1162,12 +1192,6 @@
             "STAT_CTRL"
           ],
           "source": "Config/ConfigAbility/Monster/Monster_W4_Nikadory_00_Ability.json: Monster_W4_Nikadory_00_Passive01 AddModifier MMonster_Heaven_StoneShieldController (MDF_MaxLayer = PassiveSkill01[0], MDF_DamageResistance = PassiveSkill01[4], MDF_ModifySP = PassiveSkill01[3], MDF_CrackedEffect = PassiveSkill01[1], MDF_CrackedDamage = PassiveSkill01[2], MDF_CrackedDamageAfter = PassiveSkill01[5]); Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: MMonster_Heaven_StoneShield (Stacking Replace, LayerAddWhenStack -1) OnStack StackProperty AllDamageReduce MDF_DamageResistance unless Layer 0; MMonster_Heaven_StoneShieldController OnAfterBeingAttacked: Layer 1 -> ModifySPNew ParamEntity AddMaxSPRatio (Energy Regeneration Rate applies) MDF_ModifySP, ModifyActionDelay MDF_CrackedEffect, Layer 0, DamageByAttackProperty self ByMaxHP MDF_CrackedDamage imaginary Pursued ByBaseDamage; Layer > 1 -> -1 layer; Layer 0 -> DamageByAttackProperty self ByMaxHP MDF_CrackedDamageAfter; OnPhase2 refill to MDF_MaxLayer unless Break / DisableAction / STAT_CTRL / OneMore (tools/gamedata/stages/war-armor.mjs)"
-        },
-        {
-          "kind": "note",
-          "modelled": false,
-          "text": "War Armor variants not run: Monster_W4_Nikadory_00_EnhanceShield, Monster_W4_Nikadory_00_Passive (the controller's refill / layer rules change while they stand)",
-          "source": "Config/ConfigAbility/Monster/Monster_W4_Nikadory_00_Ability.json: Monster_W4_Nikadory_00_Passive01 AddModifier MMonster_Heaven_StoneShieldController (tools/gamedata/stages/war-armor.mjs)"
         }
       ],
       "pattern": [
@@ -1210,12 +1234,10 @@
             "note": "With The Giver: AIFlag 1 Skill14 -> 2 holds OneMore ? Skill12 (stays) : Skill05 -> 3 holds Monster_W4_Nikadory_00_UltraPrepare (Calamity Eternal, the step before, gives it) ? Skill06 : Skill13 -> 4 holds OneMore ? Skill13 (stays) : Skill11 -> 5 Skill12 -> 6 holds OneMore ? Skill11 (stays) : Skill13 -> 1. Read: step 3 is Skill06 (UltraPrepare from the Skill05 just used; inferred)."
           }
         ],
-        "notes": "Monster_W4_Nikadory_00_AI with Monster_W4_Nikadory_00_Config_WithHearse, read by hand (dump.mjs 30127122). Summoned by The Giver with one shared HP pool; its phase follows The Giver's (interactions.mjs, The Giver 4014020). Not modelled (framework job reset-moc-1037): Titanic Corpus (Skill05: 12 layers, DMG taken -30%, War Armor removed meanwhile; each attack of a Glory holder removes its Glory stacks; at 0: +10% delay, every character +15% max Energy, 10% Max HP Imaginary DMG on itself), Glory (+30% DMG and +10% Energy Regeneration Rate per stack, max 2, +1 before each Skill / Ultimate, removed by Skill06), Charge (Skill06 +20% DMG and a 60% Imprisonment, cancelled with Titanic Corpus). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Nikadory_00_Config_WithHearse.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Monster_W4_Nikadory_00_AI with Monster_W4_Nikadory_00_Config_WithHearse, read by hand (dump.mjs 30127122). Summoned by The Giver with one shared HP pool; its phase follows The Giver's (interactions.mjs, The Giver 4014020). Titanic Corpus, Glory and Charge run as interactions.mjs stack-shield (framework job moc1037-gaps). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Nikadory_00_Config_WithHearse.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W4_Nikadory_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
-      "mechanics": [
-        "passive-not-decoded:Valorous Death Before Glorious Return (PassiveSkill02)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 401401211,

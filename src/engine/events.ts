@@ -96,6 +96,11 @@ export interface EngineEvents {
      * track the pool read `after`.
      */
     offset?: string
+    /**
+     * Set when an enemy took the Skill Points from the team's pool (`Battle.removeSkillPoints`; Joy Ascendant's Euphoric Spiral on a
+     * Paramount Bliss holder): `by` is the enemy. Not a consumption by an ally (Sparkle's Figment does not count it).
+     */
+    removed?: true
   }
   unitDowned: { unit: UnitId, at: number }
   /**

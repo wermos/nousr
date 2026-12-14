@@ -13,6 +13,10 @@ import { BREAK_BASE_DELAY } from './enemies'
 import { ReductionDispels } from './reductionDispel'
 import { RevengeActions } from './revengeAction'
 import { PairedSummonRules } from './pairedSummons'
+import { DeathSplitRules } from './deathSplit'
+import { AllyMarkRules } from './allyMarks'
+import { BreakRotationRules } from './breakRotation'
+import { StackShieldRules } from './stackShield'
 import type { EnemyAttack } from '../enemy/profile'
 
 /**
@@ -206,6 +210,14 @@ export class EnemyMechanics {
   readonly revenge: RevengeActions
   /** Turn-linked hidden holders, phase-following linked summons, paired and absorbed summons (src/battle/pairedSummons.ts). */
   readonly paired: PairedSummonRules
+  /** Splitting on death (src/battle/deathSplit.ts). */
+  readonly splits: DeathSplitRules
+  /** Marks on allies a later enemy attack consumes (src/battle/allyMarks.ts). */
+  readonly allyMarks: AllyMarkRules
+  /** Weakness Breaks that move an enemy's turns (src/battle/breakRotation.ts). */
+  readonly breakRotations: BreakRotationRules
+  /** Stack shields with a team buff and a charge (src/battle/stackShield.ts). */
+  readonly stackShields: StackShieldRules
 
   constructor(private readonly battle: Battle) {
     const { timeline, enemies } = battle
@@ -221,6 +233,24 @@ export class EnemyMechanics {
         if (run !== undefined) run.layers = run.def.layers
       },
       (id) => this.appeared(id),
+    )
+    this.splits = new DeathSplitRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS, (id) => this.appeared(id))
+    this.allyMarks = new AllyMarkRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
+    this.breakRotations = new BreakRotationRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
+    this.stackShields = new StackShieldRules(
+      battle,
+      (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS,
+      {
+        set: (enemy, state) => {
+          const run = this.armorRun(enemy)
+          if (run !== undefined) run.layers = state === 'full' ? run.def.layers : 0
+        },
+      },
+      (enemy, element, amount) => {
+        if (!enemies.has(enemy)) return
+        const dealt = this.plainHit(enemy, element, amount)
+        if (dealt > 0) enemies.takeDamage(enemy, dealt)
+      },
     )
     for (const id of [...enemies.ids, ...enemies.untargetableStanding()]) this.appeared(id)
     bus.on('waveStarted', ({ enemies: added }) => { for (const id of added) this.appeared(id) })
@@ -417,6 +447,7 @@ export class EnemyMechanics {
     for (const m of this.battle.timeline.modifiers.on(attacker)) {
       for (const b of this.timedBuffs.get(m.id) ?? []) soul.push({ stat: b.stat, value: b.value, target: 'self', label: b.label })
     }
+    soul.push(...this.stackShields.attackerBuffs(attacker))
     if (this.negative === undefined || !enemies.has(this.negative.enemy) || !party.has(attacker) || !(party.get(attacker).hp < 0)) return soul
     const out: InjectedBuff[] = [...soul, { stat: 'FINAL_DMG_MULTIPLY', value: -this.negative.def.dmgDown, target: 'self', label: 'Negative HP (Death Rattle): DMG dealt' }]
     if (this.negative.def.breakDown > 0) out.push({ stat: 'BREAK_EFFICIENCY', value: -this.negative.def.breakDown, target: 'self', label: 'Negative HP (Death Rattle): Weakness Break Efficiency' })
@@ -510,6 +541,7 @@ export class EnemyMechanics {
     if (run?.protections === true && run.def.dmgReduction > 0) {
       out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -run.def.dmgReduction, target: 'team', label: 'Enemy charge state (DMG reduction)' })
     }
+    out.push(...this.stackShields.enemyBuffs(enemy))
     out.push(...this.traitBuffs(enemy))
     // Death blasts' DEF reduction (`DeathBlast.defDown`), one per blasting enemy, at most 100% in all.
     let defDown = 0
@@ -854,7 +886,7 @@ export class EnemyMechanics {
 
   /** An ally's hit on a War Armor holder: the attack in progress counts once for it, credited to the first attacker that hit it. */
   private noteArmorHit(attacker: UnitId, enemy: UnitId, chance: number): void {
-    if (!(chance >= 0.5) || !this.battle.party.has(attacker) || this.armorRun(enemy) === undefined) return
+    if (!(chance >= 0.5) || !this.battle.party.has(attacker) || (this.armorRun(enemy) === undefined && !this.stackShields.has(enemy))) return
     const into = this.battle.attackInProgress?.standalone === true ? this.armorOwn : this.armorHits
     if (!into.has(enemy)) into.set(enemy, attacker)
   }
@@ -871,6 +903,8 @@ export class EnemyMechanics {
     else this.armorHits = new Map()
     const { enemies, party, timeline } = this.battle
     for (const [enemy, attacker] of hits) {
+      // A standing stack shield takes the attack instead (War Armor is off meanwhile; src/battle/stackShield.ts).
+      if (enemies.has(enemy) && this.stackShields.attacked(enemy, attacker)) continue
       const run = this.armorRun(enemy)
       // A holder the attack took to 0 HP (in limbo until the settle) still counts it: the controller keeps through the deathrattle
       // (BehaviorFlag KeepOnDeathrattle) and its Energy for the attacker is not gated by the holder being alive (WA-D).
@@ -917,7 +951,7 @@ export class EnemyMechanics {
     if (turn?.unit !== unit || !turn.acted) return
     const { enemies } = this.battle
     const run = this.armorRun(unit)
-    if (run === undefined || !enemies.has(unit)) return
+    if (run === undefined || !enemies.has(unit) || this.stackShields.holds(unit)) return
     if (enemies.isBroken(unit) || enemies.isFrozen(unit) || !enemies.canActOutOfTurn(unit)) return
     run.layers = run.def.layers
   }
@@ -1587,6 +1621,7 @@ export class EnemyMechanics {
     for (const holder of enemies.ids) for (const def of this.of<EnemyCountAura>(holder, 'enemy-count-aura')) up += this.auraCount(holder, def) * def.dmgDealt
     up += this.stanceOf(enemy)?.dmgDealt ?? 0
     up += this.dispels.dmgDealt(enemy)
+    up += this.stackShields.dmgDealt(enemy)
     const summoner = enemies.summonerOf(enemy)
     if (summoner !== undefined && this.marked.get(summoner)?.has(enemy) === true) up += this.of<MarkedSummons>(summoner, 'marked-summons')[0]?.markedDmgDealt ?? 0
     // A charm's ATK up (MCommon_AttackRatioUp): the enemy's hits scale with its ATK, a factor of its own.

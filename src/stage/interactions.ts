@@ -167,6 +167,14 @@
  *   `maxHpByCount`, `maxHpByCount[n]` x the target's Max HP for n absorbed instead of its own `maxHpRatio`; the count is spent by
  *   that attack. `recoverLinked`: at `skill` its linked summons' Weakness Break ends (Toughness full) and their crowd control is
  *   dispelled, and they have Toughness Protection until `attack` is used.
+ *
+ * Splitting on death (local fork, 2026-12-14; MoC 1037 Node 3, Joy Ascendant's "Illwish Fission", Monster_XP_Elite02_03_Ability.json
+ * Deathrattle_LV1 / LV2; docs/in-game-checks.md "MoC 1037"):
+ * - `death-split`: defeated by damage (any killer; not a forced defeat) it splits: each of `children` comes onto the field just `before` /
+ *   `after` the place it stood in (a real defeat first: kill credit and kill Energy as for any defeat), with no summoner (they stay, and
+ *   the wave is not cleared until they are defeated), its first turn after `delay` full gauges (with `swapUnlessLeft` the two delays trade
+ *   places when it was not the leftmost enemy standing), at `hpRatio` of its own Max HP and `toughnessRatio` of its full Toughness (a
+ *   recovery from Weakness Break refills the whole bar); the team gains `punchline` Punchline per split. At most 5 enemies on the field.
  */
 
 import type { Element } from '../scenario/types'
@@ -667,10 +675,96 @@ export interface AbsorbSummons {
   source?: string
 }
 
+export interface DeathSplit {
+  kind: 'death-split'
+  /**
+   * The units it splits into, in order: each a stage enemy key (one of its summons), placed just `before` or `after` where it stood,
+   * its first turn after `delay` full gauges. Empty: it does not split (the last member of the family).
+   */
+  children: { key: string, place: 'before' | 'after', delay: number }[]
+  /** The two delays trade places when it was not the leftmost enemy standing (the game's ByIsTeamLocationIndexType Left). */
+  swapUnlessLeft: boolean
+  /** Each child enters with this share of its own Max HP, and `toughnessRatio` of its full bar. */
+  hpRatio: number
+  toughnessRatio: number
+  /** The team's Punchline per split. */
+  punchline: number
+  source?: string
+}
+
+export interface FamilyAssist {
+  kind: 'family-assist'
+  /** Its attack the others join. */
+  attack: string
+  /** Stage enemy keys of its family (itself included). */
+  family: string[]
+  /** Per other family member on the field that can act (not Weakness Broken, not Frozen, not under crowd control): this many mini hits per main hit, at most `max`. */
+  perMember: number
+  max: number
+  /** A mini hit deals `ratio` x the attack's multiplier and gives the ally `ratio` x its Energy. */
+  ratio: number
+  source?: string
+}
+
+export interface AllyMark {
+  kind: 'ally-mark'
+  /** The mark's name (one mark per name on an ally, whoever gave it). */
+  mark: string
+  /** Its attack `apply.attack` gives the mark at `apply.chance` per hit (its `family-assist` mini hits at `apply.chance` x their ratio). */
+  apply: { attack: string, chance: number }
+  /** Its attack `consume.attack` on a holder: the team loses `spLoss` Skill Points, the holder is delayed `delay` of a gauge; the mark goes. */
+  consume: { attack: string, spLoss: number, delay: number }
+  /** The holder's Basic ATK removes it and, at `chance`, the team gains `sp` Skill Points. */
+  onBasic: { sp: number, chance: number }
+  source?: string
+}
+
+export interface BreakRotation {
+  kind: 'break-rotation'
+  /** 'always': every Weakness Break; 'charging': only one while it charges (from its attack `charge` until its attack `release`). */
+  when: 'always' | 'charging'
+  charge?: string
+  release?: string
+  /** From its next action: these attacks (plain ids) once, then its pattern from step `resumeAt` (0: the start), then the pattern. */
+  then: string[]
+  resumeAt: number
+  /** Its own OneMorePerTurn comes back (a `stops` attack had ended it). */
+  restartOneMore: boolean
+  source?: string
+}
+
+export interface StackShield {
+  kind: 'stack-shield'
+  /** Its attack that raises it (after the attack's hits). */
+  skill: string
+  layers: number
+  /**
+   * DMG taken x (1 - dmgReduction) while it stands (one flat value); its War Armor is off meanwhile (no layers, no reduction, no refill).
+   * It ends (without its break effects) after its next own action.
+   */
+  dmgReduction: number
+  /** The buff every ally gets at the raise (memosprites share their owner's), removed by its attack `buff.removedBy` and its defeat. */
+  buff: {
+    name: string, start: number, max: number, dmgPerStack: number, errPerStack: number,
+    /** +1 stack before each Skill and each Ultimate of the holder. */
+    gainOnSkill: boolean, gainOnUltimate: boolean, removedBy: string,
+  }
+  /** Each ally attack that hits it removes as many layers as the attacker's `buff` stacks (none: nothing). At 0 layers: */
+  breakDelay: number
+  /** Every character regenerates `energyRatio` x its Max Energy (its Energy Regeneration Rate applies). */
+  energyRatio: number
+  /** It takes `selfDamage` x its Max HP of `element` DMG. */
+  selfDamage: number
+  element: Element
+  /** Its charge from the raise: DMG dealt +`dmgDealt` and its attack `attack` may Imprison its targets; the shield's break cancels it. */
+  charge: { attack: string, dmgDealt: number, imprison: { chance: number, effectHitRate: number, delay: number } }
+  source?: string
+}
+
 export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | KillCountVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
   SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff | RevengeAction |
-  Untargetable | TurnLink | PairedSummons | AbsorbSummons
+  Untargetable | TurnLink | PairedSummons | AbsorbSummons | DeathSplit | FamilyAssist | AllyMark | BreakRotation | StackShield
 
 /** The game behaviour flags a `war-armor` refill may name that the engine checks (Weakness Broken, crowd control, a disabled action). */
 export const WAR_ARMOR_REFILL_FLAGS: readonly string[] = ['Break', 'STAT_CTRL', 'DisableAction']
@@ -1363,6 +1457,111 @@ export function parseInteractions(
           `${perAbsorbed !== undefined ? ` +${round(perAbsorbed)} x ATK per summon absorbed` : ''}` +
           `${e.maxHpByCount !== undefined ? ` ${e.maxHpByCount.map((x) => `${round(x * 100)}%`).join(' / ')} of the target's Max HP for ${e.maxHpByCount.map((_, n) => n).join(' / ')} absorbed` : ''}` +
           `${e.recoverLinked === true ? `; at ${e.skill} its linked summons recover from Weakness Break and crowd control and have Toughness Protection until ${by}` : ''}`)
+        break
+      }
+      case 'death-split': {
+        const children = (Array.isArray(raw.children) ? raw.children : []).flatMap((x, j) => {
+          const r = isRecord(x) ? x : {}
+          const delay = num(r.delay)
+          if (typeof r.key === 'string' && (r.place === 'before' || r.place === 'after') && delay !== undefined && delay >= 0) {
+            return [{ key: r.key, place: r.place as 'before' | 'after', delay }]
+          }
+          problems.push(`${where}.children[${j}] must be { key (a stage enemy key), place ('before' | 'after'), delay (0 or more) }`)
+          return []
+        })
+        const e: DeathSplit = {
+          kind: 'death-split', children, swapUnlessLeft: raw.swap_unless_left === true, hpRatio: need('hp_ratio'), toughnessRatio: need('toughness_ratio'),
+          punchline: need('punchline'), ...src,
+        }
+        if (e.hpRatio <= 0 || e.hpRatio > 1 || e.toughnessRatio > 1) problems.push(`${where}: hp_ratio must be above 0 and toughness_ratio 1 or less`)
+        out.push(e)
+        readings.push(children.length === 0
+          ? `${key}: does not split when defeated`
+          : `${key}: defeated by damage (not a forced defeat), it splits into ${children.map((c) => `${c.key} ${c.place} its place (first turn after ${round(c.delay * 100)}% of a gauge)`).join(' and ')}` +
+            `${e.swapUnlessLeft ? ' (the two delays swap when it was not the leftmost enemy)' : ''}; each enters at ${round(e.hpRatio * 100)}% of its own Max HP and ` +
+            `${round(e.toughnessRatio * 100)}% of its Toughness, and the team gains ${e.punchline} Punchline; the children must be defeated to clear the wave`)
+        break
+      }
+      case 'family-assist': {
+        const attack = typeof raw.attack === 'string' ? raw.attack : undefined
+        const family = Array.isArray(raw.family) ? raw.family.filter((x): x is string => typeof x === 'string') : []
+        if (attack === undefined || family.length === 0) problems.push(`${where} needs attack (an attack id) and family (stage enemy keys)`)
+        const e: FamilyAssist = { kind: 'family-assist', attack: attack ?? '', family, perMember: need('per_member'), max: need('max'), ratio: need('ratio'), ...src }
+        out.push(e)
+        readings.push(`${key}: when it uses ${e.attack}, every other one of ${family.join(' / ')} on the field that can act joins: ${e.perMember} mini hit(s) each per main hit ` +
+          `(at most ${e.max}), each ${round(e.ratio * 100)}% of the hit (and of its Energy), on the main hit's target in expected value`)
+        break
+      }
+      case 'ally-mark': {
+        const r = (x: unknown): Record<string, unknown> => (isRecord(x) ? x : {})
+        const apply = r(raw.apply), consume = r(raw.consume), onBasic = r(raw.on_basic)
+        const n = (o: Record<string, unknown>, f: string): number => {
+          const v = num(o[f])
+          if (v === undefined || v < 0) problems.push(`${where}: ${f} must be a number, 0 or more`)
+          return v ?? 0
+        }
+        if (typeof raw.mark !== 'string' || typeof apply.attack !== 'string' || typeof consume.attack !== 'string') problems.push(`${where} needs mark, apply.attack and consume.attack`)
+        const e: AllyMark = {
+          kind: 'ally-mark', mark: typeof raw.mark === 'string' ? raw.mark : '', apply: { attack: String(apply.attack ?? ''), chance: n(apply, 'chance') },
+          consume: { attack: String(consume.attack ?? ''), spLoss: n(consume, 'sp_loss'), delay: n(consume, 'delay') },
+          onBasic: { sp: n(onBasic, 'sp'), chance: n(onBasic, 'chance') }, ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: ${e.apply.attack} marks an ally with "${e.mark}" at ${round(e.apply.chance * 100)}% per hit; ${e.consume.attack} on a holder costs the team ` +
+          `${e.consume.spLoss} Skill Point(s) and delays it ${round(e.consume.delay * 100)}%; the holder's Basic ATK removes it with a ${round(e.onBasic.chance * 100)}% chance of +${e.onBasic.sp} Skill Point(s) ` +
+          '(expected value: an ally holds it when its chance is 1/2 or more)')
+        break
+      }
+      case 'stack-shield': {
+        const r = (x: unknown): Record<string, unknown> => (isRecord(x) ? x : {})
+        const b = r(raw.buff), c = r(raw.charge), imp = r(c.imprison)
+        const n = (o: Record<string, unknown>, f: string, what: string): number => {
+          const v = num(o[f])
+          if (v === undefined || v < 0) problems.push(`${where}.${what}${f} must be a number, 0 or more`)
+          return v ?? 0
+        }
+        const el = element(raw.element)
+        if (typeof raw.skill !== 'string' || typeof b.name !== 'string' || typeof b.removed_by !== 'string' || typeof c.attack !== 'string' || el === undefined) {
+          problems.push(`${where} needs skill, element, buff.name, buff.removed_by and charge.attack`)
+        }
+        const e: StackShield = {
+          kind: 'stack-shield', skill: String(raw.skill ?? ''), layers: need('layers', 1), dmgReduction: need('dmg_reduction'),
+          buff: {
+            name: String(b.name ?? ''), start: n(b, 'start', 'buff.'), max: n(b, 'max', 'buff.'), dmgPerStack: n(b, 'dmg_per_stack', 'buff.'),
+            errPerStack: n(b, 'err_per_stack', 'buff.'), gainOnSkill: b.gain_on_skill === true, gainOnUltimate: b.gain_on_ultimate === true, removedBy: String(b.removed_by ?? ''),
+          },
+          breakDelay: need('break_delay'), energyRatio: need('energy_ratio'), selfDamage: need('self_damage'), element: el ?? 'Physical',
+          charge: {
+            attack: String(c.attack ?? ''), dmgDealt: n(c, 'dmg_dealt', 'charge.'),
+            imprison: { chance: n(imp, 'chance', 'charge.imprison.'), effectHitRate: n(imp, 'effect_hit_rate', 'charge.imprison.'), delay: n(imp, 'delay', 'charge.imprison.') },
+          },
+          ...src,
+        }
+        if (e.dmgReduction >= 1) problems.push(`${where}.dmg_reduction must be below 1`)
+        out.push(e)
+        readings.push(`${key}: ${e.skill} raises ${e.layers} layers (DMG taken -${round(e.dmgReduction * 100)}%, its War Armor off) until after its next action, and gives every ally ` +
+          `${e.buff.name} (${e.buff.start} stack(s), at most ${e.buff.max}: DMG +${round(e.buff.dmgPerStack * 100)}% and Energy Regeneration Rate +${round(e.buff.errPerStack * 100)}% a stack, ` +
+          `+1 before each ${[e.buff.gainOnSkill ? 'Skill' : '', e.buff.gainOnUltimate ? 'Ultimate' : ''].filter(Boolean).join(' / ')}; removed by ${e.buff.removedBy}); each ally attack on it ` +
+          `removes the attacker's stacks in layers; at 0: delayed ${round(e.breakDelay * 100)}%, every character +${round(e.energyRatio * 100)}% of its Max Energy, ` +
+          `${round(e.selfDamage * 100)}% of its Max HP as ${e.element} DMG on itself, and its charge (DMG +${round(e.charge.dmgDealt * 100)}%, a ${round(e.charge.imprison.chance * 100)}% ` +
+          `Imprisonment on ${e.charge.attack}'s targets, drawn in the Monte Carlo option only) is cancelled`)
+        break
+      }
+      case 'break-rotation': {
+        const when = raw.when === 'always' || raw.when === 'charging' ? raw.when : undefined
+        const charge = typeof raw.charge === 'string' ? raw.charge : undefined
+        const release = typeof raw.release === 'string' ? raw.release : undefined
+        if (when === undefined || (when === 'charging' && (charge === undefined || release === undefined))) problems.push(`${where} needs when ('always' | 'charging'; charging needs charge and release attack ids)`)
+        const then = Array.isArray(raw.then) ? raw.then.filter((x): x is string => typeof x === 'string') : []
+        const resumeAt = need('resume_at')
+        if (!Number.isInteger(resumeAt)) problems.push(`${where}.resume_at must be a whole number`)
+        const e: BreakRotation = {
+          kind: 'break-rotation', when: when ?? 'always', ...(charge !== undefined && { charge }), ...(release !== undefined && { release }), then, resumeAt,
+          restartOneMore: raw.restart_one_more === true, ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: a Weakness Break${e.when === 'charging' ? ` while it charges (after ${charge}, before ${release}) cancels the charge and` : ''} moves its turns: ` +
+          `${then.length > 0 ? `${then.join(', ')}, then ` : ''}its pattern from step ${resumeAt + 1}${e.restartOneMore ? '; its OneMorePerTurn comes back' : ''}`)
         break
       }
       default:

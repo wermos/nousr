@@ -79,7 +79,7 @@ export class PairedSummonRules {
       for (const owner of this.marks.keys()) this.unmark(owner, unit)
     })
     bus.on('unitRemoved', ({ unit }) => { for (const set of this.marks.values()) set.delete(unit) })
-    enemies.setAttackScaler((enemy, attack) => this.scaled(enemy, attack))
+    enemies.addAttackScaler((enemy, attack) => this.scaled(enemy, attack))
     enemies.setImprisonFilter((enemy, attackId, ally) => this.mayImprison(enemy, attackId, ally))
   }
 
