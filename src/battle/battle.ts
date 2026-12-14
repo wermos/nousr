@@ -121,6 +121,11 @@ export interface MemberSetup {
      * basic stats. For a kit that reads the game's `CriticalDamageBase` (Bronya's Ultimate).
      */
     critDmg?: number
+    /**
+     * Base ATK (character + light cone base, the game's `BaseAttack`), from the kernel's basic stats. For enemy effects that read it
+     * (MoC 1037's Devour: ATK down by min(BaseAttack, 1000)). Left out: unknown.
+     */
+    baseAtk?: number
   }
   /** How the damage kernel knows this member. */
   kernel: { unit: KernelUnit, build: KernelBuild }

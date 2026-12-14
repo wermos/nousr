@@ -538,28 +538,38 @@
       "max_phase": 1,
       "interactions": [
         {
-          "kind": "note",
-          "modelled": false,
-          "text": "death passive Monster_W5_Eater_00_Skill03_Phase03 behind a condition (ByTargetListIntersects): not run",
-          "source": "Config/ConfigAbility/Monster/Monster_W5_Eater_00_Ability.json: Monster_W5_Eater_00_Skill02_Phase02 adds MMonster_W5_Eater_00_Skill02_Eater (OnDeathrattle)"
+          "kind": "devour",
+          "skill": "skill02",
+          "instead": "skill04",
+          "atk_loss": {
+            "ratio": 1,
+            "max": 1000
+          },
+          "unrestorable": 0.5,
+          "count": 6,
+          "self_atk": 0.5,
+          "reward": {
+            "ratio": 0.5,
+            "turns": 3
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Eater_00_Ability.json: Skill02_Phase02 on one character (EnemySelect AllowEnemyServant Forbidden; AI SelectAISkillTarget AIModifierNameSelector(MMonster_W5_Eater_00_Skill02_Ate, Inverse), no SortConfig): MMonster_W5_Eater_00_Skill02_Ate OnStack MDF_LoseAttack = min(BaseAttack x Skill02[1], Skill02[2]); _Skill02_LoseAttack AttackAddedRatio = -LoseAttack / BaseAttack; _Skill02_BlackBlood DirtyHPRatio Skill02[0]; MMonster_W5_Eater_00_Skill02_Eater on itself: AttackAddedRatio Skill02[4], CurrentCount Skill02[3]; OnAfterBeingAttacked (TeamLight): count -1, DirtyHPRatio and ATK loss x count / Skill02[3], HealByTargetMaxHP Skill02[0] / Skill02[3]; count 0: TurnInsertAbility Skill03_Phase01 on the 6th attacker (aborted by Break); OnBeingBreak and OnDeathrattle (killer on AllLightTeam: ByTargetListIntersects): Skill03_Phase03; Skill03: AttackConvert = LoseAttack x Skill03[0] for Skill03[1] turns (Stacking Multiple); OnDestroy heals the share left; Monster_W5_Eater_00_AI AIFlag 2: holding Eater -> Skill04, else Skill02; PassiveSkill01 (Sacred Regurgitation) has no params of its own: its text is the Eater modifier above",
+          "text": "Game text: Feast of the Living Offering devours a character (ATK down, Max Restorable HP down) and raises its own ATK; Sacred Regurgitation: each attack on it gives back part of both and heals; Rite of Expiation: whoever ends it gains ATK."
         }
       ],
       "pattern": [
         "skill01",
-        "skill04"
+        "skill02"
       ],
       "one_more_per_turn": {
         "extra": 1,
         "source": "Config/ConfigCharacter/Monster/Monster_W5_Eater_00_Config.json: Monster_W5_Eater_00_PassiveSkillInitiate add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN) (tools/gamedata/stages/extra-actions.mjs)"
       },
       "rotation": {
-        "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W5_Eater_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill04 (else Skill02 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & ByContainBehaviorFlag(Flags=[\"Taunt\"]) & ByTargetListAny(TargetType=TauntOrAggroEnemy.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill04 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & ByContainBehaviorFlag(Flags=[\"Taunt\"]) & NOT ByTargetListAny(TargetType=TauntOrAggroEnemy.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill02 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & NOT ByContainBehaviorFlag(Flags=[\"Taunt\"]) & ByTargetListAny(TargetType=AllLightTeam.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill04 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & NOT ByContainBehaviorFlag(Flags=[\"Taunt\"]) & NOT ByTargetListAny(TargetType=AllLightTeam.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true))). Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W5_Eater_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "confidence": "decoded",
+        "notes": "Monster_W5_Eater_00_AI read by hand: Skill01, then Skill02 (Devour) or, while devouring, Skill04 (the devour interaction swaps it). Not run: under Taunt its pool is the taunting characters. || Config/ConfigAI/Monster_W5_Eater_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill04 (else Skill02 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & ByContainBehaviorFlag(Flags=[\"Taunt\"]) & ByTargetListAny(TargetType=TauntOrAggroEnemy.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill04 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & ByContainBehaviorFlag(Flags=[\"Taunt\"]) & NOT ByTargetListAny(TargetType=TauntOrAggroEnemy.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill02 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & NOT ByContainBehaviorFlag(Flags=[\"Taunt\"]) & ByTargetListAny(TargetType=AllLightTeam.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true)); Skill04 if NOT ByIsContainModifier(ModifierName=MMonster_W5_Eater_00_Skill02_Eater) & NOT ByContainBehaviorFlag(Flags=[\"Taunt\"]) & NOT ByTargetListAny(TargetType=AllLightTeam.RemoveServant Predicate=ByIsContainModifier(TargetType=ParamEntity ModifierName=MMonster_W5_Eater_00_Skill02_Ate Inverse=true))). Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W5_Eater_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W5_Eater_00_AI.json"
       },
-      "mechanics": [
-        "passive-not-decoded:Sacred Regurgitation (PassiveSkill01)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 502302003,
@@ -802,6 +812,7 @@
             "dmg_taken": 0.1,
             "until": "skill03"
           },
+          "unrestorable": 0.5,
           "source": "Config/ConfigAbility/Monster/Monster_W4_Hearse_00_Ability.json: Monster_W4_Hearse_00_Skill01_Phase02: earlier Conquers MDF_KillByHearse 1 + ForceKill; ByCompareCharacterNumber AllLightTeam.RemoveServant 4/3/2/1 -> that many SummonMonster {SummonID1} DelayRatio 0; Monster_W4_HearsePart_00_Passive OnCreate pairs each with the leftmost character without Monster_W4_Hearse_00_AlreadyAdd (LeftToRightLightTeamTarget.RemoveServant), whose Monster_W4_HearsePart_00_Soul gives Defender_AllDamageTypeTakenRatio + Skill01[0] for that character and its servant; Skill02_Phase02 Monster_W4_Hearse_00_Sign (AllDamageTypeTakenRatio Skill02[0]) on AllLightTeam.RemoveServant, removed by its Conquer's kill (KillByHearse 0) and by Skill03; Skill03's MCommon_Confine on alias Monster_W4_Hearse_00_Skill03_Target (Sign holders)",
           "text": "Game text: \"Conquer or Be Conquered\" is summoned for each character and takes more DMG from its paired character and their memosprite; Strife-Granted Fear increases a character's DMG taken until their Conquer is defeated; Fury Falls, and All Bows to Strife Imprisons the characters still in Fear."
         },
@@ -842,12 +853,6 @@
           ],
           "source": "Config/ConfigAbility/Monster/Monster_W4_Hearse_00_Ability.json: Monster_W4_Hearse_00_PhaseController OnLimboWaitHeal: every Conquer MDF_KillByHearse 1 + ForceKill (no HP loss), before the phase-change insert",
           "text": "The Giver's phase change sends the Conquers away without the HP loss."
-        },
-        {
-          "kind": "note",
-          "modelled": false,
-          "text": "not run: Conquered (each paired character's Max Restorable HP -50% x its Conquer's HP ratio, DirtyHPRatio: the engine has no heal cap)",
-          "source": "Config/ConfigAbility/Monster/Monster_W4_HearsePart_00_Ability.json: Monster_W4_HearsePart_00_BlackBlood StackProperty DirtyHPRatio = MDF_DirtyHPRatio"
         }
       ],
       "pattern": [
@@ -872,7 +877,7 @@
             "note": "AIFlag 1 Skill01 -> 2 Skill02 -> 3 Skill04 -> 4 Skill03, two actions per turn (the phase-2 insert's OneMore)."
           }
         ],
-        "notes": "Monster_W4_Hearse_00_AI read by hand (decode-giver.md section 3). Not modelled: Conquered (Max Restorable HP -50% x its Conquer's HP ratio: DirtyHPRatio; no heal cap in the engine); Monster_W4_Hearse_00_LeaveTeam re-adding it to the formation around the phase-change insert (no effect while it is unselectable). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Hearse_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs). It holds OneMorePerTurn; its extra actions are the hand rotation's per_turn / OneMore chains (no one_more_per_turn).",
+        "notes": "Monster_W4_Hearse_00_AI read by hand (decode-giver.md section 3). Conquered (Max Restorable HP -50% x its Conquer's HP ratio, DirtyHPRatio) runs as paired-summons unrestorable. Not modelled: Monster_W4_Hearse_00_LeaveTeam re-adding it to the formation around the phase-change insert (no effect while it is unselectable). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Hearse_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs). It holds OneMorePerTurn; its extra actions are the hand rotation's per_turn / OneMore chains (no one_more_per_turn).",
         "source": "Config/ConfigAI/Monster_W4_Hearse_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "summons": [

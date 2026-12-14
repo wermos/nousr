@@ -6,6 +6,8 @@ import type { Battle } from './battle'
 
 /** The `Party` damage-reduction key of a `PairedSummons.mark` (one per summoner). */
 const MARK_KEY = 'paired-summons-mark:'
+/** The `Party` unrestorable-HP key of a `PairedSummons.unrestorable` (Conquered; one per summoner). */
+const CONQUERED_KEY = 'paired-summons-conquered:'
 
 /**
  * Hidden holders and paired summons (local fork, 2026-12-14; MoC 1037 Node 2: The Giver, Master of Legions (Monster_W4_Hearse_00), the
@@ -14,7 +16,9 @@ const MARK_KEY = 'paired-summons-mark:'
  * - `turn-link`: the holder is off the action order from its appearance (BaseSpeed 0); after its leader's turn number `first` of the
  *   holder's phase, then every `every`-th, it takes a turn (Timeline.grantExtraTurn: right after the leader's turn ends).
  * - `linked-summons` `followsPhase`: at the holder's phase change each linked summon enters its next phase and its War Armor is full.
- * - `paired-summons`: the summons, their pairs, the pair's DMG taken, the mark (DMG taken up, Imprisonment only on its holders).
+ * - `paired-summons`: the summons, their pairs, the pair's DMG taken, the mark (DMG taken up, Imprisonment only on its holders), Conquered
+ *   (`unrestorable`: Max HP x the share x the summon's HP fraction that heals cannot restore; Monster_W4_HearsePart_00_BlackBlood
+ *   DirtyHPRatio, reset at each hit on the summon to Skill01[0] x its HP ratio, not re-added at 0 HP; removed with Fear by Skill03).
  * - `absorb-summons`: the absorbed count, the attack it scales, the linked summons' recovery and Toughness Protection.
  */
 export class PairedSummonRules {
@@ -24,6 +28,8 @@ export class PairedSummonRules {
   private readonly pairs = new Map<UnitId, UnitId>()
   /** Per summoner: the paired summons it brought last (a new `skill` sends them away). */
   private readonly brought = new Map<UnitId, UnitId[]>()
+  /** Per summoner with Conquered (`unrestorable`): the characters holding it. */
+  private readonly conquered = new Map<UnitId, Set<UnitId>>()
   /** Per summoner: the characters holding its mark. */
   private readonly marks = new Map<UnitId, Set<UnitId>>()
   /** Per summoner and `AbsorbSummons` entry: the summons its `skill` absorbed, waiting for its `attack`. */
@@ -47,6 +53,7 @@ export class PairedSummonRules {
     bus.on('turnEnd', ({ unit }) => this.leaderTurnEnded(unit))
     bus.on('enemyPhaseChanged', ({ enemy }) => {
       if (this.of<TurnLink>(enemy, 'turn-link').length > 0) this.leaderTurns.set(enemy, 0)
+      if (this.conquered.has(enemy)) this.clearConquered(enemy)
       if (this.of<LinkedSummons>(enemy, 'linked-summons').some((x) => x.followsPhase === true)) {
         for (const s of this.linkedOf(enemy)) {
           enemies.followPhase(s)
@@ -59,15 +66,24 @@ export class PairedSummonRules {
         if (attack === def.skill) this.summonPaired(enemy, def)
         if (def.mark !== undefined && attack === def.mark.skill) this.markPairs(enemy, def.mark.dmgTaken)
       }
+      this.updateConquered()
       for (const def of this.of<AbsorbSummons>(enemy, 'absorb-summons')) if (attack === def.skill) this.absorb(enemy, def)
     })
     bus.on('enemyAttackDone', ({ enemy, attack }) => {
-      for (const def of this.of<PairedSummons>(enemy, 'paired-summons')) if (def.mark !== undefined && attack === def.mark.until) this.clearMarks(enemy)
+      for (const def of this.of<PairedSummons>(enemy, 'paired-summons')) {
+        if (def.mark !== undefined && attack === def.mark.until) {
+          this.clearMarks(enemy)
+          this.clearConquered(enemy)
+        }
+      }
       for (const def of this.of<AbsorbSummons>(enemy, 'absorb-summons')) if (attack === (def.attack ?? def.skill)) this.release(enemy, def)
     })
     bus.on('enemyDefeated', ({ enemy, forced }) => {
+      if (this.conquered.has(enemy)) this.clearConquered(enemy)
       const ally = this.pairs.get(enemy)
       if (ally === undefined) return
+      // A defeat by the players: its Conquered is not re-added (0 HP); a forced one (a new summon, an absorb) keeps it.
+      if (forced !== true) this.setConquered(enemy, ally, 0)
       this.pairs.delete(enemy)
       const owner = enemies.summonerOf(enemy)
       // An ally's defeat of the summon removes its pair's mark (the Conquer's OnBeforeDying, MDF_KillByHearse 0); a forced one keeps it.
@@ -79,6 +95,9 @@ export class PairedSummonRules {
       for (const owner of this.marks.keys()) this.unmark(owner, unit)
     })
     bus.on('unitRemoved', ({ unit }) => { for (const set of this.marks.values()) set.delete(unit) })
+    // Each hit on a paired summon resets its pair's Conquered to the share x its HP fraction (settled after each action and hit).
+    bus.on('enemyHpChanged', () => this.updateConquered())
+    bus.on('actionUsed', () => this.updateConquered())
     enemies.addAttackScaler((enemy, attack) => this.scaled(enemy, attack))
     enemies.setImprisonFilter((enemy, attackId, ally) => this.mayImprison(enemy, attackId, ally))
   }
@@ -146,6 +165,7 @@ export class PairedSummonRules {
       const id = enemies.summonOne(owner, spec, def.delay, ratio)
       if (id === undefined) break
       this.pairs.set(id, ally)
+      if (def.unrestorable !== undefined && def.unrestorable > 0) this.setConquered(id, ally, def.unrestorable)
       out.push(id)
       this.appeared(id)
     }
@@ -162,6 +182,52 @@ export class PairedSummonRules {
       party.setDamageReduction(ally, MARK_KEY + owner, -dmgTaken)
     }
     this.marks.set(owner, set)
+  }
+
+  /** The Conquered share each character holds now (for reports and tests). */
+  conqueredOf(ally: UnitId): number {
+    let total = 0
+    for (const owner of this.conquered.keys()) if (this.conquered.get(owner)!.has(ally)) total += this.conqueredShare.get(`${owner}|${ally}`) ?? 0
+    return total
+  }
+
+  private readonly conqueredShare = new Map<string, number>()
+
+  /** Sets a character's Conquered from `summon`'s summoner to `share` (0: removes it). */
+  private setConquered(summon: UnitId, ally: UnitId, share: number): void {
+    const { enemies, party } = this.battle
+    const owner = enemies.summonerOf(summon)
+    if (owner === undefined || !party.has(ally)) return
+    const set = this.conquered.get(owner) ?? new Set<UnitId>()
+    this.conquered.set(owner, set)
+    if (share > 0) set.add(ally)
+    else set.delete(ally)
+    this.conqueredShare.set(`${owner}|${ally}`, share)
+    party.setUnrestorable(ally, CONQUERED_KEY + owner, share > 0 ? share : undefined)
+  }
+
+  /** Each standing paired summon with Conquered: its pair's share = `unrestorable` x the summon's HP fraction. */
+  private updateConquered(): void {
+    if (this.conquered.size === 0) return
+    const { enemies } = this.battle
+    for (const [s, ally] of this.pairs) {
+      if (!enemies.has(s)) continue
+      const owner = enemies.summonerOf(s)
+      if (owner === undefined || !this.conquered.get(owner)?.has(ally)) continue
+      const name = enemies.specOf(s).name
+      const def = this.of<PairedSummons>(owner, 'paired-summons').find((d) => d.summon === name)
+      if (def?.unrestorable === undefined) continue
+      const max = enemies.maxHp(s)
+      this.setConquered(s, ally, max > 0 ? def.unrestorable * Math.max(0, enemies.hp(s)) / max : 0)
+    }
+  }
+
+  /** Every character's Conquered from `owner` is removed. */
+  private clearConquered(owner: UnitId): void {
+    const set = this.conquered.get(owner)
+    if (set === undefined) return
+    for (const ally of set) if (this.battle.party.has(ally)) this.battle.party.setUnrestorable(ally, CONQUERED_KEY + owner, undefined)
+    this.conquered.delete(owner)
   }
 
   private unmark(owner: UnitId, ally: UnitId): void {

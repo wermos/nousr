@@ -21,6 +21,7 @@ import { OwnerInsertRules } from './ownerInsert'
 import { AllyCorrosionRules } from './allyCorrosion'
 import { SwarmStateRules } from './swarmState'
 import { AllyDotRules } from './allyDots'
+import { DevourRules } from './devour'
 import type { EnemyAttack } from '../enemy/profile'
 
 /**
@@ -230,6 +231,8 @@ export class EnemyMechanics {
   readonly swarms: SwarmStateRules
   /** Enemy DoTs from attacks without hits, and their detonation (src/battle/allyDots.ts). */
   readonly allyDots: AllyDotRules
+  /** Devour on one character (src/battle/devour.ts). */
+  readonly devour: DevourRules
 
   constructor(private readonly battle: Battle) {
     const { timeline, enemies } = battle
@@ -267,6 +270,7 @@ export class EnemyMechanics {
     this.ownerInserts = new OwnerInsertRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
     this.corrosion = new AllyCorrosionRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
     this.allyDots = new AllyDotRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
+    this.devour = new DevourRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
     for (const id of [...enemies.ids, ...enemies.untargetableStanding()]) this.appeared(id)
     bus.on('waveStarted', ({ enemies: added }) => { for (const id of added) this.appeared(id) })
     // A layer emptied by an enemy's own Toughness reduction: that enemy's own Break DMG (`ownLayerBreak`).
@@ -464,7 +468,7 @@ export class EnemyMechanics {
     for (const m of this.battle.timeline.modifiers.on(attacker)) {
       for (const b of this.timedBuffs.get(m.id) ?? []) soul.push({ stat: b.stat, value: b.value, target: 'self', label: b.label })
     }
-    soul.push(...this.stackShields.attackerBuffs(attacker), ...this.corrosion.attackerBuffs(attacker), ...this.swarms.attackerBuffs(attacker))
+    soul.push(...this.stackShields.attackerBuffs(attacker), ...this.corrosion.attackerBuffs(attacker), ...this.swarms.attackerBuffs(attacker), ...this.devour.attackerBuffs(attacker))
     if (this.negative === undefined || !enemies.has(this.negative.enemy) || !party.has(attacker) || !(party.get(attacker).hp < 0)) return soul
     const out: InjectedBuff[] = [...soul, { stat: 'FINAL_DMG_MULTIPLY', value: -this.negative.def.dmgDown, target: 'self', label: 'Negative HP (Death Rattle): DMG dealt' }]
     if (this.negative.def.breakDown > 0) out.push({ stat: 'BREAK_EFFICIENCY', value: -this.negative.def.breakDown, target: 'self', label: 'Negative HP (Death Rattle): Weakness Break Efficiency' })

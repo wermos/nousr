@@ -542,6 +542,10 @@ export const INTERACTIONS = {
       hp_ratio_by_phase: [{ phase: 2, ratio: { summonParam: [1, 'Skill01', 4] } }],
       pair_dmg_taken: { summonParam: [1, 'Skill01', 0] },
       mark: { skill: 'skill02', dmg_taken: P('Skill02', 0), until: 'skill03' },
+      // Conquered (Monster_W4_HearsePart_00_BlackBlood, StackProperty DirtyHPRatio): Skill01[0] on every character at the summon; each hit on the
+      // paired Conquer (OnAfterBeingHitAll) resets it to SoulHPRatio (= Skill01[0]) x the Conquer's HP ratio, not re-added at 0 HP; Skill03
+      // removes it with Fear (decode-giver.md section 4).
+      unrestorable: P('Skill01', 0),
       covers: ['summon:conquer-or-be-conquered-4012060'],
       source: `${HEARSE}: Monster_W4_Hearse_00_Skill01_Phase02: earlier Conquers MDF_KillByHearse 1 + ForceKill; ByCompareCharacterNumber AllLightTeam.RemoveServant 4/3/2/1 -> that many SummonMonster {SummonID1} DelayRatio 0; Monster_W4_HearsePart_00_Passive OnCreate pairs each with the leftmost character without Monster_W4_Hearse_00_AlreadyAdd (LeftToRightLightTeamTarget.RemoveServant), whose Monster_W4_HearsePart_00_Soul gives Defender_AllDamageTypeTakenRatio + Skill01[0] for that character and its servant; Skill02_Phase02 Monster_W4_Hearse_00_Sign (AllDamageTypeTakenRatio Skill02[0]) on AllLightTeam.RemoveServant, removed by its Conquer's kill (KillByHearse 0) and by Skill03; Skill03's MCommon_Confine on alias Monster_W4_Hearse_00_Skill03_Target (Sign holders)`,
       why: 'Game text: "Conquer or Be Conquered" is summoned for each character and takes more DMG from its paired character and their memosprite; Strife-Granted Fear increases a character\'s DMG taken until their Conquer is defeated; Fury Falls, and All Bows to Strife Imprisons the characters still in Fear.',
@@ -576,7 +580,6 @@ export const INTERACTIONS = {
       source: `${HEARSE}: Monster_W4_Hearse_00_PhaseController OnLimboWaitHeal: every Conquer MDF_KillByHearse 1 + ForceKill (no HP loss), before the phase-change insert`,
       why: 'The Giver\'s phase change sends the Conquers away without the HP loss.',
     },
-    { kind: 'note', modelled: false, text: 'not run: Conquered (each paired character\'s Max Restorable HP -50% x its Conquer\'s HP ratio, DirtyHPRatio: the engine has no heal cap)', source: 'Config/ConfigAbility/Monster/Monster_W4_HearsePart_00_Ability.json: Monster_W4_HearsePart_00_BlackBlood StackProperty DirtyHPRatio = MDF_DirtyHPRatio' },
   ],
   // Furiae Praetor (MoC 1037 node 2, wave 1): Drowned in the Crimson Sea absorbs its Furiae Warriors (its summon #0).
   4013010: [
@@ -693,6 +696,31 @@ export const INTERACTIONS = {
       source: 'Config/ConfigAbility/Monster/Monster_W3_Figure_01_Ability.json: Monster_W3_Figure_01_Passive OnBeingBreak removes the DotMarks and the ' +
         'DotMarkListener and sets AIFlag 7; Monster_W3_Figure_01_AI_Solo: AIFlag 7 Skill02 -> 6 Skill01 -> 1 (Skill02, its pattern start)',
       why: 'A Weakness Break skips a pending "Wash Away All Sins For You": Skill02, Skill01, then its turns from the start.',
+    },
+  ],
+  // God-Devourer Offspring (template 5023020; MoC 1037 node 2, wave 1): Devour, read by hand (decode-n2-other.md section 3, decode-n3.md
+  // section 3).
+  5023020: [
+    {
+      kind: 'devour',
+      skill: 'skill02',
+      instead: 'skill04',
+      atk_loss: { ratio: P('Skill02', 1), max: P('Skill02', 2) },
+      unrestorable: P('Skill02', 0),
+      count: P('Skill02', 3),
+      self_atk: P('Skill02', 4),
+      reward: { ratio: P('Skill03', 0), turns: P('Skill03', 1) },
+      covers: ['passive-not-decoded:Sacred Regurgitation (PassiveSkill01)'],
+      source: 'Config/ConfigAbility/Monster/Monster_W5_Eater_00_Ability.json: Skill02_Phase02 on one character (EnemySelect AllowEnemyServant Forbidden; AI ' +
+        'SelectAISkillTarget AIModifierNameSelector(MMonster_W5_Eater_00_Skill02_Ate, Inverse), no SortConfig): MMonster_W5_Eater_00_Skill02_Ate OnStack ' +
+        'MDF_LoseAttack = min(BaseAttack x Skill02[1], Skill02[2]); _Skill02_LoseAttack AttackAddedRatio = -LoseAttack / BaseAttack; _Skill02_BlackBlood ' +
+        'DirtyHPRatio Skill02[0]; MMonster_W5_Eater_00_Skill02_Eater on itself: AttackAddedRatio Skill02[4], CurrentCount Skill02[3]; OnAfterBeingAttacked ' +
+        '(TeamLight): count -1, DirtyHPRatio and ATK loss x count / Skill02[3], HealByTargetMaxHP Skill02[0] / Skill02[3]; count 0: TurnInsertAbility ' +
+        'Skill03_Phase01 on the 6th attacker (aborted by Break); OnBeingBreak and OnDeathrattle (killer on AllLightTeam: ByTargetListIntersects): ' +
+        'Skill03_Phase03; Skill03: AttackConvert = LoseAttack x Skill03[0] for Skill03[1] turns (Stacking Multiple); OnDestroy heals the share left; ' +
+        'Monster_W5_Eater_00_AI AIFlag 2: holding Eater -> Skill04, else Skill02; PassiveSkill01 (Sacred Regurgitation) has no params of its own: ' +
+        'its text is the Eater modifier above',
+      why: 'Game text: Feast of the Living Offering devours a character (ATK down, Max Restorable HP down) and raises its own ATK; Sacred Regurgitation: each attack on it gives back part of both and heals; Rite of Expiation: whoever ends it gains ATK.',
     },
   ],
   3024030: [

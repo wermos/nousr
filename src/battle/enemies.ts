@@ -1937,7 +1937,23 @@ export class Enemies {
   /** A failed `conditional` swaps the attack (fewer than `fieldBelow` enemies on the field: the attack itself). */
   private swapped(enemy: UnitId, attack: EnemyAttack): EnemyAttack {
     const swap = this.specOf(enemy).conditional?.[attack.id]
-    return swap !== undefined && !(this.field.length < swap.fieldBelow) ? swap.else : attack
+    const step = swap !== undefined && !(this.field.length < swap.fieldBelow) ? swap.else : attack
+    for (const rule of this.attackSwaps) {
+      const id = rule(enemy, step.id)
+      if (id === undefined) continue
+      const other = this.profileOf(enemy).attacks.find((a) => a.id === id)
+      if (other === undefined) throw new Error(`${this.specOf(enemy).name}: a mechanic swaps ${step.id} for "${id}", not one of its attacks`)
+      return other
+    }
+    return step
+  }
+
+  /** Rules a mechanic adds that swap an enemy's next step for another of its attacks (an AI decision on a state of the mechanic). */
+  private readonly attackSwaps: ((enemy: UnitId, attack: string) => string | undefined)[] = []
+
+  /** Adds a swap rule: it returns the attack id to use instead of `attack`, or undefined to keep it (local fork 2026-12-14: Devour). */
+  addAttackSwap(rule: (enemy: UnitId, attack: string) => string | undefined): void {
+    this.attackSwaps.push(rule)
   }
 
   /** Resolves one enemy turn. Call from the timeline's turn handler when the unit is an enemy. */

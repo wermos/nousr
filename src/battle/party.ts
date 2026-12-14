@@ -495,10 +495,36 @@ export class Party {
   heal(id: UnitId, amount: number, source: UnitId): number {
     const m = this.state(id)
     if (m.downed || !(amount > 0)) return 0
-    const restored = Math.min(amount, m.maxHp - m.hp)
+    // Unrestorable HP (the game's DirtyHPRatio, `setUnrestorable`): a heal stops at Max HP x (1 - the share); HP above it stays.
+    const line = m.maxHp * (1 - this.unrestorableOf(id))
+    const restored = Math.max(0, Math.min(amount, line - m.hp))
     m.hp += restored
     this.bus.emit('healed', { unit: id, amount: restored, overheal: amount - restored, source })
     return restored
+  }
+
+  /** Unrestorable shares of Max HP by source (local fork 2026-12-14: MoC 1037's Conquered and Devour, the game's DirtyHPRatio). */
+  private readonly unrestorable = new Map<UnitId, Map<string, number>>()
+
+  /**
+   * Sets (undefined or 0: removes) the share of `id`'s Max HP that heals cannot restore, from `key` (the game's StackProperty
+   * DirtyHPRatio; the shares add up, at most 1). Current HP is not cut (decode-n3.md section 4: reading I, IN-GAME CHECK).
+   */
+  setUnrestorable(id: UnitId, key: string, share: number | undefined): void {
+    let m = this.unrestorable.get(id)
+    if (share === undefined || !(share > 0)) {
+      m?.delete(key)
+      return
+    }
+    if (m === undefined) this.unrestorable.set(id, (m = new Map()))
+    m.set(key, share)
+  }
+
+  /** The share of `id`'s Max HP that heals cannot restore now (0 to 1). */
+  unrestorableOf(id: UnitId): number {
+    let total = 0
+    for (const x of this.unrestorable.get(id)?.values() ?? []) total += x
+    return Math.min(1, total)
   }
 
   // ---------------------------------------------------------------- energy

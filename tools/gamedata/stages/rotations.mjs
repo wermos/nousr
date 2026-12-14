@@ -450,7 +450,7 @@ export const ROTATIONS = {
         note: 'Skill03Damage x target Max HP, DEF ignored; the ratio by the Conquers absorbed at Skill04 (absorb-summons max_hp_by_count). Imprisonment only on the Strife-Granted Fear holders.',
       },
     },
-    notes: 'Monster_W4_Hearse_00_AI read by hand (decode-giver.md section 3). Not modelled: Conquered (Max Restorable HP -50% x its Conquer\'s HP ratio: DirtyHPRatio; no heal cap in the engine); Monster_W4_Hearse_00_LeaveTeam re-adding it to the formation around the phase-change insert (no effect while it is unselectable).',
+    notes: 'Monster_W4_Hearse_00_AI read by hand (decode-giver.md section 3). Conquered (Max Restorable HP -50% x its Conquer\'s HP ratio, DirtyHPRatio) runs as paired-summons unrestorable. Not modelled: Monster_W4_Hearse_00_LeaveTeam re-adding it to the formation around the phase-change insert (no effect while it is unselectable).',
   },
   4014012: {
     // Savage God, Mad King, Incarnation of Strife (node 2, wave 2; summoned by The Giver)
@@ -496,6 +496,15 @@ export const ROTATIONS = {
     attack_overrides: JOY_ATTACKS,
     notes: 'Monster_XP_Elite02_03_AI walked by hand from AIFlag 7 (its InitHP modifier sets it at the split): AIFlag 7 Skill02 -> 8 holds OneMore ? Skill02 (stays) : Skill03 (Budding) -> 5 Skill04 -> 6 Skill01 -> 7. Skill02 is 4 random hits, Skill04 an AoE (as Joy Ascendant).',
   }])),
+  5023020: {
+    // God-Devourer Offspring (node 2, wave 1): Monster_W5_Eater_00_AI AIFlag 1 Skill01 -> 2; AIFlag 2 holding
+    // MMonster_W5_Eater_00_Skill02_Eater (devouring) ? Skill04 : Skill02 (a character not devoured left) -> 1. The devour interaction
+    // swaps Skill02 for Skill04 while it devours (interactions.mjs 5023020). OneMorePerTurn from the automatic walk.
+    extend: true,
+    confidence: 'decoded',
+    pattern: ['skill01', 'skill02'],
+    notes: 'Monster_W5_Eater_00_AI read by hand: Skill01, then Skill02 (Devour) or, while devouring, Skill04 (the devour interaction swaps it). Not run: under Taunt its pool is the taunting characters.',
+  },
   3003050: {
     // Present Inebriated in Revelry (node 3, wave 1)
     confidence: 'inferred',

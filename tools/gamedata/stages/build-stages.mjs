@@ -422,8 +422,9 @@ function profile(monsterId, scale, ctx) {
   // On-death passives (death-rattle.mjs, decoded for any monster); a hand-read death blast (interactions.mjs: the Speartip's marked
   // variant) takes precedence.
   // A hand-read death split (interactions.mjs: Joy Ascendant's Illwish Fission, whose Deathrattle_LV1 / LV2 branch on the Deathrattle
-  // modifier's layer, which death-rattle.mjs cannot evaluate) is its death passive.
-  const handBlast = (inter?.interactions ?? []).some((x) => x.kind === 'death-blast' || x.kind === 'death-split')
+  // modifier's layer, which death-rattle.mjs cannot evaluate) is its death passive. A hand-read Devour (the God-Devourer Offspring) is too:
+  // its Eater modifier's OnDeathrattle insert (Skill03_Phase03, the killer's reward) is the devour interaction's end at its defeat.
+  const handBlast = (inter?.interactions ?? []).some((x) => x.kind === 'death-blast' || x.kind === 'death-split' || x.kind === 'devour')
   const deathRattle = handBlast ? [] : decodeDeathRattle({ e, skills })
   // Standing DMG-taken reductions gated by attack type (damage-reduce.mjs, decoded for any monster): they cover the hand mechanic tag.
   const reductions = decodeDamageReduce({ e, skills })

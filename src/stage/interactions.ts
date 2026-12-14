@@ -661,6 +661,11 @@ export interface PairedSummons {
   hpRatioByPhase: { phase: number, ratio: number }[]
   pairDmgTaken: number
   mark?: { skill: string, dmgTaken: number, until: string }
+  /**
+   * Conquered (the game's DirtyHPRatio): each paired character's Max HP x `unrestorable` x its summon's HP fraction cannot be healed back
+   * (kept at a forced defeat; gone at a defeat by the players, at `mark.until` and at the summoner's phase change or defeat).
+   */
+  unrestorable?: number
   source?: string
 }
 
@@ -839,7 +844,27 @@ export interface AllyDots {
   source?: string
 }
 
-export type EnemyInteraction = AllyDots | SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
+/**
+ * Devour (MoC 1037's God-Devourer Offspring; src/battle/devour.ts): `skill` devours one character (aggro, not a memosprite; while it
+ * devours, `skill` becomes `instead`): its ATK -min(BaseAttack x `atkLoss.ratio`, `atkLoss.max`), `unrestorable` of its Max HP cannot
+ * be healed back; the devourer's ATK +`selfAtk`. Each ally attack on the devourer takes 1 from `count`: the character is healed
+ * `unrestorable` / `count` of its Max HP and both effects shrink by 1 / `count`. At 0, at the devourer's Weakness Break or its defeat:
+ * the closer (the attacker, breaker or killer) gains flat ATK `reward.ratio` x the stolen ATK for `reward.turns` turns; the character's
+ * defeat ends it with no reward.
+ */
+export interface Devour {
+  kind: 'devour'
+  skill: string
+  instead: string
+  atkLoss: { ratio: number, max: number }
+  unrestorable: number
+  count: number
+  selfAtk: number
+  reward: { ratio: number, turns: number }
+  source?: string
+}
+
+export type EnemyInteraction = Devour | AllyDots | SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | KillCountVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
   SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff | RevengeAction |
   Untargetable | TurnLink | PairedSummons | AbsorbSummons | DeathSplit | FamilyAssist | AllyMark | BreakRotation | StackShield | OwnerAttackInsert | AllyCorrosion | SwarmState
@@ -1513,13 +1538,15 @@ export function parseInteractions(
         }
         const e: PairedSummons = {
           kind: 'paired-summons', skill: skill ?? '', summon: summon ?? '', delay: need('delay'), hpRatioByPhase, pairDmgTaken: need('pair_dmg_taken'),
-          ...(mark !== undefined && { mark }), ...src,
+          ...(mark !== undefined && { mark }), ...(num(raw.unrestorable) !== undefined && { unrestorable: num(raw.unrestorable)! }), ...src,
         }
+        if (e.unrestorable !== undefined && !(e.unrestorable >= 0 && e.unrestorable <= 1)) problems.push(`${where}.unrestorable must be a share (0 to 1)`)
         out.push(e)
         readings.push(`${key}: each ${e.skill} brings one ${e.summon} per character standing (the earlier ones leave first), paired left to right` +
           `${hpRatioByPhase.length > 0 ? ` (Max HP ${hpRatioByPhase.map((h) => `x${round(h.ratio)} in phase ${h.phase}`).join(', ')})` : ''}; ` +
           `each takes +${round(e.pairDmgTaken * 100)}% DMG from its paired character and their memosprite` +
           `${mark !== undefined ? `; ${mark.skill} marks each paired character (DMG taken +${round(mark.dmgTaken * 100)}%) until its summon is defeated or ${mark.until} is used; ${mark.until}'s Imprisonment lands only on marked characters` : ''}`)
+        if (e.unrestorable !== undefined) readings.push(`${key}: Conquered: each paired character's Max HP x ${round(e.unrestorable * 100)}% x its summon's HP fraction cannot be healed back (current HP is not cut)`)
         break
       }
       case 'absorb-summons': {
@@ -1708,6 +1735,29 @@ export function parseInteractions(
           `${extra.map((x) => `${x.attack} +${x.multiplier}${x.adjacent > 0 ? ` (adjacent +${x.adjacent})` : ''}`).join(', ')} x ATK per summon standing; ${e.summonSpd.attack}: summons +${e.summonSpd.flat} SPD for ${e.summonSpd.turns} turns; ` +
           `every summon defeated: DMG taken +${round(e.end.dmgTaken * 100)}% until its break ends, a Weakness Break, delayed ${round(e.end.delay * 100)}%, its opening again; ` +
           `up to ${round(e.carapace.perAttack * 100)}% Max HP recoverable per ally attack (at most ${round(e.carapace.cap * 100)}%), ${e.carapace.healOn} heals it (at most ${round(e.carapace.healCap * 100)}%)`)
+        break
+      }
+      case 'devour': {
+        const r = (x: unknown): Record<string, unknown> => (isRecord(x) ? x : {})
+        const n = (o: Record<string, unknown>, f: string, what: string): number => {
+          const v = num(o[f])
+          if (v === undefined || v < 0) problems.push(`${where}.${what}${f} must be a number, 0 or more`)
+          return v ?? 0
+        }
+        if (typeof raw.skill !== 'string' || typeof raw.instead !== 'string') problems.push(`${where} needs skill and instead (attack ids)`)
+        const loss = r(raw.atk_loss), reward = r(raw.reward)
+        const e: Devour = {
+          kind: 'devour', skill: String(raw.skill ?? ''), instead: String(raw.instead ?? ''),
+          atkLoss: { ratio: n(loss, 'ratio', 'atk_loss.'), max: n(loss, 'max', 'atk_loss.') },
+          unrestorable: need('unrestorable'), count: need('count'), selfAtk: need('self_atk'),
+          reward: { ratio: n(reward, 'ratio', 'reward.'), turns: n(reward, 'turns', 'reward.') }, ...src,
+        }
+        if (!Number.isInteger(e.count) || e.count < 1) problems.push(`${where}.count must be a whole number, 1 or more`)
+        if (e.unrestorable > 1) problems.push(`${where}.unrestorable must be a share (at most 1)`)
+        out.push(e)
+        readings.push(`${key}: ${e.skill} devours one character (aggro; while devouring, ${e.skill} becomes ${e.instead}): ATK -min(base ATK x ${round(e.atkLoss.ratio)}, ${e.atkLoss.max}), ` +
+          `${round(e.unrestorable * 100)}% of its Max HP unrestorable, its own ATK +${round(e.selfAtk * 100)}%; each ally attack on it: 1 of ${e.count} off, the character healed ` +
+          `${round((e.unrestorable / Math.max(1, e.count)) * 100)}% of its Max HP and both effects 1/${e.count} smaller; at 0, its Weakness Break or defeat: the closer +${round(e.reward.ratio * 100)}% of the stolen ATK as flat ATK for ${e.reward.turns} turns`)
         break
       }
       case 'ally-dots': {
