@@ -230,7 +230,7 @@ export class SwarmStateRules {
     this.battle.warn({
       severity: 'warning',
       code: 'player-pick-fallback',
-      message: `Player pick "${def.pick}": "${asked}" was not standing when ${this.battle.enemies.specOf(enemy).name} started its swarm state, so ` +
+      message: `Player pick "${def.pick}": "${asked}" could not be picked (downed, or not targetable: e.g. off the field in Phainon's Transcendence) when ${this.battle.enemies.specOf(enemy).name} started its swarm state, so ` +
         `${fallback !== undefined ? `the first standing character "${fallback}"` : 'no one (no character standing)'} took it (the default rule). ` +
         `First at AV ${this.firstFallback.toFixed(1)}; ${this.fallbacks} time${this.fallbacks === 1 ? '' : 's'} in this battle.`,
     })

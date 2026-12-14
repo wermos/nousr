@@ -285,7 +285,7 @@ describe.skipIf(!HAVE)('MoC 1037 Node 1: the Nemesis pick (teams[].picks.nemesis
     let w = warningsOf(b)
     expect(w).toHaveLength(1)
     expect(w[0]).toMatchObject({ severity: 'warning', code: 'player-pick-fallback' })
-    expect(w[0]!.message).toContain('"b" was not standing')
+    expect(w[0]!.message).toContain('"b" could not be picked (downed, or not targetable')
     expect(w[0]!.message).toContain('"a" took it')
     expect(w[0]!.message).toContain('1 time in this battle')
     killStings(b)
@@ -293,6 +293,21 @@ describe.skipIf(!HAVE)('MoC 1037 Node 1: the Nemesis pick (teams[].picks.nemesis
     w = warningsOf(b)
     expect(w).toHaveLength(1)
     expect(w[0]!.message).toContain('2 times in this battle')
+  })
+
+  it('the picked character off the field (not targetable, as Phainon\'s teammates in his Transcendence): the first standing character takes it', () => {
+    const b = battle({ nemesis: 'c' })
+    const h = b.enemies.ids[0]!
+    b.party.setTargetable('b', false)
+    b.party.setTargetable('c', false)
+    b.enemies.useAttack(h, 'skill04')
+    expect(mechanics(b).swarms.nemesisOf(h)).toBe('a')
+    expect(warningsOf(b).map((w) => w.code)).toEqual(['player-pick-fallback'])
+    // Back on the field at the next start: picked.
+    b.party.setTargetable('c', true)
+    killStings(b)
+    b.enemies.useAttack(h, 'skill04')
+    expect(mechanics(b).swarms.nemesisOf(h)).toBe('c')
   })
 
   it('the first slot downed and no pick given: today\'s rule, the first STANDING character ("b"), with no warning', () => {
