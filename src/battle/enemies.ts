@@ -708,7 +708,7 @@ export class Enemies {
    * Puts one enemy on the field with a full gauge: at the end of the line, or with `place` just before or after its summoner (a
    * linked summon, `LinkedSummons`).
    */
-  private spawn(spec: EnemySpec, summoner?: UnitId, place?: 'before' | 'after', sharesHp = false, gauge = spec.initialDelay ?? 1): UnitId {
+  private spawn(spec: EnemySpec, summoner?: UnitId, place?: 'before' | 'after', sharesHp = false, gauge = spec.initialDelay ?? 1, hpRatio = 1): UnitId {
     const id = `enemy${++this.spawned}`
     let corrosion = spec.corrosion
     if (corrosion !== undefined && summoner !== undefined && spec.voracityPattern !== undefined && spec.voracityPattern.length > 0) {
@@ -717,7 +717,7 @@ export class Enemies {
       if (spec.voracityPattern[n % spec.voracityPattern.length] !== 1) corrosion = undefined
     }
     const firstPhase = spec.phases?.[0]
-    const maxHp = spec.profile.hp === undefined ? undefined : spec.profile.hp * (firstPhase?.hpRatio ?? 1)
+    const maxHp = spec.profile.hp === undefined ? undefined : spec.profile.hp * (firstPhase?.hpRatio ?? 1) * hpRatio
     // Its place in the line: a summon placed before / after its summoner goes between the summoner and its neighbour.
     let order = this.spawned
     let at = this.field.length
@@ -742,7 +742,8 @@ export class Enemies {
     this.turnsTaken.set(id, 0)
     if (maxHp !== undefined) this.currentHp.set(id, maxHp)
     this.refillToughness(id)
-    this.field.splice(at, 0, id)
+    // An untargetable enemy (`Untargetable`) is alive but not in the line.
+    if (!untargetable(spec)) this.field.splice(at, 0, id)
     this.armBarrier(id, 1)
     return id
   }
@@ -765,6 +766,11 @@ export class Enemies {
   /** A new action begins: a primary target (or override) in limbo is dropped, so the action aims at an enemy still standing. */
   dropLimboTargets(): void {
     if (this.primaryId !== undefined && this.inLimbo(this.primaryId)) this.primaryId = undefined
+  }
+
+  /** The untargetable enemies of the current wave still standing (`Untargetable`: alive, not in `ids`), in spawn order. */
+  untargetableStanding(): UnitId[] {
+    return [...this.states.entries()].filter(([, s]) => s.alive && s.limbo !== true && s.wave === this.waveIndex + 1 && untargetable(s.spec)).map(([id]) => id)
   }
 
   /** Fatal damage taken in the action in progress, not resolved yet (`settle`): off the field, but its own hits still land (wasted). */
@@ -1254,6 +1260,7 @@ export class Enemies {
   private backFromLimbo(id: UnitId, state: EnemyState): void {
     if (state.limbo !== true) return
     state.limbo = false
+    if (untargetable(state.spec)) return
     const after = this.field.findIndex((other) => this.state(other).order > state.order)
     if (after < 0) this.field.push(id)
     else this.field.splice(after, 0, id)
@@ -1502,6 +1509,8 @@ export class Enemies {
       return
     }
     if (this.field.length > 0) return
+    // An untargetable enemy of the wave still standing (`Untargetable`) keeps the wave going.
+    if ([...this.states.values()].some((s) => s.alive && s.wave === this.waveIndex + 1 && untargetable(s.spec))) return
     const done = { wave: this.waveIndex + 1, at: this.timeline.now, cycle: this.timeline.cycle }
     this.waveClears.push(done)
     this.timeline.bus.emit('waveCleared', done)
@@ -1547,7 +1556,10 @@ export class Enemies {
       for (const [other, s] of this.states) if (s.summoner === id && s.alive) this.defeat(other, true)
     }
     const suspended = this.timeline.isSuspended(id)
-    if (!phase.acts) {
+    // A turn-linked enemy (`TurnLink`) takes its turns only after its leader's: the phase does not put it on the action order.
+    if (turnLinked(state.spec)) {
+      // nothing: its turns come from its leader (src/battle/enemyMechanics.ts)
+    } else if (!phase.acts) {
       if (!suspended) this.timeline.suspend(id)
     } else if (suspended) {
       this.timeline.resume(id, { gauge: (enter?.actionDelay ?? 1) * ACTION_GAUGE })
@@ -1639,11 +1651,48 @@ export class Enemies {
    * A summon not made by an attack (`PhaseSummons`): one `spec` for `owner`, at the end of the line, while the field has room; its first
    * turn comes after `gauge` x a full action gauge (the game's SummonMonster DelayRatio). Returns the new enemy, or undefined.
    */
-  summonOne(owner: UnitId, spec: EnemySpec, gauge: number): UnitId | undefined {
+  summonOne(owner: UnitId, spec: EnemySpec, gauge: number, hpRatio = 1): UnitId | undefined {
     if (!this.has(owner) || this.field.length >= MAX_FIELD) return undefined
     if (!(gauge >= 0)) throw new Error(`A summon's first-turn gauge must be 0 or more, got ${gauge}`)
-    return this.spawn(spec, owner, undefined, false, gauge)
+    if (!(hpRatio > 0)) throw new Error(`A summon's Max HP ratio must be above 0, got ${hpRatio}`)
+    return this.spawn(spec, owner, undefined, false, gauge, hpRatio)
   }
+
+  /**
+   * A linked summon enters its own next phase with its owner (`LinkedSummons.followsPhase`): as its own phase change (Max HP, a full
+   * bar, its order from the start, its phase's `enter`). Nothing when it is not on the field or has no later phase.
+   */
+  followPhase(id: UnitId): void {
+    const state = this.states.get(id)
+    const phases = state?.spec.phases
+    if (state === undefined || !this.has(id) || phases === undefined || state.phase >= phases.length) return
+    this.enterPhase(id, state, phases)
+  }
+
+  /** Crowd control on an enemy ends now (a dispel of its STAT_CTRL): a pending Freeze or skipped turn, a recovery hold. */
+  dispelControl(enemy: UnitId): void {
+    this.requireEnemy(enemy)
+    this.frozen.delete(enemy)
+    this.skipping.delete(enemy)
+    this.held.delete(enemy)
+  }
+
+  /**
+   * What an attack deals as an enemy mechanic changes it (`AbsorbSummons`): read right after the attack's `enemyAction` (so an absorb
+   * at its start counts). Returns the attack to use for its hits (multiplier / maxHpRatio changed), or the same one.
+   */
+  setAttackScaler(scaler: (enemy: UnitId, attack: EnemyAttack) => EnemyAttack): void {
+    this.attackScaler = scaler
+  }
+
+  private attackScaler: ((enemy: UnitId, attack: EnemyAttack) => EnemyAttack) | undefined
+
+  /** Which allies an attack's Imprisonment may land on (`PairedSummons.mark`); default: every ally it hits. */
+  setImprisonFilter(filter: (enemy: UnitId, attackId: string, ally: UnitId) => boolean): void {
+    this.imprisonFilter = filter
+  }
+
+  private imprisonFilter: ((enemy: UnitId, attackId: string, ally: UnitId) => boolean) | undefined
 
   /** From a full gauge, its next turn after `gauge` x a full action gauge (an appearance's InitialDelayRatio, a skill's DelayRatio). */
   private setGauge(id: UnitId, gauge: number): void {
@@ -1963,7 +2012,7 @@ export class Enemies {
     if (attack.punchline !== undefined && attack.punchline > 0) this.punchlineSink?.(attack.punchline, enemy)
     if (attack.target === 'none') {
       // A summon turn brings its summons, unless the stage's `skill-summons` says what this skill summons (src/battle/enemyMechanics.ts).
-      const bySkill = this.specOf(enemy).interactions?.some((x) => x.kind === 'skill-summons' && x.skill === attack.id) === true
+      const bySkill = this.specOf(enemy).interactions?.some((x) => (x.kind === 'skill-summons' || x.kind === 'paired-summons') && x.skill === attack.id) === true
       if (attack.kind === 'summon' && !bySkill) {
         for (const { spec, count } of this.specOf(enemy).summons ?? []) {
           for (let i = 0; i < count && this.field.length < MAX_FIELD; i++) this.spawn(spec, enemy)
@@ -1974,6 +2023,15 @@ export class Enemies {
     // `charactersOnly` (job pf-cc): AllLightTeam.RemoveServant, no memosprites.
     const allies = attack.charactersOnly === true ? this.party.standing().filter((u) => this.party.get(u).kind === 'character') : this.party.standing()
     if (allies.length === 0) return
+    // An enemy mechanic's change to what it deals (`setAttackScaler`), then "distributed evenly among the targets" (`splitEvenly`):
+    // the total multiplier (and Vulnerability) over the N units it hits, read now (the data's count of the alive targets).
+    if (this.attackScaler !== undefined) attack = this.attackScaler(enemy, attack)
+    if (attack.splitEvenly === true) {
+      const n = allies.length
+      attack = { ...attack, multiplier: attack.multiplier / n, ...(attack.allyDebuff !== undefined && { allyDebuff: { ...attack.allyDebuff, value: attack.allyDebuff.value / n } }) }
+    }
+    // (Neither changes the target; this keeps the type narrowed after the reassignment.)
+    if (attack.target === 'none') return
     this.timeline.bus.emit('enemyAttack', { enemy, attack: attack.id })
 
     const shares = this.shares(enemy)
@@ -2015,7 +2073,7 @@ export class Enemies {
           break
         }
       }
-      const mitigation = this.defMultiplier(ally, enemy) * this.party.damageTakenMultiplier(ally) * (this.outgoing?.(enemy) ?? 1)
+      const mitigation = (attack.ignoresDef === true ? 1 : this.defMultiplier(ally, enemy)) * this.party.damageTakenMultiplier(ally) * (this.outgoing?.(enemy) ?? 1)
       // An AoE with a main target (`mainMultiplier`): this ally is the main one with its aggro share.
       const main = attack.target === 'aoe' && attack.mainMultiplier !== undefined ? (drawn !== undefined ? (drawn[i]!.isMain ? 1 : 0) : share) * (attack.mainMultiplier - attack.multiplier) : 0
       const maxHp = this.party.get(ally).maxHp
@@ -2049,7 +2107,8 @@ export class Enemies {
       this.timeline.bus.emit('allyHit', { unit: ally, enemy, attack: attack.id, hits, damage, targeted })
       if (attack.dot !== undefined && this.party.has(ally) && !this.party.get(ally).downed) this.addDot(ally, enemy, attack.dot, chance)
       if (attack.allyDelay !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.timeline.delay(ally, attack.allyDelay * chance)
-      if (attack.allyImprison !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.imprisonSink?.(ally, enemy, attack.allyImprison, hits)
+      if (attack.allyImprison !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally) &&
+        this.imprisonFilter?.(enemy, attack.id, ally) !== false) this.imprisonSink?.(ally, enemy, attack.allyImprison, hits)
       if (this.allyCcSink !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.allyCcSink.hit(ally, enemy, attack, hits)
       if (attack.allyDebuff !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.debuffAlly(ally, enemy, attack.allyDebuff, chance)
     }
@@ -2066,7 +2125,7 @@ export class Enemies {
     const byMaxHp = (attack.maxHpRatio ?? 0) + (attack.maxHpRatioInState !== undefined && this.inState(enemy) ? attack.maxHpRatioInState : 0)
     const targets = allies.map((ally): PlannedTarget => {
       const m = this.party.get(ally)
-      const mitigation = this.defMultiplier(ally, enemy) * this.party.damageTakenMultiplier(ally) * (this.outgoing?.(enemy) ?? 1)
+      const mitigation = (attack.ignoresDef === true ? 1 : this.defMultiplier(ally, enemy)) * this.party.damageTakenMultiplier(ally) * (this.outgoing?.(enemy) ?? 1)
       const redirects = this.party.activeRedirects(ally)
       return {
         ...(redirects.length > 0 && { redirects }),
@@ -2107,7 +2166,7 @@ export class Enemies {
    * modifier lasts (`turns` of its own turns, counted at their ends: IN-GAME CHECK ED1).
    */
   private debuffAlly(ally: UnitId, enemy: UnitId, d: NonNullable<EnemyAttack['allyDebuff']>, hitChance: number): void {
-    const p = hitChance * Math.min(1, d.chance * (1 + d.effectHitRate) * Math.max(0, 1 - this.allyEffectRes(ally)))
+    const p = d.certain === true ? hitChance : hitChance * Math.min(1, d.chance * (1 + d.effectHitRate) * Math.max(0, 1 - this.allyEffectRes(ally)))
     if (!(p > 0)) return
     const id = `${ALLY_DEBUFF}${d.modifier}:${enemy}`
     const before = this.timeline.modifiers.has(ally, id) ? (this.debuffChance.get(`${ally}|${id}`) ?? 0) : 0
@@ -2166,4 +2225,14 @@ export class Enemies {
     if (taken === undefined) throw new Error(`${id} is not an enemy`)
     return taken
   }
+}
+
+/** An enemy off the line for the whole fight (`Untargetable`). */
+function untargetable(spec: EnemySpec): boolean {
+  return spec.interactions?.some((x) => x.kind === 'untargetable') === true
+}
+
+/** An enemy whose turns follow its linked summon's (`TurnLink`). */
+function turnLinked(spec: EnemySpec): boolean {
+  return spec.interactions?.some((x) => x.kind === 'turn-link') === true
 }

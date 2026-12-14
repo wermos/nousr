@@ -98,11 +98,6 @@
             0.15
           ],
           "text": "Deals massive Quantum DMG to all targets, with the DMG distributed evenly among all target units. If \"Guide of Withering and Decay\" is in the \"Fragrance of Death\" state, additionally deals Quantum \"Atrophy DMG\" to each target.",
-          "nousr_fallback": {
-            "target": "aoe",
-            "multiplier": 3,
-            "note": "total multiplier split evenly over all allies; /4 assumes 4 allies alive"
-          },
           "max_hp_ratio_in_state": 0.15,
           "dot": {
             "key": "thirstblood",

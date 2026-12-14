@@ -139,6 +139,7 @@ const ARGENTI_IFEX = 'Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability
 const TOTEM_IF = 'Config/ConfigAbility/Monster/Monster_W2_ArgentiTotem_00_Ability_IF.json'
 const LYCANKING = 'Config/ConfigAbility/Monster/Monster_W2_LycanKing_00_Ability.json'
 const LYCAN = 'Config/ConfigAbility/Monster/Monster_W2_Lycan_00_Ability.json'
+const HEARSE = 'Config/ConfigAbility/Monster/Monster_W4_Hearse_00_Ability.json'
 
 /** Per MonsterTemplateID: the interactions, each with its source and reading. */
 export const INTERACTIONS = {
@@ -431,6 +432,99 @@ export const INTERACTIONS = {
       why: 'Talent "Scrubber\'s Mutiny": "Each time allies gain 1 Punchline, the ally Alloy Pommy accumulates 1 Charge. Upon reaching 20 Charge, it can use an Enhanced Basic ATK to remove 1 stack of Lasting Antibac from Alloy Mechatron: King Pom-Pom. A maximum of 1 ally Alloy Pommy can exist, and it cannot be targeted by either side."',
     },
   ],
+  // The Giver, Master of Legions, Lance of Fury (MoC 1037 node 2, wave 2), framework job reset-moc-1037 "Build Node 2 first" (decode:
+  // .work/runs-out/reset-moc-1037/decode-giver.md). Its summons: #0 the Savage God (4014012), #1 Conquer or Be Conquered (4012060).
+  4014020: [
+    {
+      kind: 'untargetable',
+      covers: [],
+      source: `${HEARSE}: Monster_W4_Hearse_00_Passive01 AddModifier MMonster_Fuyan_00_Unselectable (AttachEntityUnselectable, ImmuneDebuff; nothing removes it), Monster_W4_Hearse_00_LeaveTeam RemoveEntityFromTeamFormation (no slot); no StanceBase (no Toughness)`,
+      why: 'The Giver stands behind the Savage God for the whole fight: it cannot be targeted, takes no slot in the line and is not one of the enemies standing; its HP falls only through the Savage God (their shared HP) and Conquer or Be Conquered.',
+    },
+    {
+      kind: 'linked-summons',
+      summons: { summonPlaces: [HEARSE, 'Monster_W4_Hearse_00_Passive01'] },
+      shared_hp: { hasTask: [HEARSE, 'Monster_W4_Hearse_00_Passive01', 'DefineHPSharedGroup'] },
+      follows_phase: { hasTask: [HEARSE, 'Monster_W4_Hearse_00_PassiveSkill_Insert', 'SetupActionDelayLink'] },
+      covers: ['summon:savage-god-mad-king-incarnation-of-strife-4014012'],
+      source: `${HEARSE}: Monster_W4_Hearse_00_Passive01 OnAdd SummonMonster {SummonID0} AfterCaster (template != 4014022), OnListenCharacterCreate DefineHPSharedGroup MainTarget=Caster SubTargets=the Savage God; Monster_W4_Nikadory_00_Passive01 LockHPNikadory (it cannot die alone in phase 1); Monster_W4_Hearse_00_PhaseController OnLimboWaitHeal -> Monster_W4_Hearse_00_PassiveSkill_Insert: for the Savage God ExitBreak, ResetStance, SetHP ratio 1, SetMonsterPhase Inc, AIFlag 1, SetActionDelay 0, Monster_W4_Nikadory_00_AddShield (War Armor full), LockHPNikadory removed`,
+      why: 'Game text: the Savage God is summoned with The Giver and they share one HP; when The Giver changes phase the Savage God changes phase with it (HP, Toughness and War Armor full, it acts at once).',
+    },
+    {
+      kind: 'turn-link',
+      leader: { summon: 0 },
+      // MDF_TurnCount toggles 0 -> 1 -> 0 at each Savage God turn (OnListenTurnPhase2Begin): every 2nd turn in phase 1; nothing switches
+      // the action state off before its first turn (read: after the first Savage God turn, I/U). Phase 2: Monster_W4_Hearse_00_Action
+      // re-enables it after each Skill03 turn, so it acts after every Savage God turn.
+      phases: [{ phase: 1, every: 2, first: 1 }, { phase: 2, every: 1, first: 1 }],
+      covers: [],
+      source: `${HEARSE}: Monster_W4_Hearse_00_SetSpeed (BaseSpeed += 0 x SG Speed - BaseSpeed: 0); Monster_W4_Hearse_00_Passive01 SetupActionDelayLink LinkOwner=the Savage God Follower=Caster OrderInLink 1; its named action state W4_Hearse_00 switched off OnPhase2 and on in OnListenTurnPhase2Begin of every 2nd Savage God turn (MDF_TurnCount), and by Monster_W4_Hearse_00_Action after a phase-2 turn with AIFlag 1`,
+      why: 'The Giver has no SPD of its own: it acts right after the Savage God, after every 2nd Savage God turn in phase 1 (the first after its first turn: inferred, IN-GAME CHECK G37-2) and after every Savage God turn in phase 2.',
+    },
+    {
+      kind: 'paired-summons',
+      skill: 'skill01',
+      // (`summon_key`, not `summon`: a top-level `summon` field reads as the summon resolver.)
+      summon_key: { summon: 1 },
+      delay: 0,
+      // Skill01_Phase02 adds Monster_W4_HearsePart_00_Phase2HP (HPAddedRatio = Skill01[4] - 1 of the Conquer) in its phase 2.
+      hp_ratio_by_phase: [{ phase: 2, ratio: { summonParam: [1, 'Skill01', 4] } }],
+      pair_dmg_taken: { summonParam: [1, 'Skill01', 0] },
+      mark: { skill: 'skill02', dmg_taken: P('Skill02', 0), until: 'skill03' },
+      covers: ['summon:conquer-or-be-conquered-4012060'],
+      source: `${HEARSE}: Monster_W4_Hearse_00_Skill01_Phase02: earlier Conquers MDF_KillByHearse 1 + ForceKill; ByCompareCharacterNumber AllLightTeam.RemoveServant 4/3/2/1 -> that many SummonMonster {SummonID1} DelayRatio 0; Monster_W4_HearsePart_00_Passive OnCreate pairs each with the leftmost character without Monster_W4_Hearse_00_AlreadyAdd (LeftToRightLightTeamTarget.RemoveServant), whose Monster_W4_HearsePart_00_Soul gives Defender_AllDamageTypeTakenRatio + Skill01[0] for that character and its servant; Skill02_Phase02 Monster_W4_Hearse_00_Sign (AllDamageTypeTakenRatio Skill02[0]) on AllLightTeam.RemoveServant, removed by its Conquer's kill (KillByHearse 0) and by Skill03; Skill03's MCommon_Confine on alias Monster_W4_Hearse_00_Skill03_Target (Sign holders)`,
+      why: 'Game text: "Conquer or Be Conquered" is summoned for each character and takes more DMG from its paired character and their memosprite; Strife-Granted Fear increases a character\'s DMG taken until their Conquer is defeated; Fury Falls, and All Bows to Strife Imprisons the characters still in Fear.',
+    },
+    {
+      kind: 'summon-defeated',
+      summons: [{ summon: 1 }],
+      // Phase 1 reads Skill01[2], phase 2 Skill01[3] of the Conquer: both 0.135 on this stage (one value used).
+      hp_loss: { summonParam: [1, 'Skill01', 2] },
+      covers: [],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_HearsePart_00_Ability.json: Monster_W4_HearsePart_00_Passive OnBeforeDying, MDF_KillByHearse 0 (a kill by the players): LoseHPByRatio RatioType MaxHP on Monster_W4_Hearse_00_Self, Ratio Skill01[2] (phase 1) / Skill01[3] (phase 2) of the Conquer',
+      why: 'Game text: when the players defeat Conquer or Be Conquered, The Giver loses HP. Read: the HP loss can take the shared pool to 0 and start its phase change (IN-GAME CHECK G37-4).',
+    },
+    {
+      kind: 'absorb-summons',
+      skill: 'skill04',
+      summons: [{ summon: 1 }],
+      attack: 'skill03',
+      max_hp_by_count: { absorbTable: { base: P('Skill03', 0), per: P('Skill03', 3), full: P('Skill03', 4), size: 4 } },
+      recover_linked: true,
+      covers: [],
+      source: `${HEARSE}: Monster_W4_Hearse_00_Skill04_Phase02: every Conquer (CasterSummonedMinions) KillByHearse 1, Skill04Count += 1, SetDieImmediately; the Savage God: dispel STAT_CTRL, if broken ExitBreakState + ResetStance, Monster_W4_Nikadory_00_EnduranceLockWeakness (Weakness Protected on all Types) until Skill03; Skill03_Phase02: Skill03Damage = Skill03[0] - Skill03[3] x (4 - Skill03Count) (+ Skill03[4] when Skill03Count = 4, not Mainline), DamageValue = target MaxHP x Skill03Damage on AllLightTeam.RemoveServant, Skill03_Prepare Defender DEF delta -DEF`,
+      why: 'Game text: The Fallen Feeds My Might absorbs every Conquer or Be Conquered; Fury Falls, and All Bows to Strife deals more DMG the more were absorbed; the Savage God recovers from Weakness Break and cannot have its Toughness reduced until then.',
+    },
+    {
+      kind: 'clear-summons',
+      on_skills: [],
+      on_break: false,
+      on_phase_change: true,
+      summons: [{ summon: 1 }],
+      covers: [],
+      source: `${HEARSE}: Monster_W4_Hearse_00_PhaseController OnLimboWaitHeal: every Conquer MDF_KillByHearse 1 + ForceKill (no HP loss), before the phase-change insert`,
+      why: 'The Giver\'s phase change sends the Conquers away without the HP loss.',
+    },
+    { kind: 'note', modelled: false, text: 'not run: Conquered (each paired character\'s Max Restorable HP -50% x its Conquer\'s HP ratio, DirtyHPRatio: the engine has no heal cap; IN-GAME CHECK E37-3)', source: 'Config/ConfigAbility/Monster/Monster_W4_HearsePart_00_Ability.json: Monster_W4_HearsePart_00_BlackBlood StackProperty DirtyHPRatio = MDF_DirtyHPRatio' },
+  ],
+  // Furiae Praetor (MoC 1037 node 2, wave 1): Drowned in the Crimson Sea absorbs its Furiae Warriors (its summon #0).
+  4013010: [
+    {
+      kind: 'absorb-summons',
+      skill: 'skill04',
+      summons: [{ summon: 0 }],
+      max: 2,
+      per_absorbed: P('Skill04', 2),
+      covers: [],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: Monster_W4_Claymore_00_Skill04_Phase02 MaxSummonCount 2 (4 only for template 4013013), RetargetList CasterSummonedMinions ByRandom MaxNumber 2 -> SummonCount, ForceKill; DamagePercentage (Skill04[0] + Skill04[2] x SummonCount) / TargetCount',
+      why: 'Game text: Drowned in the Crimson Sea absorbs "Furiae Warrior"; the more absorbed, the higher the DMG dealt.',
+    },
+    { kind: 'note', modelled: false, text: 'not run: a Weakness Break while it charges (Skill03) cancels Drowned in the Crimson Sea (Skill04); the sim always lands it', source: 'Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: MModifier_Monster_W4_Claymore_00_Skill03_Aim OnBeingBreak: AIFlag 1' },
+  ],
+  // Savage God, Mad King, Incarnation of Strife (MoC 1037 node 2, The Giver's summon): Calamity Eternal's after-effects.
+  4014012: [
+    { kind: 'note', modelled: false, text: 'not run: Titanic Corpus (Skill05: 12 layers, DMG taken -30%, War Armor off meanwhile; a Glory holder\'s attack removes its Glory stacks from it; at 0: its action delayed 10%, every character +15% max Energy, 10% Max HP Imaginary DMG on itself), Glory (+30% DMG, +10% Energy Regeneration Rate a stack, max 2), Charge (Skill06 +20% DMG and a 60% Imprisonment, cancelled with Titanic Corpus); Skill05 deals only its Skill05[0] x ATK', source: 'Config/ConfigAbility/Monster/Monster_W4_Nikadory_00_Ability.json: Monster_W4_Nikadory_00_Skill05_Phase02 (Titanic Corpus, Glory), Skill06 Charge' },
+  ],
   // The enemy Alloy Pommy (King Pom-Pom's summon, MoC 1037 node 3): Circuit Malfunction. Its passive reaches the death rattle through a
   // TriggerAbility (PassiveSkill01_Phase01 -> _Phase02), which death-rattle.mjs does not follow: read by hand.
   5012120: [
@@ -554,7 +648,7 @@ export const INTERACTIONS = {
  */
 export function resolveInteractions({
   templateId, skills, summons, summonIds, customValues, weaknessesOf, ratios, traits, summonerSkills, configCustomValues, aiWalk, damageTypes,
-  table = INTERACTIONS[templateId], configDynamic, skillOfAbility, tags,
+  table = INTERACTIONS[templateId], configDynamic, skillOfAbility, tags, summonSkills,
 }) {
   /** Whether the monster holds a MonsterConfig CustomValueTag (ByCheckCustomValueBool keys are the tags' game hashes). */
   const tagHashes = new Set((tags ?? []).map(gameHash))
@@ -778,6 +872,20 @@ export function resolveInteractions({
       if (typeof val !== 'number') problems.push(`${what}: ${key}[${i}] not found`)
       return val
     }
+    if (x?.summonParam) {
+      // A skill parameter of its summon number n (its SummonIDList order): the Conquer's Skill01 values the Giver's abilities read.
+      const [n, key, i] = x.summonParam
+      const val = summonSkills?.(n)?.find((k) => !k.missing && k.key === key)?.params?.[i]
+      if (typeof val !== 'number') problems.push(`${what}: summon #${n}'s ${key}[${i}] not found`)
+      return val
+    }
+    if (x?.absorbTable) {
+      // The Giver's Skill03Damage by the absorbed count n = 0..size: base - per x (size - n), + full only at n = size (Skill03_Phase02).
+      const { base, per, full, size } = x.absorbTable
+      const [b, p, f] = [value(base, `${what}.base`), value(per, `${what}.per`), value(full, `${what}.full`)]
+      if (![b, p, f].every((y) => typeof y === 'number') || !Number.isInteger(size) || size < 1) { problems.push(`${what}: absorbTable needs numbers and a whole size`); return undefined }
+      return Array.from({ length: size + 1 }, (_, n) => Math.round((b - p * (size - n) + (n === size ? f : 0)) * 1e6) / 1e6)
+    }
     if (x?.battleEventSpeed !== undefined) {
       const s = battleEventSpd(battleEvent(x.battleEventSpeed), ratios)
       if (s === undefined) problems.push(`${what}: BattleEventConfig ${x.battleEventSpeed} BaseSpeed / Speed not found`)
@@ -797,7 +905,8 @@ export function resolveInteractions({
       for (const t of tasks(abilityPart(file, ability))) {
         if (!t.$type.endsWith('.SummonMonster')) continue
         for (const m of t.SummonMonsterDataList ?? []) {
-          const name = named.get(m.MonsterID?.PostfixExpr?.DynamicHashes?.[0])
+          // The id from a CustomValues name: a dynamic hash in MonsterID, or MonsterIDFromCustomValue.Hash (the Giver's Passive01).
+          const name = named.get(m.MonsterID?.PostfixExpr?.DynamicHashes?.[0] ?? m.MonsterIDFromCustomValue?.Hash)
           const monsterId = name === undefined ? m.MonsterID?.Value : customValues[name]
           const i = (summonIds ?? []).indexOf(monsterId)
           const place = m.LocationType === 'BeforeCaster' ? 'before' : m.LocationType === 'AfterCaster' ? 'after' : undefined

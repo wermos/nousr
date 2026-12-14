@@ -145,6 +145,28 @@
  *   applied in not counted); another kill whose buff is the same game modifier (`modifier`) replaces it (Stacking Replace). A
  *   memosprite's kill gives it to its owner.
  *   IN-GAME CHECK LF1-LF3, docs/in-game-checks.md "PF 2028 Node 2 passives".
+ *
+ * Hidden holders and paired summons (local fork, 2026-12-14; MoC 1037 Node 2, The Giver / the Savage God / Conquer or Be Conquered,
+ * decoded from Monster_W4_Hearse_00 / Monster_W4_Nikadory_00 / Monster_W4_HearsePart_00; docs/in-game-checks.md "MoC 1037"):
+ * - `untargetable` (the game's AttachEntityUnselectable + RemoveEntityFromTeamFormation for the whole fight): it is not in the line
+ *   (no target, no AoE / Blast hit, no slot, not counted among the enemies standing), but it is alive: its wave is not cleared while
+ *   it stands, and hits on its HP shared group (`linked-summons` with `sharedHp`) take its HP.
+ * - `linked-summons` with `followsPhase`: when this enemy enters a phase, each linked summon enters its own next phase too (its
+ *   phase's Max HP, Toughness refilled, its War Armor full again, its turn order from the start, its phase `enter` gauge).
+ * - `turn-link` (the game's SetupActionDelayLink, its BaseSpeed 0): it takes no turns of its own (off the action order); it takes a
+ *   turn right after the end of its linked summon `leader`'s turn number `first`, then every `every`-th, counted from the start of
+ *   its current phase (`phases`, by its own phase).
+ * - `paired-summons`: each `skill` brings one `summon` per character standing (memosprites not counted; its earlier ones leave first,
+ *   forced), each paired with one character, left to right; its Max HP x the summoner's phase's `hpRatioByPhase` ratio. A summon
+ *   takes +`pairDmgTaken` DMG from its paired character (and that character's memosprite). `mark`: the summoner's attack `mark.skill`
+ *   gives every character with a summon paired to it the mark (DMG taken +`mark.dmgTaken`); an ally defeating that summon removes it;
+ *   the attack `mark.until` removes every mark after its hits, and its Imprisonment (`EnemyAttack.allyImprison`) lands only on mark
+ *   holders.
+ * - `absorb-summons`: its attack `skill` takes up to `max` of its living `summons` (forced: no "defeated" effects) before the attack's
+ *   hits; its attack `attack` (the same one when unset) then deals `perAbsorbed` x ATK more per absorbed summon and, with
+ *   `maxHpByCount`, `maxHpByCount[n]` x the target's Max HP for n absorbed instead of its own `maxHpRatio`; the count is spent by
+ *   that attack. `recoverLinked`: at `skill` its linked summons' Weakness Break ends (Toughness full) and their crowd control is
+ *   dispelled, and they have Toughness Protection until `attack` is used.
  */
 
 import type { Element } from '../scenario/types'
@@ -175,6 +197,8 @@ export interface LinkedSummons {
   /** Stage enemy keys, in the order they appear, each before or after this enemy in the line. */
   summons: { key: string, place: 'before' | 'after' }[]
   sharedHp: boolean
+  /** Each linked summon enters its own next phase when this enemy enters one (the Giver's phase-change insert on the Savage God). */
+  followsPhase?: boolean
   source?: string
 }
 
@@ -490,6 +514,8 @@ export interface ClearSummons {
   onSkills: string[]
   onBreak: boolean
   onPhaseChange: boolean
+  /** Stage enemy keys of the summons that leave; unset: every summon of this enemy. */
+  summons?: string[]
   source?: string
 }
 
@@ -601,9 +627,50 @@ export interface WarArmor {
   source?: string
 }
 
+export interface Untargetable {
+  kind: 'untargetable'
+  source?: string
+}
+
+export interface TurnLink {
+  kind: 'turn-link'
+  /** Stage enemy key of its linked summon whose turns it follows. */
+  leader: string
+  /** Per phase of its own: a turn after the leader's turn `first` of the phase, then after every `every`-th. A phase not listed: none. */
+  phases: { phase: number, every: number, first: number }[]
+  source?: string
+}
+
+export interface PairedSummons {
+  kind: 'paired-summons'
+  skill: string
+  summon: string
+  /** The summon's first turn after this share of a full gauge (SummonMonster DelayRatio). */
+  delay: number
+  /** The summon's Max HP x `ratio` while its summoner is in `phase` (unlisted phases: x1). */
+  hpRatioByPhase: { phase: number, ratio: number }[]
+  pairDmgTaken: number
+  mark?: { skill: string, dmgTaken: number, until: string }
+  source?: string
+}
+
+export interface AbsorbSummons {
+  kind: 'absorb-summons'
+  skill: string
+  summons: string[]
+  max?: number
+  /** The attack the absorbed count changes; unset: `skill`. */
+  attack?: string
+  perAbsorbed?: number
+  maxHpByCount?: number[]
+  recoverLinked?: boolean
+  source?: string
+}
+
 export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | KillCountVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
-  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff | RevengeAction
+  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff | RevengeAction |
+  Untargetable | TurnLink | PairedSummons | AbsorbSummons
 
 /** The game behaviour flags a `war-armor` refill may name that the engine checks (Weakness Broken, crowd control, a disabled action). */
 export const WAR_ARMOR_REFILL_FLAGS: readonly string[] = ['Break', 'STAT_CTRL', 'DisableAction']
@@ -686,10 +753,11 @@ export function parseInteractions(
           return []
         })
         if (summons.length === 0) problems.push(`${where}.summons must list at least one summon`)
-        const e: LinkedSummons = { kind: 'linked-summons', summons, sharedHp: raw.shared_hp === true, ...src }
+        const e: LinkedSummons = { kind: 'linked-summons', summons, sharedHp: raw.shared_hp === true, ...(raw.follows_phase === true && { followsPhase: true }), ...src }
         out.push(e)
         readings.push(`${key}: ${summons.map((s) => `${s.key} (${s.place} it)`).join(' and ')} stand on the field from the start` +
-          `${e.sharedHp ? '; they share its HP (a hit on one takes its HP), never die of damage and leave with it' : ''}`)
+          `${e.sharedHp ? '; they share its HP (a hit on one takes its HP), never die of damage and leave with it' : ''}` +
+          `${e.followsPhase === true ? '; each enters its next phase when this enemy does' : ''}`)
         break
       }
       case 'part-broken': {
@@ -1084,10 +1152,11 @@ export function parseInteractions(
       case 'clear-summons': {
         const e: ClearSummons = {
           kind: 'clear-summons', onSkills: Array.isArray(raw.on_skills) ? raw.on_skills.filter((x): x is string => typeof x === 'string') : [],
-          onBreak: raw.on_break === true, onPhaseChange: raw.on_phase_change === true, ...src,
+          onBreak: raw.on_break === true, onPhaseChange: raw.on_phase_change === true,
+          ...(Array.isArray(raw.summons) && { summons: raw.summons.filter((x): x is string => typeof x === 'string') }), ...src,
         }
         out.push(e)
-        readings.push(`${key}: its summons leave (no rewards) after ${[...e.onSkills, ...(e.onBreak ? ['the attack that breaks it'] : []), ...(e.onPhaseChange ? ['its phase change'] : [])].join(', ')}`)
+        readings.push(`${key}: ${e.summons !== undefined ? e.summons.join(' / ') : 'its summons'} leave (no rewards) after ${[...e.onSkills, ...(e.onBreak ? ['the attack that breaks it'] : []), ...(e.onPhaseChange ? ['its phase change'] : [])].join(', ')}`)
         break
       }
       case 'rage-state': {
@@ -1215,6 +1284,85 @@ export function parseInteractions(
         readings.push(`${key}: the first ally attack that hits it (not if ${unless.join(' / ') || 'nothing'}) gives the team ${e.punchline} Punchline and, after ` +
           `the action, one random effect (${said.join('; ')})${e.retriesOnAbort ? '; an aborted charm waits for the next attack' : ''}; priced at the chances ` +
           '(a stunned turn as one more full gauge of delay), drawn in the Monte Carlo option')
+        break
+      }
+      case 'untargetable': {
+        out.push({ kind: 'untargetable', ...src })
+        readings.push(`${key}: not targetable and not in the line (no slot, not counted among the enemies standing); its wave is not cleared while it stands`)
+        break
+      }
+      case 'turn-link': {
+        const leader = typeof raw.leader === 'string' ? raw.leader : undefined
+        if (leader === undefined) problems.push(`${where}.leader must be a stage enemy key`)
+        const phases = (Array.isArray(raw.phases) ? raw.phases : []).flatMap((x, j) => {
+          const r = isRecord(x) ? x : {}
+          const phase = num(r.phase), every = num(r.every), first = num(r.first)
+          const whole = (v: number | undefined): v is number => v !== undefined && Number.isInteger(v) && v >= 1
+          if (whole(phase) && whole(every) && whole(first)) return [{ phase, every, first }]
+          problems.push(`${where}.phases[${j}] must be { phase, every, first } (whole numbers, 1 or more)`)
+          return []
+        })
+        if (phases.length === 0) problems.push(`${where}.phases must list at least one phase`)
+        const e: TurnLink = { kind: 'turn-link', leader: leader ?? '', phases, ...src }
+        out.push(e)
+        readings.push(`${key}: no turns of its own; it acts right after ${e.leader}'s turns: ` +
+          phases.map((p) => `phase ${p.phase}: after its turn ${p.first}${p.every > 1 ? `, then every ${p.every}th` : ' and every one after'}`).join('; '))
+        break
+      }
+      case 'paired-summons': {
+        const skill = typeof raw.skill === 'string' ? raw.skill : undefined
+        const summon = typeof raw.summon_key === 'string' ? raw.summon_key : undefined
+        if (skill === undefined || summon === undefined) problems.push(`${where} needs skill (an attack id) and summon_key (a stage enemy key)`)
+        const hpRatioByPhase = (Array.isArray(raw.hp_ratio_by_phase) ? raw.hp_ratio_by_phase : []).flatMap((x, j) => {
+          const r = isRecord(x) ? x : {}
+          const phase = num(r.phase), ratio = num(r.ratio)
+          if (phase !== undefined && Number.isInteger(phase) && phase >= 1 && ratio !== undefined && ratio > 0) return [{ phase, ratio }]
+          problems.push(`${where}.hp_ratio_by_phase[${j}] must be { phase (a whole number), ratio (above 0) }`)
+          return []
+        })
+        let mark: PairedSummons['mark']
+        if (raw.mark !== undefined) {
+          const m = isRecord(raw.mark) ? raw.mark : {}
+          const dmgTaken = num(m.dmg_taken)
+          if (typeof m.skill !== 'string' || typeof m.until !== 'string' || dmgTaken === undefined || dmgTaken < 0) {
+            problems.push(`${where}.mark must be { skill, until (attack ids), dmg_taken (0 or more) }`)
+          } else mark = { skill: m.skill, dmgTaken, until: m.until }
+        }
+        const e: PairedSummons = {
+          kind: 'paired-summons', skill: skill ?? '', summon: summon ?? '', delay: need('delay'), hpRatioByPhase, pairDmgTaken: need('pair_dmg_taken'),
+          ...(mark !== undefined && { mark }), ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: each ${e.skill} brings one ${e.summon} per character standing (the earlier ones leave first), paired left to right` +
+          `${hpRatioByPhase.length > 0 ? ` (Max HP ${hpRatioByPhase.map((h) => `x${round(h.ratio)} in phase ${h.phase}`).join(', ')})` : ''}; ` +
+          `each takes +${round(e.pairDmgTaken * 100)}% DMG from its paired character and their memosprite` +
+          `${mark !== undefined ? `; ${mark.skill} marks each paired character (DMG taken +${round(mark.dmgTaken * 100)}%) until its summon is defeated or ${mark.until} is used; ${mark.until}'s Imprisonment lands only on marked characters` : ''}`)
+        break
+      }
+      case 'absorb-summons': {
+        const skill = typeof raw.skill === 'string' ? raw.skill : undefined
+        if (skill === undefined) problems.push(`${where}.skill must be an attack id`)
+        const summons = Array.isArray(raw.summons) ? raw.summons.filter((x): x is string => typeof x === 'string') : []
+        if (summons.length === 0) problems.push(`${where}.summons must list at least one stage enemy key`)
+        const max = raw.max === undefined ? undefined : num(raw.max)
+        if (raw.max !== undefined && (max === undefined || !Number.isInteger(max) || max < 1)) problems.push(`${where}.max must be a whole number, 1 or more`)
+        const perAbsorbed = raw.per_absorbed === undefined ? undefined : num(raw.per_absorbed)
+        if (raw.per_absorbed !== undefined && (perAbsorbed === undefined || perAbsorbed < 0)) problems.push(`${where}.per_absorbed must be a number, 0 or more`)
+        const table = raw.max_hp_by_count === undefined ? undefined : Array.isArray(raw.max_hp_by_count) ? raw.max_hp_by_count.map(num) : []
+        if (table !== undefined && (table.length === 0 || table.some((x) => x === undefined || x < 0))) problems.push(`${where}.max_hp_by_count must be a list of numbers, 0 or more`)
+        const attack = typeof raw.attack === 'string' ? raw.attack : undefined
+        const e: AbsorbSummons = {
+          kind: 'absorb-summons', skill: skill ?? '', summons, ...(max !== undefined && { max }), ...(attack !== undefined && { attack }),
+          ...(perAbsorbed !== undefined && { perAbsorbed }), ...(table !== undefined && { maxHpByCount: table.map((x) => x ?? 0) }),
+          ...(raw.recover_linked === true && { recoverLinked: true }), ...src,
+        }
+        out.push(e)
+        const by = e.attack ?? e.skill
+        readings.push(`${key}: ${e.skill} absorbs ${e.max !== undefined ? `up to ${e.max} of ` : ''}its living ${summons.join(' / ')} (no rewards); ` +
+          `${by} then deals` +
+          `${perAbsorbed !== undefined ? ` +${round(perAbsorbed)} x ATK per summon absorbed` : ''}` +
+          `${e.maxHpByCount !== undefined ? ` ${e.maxHpByCount.map((x) => `${round(x * 100)}%`).join(' / ')} of the target's Max HP for ${e.maxHpByCount.map((_, n) => n).join(' / ')} absorbed` : ''}` +
+          `${e.recoverLinked === true ? `; at ${e.skill} its linked summons recover from Weakness Break and crowd control and have Toughness Protection until ${by}` : ''}`)
         break
       }
       default:

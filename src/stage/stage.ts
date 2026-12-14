@@ -250,14 +250,14 @@ const FALLBACK_PATTERN = ['strike', 'strike', 'sweep']
 const INFORMATIONAL_ATTACK_FIELDS = ['id', 'name', 'target', 'multiplier', 'adjacent_multiplier', 'hits', 'energy', 'notes', 'note', 'tag',
   'damage_type', 'skill_id', 'params', 'text', 'kind', 'nousr_fallback', 'targets', 'summon_count', 'main_target_multiplier', 'random_targets',
   'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source', 'ally_delay', 'ally_delay_source', 'ally_imprison',
-  'ally_debuff', 'ally_debuff_source', 'ally_reverberation', 'dispels_strong_reverberation', 'ally_freeze', 'ally_happiness', 'ally_puppet', 'boss_stack', 'siphon', 'characters_only']
+  'ally_debuff', 'ally_debuff_source', 'ally_reverberation', 'dispels_strong_reverberation', 'ally_freeze', 'ally_happiness', 'ally_puppet', 'boss_stack', 'siphon', 'characters_only', 'ignores_def']
 
 /** Enemy fields read here or only informative; anything else is reported once as not read. */
 const KNOWN_ENEMY_FIELDS = ['id', 'monster_id', 'name', 'rank', 'level', 'hp', 'atk', 'def', 'spd', 'toughness', 'weaknesses', 'res',
   'res_by_element', 'control_res', 'debuff_res', 'effect_res', 'attacks', 'max_phase', 'pattern', 'rotation', 'mechanics', 'passives',
   'notes', 'source', 'summons', 'opening', 'voracity_pattern', 'conditional', 'extra_actions', 'phases', 'interactions', 'extra_turns', 'lock_on',
   'shield_toughness', 'per_turn', 'one_more_per_turn', 'traits', 'initial_delay_ratio', 'toughness_layers', 'shared_state',
-  'strong_reverberation_lock']
+  'strong_reverberation_lock', 'acts']
 
 /** Element names as the datamine writes some of them. */
 const ELEMENT_ALIASES: Record<string, Element> = { thunder: 'Lightning', phys: 'Physical', physical: 'Physical' }
@@ -451,7 +451,11 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
   // A sweep's end of the line, from the game text ("Starting from the leftmost / rightmost target"); its length from `targets`.
   const sweepFrom = raw !== 'sweep' || typeof a.text !== 'string' ? undefined : /leftmost/i.test(a.text) ? 'left' : /rightmost/i.test(a.text) ? 'right' : undefined
   const sweep = sweepFrom !== undefined ? { from: sweepFrom, count: num(a.targets) ?? 3 } as const : undefined
-  if (raw === 'sweep' || raw === 'multi' || raw === 'distribute') {
+  // "Distribute" (local fork 2026-12-14): its total multiplier split over the units it hits when it hits (`EnemyAttack.splitEvenly`), an
+  // AoE otherwise; a file that still carries a fallback for it is read the same way (the fallback's "/4" was the stand-in).
+  const distribute = raw === 'distribute'
+  if (distribute) src = { ...a, target: 'aoe' }
+  else if (raw === 'sweep' || raw === 'multi') {
     if (!isRecord(a.nousr_fallback)) {
       problems.push(`${where}: target "${raw}" needs a nousr_fallback`)
       return undefined
@@ -495,9 +499,10 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     const effectHitRate = num(d.effect_hit_rate)
     const delay = num(d.delay)
     const rolls = d.rolls === undefined ? 1 : num(d.rolls)
-    if (chance === undefined || chance < 0 || chance > 1 || effectHitRate === undefined || effectHitRate < 0 || delay === undefined || delay < 0 ||
+    // A base chance above 100% (the Giver's Skill03: 150%) is capped in the roll, after Effect Hit Rate and RES.
+    if (chance === undefined || chance < 0 || effectHitRate === undefined || effectHitRate < 0 || delay === undefined || delay < 0 ||
       rolls === undefined || !Number.isInteger(rolls) || rolls < 1) {
-      problems.push(`${where}.ally_imprison must be { chance (0 to 1), effect_hit_rate (0 or more), delay (0 or more), rolls? (a whole number, 1 or more) }`)
+      problems.push(`${where}.ally_imprison must be { chance (0 or more), effect_hit_rate (0 or more), delay (0 or more), rolls? (a whole number, 1 or more) }`)
     } else allyImprison = { chance, effectHitRate, delay, rolls }
   }
   let allyReverberation: EnemyAttack['allyReverberation']
@@ -581,6 +586,7 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     else siphon = { maxHpRatio: r!, heal: heal! }
   }
   if (a.characters_only !== undefined && typeof a.characters_only !== 'boolean') problems.push(`${where}.characters_only must be true or false`)
+  if (a.ignores_def !== undefined && typeof a.ignores_def !== 'boolean') problems.push(`${where}.ignores_def must be true or false`)
   let allyDebuff: EnemyAttack['allyDebuff']
   if (a.ally_debuff !== undefined) {
     const d = isRecord(a.ally_debuff) ? a.ally_debuff : {}
@@ -588,7 +594,7 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     if ((d.stat !== 'def' && d.stat !== 'dmg-taken') || value === undefined || !(value > 0) || (d.stat === 'def' && value > 1) || turns === undefined ||
       !(turns > 0) || chance === undefined || chance < 0 || chance > 1 || effectHitRate === undefined || effectHitRate < 0 || typeof d.modifier !== 'string') {
       problems.push(`${where}.ally_debuff must be { stat ('def' / 'dmg-taken'), value (above 0; DEF at most 1), turns (above 0), chance (0 to 1), effect_hit_rate (0 or more), modifier }`)
-    } else allyDebuff = { stat: d.stat, value, turns, chance, effectHitRate, modifier: d.modifier }
+    } else allyDebuff = { stat: d.stat, value, turns, chance, effectHitRate, modifier: d.modifier, ...(d.certain === true && { certain: true }) }
   }
   let dot: EnemyAttack['dot']
   if (a.dot !== undefined) {
@@ -624,6 +630,8 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     ...(typeof a.boss_stack === 'string' && { bossStack: a.boss_stack }),
     ...(siphon !== undefined && { siphon }),
     ...(a.characters_only === true && { charactersOnly: true }),
+    ...(a.ignores_def === true && { ignoresDef: true }),
+    ...(distribute && { splitEvenly: true }),
     ...(allyDebuff !== undefined && { allyDebuff }),
     ...(sweep !== undefined && { sweep }),
   }
@@ -884,16 +892,17 @@ function parseStageEnemy(
         else unmodelled.push(`${key}: the condition on ${attackId} ("${when}") is not evaluated; ${attackId} is always used`)
       }
     }
-  } else {
+  } else if (raw.acts !== false) {
     unmodelled.push(`${key}: no attacks in the stage file; it uses the generic loop (single 250%, single 250%, AoE 300% ATK)`)
   }
 
   const mechanics = Array.isArray(raw.mechanics) ? raw.mechanics.filter((m): m is string => typeof m === 'string') : []
   let corrosion: Corrosion | undefined
   const notModelled: string[] = []
+  // `acts: false` on a one-phase enemy (no active skill in its AI, generator): one phase without turns, off the action order.
   const phases = Array.isArray(raw.phases) && raw.phases.length > 1
     ? parsePhases(key, at, raw.phases, { opening, pattern }, resolve, problems, unmodelled, assumptions)
-    : undefined
+    : raw.acts === false ? [{ hpRatio: 1, opening: [], pattern: [], acts: false }] : undefined
   for (const m of mechanics) {
     const vc = /^voracity-corrosion-([1-4])$/.exec(m)
     if (vc) corrosion = corrosionFor(Number(vc[1]) as CorrosionLevel)
@@ -920,8 +929,8 @@ function parseStageEnemy(
     const timer = Array.isArray(raw.interactions) && raw.interactions.some((x) => isRecord(x) && x.kind === 'summon-timer' && x.modelled !== false)
     const linked = Array.isArray(raw.interactions) && raw.interactions.some((x) => isRecord(x) && x.kind === 'linked-summons' && x.modelled !== false)
     const byPhase = Array.isArray(raw.interactions) && raw.interactions.some((x) => isRecord(x) && x.kind === 'phase-summons' && x.modelled !== false)
-    const bySkill = Array.isArray(raw.interactions) && raw.interactions.some((x) => isRecord(x) && x.kind === 'skill-summons' && x.modelled !== false)
-    if (bySkill) assumptions.push(`${key}: its summons ${summons.join(', ')} come with the skill that summons them (skill-summons, interactions); they leave when it is defeated and are not needed to clear the wave (IN-GAME CHECK)`)
+    const bySkill = Array.isArray(raw.interactions) && raw.interactions.some((x) => isRecord(x) && (x.kind === 'skill-summons' || x.kind === 'paired-summons') && x.modelled !== false)
+    if (bySkill) assumptions.push(`${key}: its summons ${summons.join(', ')} come with the skill that summons them (skill-summons / paired-summons${linked ? ', linked-summons from its appearance' : ''}, interactions); they leave when it is defeated and are not needed to clear the wave (IN-GAME CHECK)`)
     else if (summonAttack === undefined && byPhase) assumptions.push(`${key}: its summons ${summons.join(', ')} come at its phase starts (phase-summons, interactions); they leave when it is defeated and are not needed to clear the wave (IN-GAME CHECK)`)
     else if (summonAttack === undefined && !timer && !linked) unmodelled.push(`${key}: summons ${summons.join(', ')} but has no summon attack; they never appear`)
     else if (summonAttack === undefined && linked) assumptions.push(`${key}: its summons ${summons.join(', ')} stand on the field from its appearance (linked-summons); they leave when it is defeated and are not needed to clear the wave (IN-GAME CHECK)`)
@@ -935,6 +944,13 @@ function parseStageEnemy(
   const interactions = parseInteractions(key, at, raw.interactions, problems, unmodelled, readings)
   for (const r of readings) assumptions.push(`${r} (decoded from game data; IN-GAME CHECK)`)
   for (const x of interactions) if (x.kind === 'revenge-action' && !byId.has(x.attack)) problems.push(`${at}.interactions: revenge-action attack "${x.attack}" is not one of its attacks`)
+  for (const x of interactions) {
+    const ids = x.kind === 'paired-summons' ? [x.skill, ...(x.mark !== undefined ? [x.mark.skill, x.mark.until] : [])]
+      : x.kind === 'absorb-summons' ? [x.skill, ...(x.attack !== undefined ? [x.attack] : [])] : []
+    for (const id of ids) if (!byId.has(id)) problems.push(`${at}.interactions: ${x.kind} attack "${id}" is not one of its attacks`)
+    const keys = x.kind === 'paired-summons' ? [x.summon] : x.kind === 'absorb-summons' ? x.summons : x.kind === 'turn-link' ? [x.leader] : []
+    for (const k of keys) if (!summons.includes(k)) problems.push(`${at}.interactions: ${x.kind} summon "${k}" is not one of its summons`)
+  }
   // HardLevel-gated boss traits (tools/gamedata/stages/traits.mjs): where each active one is applied, or that it is not.
   for (const t of Array.isArray(raw.traits) ? raw.traits : []) {
     if (!isRecord(t) || t.active !== true) continue

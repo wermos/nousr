@@ -141,6 +141,15 @@ describe('reading a stage file', () => {
     expect(idle.enemies.boss!.phases![1]!.acts).toBe(true)
   })
 
+  it('a one-phase enemy with acts: false and no attacks (no active skill in its AI) takes no turns, without the generic-loop warning', () => {
+    const still = parseStage(file({}, { grunt: { attacks: [], pattern: [], acts: false } }))
+    expect(still.enemies.grunt!.phases).toEqual([{ hpRatio: 1, opening: [], pattern: [], acts: false }])
+    expect(still.unmodelled.some((u) => u.includes('generic loop'))).toBe(false)
+    const loop = parseStage(file({}, { grunt: { attacks: [], pattern: [] } }))
+    expect(loop.enemies.grunt!.phases).toBeUndefined()
+    expect(loop.unmodelled.some((u) => u.includes('grunt') && u.includes('generic loop'))).toBe(true)
+  })
+
   it('warns where the engine runs a phase differently from the data', () => {
     const odd = [
       { phase: 1, hp_ratio: 1 },
@@ -736,7 +745,9 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
     expect(saw({ chance: 0.2, effect_hit_rate: 0.36, delay: 0.5 }).allyImprison).toEqual({ chance: 0.2, effectHitRate: 0.36, delay: 0.5, rolls: 1 })
     expect(saw({ chance: 0.2, effect_hit_rate: 0.36, delay: 0.5, rolls: 2 }).allyImprison).toEqual({ chance: 0.2, effectHitRate: 0.36, delay: 0.5, rolls: 2 })
     expect(saw(undefined)).not.toHaveProperty('allyImprison')
-    for (const bad of [{ chance: 1.2, effect_hit_rate: 0, delay: 0.5 }, { chance: 0.2, effect_hit_rate: -1, delay: 0.5 }, { chance: 0.2, effect_hit_rate: 0, delay: -0.1 },
+    // A base chance above 100% (the Giver's Skill03: 150%) is valid; the roll caps it after Effect Hit Rate and RES.
+    expect(saw({ chance: 1.5, effect_hit_rate: 0, delay: 0.3 }).allyImprison).toEqual({ chance: 1.5, effectHitRate: 0, delay: 0.3, rolls: 1 })
+    for (const bad of [{ chance: -0.1, effect_hit_rate: 0, delay: 0.5 }, { chance: 0.2, effect_hit_rate: -1, delay: 0.5 }, { chance: 0.2, effect_hit_rate: 0, delay: -0.1 },
       { chance: 0.2, effect_hit_rate: 0, delay: 0.5, rolls: 0 }, { chance: 0.2, effect_hit_rate: 0, delay: 0.5, rolls: 1.5 }, { chance: 0.2, delay: 0.5 }, 'x']) {
       expect(() => withImprison(bad)).toThrow(/ally_imprison must be/)
     }

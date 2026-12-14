@@ -745,6 +745,26 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   when the passive's file is outside the stage datamine (the Present 3003050, `Monster_W3_FigureBoss_00_Ability.json`). Readings that
   are inferred and IN-GAME CHECKs: docs/in-game-checks.md "MoC 1037 stages"; what is not built is each node's `unmodelled` list (run
   warnings).
+- **MoC 1037 Node 2's The Giver / Savage God / Conquer or Be Conquered (local fork 2026-12-14, framework job reset-moc-1037 "Build
+  Node 2 first").** Generic primitives (src/stage/interactions.ts "Hidden holders and paired summons", run by
+  `src/battle/pairedSummons.ts` and `Enemies`), tests in `src/battle/pairedSummons.test.ts` from the game text and the decoded data:
+  *`untargetable`*: an enemy alive but not in `Enemies.ids` (no target, no slot, not counted; `untargetableStanding()`), its wave not
+  cleared while it stands, back from its phase change still off the line. *`linked-summons.followsPhase`*: its linked summons enter
+  their next phase with it (`Enemies.followPhase`; War Armor full). *`turn-link`*: off the action order, a turn (`grantExtraTurn`) after
+  its leader's turn `first`, then every `every`-th, per phase; a phase change does not put it back on the order. *`paired-summons`*: one
+  summon per character standing (left to right), Max HP by the summoner's phase, +DMG taken from its own character and memosprite
+  (`EnemyMechanics.pairInjectedBuffs`, priced in `priceWorld`), a mark (DMG taken up) until the summon falls to an ally or the `until`
+  attack, whose Imprisonment lands only on mark holders (`Enemies.setImprisonFilter`). *`absorb-summons`*: an attack absorbs its living
+  summons (forced) and a later (or the same) attack deals `perAbsorbed` x ATK more or `maxHpByCount[n]` x Max HP
+  (`Enemies.setAttackScaler`); `recoverLinked`: the linked summons' break and crowd control end, Toughness Protection until that attack.
+  *`clear-summons.summons`*: only the listed summons leave. Attack fields: *`ignoresDef`* (DEF delta -DEF), *`splitEvenly`* (the game's
+  "Distribute": the total multiplier, and an `allyDebuff`, over the N units hit, N counted at the hit; every stage's distribute attack,
+  the AS Guide's Skill02 and PF Corroded Axe's Skill02 too), *`allyDebuff.certain`* (a plain AddModifier: no RES roll), and an
+  `ally_imprison` base chance above 100% (capped in the roll). Enemy field *`acts: false`* on a one-phase enemy: written by the
+  generator when the AI's skill sequence holds only passives and the enemy has no active skill (Conquer or Be Conquered: "will not take
+  action"), parsed as one phase without turns instead of the generic loop (which before this made each Conquer attack). Not built:
+  Titanic Corpus / Glory / Charge, Conquered (Max Restorable HP), the Praetor's charge cancelled by a break, the Offspring's Devour
+  (run warnings). IN-GAME CHECKs G37-1 to G37-9.
 
 ## Death risk (local fork, 2026-12-06; framework ledger 68)
 

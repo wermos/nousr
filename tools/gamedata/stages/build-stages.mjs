@@ -199,9 +199,7 @@ function attacksOf(skills, rot) {
       a.targets = Number(kind.split(':')[1])
       a.nousr_fallback = { target: 'bounce', multiplier: a.multiplier, hits: a.targets, note: 'hits the locked-on targets once each' }
     }
-    if (kind === 'distribute') {
-      a.nousr_fallback = { target: 'aoe', multiplier: round(mult / 4, 4), note: 'total multiplier split evenly over all allies; /4 assumes 4 allies alive' }
-    }
+    // "Distribute" keeps its total multiplier: the engine splits it over the units it hits (EnemyAttack.splitEvenly, src/stage/stage.ts).
     if (kind === 'none') {
       a.kind = s.tag ? slug(s.tag) : 'other'
       if (s.damage_type && s.params.length) a.note = 'non-attack tag but has a damage type; any damage it deals is not modelled'
@@ -361,6 +359,7 @@ function profile(monsterId, scale, ctx) {
     configCustomValues: readConfig(e.template.JsonConfig)?.CustomValues, aiWalk, configDynamic: readConfig(e.template.JsonConfig)?.DynamicValues?.Floats,
     damageTypes: [...new Set(skills.filter((s) => !s.missing && s.damage_type).map((s) => s.damage_type))],
     skillOfAbility: (name) => readConfig(e.template.JsonConfig)?.SkillAbilityList?.find((x) => /^Skill\d+$/.test(x.Skill) && (x.AbilityList ?? []).includes(name))?.Skill.toLowerCase(),
+    summonSkills: (n) => (e.summons[n] === undefined ? undefined : enemySkills(d, d.monsters.get(e.summons[n]))),
   })
   for (const c of inter?.covers ?? []) mechanics.delete(c)
   // Interactions its active HardLevel trait markers add (traits.mjs TRAITS[marker].interactions), resolved for this monster.
@@ -374,6 +373,9 @@ function profile(monsterId, scale, ctx) {
     keyOf: (id) => (e.summons.includes(id) ? `${slug(enemyStats(d, id, scale).name)}-${id}` : undefined),
     initialDelayOf: (id) => v(d.templates.get(d.monsters.get(id).MonsterTemplateID).InitialDelayRatio) ?? 0,
   })
+  // A hand-read `paired-summons` (interactions.mjs: the Giver's Conquers) takes precedence over the generic reading of the same skill.
+  const pairedSkills = new Set((inter?.interactions ?? []).filter((x) => x.kind === 'paired-summons').map((x) => x.skill))
+  for (let i = skillSummons.length - 1; i >= 0; i--) if (pairedSkills.has(skillSummons[i].skill)) skillSummons.splice(i, 1)
   for (const x of skillSummons) for (const c of x.covers) mechanics.delete(c)
   // Summon timers (a battle event that summons on its turns), decoded generically (summon-events.mjs); a hand-read one (interactions.mjs:
   // Yabuli's Lysisgenesis, with its phase-change advance) takes precedence.
@@ -452,6 +454,9 @@ function profile(monsterId, scale, ctx) {
     traits: traitLines(e),
     opening: rot.opening?.length ? rot.opening : undefined,
     pattern: pattern.length ? pattern : attacks.filter((a) => a.target !== 'none').slice(0, 1).map((a) => a.id),
+    // No active skill at all and an AI sequence of passive skills only (Conquer or Be Conquered: "will not take action"): it never
+    // takes a turn, rather than the engine's generic loop.
+    acts: attacks.length === 0 && missing.length > 0 && pattern.length === 0 ? false : undefined,
     extra_actions: rot.extra_actions,
     extra_turns: Object.keys(extraTurns).length ? extraTurns : undefined,
     lock_on: lockOn,
