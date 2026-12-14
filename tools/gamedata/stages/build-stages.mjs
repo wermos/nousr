@@ -394,7 +394,7 @@ function profile(monsterId, scale, ctx) {
     initialDelayOf: (id) => v(d.templates.get(d.monsters.get(id).MonsterTemplateID).InitialDelayRatio) ?? 0,
   })
   // A hand-read `paired-summons` (interactions.mjs: the Giver's Conquers) takes precedence over the generic reading of the same skill.
-  const pairedSkills = new Set((inter?.interactions ?? []).filter((x) => x.kind === 'paired-summons').map((x) => x.skill))
+  const pairedSkills = new Set((inter?.interactions ?? []).filter((x) => x.kind === 'paired-summons' || x.kind === 'skill-summons').map((x) => x.skill))
   for (let i = skillSummons.length - 1; i >= 0; i--) if (pairedSkills.has(skillSummons[i].skill)) skillSummons.splice(i, 1)
   for (const x of skillSummons) for (const c of x.covers) mechanics.delete(c)
   // Summon timers (a battle event that summons on its turns), decoded generically (summon-events.mjs); a hand-read one (interactions.mjs:

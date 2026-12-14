@@ -601,8 +601,10 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     const d = isRecord(a.dot) ? a.dot : {}
     const m = num(d.multiplier)
     const h = num(d.hp_scale) ?? 0
-    if (typeof d.key !== 'string' || m === undefined || m < 0) problems.push(`${where}.dot must be { key, multiplier, hp_scale? }`)
-    else dot = { key: d.key, multiplier: m, hpScale: h }
+    const layers = num(d.layers), maxLayers = num(d.max_layers), turns = num(d.turns)
+    if (typeof d.key !== 'string' || m === undefined || m < 0) problems.push(`${where}.dot must be { key, multiplier, hp_scale?, layers?, max_layers?, turns? }`)
+    else if (layers !== undefined && (!(layers > 0) || maxLayers === undefined || !(maxLayers >= layers) || turns === undefined || !Number.isInteger(turns) || turns < 1)) problems.push(`${where}.dot.layers needs max_layers (at least layers) and turns (a whole number)`)
+    else dot = { key: d.key, multiplier: m, hpScale: h, ...(layers !== undefined && { layers, maxLayers, turns }) }
   }
   return {
     id: a.id,
@@ -952,7 +954,7 @@ function parseStageEnemy(
       : x.kind === 'owner-attack-insert' ? x.after : x.kind === 'ally-corrosion' ? [...x.apply, ...(x.detonate !== undefined ? [x.detonate.attack] : [])] : []
     for (const id of ids) if (!byId.has(id)) problems.push(`${at}.interactions: ${x.kind} attack "${id}" is not one of its attacks`)
     const keys = x.kind === 'paired-summons' ? [x.summon] : x.kind === 'absorb-summons' ? x.summons : x.kind === 'turn-link' ? [x.leader]
-      : x.kind === 'death-split' ? x.children.map((c) => c.key) : x.kind === 'owner-attack-insert' ? [x.summon] : []
+      : x.kind === 'death-split' ? x.children.map((c) => c.key) : x.kind === 'owner-attack-insert' ? [x.summon] : x.kind === 'swarm-state' ? [x.summon] : []
     for (const k of keys) if (!summons.includes(k)) problems.push(`${at}.interactions: ${x.kind} summon "${k}" is not one of its summons`)
   }
   // HardLevel-gated boss traits (tools/gamedata/stages/traits.mjs): where each active one is applied, or that it is not.

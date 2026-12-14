@@ -728,11 +728,85 @@
         {
           "kind": "skill-summons",
           "skill": "skill04",
-          "summons": [],
+          "summons": [
+            {
+              "key": "juvenile-sting-8022012",
+              "delay": 0.75
+            },
+            {
+              "key": "juvenile-sting-8022012",
+              "delay": 1
+            },
+            {
+              "key": "juvenile-sting-8022012",
+              "delay": 1.25
+            },
+            {
+              "key": "juvenile-sting-8022012",
+              "delay": 1.5
+            }
+          ],
           "replace": false,
-          "modelled": false,
-          "text": "summons on skill04 not run: juvenile-sting-8022012: DelayRatio not decoded ({\"IsDynamic\":true,\"PostfixExpr\":{\"OpCodes\":\"AQAR\",\"FixedValues\":[],\"DynamicHashes\":[1561188547]}}); Monster_W3_Sam_01_Skill04_Phase02: a SummonMonster behind ByAnd (a branch the generator does not evaluate)",
-          "source": "Config/ConfigAbility/Monster/Monster_W3_Sam_01_Ability.json: Monster_W3_Sam_01_Skill04_Phase02: SummonMonster  (tools/gamedata/stages/summons.mjs)"
+          "source": "Config/ConfigAbility/Monster/Monster_W3_Sam_01_Ability.json: Monster_W3_Sam_01_Skill04_Phase02 SummonMonster _SummonID01 (SummonIDList[0] 8022012) BeforeCaster MinionDelay = PassiveSkill03[2], AfterCaster +PassiveSkill03[3], then ByAnd (CurrentPhase 1, ByCompareMonsterTemplateID 3024031 / 3024032 or custom bool #1563013071) Failed: First, Last (+PassiveSkill03[3] each); MCommon_Servant, Skill04UnselectableMark, Skill04Unselectable on the summons",
+          "text": "Skill04 \"Rend, Putrefy, Engorge\": summons Juvenile Stings and enters Gene Duplication."
+        },
+        {
+          "kind": "swarm-state",
+          "skill": "skill04",
+          "summon_key": "juvenile-sting-8022012",
+          "spd_pct": 0.5,
+          "nemesis": {
+            "break_effect": 2
+          },
+          "counter": {
+            "start": 1,
+            "max": 5,
+            "attack": "skill05"
+          },
+          "extra_hits": [
+            {
+              "attack": "skill01",
+              "multiplier": 0.3,
+              "adjacent": 0
+            },
+            {
+              "attack": "skill01pre",
+              "multiplier": 0.3,
+              "adjacent": 0
+            },
+            {
+              "attack": "skill02",
+              "multiplier": 0.3,
+              "adjacent": 0.3
+            },
+            {
+              "attack": "skill03",
+              "multiplier": 0.4,
+              "adjacent": 0
+            },
+            {
+              "attack": "skill05",
+              "multiplier": 0.5,
+              "adjacent": 0
+            }
+          ],
+          "summon_spd": {
+            "attack": "skill06",
+            "flat": 20,
+            "turns": 2
+          },
+          "end": {
+            "dmg_taken": 0.5,
+            "delay": 2
+          },
+          "carapace": {
+            "per_attack": 0.01,
+            "cap": 0.15,
+            "heal_on": "skill05",
+            "heal_cap": 0.1
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_W3_Sam_01_Ability.json: Skill04_Phase02 MMonster_W3_Sam_01_Enhance (Gene Duplication: SpeedAddedRatio Skill04[0]; OnStack ChargeCount PassiveSkill03[0], max PassiveSkill03[1]; OnListenAfterAttack of its summon +1, at max SetActionDelay 0, AIFlag 7 = Skill05, RemoveModifier OneMorePerTurn), TurnInsertAction ControlSkill03 on BattleEvent 20029 (SelectAvatar, AutoLockType HighWEDO_DamageCarry): MMonster_W3_Sam_01_Skill04Target (BreakDamageAddedRatioBase Skill04[3]) + SetActionDelay 0 on the pick; MMonster_W3_Sam_01_EnhanceEffectMinion (the Stings lose Skill04Unselectable only during the holder's actions); Skill04Command (Sam01Command: summons -> Nemesis holders; Sam01CommandCaster: it -> characters without Nemesis); Skill01 / Skill01Pre / Skill02 / Skill03 / Skill05 LoopExecuteTaskList x alive CasterSummonedMinions: Skill01[1] / Skill01[1] / Skill02[2] (+ adjacent) / Skill03[1] / Skill05[1]; Skill06 MCommon_SpeedUp SpeedDelta Skill06[0] LifeTime Skill06[1] on CasterSummonedMinions; PassiveSkill02: Passive OnListenCharacterLimbo with no summon left -> Skill07: RemoveModifier Enhance, MMonster_W3_Sam_01_TakenDamage (AllDamageTypeTakenRatio Skill04[1], removed OnEndBreak), TriggerStanceCountDown IgnoreMuteBreak when not broken, ModifyActionDelay Skill04[2], AIFlag 1; MMonster_W3_Sam_01_Shield (Whirling Carapace: RallyHP up to PassiveSkill01[0] x MaxHP per attack, line at most PassiveSkill01[2] x MaxHP above HP; ShieldRecoverMark at Skill05: heal min(it, PassiveSkill01[1] x MaxHP); cleared when Enhance ends)",
+          "text": "Skill04 \"Rend, Putrefy, Engorge\" / Gene Duplication: SPD up, the player picks a character for Nemesis (Break Effect up, acts at once; only that character can attack the Stings); Mortal Instinct: Primordial Tide after enough Sting attacks; Primal Hunger: Stings SPD up; when every Sting is defeated, its DMG taken rises until its break ends, it is Weakness Broken and its action delayed; Whirling Carapace."
         }
       ],
       "opening": [
@@ -754,18 +828,13 @@
       },
       "rotation": {
         "confidence": "auto",
-        "notes": "Skill01Pre reads Skill01[0] (2.4) by hand. Not modelled (framework job reset-moc-1037 decode): Gene Duplication's 4 Juvenile Stings (delays 0.75 / 1.0 / 1.25 / 1.5), the player's Nemesis pick (acts at once, Break Effect up), Stings unselectable except to Nemesis and no crits on them from others, Mortal Instinct (Primordial Tide at 5 stacks, heals the Corrosion), extra hits per living Sting, Whirling Carapace Corrosion, the end of Gene Duplication (DMG taken up, Corrosion cleared). || Config/ConfigAI/Monster_W3_Sam_01_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01Pre | AIFlag=2: Skill04 | AIFlag=3: Skill03 | AIFlag=4: Skill06 | AIFlag=5: Skill01 | AIFlag=6: Skill02. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W3_Sam_01_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Skill01Pre reads Skill01[0] (2.4) by hand. Gene Duplication (4 Juvenile Stings, Nemesis, Mortal Instinct, extra hits per Sting, Primal Hunger, its end, Whirling Carapace): interactions.mjs skill-summons / swarm-state (framework job moc1037-gaps). Not modelled: no CRIT on the Stings from attackers other than the Nemesis holder (only matters inside the holder's actions), the Skill05 turn's missing extra action (RemoveModifier OneMorePerTurn until Skill05 re-adds it). || Config/ConfigAI/Monster_W3_Sam_01_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01Pre | AIFlag=2: Skill04 | AIFlag=3: Skill03 | AIFlag=4: Skill06 | AIFlag=5: Skill01 | AIFlag=6: Skill02. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W3_Sam_01_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W3_Sam_01_AI.json"
       },
       "summons": [
         "juvenile-sting-8022012"
       ],
-      "mechanics": [
-        "summon:juvenile-sting-8022012",
-        "passive-not-decoded:Whirling Carapace (PassiveSkill01)",
-        "passive-not-decoded:Symbiosis, Swarm, Gnaw (PassiveSkill02)",
-        "passive-not-decoded:Universal Blight, Howl of the Life Eater (PassiveSkill03)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 302403007,
@@ -883,7 +952,16 @@
             3,
             5
           ],
-          "text": "Deals minor Wind DMG to one designated ally target, with a high chance to inflict Wind Shear."
+          "text": "Deals minor Wind DMG to one designated ally target, with a high chance to inflict Wind Shear.",
+          "dot": {
+            "key": "wind-shear",
+            "multiplier": 0.5,
+            "hp_scale": 0,
+            "layers": 1,
+            "max_layers": 5,
+            "turns": 3
+          },
+          "note": "Wingflap: Wind Shear, Skill01[2] x ATK a layer, +Skill01[1] layer a hit (at most Skill01[4]), Skill01[3] turns (decoded)."
         },
         {
           "id": "skill02",
@@ -916,6 +994,25 @@
       "max_phase": 1,
       "interactions": [
         {
+          "kind": "death-blast",
+          "element": "wind",
+          "hp_ratio": 0.15,
+          "toughness": 30,
+          "dmg_taken_up": {
+            "per_layer": 0.1,
+            "max_layers": 10,
+            "turns": 3
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01 (OnDeathrattle): Wind DamageByAttackProperty on AllTeammate ByMaxHP PassiveSkill01[0] (its own Max HP), StanceValue PassiveSkill01[5]; then AddModifier Monster_SW_Boss_00_DamageTakenUp (Config/ConfigAbility/Monster/Monster_SW_Boss_00_Ability.json) on AllTeammate with no Chance: AllDamageTypeTakenRatio PassiveSkill01[2] a layer, +1 layer, MaxLayer PassiveSkill01[4], LifeTime PassiveSkill01[3]",
+          "text": "\"Entomon Eulogy\" (PassiveSkill01): When receiving a killing blow, deals Wind DMG to all friendly units, with a high chance to slightly increase their DMG received."
+        },
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "not run: Meiotic Division (Monster_SW_Minion01_00_Split: at a turn with Modifier_TurnCount 0, if ByCompareCharacterNumber AllDarkTeam < 5, it inserts Skill02: one more Sting BeforeCaster at DelayRatio 0.5, then every 2 turns). Unresolved from the data: whether AllDarkTeam counts the Stings while they are Unselectable (at their own turns they are): read A (not counted) every Sting splits at its first turn and every 2 turns; read B (counted) only after a Sting dies. IN-GAME CHECK H37-5",
+          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Split (added without custom bool #2121242265), Skill02"
+        },
+        {
           "kind": "skill-summons",
           "skill": "skill02",
           "summons": [
@@ -926,20 +1023,6 @@
           ],
           "replace": false,
           "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Skill02_Phase02: SummonMonster juvenile-sting-8022012 (_SummonID01, delay fixed DelayRatio) (tools/gamedata/stages/summons.mjs)"
-        },
-        {
-          "kind": "death-blast",
-          "element": "wind",
-          "hp_ratio": 0.15,
-          "toughness": 30,
-          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Passive01 adds Monster_SW_Minion01_00_Deathrattle (OnDeathrattle) -> TurnInsertAbility Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01: DamageByAttackProperty AllTeammate wind ByMaxHP PassiveSkill01[0], StanceValue PassiveSkill01[5] (tools/gamedata/stages/death-rattle.mjs)",
-          "why": "\"Entomon Eulogy\" (PassiveSkill01): When receiving a killing blow, deals Wind DMG to all friendly units, with a high chance to slightly increase their DMG received."
-        },
-        {
-          "kind": "note",
-          "modelled": false,
-          "text": "death passive Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01: not run: Monster_SW_Boss_00_DamageTakenUp on its side (behind a condition)",
-          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Passive01 adds Monster_SW_Minion01_00_Deathrattle (OnDeathrattle) -> TurnInsertAbility Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01"
         }
       ],
       "pattern": [
@@ -947,8 +1030,8 @@
       ],
       "rotation": {
         "confidence": "decoded",
-        "notes": "AISkillSequence [802201201] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
-        "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
+        "notes": "AISkillSequence [802201201] (Monster_Common_SequenceThree_AI): Wingflap (Skill01) only; Skill03 (Pursued) is never used. Wingflap's Wind Shear stacks (attack_overrides dot layers). Meiotic Division is a passive insert, not in the sequence (interactions.mjs note: not run, unresolved).",
+        "source": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "summons": [
         "juvenile-sting-8022012"

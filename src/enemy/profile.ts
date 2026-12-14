@@ -52,7 +52,11 @@ export interface EnemyAttack {
   maxHpRatio?: number
   adjacentMaxHpRatio?: number
   maxHpRatioInState?: number
-  dot?: { key: string, multiplier: number, hpScale: number }
+  /**
+   * `layers` set (local fork 2026-12-14, the Juvenile Sting's Wind Shear): each hit adds `layers` (at most `maxLayers`), the DMG is
+   * x layers, and it lasts `turns` of the ally's turns from the last hit (Stacking Replace: the layers stay, the time restarts).
+   */
+  dot?: { key: string, multiplier: number, hpScale: number, layers?: number, maxLayers?: number, turns?: number }
   delayRatio?: number
   /**
    * Stages only (2026-12-07): each ally it hits is delayed by this share of a full action gauge (the game's ModifyActionDelay

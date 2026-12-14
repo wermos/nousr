@@ -499,6 +499,8 @@ export interface DeathBlast {
   markedHpRatio: number
   markedToughness: number
   defDown?: { chance: number, effectHitRate: number, value: number, turns: number }
+  /** Then each other enemy's DMG taken +`perLayer` a layer (+1 per blast, at most `maxLayers`) for `turns` of its turns (certain). */
+  dmgTakenUp?: { perLayer: number, maxLayers: number, turns: number }
   source?: string
 }
 
@@ -791,10 +793,31 @@ export interface AllyCorrosion {
   source?: string
 }
 
+/**
+ * A summoned swarm state with a player pick (the Harbinger's Gene Duplication; src/battle/swarmState.ts): `skill` starts it (its
+ * `skill-summons` bring the summons `summon`): SPD +`spdPct`; the Nemesis holder (a character) gains Break Effect +`nemesis.breakEffect`
+ * and acts at once; the summons are selectable only in the holder's actions and target it; the holder's own single-target attacks avoid
+ * it. Each summon attack +1 on `counter` (from `start`); at `max` it acts at once with `counter.attack`; `extraHits` per summon standing;
+ * `summonSpd`; every summon defeated: `end`; `carapace`: its own recoverable HP and the heal at `healOn`.
+ */
+export interface SwarmState {
+  kind: 'swarm-state'
+  skill: string
+  summon: string
+  spdPct: number
+  nemesis: { breakEffect: number }
+  counter: { start: number, max: number, attack: string }
+  extraHits: { attack: string, multiplier: number, adjacent: number }[]
+  summonSpd: { attack: string, flat: number, turns: number }
+  end: { dmgTaken: number, delay: number }
+  carapace: { perAttack: number, cap: number, healOn: string, healCap: number }
+  source?: string
+}
+
 export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | KillCountVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
   SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff | RevengeAction |
-  Untargetable | TurnLink | PairedSummons | AbsorbSummons | DeathSplit | FamilyAssist | AllyMark | BreakRotation | StackShield | OwnerAttackInsert | AllyCorrosion
+  Untargetable | TurnLink | PairedSummons | AbsorbSummons | DeathSplit | FamilyAssist | AllyMark | BreakRotation | StackShield | OwnerAttackInsert | AllyCorrosion | SwarmState
 
 /** The game behaviour flags a `war-armor` refill may name that the engine checks (Weakness Broken, crowd control, a disabled action). */
 export const WAR_ARMOR_REFILL_FLAGS: readonly string[] = ['Break', 'STAT_CTRL', 'DisableAction']
@@ -1232,15 +1255,26 @@ export function parseInteractions(
           defDown = { chance: f('chance'), effectHitRate: f('effect_hit_rate'), value: f('value'), turns: f('turns') }
           if (defDown.value > 1) problems.push(`${where}.def_down.value must be at most 1`)
         }
+        let dmgTakenUp: DeathBlast['dmgTakenUp']
+        if (raw.dmg_taken_up !== undefined) {
+          const d = isRecord(raw.dmg_taken_up) ? raw.dmg_taken_up : {}
+          const f = (k: string): number => {
+            const x = num(d[k])
+            if (x === undefined || x < 0) problems.push(`${where}.dmg_taken_up.${k} must be a number, 0 or more`)
+            return x ?? 0
+          }
+          dmgTakenUp = { perLayer: f('per_layer'), maxLayers: f('max_layers'), turns: f('turns') }
+        }
         const e: DeathBlast = {
           kind: 'death-blast', element: el ?? 'Physical', hpRatio: need('hp_ratio'), toughness: need('toughness'),
           markedHpRatio: num(raw.marked_hp_ratio) ?? need('hp_ratio'), markedToughness: num(raw.marked_toughness) ?? need('toughness'),
-          ...(defDown !== undefined && { defDown }), ...src,
+          ...(defDown !== undefined && { defDown }), ...(dmgTakenUp !== undefined && { dmgTakenUp }), ...src,
         }
         out.push(e)
         readings.push(`${key}: defeated by damage it deals ${round(e.hpRatio * 100)}% of its Max HP as ${e.element} DMG and ${round(e.toughness)} Toughness (if weak) to every other enemy` +
           (e.markedHpRatio !== e.hpRatio || e.markedToughness !== e.toughness ? ` (${round(e.markedHpRatio * 100)}% / ${round(e.markedToughness)} when marked)` : '') +
-          (defDown !== undefined ? `, then DEF -${round(defDown.value * 100)}% for ${round(defDown.turns)} turn(s) (base chance ${round(defDown.chance * 100)}%, effect hit rate ${round(defDown.effectHitRate * 100)}%)` : ''))
+          (defDown !== undefined ? `, then DEF -${round(defDown.value * 100)}% for ${round(defDown.turns)} turn(s) (base chance ${round(defDown.chance * 100)}%, effect hit rate ${round(defDown.effectHitRate * 100)}%)` : '') +
+          (dmgTakenUp !== undefined ? `, then DMG taken +${round(dmgTakenUp.perLayer * 100)}% a layer (+1 per blast, at most ${dmgTakenUp.maxLayers}) for ${dmgTakenUp.turns} turn(s)` : ''))
         break
       }
       case 'death-punchline': {
@@ -1618,6 +1652,37 @@ export function parseInteractions(
         readings.push(`${key}: ${apply.join(' / ')} give Corrosion: ${round(e.transfer * 100)}% of the HP each enemy hit takes stays recoverable; each attack of the ally ` +
           `heals ${round(e.heal * 100)}% of it per enemy hit; healed in full: its next attack +${round(e.dmgBonus * 100)}% DMG` +
           `${e.detonate !== undefined ? `; ${e.detonate.attack} deals ${round(e.detonate.ratio * 100)}% of each ally's Corrosion as extra DMG and removes it` : ''}`)
+        break
+      }
+      case 'swarm-state': {
+        const r = (x: unknown): Record<string, unknown> => (isRecord(x) ? x : {})
+        const n = (o: Record<string, unknown>, f: string, what: string): number => {
+          const v = num(o[f])
+          if (v === undefined || v < 0) problems.push(`${where}.${what}${f} must be a number, 0 or more`)
+          return v ?? 0
+        }
+        const str = (o: Record<string, unknown>, f: string, what: string): string => {
+          if (typeof o[f] !== 'string') problems.push(`${where}.${what}${f} must be an attack id`)
+          return String(o[f] ?? '')
+        }
+        const c = r(raw.counter), ss = r(raw.summon_spd), en = r(raw.end), cp = r(raw.carapace)
+        const extra = Array.isArray(raw.extra_hits) ? raw.extra_hits.map((x, i) => ({ attack: str(r(x), 'attack', `extra_hits[${i}].`), multiplier: n(r(x), 'multiplier', `extra_hits[${i}].`), adjacent: n(r(x), 'adjacent', `extra_hits[${i}].`) })) : []
+        const e: SwarmState = {
+          kind: 'swarm-state', skill: str(raw, 'skill', ''), summon: str(raw, 'summon_key', ''), spdPct: need('spd_pct'),
+          nemesis: { breakEffect: n(r(raw.nemesis), 'break_effect', 'nemesis.') },
+          counter: { start: n(c, 'start', 'counter.'), max: n(c, 'max', 'counter.'), attack: str(c, 'attack', 'counter.') },
+          extraHits: extra,
+          summonSpd: { attack: str(ss, 'attack', 'summon_spd.'), flat: n(ss, 'flat', 'summon_spd.'), turns: n(ss, 'turns', 'summon_spd.') },
+          end: { dmgTaken: n(en, 'dmg_taken', 'end.'), delay: n(en, 'delay', 'end.') },
+          carapace: { perAttack: n(cp, 'per_attack', 'carapace.'), cap: n(cp, 'cap', 'carapace.'), healOn: str(cp, 'heal_on', 'carapace.'), healCap: n(cp, 'heal_cap', 'carapace.') },
+          ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: ${e.skill} starts its swarm state (SPD +${round(e.spdPct * 100)}%; the Nemesis holder, the first character, Break Effect +${round(e.nemesis.breakEffect * 100)}% and acts at once; ` +
+          `${e.summon} selectable only in the holder's actions and target it; its own single-target attacks avoid the holder); each summon attack +1 from ${e.counter.start}, at ${e.counter.max} it acts at once with ${e.counter.attack}; ` +
+          `${extra.map((x) => `${x.attack} +${x.multiplier}${x.adjacent > 0 ? ` (adjacent +${x.adjacent})` : ''}`).join(', ')} x ATK per summon standing; ${e.summonSpd.attack}: summons +${e.summonSpd.flat} SPD for ${e.summonSpd.turns} turns; ` +
+          `every summon defeated: DMG taken +${round(e.end.dmgTaken * 100)}% until its break ends, a Weakness Break, delayed ${round(e.end.delay * 100)}%, its opening again; ` +
+          `up to ${round(e.carapace.perAttack * 100)}% Max HP recoverable per ally attack (at most ${round(e.carapace.cap * 100)}%), ${e.carapace.healOn} heals it (at most ${round(e.carapace.healCap * 100)}%)`)
         break
       }
       default:

@@ -388,6 +388,18 @@ export const ROTATIONS = {
       'Monster_W4_Griffin_01_AI read by hand (dump.mjs 30127121). Icon of Evernight (Skill02_Phase02) loops its SummonMonster twice: 2 Archers of the Dark Sun per use (summon_count 2); an Archer\'s defeat costs it Skill02[2] (12%) of its Max HP (summon-defeated). The Archers take no turns of their own and attack after its Skill01 / Skill04 (interactions.mjs owner-attack-insert); Corrosion and Carol of Heat Death\'s Corrosion DMG: interactions.mjs ally-corrosion.',
     mechanics: ['summons-attack-after-owner', 'corrosion-hp-conversion'],
   },
+  8022012: {
+    // Juvenile Sting (node 1, wave 2; the Harbinger's summon): AISkillSequence [802201201] = Skill01 (Wingflap) only.
+    confidence: 'decoded',
+    pattern: ['skill01'],
+    // Wingflap (Monster_SW_Minion01_00_Skill01_Phase02): Wind Skill01[0], then Monster_SW_Boss_00_DOT_Poison (Wind Shear) Chance 1,
+    // +Skill01[1] layer(s), MaxLayer Skill01[4], LifeTime Skill01[3], Stacking Replace; at the holder's turn start (OnPhase1) Wind DoT
+    // Skill01[2] x layers x the Sting's ATK (UseSnapshotEntity). decode-n1.md 2h.
+    attack_overrides: {
+      skill01: { dot: { key: 'wind-shear', multiplier: P('Skill01', 2), hp_scale: 0, layers: P('Skill01', 1), max_layers: P('Skill01', 4), turns: P('Skill01', 3) }, note: 'Wingflap: Wind Shear, Skill01[2] x ATK a layer, +Skill01[1] layer a hit (at most Skill01[4]), Skill01[3] turns (decoded).' },
+    },
+    notes: 'AISkillSequence [802201201] (Monster_Common_SequenceThree_AI): Wingflap (Skill01) only; Skill03 (Pursued) is never used. Wingflap\'s Wind Shear stacks (attack_overrides dot layers). Meiotic Division is a passive insert, not in the sequence (interactions.mjs note: not run, unresolved).',
+  },
   3024030: {
     // Harbinger of Death: Swarm Nightmare (node 1 boss)
     extend: true,
@@ -395,7 +407,7 @@ export const ROTATIONS = {
     // MonsterSkillConfig row has no ParamList, so the generic reading gave 0.
     attack_overrides: { skill01pre: { multiplier: P('Skill01', 0) } },
     notes:
-      'Skill01Pre reads Skill01[0] (2.4) by hand. Not modelled (framework job reset-moc-1037 decode): Gene Duplication\'s 4 Juvenile Stings (delays 0.75 / 1.0 / 1.25 / 1.5), the player\'s Nemesis pick (acts at once, Break Effect up), Stings unselectable except to Nemesis and no crits on them from others, Mortal Instinct (Primordial Tide at 5 stacks, heals the Corrosion), extra hits per living Sting, Whirling Carapace Corrosion, the end of Gene Duplication (DMG taken up, Corrosion cleared).',
+      'Skill01Pre reads Skill01[0] (2.4) by hand. Gene Duplication (4 Juvenile Stings, Nemesis, Mortal Instinct, extra hits per Sting, Primal Hunger, its end, Whirling Carapace): interactions.mjs skill-summons / swarm-state (framework job moc1037-gaps). Not modelled: no CRIT on the Stings from attackers other than the Nemesis holder (only matters inside the holder\'s actions), the Skill05 turn\'s missing extra action (RemoveModifier OneMorePerTurn until Skill05 re-adds it).',
   },
   4013010: {
     // Furiae Praetor (node 2, wave 1)
