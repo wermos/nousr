@@ -20,6 +20,7 @@ import { StackShieldRules } from './stackShield'
 import { OwnerInsertRules } from './ownerInsert'
 import { AllyCorrosionRules } from './allyCorrosion'
 import { SwarmStateRules } from './swarmState'
+import { AllyDotRules } from './allyDots'
 import type { EnemyAttack } from '../enemy/profile'
 
 /**
@@ -227,6 +228,8 @@ export class EnemyMechanics {
   readonly corrosion: AllyCorrosionRules
   /** Summoned swarm states with a player pick (src/battle/swarmState.ts). */
   readonly swarms: SwarmStateRules
+  /** Enemy DoTs from attacks without hits, and their detonation (src/battle/allyDots.ts). */
+  readonly allyDots: AllyDotRules
 
   constructor(private readonly battle: Battle) {
     const { timeline, enemies } = battle
@@ -263,6 +266,7 @@ export class EnemyMechanics {
     )
     this.ownerInserts = new OwnerInsertRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
     this.corrosion = new AllyCorrosionRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
+    this.allyDots = new AllyDotRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
     for (const id of [...enemies.ids, ...enemies.untargetableStanding()]) this.appeared(id)
     bus.on('waveStarted', ({ enemies: added }) => { for (const id of added) this.appeared(id) })
     // A layer emptied by an enemy's own Toughness reduction: that enemy's own Break DMG (`ownLayerBreak`).

@@ -830,7 +830,7 @@
           ],
           "text": "High chance of inflicting Carousal of Wantonness or Carousal of Revelry to a single target.",
           "kind": "impair",
-          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+          "note": "no damage of its own (no DamageByAttackProperty): a Carousal on one ally (ally-dots interaction)"
         },
         {
           "id": "skill02",
@@ -848,7 +848,7 @@
           ],
           "text": "High chance of inflicting Carousal of Wantonness or Carousal of Revelry to all targets.",
           "kind": "impair",
-          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+          "note": "no damage of its own (no DamageByAttackProperty): a Carousal on every ally (ally-dots interaction)"
         },
         {
           "id": "skill03",
@@ -881,13 +881,13 @@
           ],
           "text": "Enters the Charging state, with a high chance of inflicting Carousal of Wantonness or Carousal of Revelry to all targets. In the next Action, uses \"Wash Away All Sins For You\".",
           "kind": "charging",
-          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+          "note": "no damage of its own (no DamageByAttackProperty): both Carousals on every ally (ally-dots interaction)"
         },
         {
           "id": "skill05",
           "name": "Wash Away All Sins For You",
-          "target": "aoe",
-          "multiplier": 1.25,
+          "target": "none",
+          "multiplier": 0,
           "energy": 15,
           "tag": "AoE ATK",
           "damage_type": "wind",
@@ -895,7 +895,9 @@
           "params": [
             1.25
           ],
-          "text": "Immediately causes all DoT effects currently active on all targets to deal damage 1 time and dispels all DoT effects on all targets."
+          "text": "Immediately causes all DoT effects currently active on all targets to deal damage 1 time and dispels all DoT effects on all targets.",
+          "kind": "dot-detonate",
+          "note": "no damage of its own (no DamageByAttackProperty): each Carousal on each ally deals Skill05[0] x one tick, then every ally DoT is dispelled (ally-dots interaction)"
         },
         {
           "id": "skill07",
@@ -914,6 +916,64 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "ally-dots",
+          "dots": [
+            {
+              "key": "carousal-of-wantonness",
+              "multiplier": 1.2,
+              "layers": 1,
+              "max_layers": 3,
+              "turns": 2
+            },
+            {
+              "key": "carousal-of-revelry",
+              "multiplier": 1.2,
+              "layers": 1,
+              "max_layers": 3,
+              "turns": 2
+            }
+          ],
+          "attacks": [
+            {
+              "attack": "skill01",
+              "target": "single",
+              "pick": "one-of"
+            },
+            {
+              "attack": "skill02",
+              "target": "all",
+              "pick": "one-of"
+            },
+            {
+              "attack": "skill04",
+              "target": "all",
+              "pick": "each"
+            }
+          ],
+          "chance": 1,
+          "effect_hit_rate": 0.36,
+          "detonate": {
+            "attack": "skill05",
+            "ratio": 1.25,
+            "dispel": true
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_W3_Figure_01_Ability.json: Skill01_Phase02 AddModifier on the skill target with RandomConfig 50 / 50 MMonster_W3_Figure_01_Poison (Carousal of Wantonness, Wind) or MMonster_W3_Figure_01_Electric (Carousal of Revelry, Lightning), Skill02_Phase02 the same per ally of AllLightTeam, Skill04_Phase02 both on every ally (two AddModifiers, no RandomConfig); Chance Skill0n[0] = 1, LifeTime [1] = 2, DMG% [2] = 1.2 (the same in Skill01 / 02 / 04), MaxLayer Skill01[3] / [4] = 3, Stacking ReplaceByCaster, LayerAddWhenStack 1, StatusType Debuff (the HardLevelGroup StatusProbability 0.36 as Effect Hit Rate); the tick OnPhase1: DamagePercentage x PoisonLayer of the snapshot ATK (UseSnapshotEntity), no damage of the skills themselves; Skill05_Phase02: TriggerModifierCustomEvent DOT_TriggerRatio = Skill05[0] on every ally with STAT_DOT (each Carousal deals DOT_TriggerRatio x DMG% x layers), then RemoveModifierByBehaviorFlag STAT_DOT on all allies; Skill05 has no DamageByAttackProperty",
+          "text": "Game text: Carousal of Wantonness / Revelry (stackable DoTs); \"Wash Away All Sins For You\": every DoT deals its damage once at once and is dispelled."
+        },
+        {
+          "kind": "break-rotation",
+          "when": "always",
+          "then": [
+            "skill02",
+            "skill01"
+          ],
+          "resume_at": 0,
+          "source": "Config/ConfigAbility/Monster/Monster_W3_Figure_01_Ability.json: Monster_W3_Figure_01_Passive OnBeingBreak removes the DotMarks and the DotMarkListener and sets AIFlag 7; Monster_W3_Figure_01_AI_Solo: AIFlag 7 Skill02 -> 6 Skill01 -> 1 (Skill02, its pattern start)",
+          "text": "A Weakness Break skips a pending \"Wash Away All Sins For You\": Skill02, Skill01, then its turns from the start."
+        }
+      ],
       "pattern": [
         "skill02",
         "first?skill02!:skill04",
@@ -926,13 +986,10 @@
       },
       "rotation": {
         "confidence": "inferred",
-        "notes": "Monster_W3_Figure_01_AI_Solo read by hand (dump.mjs 30127123). Not modelled: Carousal of Wantonness / Revelry (Skill01 / 02 / 04 params [1, 2, 1.2]: a DoT of 120% ATK for 2 turns) and Wash Away All Sins (Skill05: every DoT on every ally deals its damage once more and is dispelled; the sim prices it as its listed 125% AoE).",
+        "notes": "Monster_W3_Figure_01_AI_Solo read by hand (dump.mjs 30127123). The Carousals (Skill01 / 02 / 04) and Wash Away All Sins (Skill05) run as the ally-dots interaction; a Weakness Break (AIFlag 7) runs Skill02, Skill01 and the pattern from its start (break-rotation). Not run: the \"no ally holds a DoT\" branch at step 2 (Skill01, back to step 1): after Skill02 every ally holds a Carousal unless its Effect RES is above 26.5%; and the skip of Skill05 when the allies cleanse every DoT during the charge (AIFlag 7 by the DotMarkListener).",
         "source": "Config/ConfigAI/Monster_W3_Figure_01_AI_Solo.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
-      "mechanics": [
-        "dot:carousal",
-        "dot-detonate"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 300305006,

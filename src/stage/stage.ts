@@ -951,7 +951,8 @@ function parseStageEnemy(
   for (const x of interactions) {
     const ids = x.kind === 'paired-summons' ? [x.skill, ...(x.mark !== undefined ? [x.mark.skill, x.mark.until] : [])]
       : x.kind === 'absorb-summons' ? [x.skill, ...(x.attack !== undefined ? [x.attack] : [])]
-      : x.kind === 'owner-attack-insert' ? x.after : x.kind === 'ally-corrosion' ? [...x.apply, ...(x.detonate !== undefined ? [x.detonate.attack] : [])] : []
+      : x.kind === 'owner-attack-insert' ? x.after : x.kind === 'ally-corrosion' ? [...x.apply, ...(x.detonate !== undefined ? [x.detonate.attack] : [])]
+      : x.kind === 'ally-dots' ? [...x.attacks.map((a) => a.attack), ...(x.detonate !== undefined ? [x.detonate.attack] : [])] : []
     for (const id of ids) if (!byId.has(id)) problems.push(`${at}.interactions: ${x.kind} attack "${id}" is not one of its attacks`)
     const keys = x.kind === 'paired-summons' ? [x.summon] : x.kind === 'absorb-summons' ? x.summons : x.kind === 'turn-link' ? [x.leader]
       : x.kind === 'death-split' ? x.children.map((c) => c.key) : x.kind === 'owner-attack-insert' ? [x.summon] : x.kind === 'swarm-state' ? [x.summon] : []

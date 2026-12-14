@@ -658,6 +658,43 @@ export const INTERACTIONS = {
   // decode: .work/runs-out/moc1037-gaps/decode-n1.md section 2). Its Skill04 summons behind a ByAnd [phase 1 AND (template 3024031 /
   // 3024032 / custom bool #1563013071)] whose Failed branch holds the last two: false for 3024030 (neither template, no such bool), so
   // 4 Stings at PassiveSkill03[2] + k x PassiveSkill03[3] (read by hand: summons.mjs does not evaluate the ByAnd).
+  // Present Inebriated in Revelry (template 3003050; MoC 1037 node 3, wave 1): the Carousals and their detonation, read by hand
+  // (decode-n3.md section 2a).
+  3003050: [
+    {
+      kind: 'ally-dots',
+      dots: [
+        { key: 'carousal-of-wantonness', multiplier: P('Skill01', 2), layers: 1, max_layers: P('Skill01', 3), turns: P('Skill01', 1) },
+        { key: 'carousal-of-revelry', multiplier: P('Skill01', 2), layers: 1, max_layers: P('Skill01', 4), turns: P('Skill01', 1) },
+      ],
+      attacks: [
+        { attack: 'skill01', target: 'single', pick: 'one-of' },
+        { attack: 'skill02', target: 'all', pick: 'one-of' },
+        { attack: 'skill04', target: 'all', pick: 'each' },
+      ],
+      chance: P('Skill01', 0),
+      effect_hit_rate: { effectHitLevel: true },
+      detonate: { attack: 'skill05', ratio: P('Skill05', 0), dispel: true },
+      covers: ['dot:carousal', 'dot-detonate'],
+      source: 'Config/ConfigAbility/Monster/Monster_W3_Figure_01_Ability.json: Skill01_Phase02 AddModifier on the skill target with RandomConfig 50 / 50 ' +
+        'MMonster_W3_Figure_01_Poison (Carousal of Wantonness, Wind) or MMonster_W3_Figure_01_Electric (Carousal of Revelry, Lightning), Skill02_Phase02 the same ' +
+        'per ally of AllLightTeam, Skill04_Phase02 both on every ally (two AddModifiers, no RandomConfig); Chance Skill0n[0] = 1, LifeTime [1] = 2, DMG% [2] = 1.2 ' +
+        '(the same in Skill01 / 02 / 04), MaxLayer Skill01[3] / [4] = 3, Stacking ReplaceByCaster, LayerAddWhenStack 1, StatusType Debuff (the HardLevelGroup ' +
+        'StatusProbability 0.36 as Effect Hit Rate); the tick OnPhase1: DamagePercentage x PoisonLayer of the snapshot ATK (UseSnapshotEntity), no damage of the ' +
+        'skills themselves; Skill05_Phase02: TriggerModifierCustomEvent DOT_TriggerRatio = Skill05[0] on every ally with STAT_DOT (each Carousal deals ' +
+        'DOT_TriggerRatio x DMG% x layers), then RemoveModifierByBehaviorFlag STAT_DOT on all allies; Skill05 has no DamageByAttackProperty',
+      why: 'Game text: Carousal of Wantonness / Revelry (stackable DoTs); "Wash Away All Sins For You": every DoT deals its damage once at once and is dispelled.',
+    },
+    {
+      kind: 'break-rotation',
+      when: 'always',
+      then: ['skill02', 'skill01'],
+      resume_at: 0,
+      source: 'Config/ConfigAbility/Monster/Monster_W3_Figure_01_Ability.json: Monster_W3_Figure_01_Passive OnBeingBreak removes the DotMarks and the ' +
+        'DotMarkListener and sets AIFlag 7; Monster_W3_Figure_01_AI_Solo: AIFlag 7 Skill02 -> 6 Skill01 -> 1 (Skill02, its pattern start)',
+      why: 'A Weakness Break skips a pending "Wash Away All Sins For You": Skill02, Skill01, then its turns from the start.',
+    },
+  ],
   3024030: [
     {
       kind: 'skill-summons',

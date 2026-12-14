@@ -507,9 +507,16 @@ export const ROTATIONS = {
     // Its OneMorePerTurn: MonsterConfig 3003050 AbilityNameList Monster_W3_Figure_Solo_PassiveSkill_Initiate (defined in
     // Config/ConfigAbility/Monster/Monster_W3_FigureBoss_00_Ability.json, outside the files fetched for the stages: read by hand).
     one_more_per_turn: { extra: 1, source: 'MonsterConfig 3003050 AbilityNameList: Monster_W3_Figure_Solo_PassiveSkill_Initiate (Monster_W3_FigureBoss_00_Ability.json) adds OneMorePerTurn; read by hand (rotations.mjs), its AI file branches on OneMore' },
+    // Skill05 "Wash Away All Sins For You" has no DamageByAttackProperty (decode-n3.md 2a): no hits of its own; its detonation is the
+    // `ally-dots` interaction (interactions.mjs 3003050).
+    attack_overrides: {
+      skill01: { note: 'no damage of its own (no DamageByAttackProperty): a Carousal on one ally (ally-dots interaction)' },
+      skill02: { note: 'no damage of its own (no DamageByAttackProperty): a Carousal on every ally (ally-dots interaction)' },
+      skill04: { note: 'no damage of its own (no DamageByAttackProperty): both Carousals on every ally (ally-dots interaction)' },
+      skill05: { target: 'none', multiplier: 0, kind: 'dot-detonate', note: 'no damage of its own (no DamageByAttackProperty): each Carousal on each ally deals Skill05[0] x one tick, then every ally DoT is dispelled (ally-dots interaction)' },
+    },
     notes:
-      'Monster_W3_Figure_01_AI_Solo read by hand (dump.mjs 30127123). Not modelled: Carousal of Wantonness / Revelry (Skill01 / 02 / 04 params [1, 2, 1.2]: a DoT of 120% ATK for 2 turns) and Wash Away All Sins (Skill05: every DoT on every ally deals its damage once more and is dispelled; the sim prices it as its listed 125% AoE).',
-    mechanics: ['dot:carousal', 'dot-detonate'],
+      'Monster_W3_Figure_01_AI_Solo read by hand (dump.mjs 30127123). The Carousals (Skill01 / 02 / 04) and Wash Away All Sins (Skill05) run as the ally-dots interaction; a Weakness Break (AIFlag 7) runs Skill02, Skill01 and the pattern from its start (break-rotation). Not run: the "no ally holds a DoT" branch at step 2 (Skill01, back to step 1): after Skill02 every ally holds a Carousal unless its Effect RES is above 26.5%; and the skip of Skill05 when the allies cleanse every DoT during the charge (AIFlag 7 by the DotMarkListener).',
   },
 
   503201002: {

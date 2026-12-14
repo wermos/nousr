@@ -667,12 +667,7 @@ export class Enemies {
     const dots = this.allyDots.get(ally)
     if (dots === undefined || !this.party.has(ally) || this.party.get(ally).downed) return
     for (const dot of dots.values()) {
-      const m = this.party.get(ally)
-      const hpShare = m.maxHp > 0 ? Math.max(0, m.hp) / m.maxHp : 0
-      const level = this.known(dot.enemy) ? this.profileOf(dot.enemy).level : this.profile.level
-      const def = this.party.effectiveDef(ally)
-      const defMult = 1 - def / (def + 200 + 10 * level)
-      const damage = (dot.layers ?? dot.chance) * dot.atk * dot.multiplier * (1 + dot.hpScale * hpShare) * defMult * this.party.damageTakenMultiplier(ally)
+      const damage = this.dotTick(ally, dot)
       // A DoT is not a hit: no `allyHit`, so nothing that reacts to being attacked sees it.
       if (damage > 0) this.party.takeDamage(ally, damage, dot.enemy)
       if (!this.party.has(ally) || this.party.get(ally).downed) return
@@ -2305,6 +2300,65 @@ export class Enemies {
   private readonly debuffChance = new Map<string, number>()
   setAllyEffectRes(read: (ally: UnitId) => number): void {
     this.allyEffectRes = read
+  }
+
+  /** One tick of an enemy DoT on an ally, in expected value (its layers, or the chance it holds it), after DEF and DMG taken. */
+  private dotTick(ally: UnitId, dot: AllyDot): number {
+    const m = this.party.get(ally)
+    const hpShare = m.maxHp > 0 ? Math.max(0, m.hp) / m.maxHp : 0
+    const level = this.known(dot.enemy) ? this.profileOf(dot.enemy).level : this.profile.level
+    const def = this.party.effectiveDef(ally)
+    const defMult = 1 - def / (def + 200 + 10 * level)
+    return (dot.layers ?? dot.chance) * dot.atk * dot.multiplier * (1 + dot.hpScale * hpShare) * defMult * this.party.damageTakenMultiplier(ally)
+  }
+
+  /**
+   * An enemy DoT from outside an attack's hits (`ally-dots`, local fork 2026-12-14: MoC 1037's Present Inebriated in Revelry), landing
+   * with chance `chance` (the caller's aggro share, landing chance and pick already in it).
+   */
+  applyAllyDot(ally: UnitId, enemy: UnitId, dot: NonNullable<EnemyAttack['dot']>, chance: number): void {
+    if (!this.party.has(ally) || this.party.get(ally).downed) return
+    this.addDot(ally, enemy, dot, chance)
+  }
+
+  /** The chance an enemy debuff with base chance `base` and Effect Hit Rate `ehr` lands on an ally (its Effect RES; at most 1). */
+  landChance(ally: UnitId, base: number, ehr: number): number {
+    return Math.min(1, base * (1 + ehr) * Math.max(0, 1 - this.allyEffectRes(ally)))
+  }
+
+  /** Each enemy DoT on an ally deals `ratio` x one tick at once (a detonation); `keys` limits it to those DoTs. Returns the DMG dealt. */
+  detonateAllyDots(ally: UnitId, ratio: number, keys?: readonly string[]): number {
+    const dots = this.allyDots.get(ally)
+    if (dots === undefined || !this.party.has(ally) || this.party.get(ally).downed) return 0
+    let total = 0
+    for (const [key, dot] of [...dots]) {
+      if (keys !== undefined && !keys.includes(key)) continue
+      const damage = ratio * this.dotTick(ally, dot)
+      if (damage > 0) this.party.takeDamage(ally, damage, dot.enemy)
+      total += damage
+      if (!this.party.has(ally) || this.party.get(ally).downed) break
+    }
+    return total
+  }
+
+  /** Every enemy DoT on an ally is dispelled. */
+  dispelAllyDots(ally: UnitId): void {
+    this.allyDots.delete(ally)
+  }
+
+  /** The chance some ally holds an enemy DoT now (1 - the product of the chances each holds none). */
+  anyAllyDotChance(): number {
+    let none = 1
+    for (const [ally, dots] of this.allyDots) {
+      if (!this.party.has(ally) || this.party.get(ally).downed) continue
+      for (const dot of dots.values()) none *= 1 - Math.min(1, dot.chance)
+    }
+    return 1 - none
+  }
+
+  /** The aggro share of each ally for `enemy`'s single-target attack now (its forced and avoided targets in it). */
+  targetSharesOf(enemy: UnitId): ReadonlyMap<UnitId, number> {
+    return this.shares(enemy)
   }
 
   /** An enemy DoT lands on an ally with chance `chance`: the chance it holds that DoT becomes 1 - (1 - before)(1 - chance). */

@@ -814,7 +814,32 @@ export interface SwarmState {
   source?: string
 }
 
-export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
+/** One enemy DoT an `ally-dots` attack may inflict (a layered `EnemyAttack.dot`: +`layers` an application, at most `maxLayers`, `turns`). */
+export interface AllyDotKind {
+  key: string
+  multiplier: number
+  layers: number
+  maxLayers: number
+  turns: number
+}
+
+/**
+ * Enemy DoTs inflicted by attacks with no hits of their own (the Present Inebriated in Revelry's Carousals; src/battle/allyDots.ts): each
+ * `attacks` entry gives its `target` ('single': one ally by aggro; 'all': every ally) its `dots` ('one-of': one of them at random, each
+ * equally likely; 'each': all of them), landing with `chance` x (1 + `effectHitRate`) x (1 - Effect RES); `detonate.attack` makes each
+ * of the listed DoTs on every ally deal `detonate.ratio` x one tick at once, then (`dispel`) removes every enemy DoT on the allies.
+ */
+export interface AllyDots {
+  kind: 'ally-dots'
+  dots: AllyDotKind[]
+  attacks: { attack: string, target: 'single' | 'all', pick: 'one-of' | 'each' }[]
+  chance: number
+  effectHitRate: number
+  detonate?: { attack: string, ratio: number, dispel: boolean }
+  source?: string
+}
+
+export type EnemyInteraction = AllyDots | SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | KillCountVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
   SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff | RevengeAction |
   Untargetable | TurnLink | PairedSummons | AbsorbSummons | DeathSplit | FamilyAssist | AllyMark | BreakRotation | StackShield | OwnerAttackInsert | AllyCorrosion | SwarmState
@@ -1683,6 +1708,39 @@ export function parseInteractions(
           `${extra.map((x) => `${x.attack} +${x.multiplier}${x.adjacent > 0 ? ` (adjacent +${x.adjacent})` : ''}`).join(', ')} x ATK per summon standing; ${e.summonSpd.attack}: summons +${e.summonSpd.flat} SPD for ${e.summonSpd.turns} turns; ` +
           `every summon defeated: DMG taken +${round(e.end.dmgTaken * 100)}% until its break ends, a Weakness Break, delayed ${round(e.end.delay * 100)}%, its opening again; ` +
           `up to ${round(e.carapace.perAttack * 100)}% Max HP recoverable per ally attack (at most ${round(e.carapace.cap * 100)}%), ${e.carapace.healOn} heals it (at most ${round(e.carapace.healCap * 100)}%)`)
+        break
+      }
+      case 'ally-dots': {
+        const r = (x: unknown): Record<string, unknown> => (isRecord(x) ? x : {})
+        const n = (o: Record<string, unknown>, f: string, what: string): number => {
+          const v = num(o[f])
+          if (v === undefined || v < 0) problems.push(`${where}.${what}${f} must be a number, 0 or more`)
+          return v ?? 0
+        }
+        const dots: AllyDotKind[] = (Array.isArray(raw.dots) ? raw.dots : []).map((x, i) => {
+          const o = r(x), w = `dots[${i}].`
+          if (typeof o.key !== 'string' || o.key === '') problems.push(`${where}.${w}key must be a name`)
+          return { key: String(o.key ?? ''), multiplier: n(o, 'multiplier', w), layers: n(o, 'layers', w), maxLayers: n(o, 'max_layers', w), turns: n(o, 'turns', w) }
+        })
+        if (dots.length === 0) problems.push(`${where} needs dots`)
+        const attacks: AllyDots['attacks'] = (Array.isArray(raw.attacks) ? raw.attacks : []).map((x, i) => {
+          const o = r(x)
+          const target = o.target === 'single' || o.target === 'all' ? o.target : undefined
+          const pick = o.pick === 'one-of' || o.pick === 'each' ? o.pick : undefined
+          if (typeof o.attack !== 'string' || target === undefined || pick === undefined) problems.push(`${where}.attacks[${i}] needs attack, target ('single' | 'all') and pick ('one-of' | 'each')`)
+          return { attack: String(o.attack ?? ''), target: target ?? 'all', pick: pick ?? 'each' }
+        })
+        if (attacks.length === 0) problems.push(`${where} needs attacks`)
+        const det = isRecord(raw.detonate) ? raw.detonate : undefined
+        if (det !== undefined && typeof det.attack !== 'string') problems.push(`${where}.detonate.attack must be an attack id`)
+        const e: AllyDots = {
+          kind: 'ally-dots', dots, attacks, chance: need('chance'), effectHitRate: need('effect_hit_rate'),
+          ...(det !== undefined && { detonate: { attack: String(det.attack ?? ''), ratio: n(det, 'ratio', 'detonate.'), dispel: det.dispel === true } }), ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: ${attacks.map((a) => `${a.attack} gives ${a.target === 'single' ? 'one ally (aggro)' : 'every ally'} ${a.pick === 'one-of' ? 'one of' : 'each of'} ${dots.map((d) => d.key).join(' / ')}`).join('; ')} ` +
+          `(${round(e.chance * 100)}% base chance, Effect Hit Rate ${round(e.effectHitRate * 100)}%; ${dots.map((d) => `${d.key} ${round(d.multiplier * 100)}% ATK a layer, +${d.layers} a time, at most ${d.maxLayers}, ${d.turns} turns`).join('; ')})` +
+          `${e.detonate !== undefined ? `; ${e.detonate.attack}: each of them deals ${round(e.detonate.ratio * 100)}% of one tick at once${e.detonate.dispel ? ', then every enemy DoT on the allies is dispelled' : ''}` : ''}`)
         break
       }
       default:
