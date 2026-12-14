@@ -175,13 +175,13 @@ describe.skipIf(!HAVE)('MoC 1037 Node 1: Corrosion', () => {
     const bus = b.timeline.bus
     const ev = { at: b.timeline.now, cycle: 1 }
     bus.emit('damageDealt', { attacker: 'a', enemy: g, ability: 'DOT', scaling: 1, damage: 1, chance: 1, ...ev })
-    bus.emit('actionUsed', { actor: 'a', action: 'basic', kind: 'basic', serial: 900, ...ev })
+    bus.emit('actionUsed', { actor: 'a', action: 'basic', kind: 'basic', serial: 900, ...ev } as never)
     expect(m.corrosion.amountOf('a')).toBeCloseTo(amount, 6)
     // A memosprite 'm' of 'a': its hit and its action end are credited to 'a'.
     const ownerOf = b.ownerOf.bind(b)
     ;(b as unknown as { ownerOf: (u: string) => string | undefined }).ownerOf = (u) => (u === 'm' ? 'a' : ownerOf(u))
     bus.emit('damageDealt', { attacker: 'm', enemy: g, ability: 'BASIC', scaling: 1, damage: 1, chance: 1, ...ev })
-    bus.emit('actionUsed', { actor: 'm', owner: 'a', action: 'basic', kind: 'basic', serial: 901, ...ev })
+    bus.emit('actionUsed', { actor: 'm', owner: 'a', action: 'basic', kind: 'basic', serial: 901, ...ev } as never)
     expect(m.corrosion.amountOf('a')).toBeCloseTo(0.8 * amount, 6)
   })
 
