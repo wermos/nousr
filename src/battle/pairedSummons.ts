@@ -18,7 +18,7 @@ const CONQUERED_KEY = 'paired-summons-conquered:'
  * - `linked-summons` `followsPhase`: at the holder's phase change each linked summon enters its next phase and its War Armor is full.
  * - `paired-summons`: the summons, their pairs, the pair's DMG taken, the mark (DMG taken up, Imprisonment only on its holders), Conquered
  *   (`unrestorable`: Max HP x the share x the summon's HP fraction that heals cannot restore; Monster_W4_HearsePart_00_BlackBlood
- *   DirtyHPRatio, reset at each hit on the summon to Skill01[0] x its HP ratio, not re-added at 0 HP; removed with Fear by Skill03).
+ *   DirtyHPRatio, reset at each hit on the summon to Skill01[0] x its HP ratio, not re-added at 0 HP; removed with Fear by Skill03; IN-GAME CHECK G37-15).
  * - `absorb-summons`: the absorbed count, the attack it scales, the linked summons' recovery and Toughness Protection.
  */
 export class PairedSummonRules {

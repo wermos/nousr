@@ -1925,7 +1925,8 @@ export class Enemies {
         !this.isBroken(o) && !this.isFrozen(o)).length
       return { count: Math.min(st.assist.max, count), multiplier: st.assist.multiplier, energyRatio: st.assist.energyRatio }
     }
-    // `FamilyAssist` (Joy Ascendant's Jubilation): every other family member that can act adds `perMember` mini hits per main hit.
+    // `FamilyAssist` (Joy Ascendant's Jubilation): every other family member that can act adds `perMember` mini hits per main hit
+    // (IN-GAME CHECK J37-5: "can act" read as not broken, not Frozen, no crowd control).
     for (const x of spec.interactions ?? []) {
       if (x.kind !== 'family-assist' || x.attack !== attack.id) continue
       const able = this.field.filter((o) => o !== enemy && x.family.includes(this.specOf(o).name) && !this.isBroken(o) && !this.isFrozen(o) && this.canActOutOfTurn(o)).length

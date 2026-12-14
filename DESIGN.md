@@ -762,9 +762,42 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   the AS Guide's Skill02 and PF Corroded Axe's Skill02 too), *`allyDebuff.certain`* (a plain AddModifier: no RES roll), and an
   `ally_imprison` base chance above 100% (capped in the roll). Enemy field *`acts: false`* on a one-phase enemy: written by the
   generator when the AI's skill sequence holds only passives and the enemy has no active skill (Conquer or Be Conquered: "will not take
-  action"), parsed as one phase without turns instead of the generic loop (which before this made each Conquer attack). Not built:
-  Titanic Corpus / Glory / Charge, Conquered (Max Restorable HP), the Praetor's charge cancelled by a break, the Offspring's Devour
-  (run warnings). IN-GAME CHECKs G37-1 to G37-9.
+  action"), parsed as one phase without turns instead of the generic loop (which before this made each Conquer attack). Titanic
+  Corpus / Glory / Charge, Conquered, the Praetor's break cancel and the Offspring's Devour came later (next item). IN-GAME CHECKs G37-1
+  to G37-9.
+- **MoC 1037's remaining enemy mechanics (local fork 2026-12-14, framework job moc1037-gaps).** Every node's `unmodelled` list is now
+  only accurate generic fallbacks and two notes (below). Generic interactions (src/stage/interactions.ts), each with tests from the game
+  text and the decoded data, IN-GAME CHECKs in docs/in-game-checks.md "MoC 1037":
+  *`death-split`* (src/battle/deathSplit.ts; Joy Ascendant's Illwish Fission): a defeat by damage is a real defeat, then its children
+  come at once beside its place (first turn after `delay` gauges, the two delays traded unless it was leftmost, HP / Toughness shares,
+  Punchline per split, at most 5 on the field). *`family-assist`*: each other family member that can act adds mini hits (`ratio` of the
+  multiplier and Energy) to the attack. *`ally-mark`* (src/battle/allyMarks.ts; Paramount Bliss): a chance mark per hit, in EV the
+  holder's chance; a later attack on a holder costs Skill Points and delays it, the holder's Basic ATK removes it for a chance of a Skill
+  Point. *`break-rotation`*: a Weakness Break (always, or only while charging) puts the enemy on `then`, then its pattern from
+  `resumeAt` (the Gryphon, the Praetor's Drowned in the Crimson Sea, Joy's Euphoric Spiral, the Present's detonation).
+  *`stack-shield`* (src/battle/stackShield.ts; the Savage God's Titanic Corpus / Glory / Charge): layers removed by the credited
+  attacker's buff stacks, a team buff per stack (DMG / ERR, reaching the kernel), at 0 layers the after-damage and War Armor back at 0;
+  the charge's Imprisonment drawn only. *`owner-attack-insert`* (src/battle/ownerInsert.ts; the Archers of the Dark Sun): summons with
+  no turns of their own insert their attack after each of the summoner's listed attacks; one that cannot act is recovered instead.
+  *`ally-corrosion`* (src/battle/allyCorrosion.ts; Corrosion and Carol of Heat Death): a share of the HP lost stays recoverable, ally
+  attacks heal it per enemy hit (a full recovery gives the next attack +DMG), the detonation deals a multiple of each ally's Corrosion.
+  *`swarm-state`* (src/battle/swarmState.ts; the Harbinger's Gene Duplication, Mortal Instinct, Whirling Carapace): SPD, the Nemesis
+  holder (Break Effect, acts at once, the summons selectable only in its actions and aimed at it), the summon counters and extra hits,
+  the end on the last summon's defeat (DMG taken, Weakness Break, delay, a new state), the carapace's recoverable HP and heal.
+  *Layered DoTs on allies* (`dot.layers` / `maxLayers` / `turns`, the Juvenile Sting's Wind Shear; its LifeTime counts the holder's
+  turns) and *`death-blast.dmgTakenUp`* (Entomon Eulogy: other enemies' DMG taken +x a layer). *`ally-dots`*
+  (src/battle/allyDots.ts; the Present's Carousals and Wash Away All Sins): DoTs from attacks with no hits, in expected layers, and
+  their detonation (a multiple of one tick, then every enemy DoT dispelled). *`devour`* (src/battle/devour.ts; the God-Devourer
+  Offspring): in EV over who is devoured: flat ATK loss from the character's base ATK (`MemberSetup.stats.baseAtk`, the kernel's
+  `baseATK`), unrestorable Max HP (`Party.setUnrestorable`: heals stop at the cap), the devourer's ATK, its Skill swapped while it
+  devours (`Enemies.addAttackSwap`), one count per ally attack, the end's ATK reward to the closer. *`paired-summons.unrestorable`*
+  (The Giver's Conquered: Max Restorable HP -x times its Conquer's HP ratio, gone at the mark's end / the Conquer's defeat by the team).
+  *`aha-reaction`* (src/battle/ahaReaction.ts; the Rocking Rebel): an Aha Instant's start cancels its charge (Punchline, DMG taken, its
+  turns resume), a break cancels it without the bonus; Get Hyped! is SPD for the others or, in Frenzied Rendition, an Imaginary Max HP
+  blast on them. *`self-reverberation`* (src/battle/selfReverberation.ts; the Furiae Warrior at 0 War Armor): Reverberated by its own
+  attack, the next ally attack skips its next turn (`SkipReason` 'shake') and delays it. Notes, not run (run warnings): Meiotic
+  Division (H37-5: whether the Unselectable Stings count for AllDarkTeam is unresolved; the two readings differ a lot) and the Rebel's
+  Revelry (a chance-based crowd control on enemies: the EV run has no partial lost turn, the drawn runs do not draw it yet).
 
 ## Death risk (local fork, 2026-12-06; framework ledger 68)
 

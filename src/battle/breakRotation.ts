@@ -6,7 +6,7 @@ import type { Battle } from './battle'
  * A Weakness Break that moves an enemy's turns (local fork, 2026-12-14; the game's OnBeingBreak setting AIFlag: MoC 1037's Dark Sun
  * Gryphon (any break: AIFlag 1), Furiae Praetor (a break while charging: AIFlag 1, OneMorePerTurn back), Joy Ascendant (a break while
  * Budding: AIFlag 7); src/stage/interactions.ts `break-rotation`). The charge is tracked by the attacks themselves: charging from its
- * `charge` attack until its `release` attack.
+ * `charge` attack until its `release` attack. IN-GAME CHECK B37-1 (docs/in-game-checks.md "MoC 1037").
  */
 export class BreakRotationRules {
   /** Enemies charging now (after a `charge`, before its `release`). */

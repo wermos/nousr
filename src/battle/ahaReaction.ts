@@ -21,6 +21,8 @@ const SPD = 'aha-reaction.spd:'
  *   `frenzied.element` DMG (its DMG reductions apply; `frenzied.toughness` Toughness through a Weakness to that Type), the player team
  *   gains `frenzied.punchline` Punchline, and the Rendition ends. Its Revelry (a 50% chance crowd control on up to 2 other enemies)
  *   is a note, not run (the stage file says why).
+ * Readings (IN-GAME CHECK R37-1 / R37-2, docs/in-game-checks.md "MoC 1037"): any Aha Instant (also a fixed-Punchline one) counts; the
+ * cancel costs it no turn; the Frenzied blast takes Toughness only through an Imaginary Weakness.
  */
 export class AhaReactionRules {
   private readonly charging = new Set<UnitId>()
