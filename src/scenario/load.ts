@@ -176,7 +176,7 @@ function resolveEnemies(file: ScenarioFile, options: ParseOptions, problems: str
 }
 
 /** A stage's period when the simulator has it; an unknown one is recorded as unmodelled on the stage (a run warning). */
-function stagePeriod(stage: Stage | undefined): string | null {
+export function stagePeriod(stage: Stage | undefined): string | null {
   const id = stage?.period
   if (stage === undefined || id === undefined || id === null) return null
   if (PERIODS.has(id)) return id

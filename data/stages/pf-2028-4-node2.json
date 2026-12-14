@@ -1178,12 +1178,7 @@
           "params": [
             14
           ],
-          "text": "Deals Fire DMG to all targets. The DMG is distributed evenly among targets.",
-          "nousr_fallback": {
-            "target": "aoe",
-            "multiplier": 3.5,
-            "note": "total multiplier split evenly over all allies; /4 assumes 4 allies alive"
-          }
+          "text": "Deals Fire DMG to all targets. The DMG is distributed evenly among targets."
         }
       ],
       "max_phase": 1,

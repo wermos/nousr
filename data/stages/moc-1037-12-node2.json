@@ -154,10 +154,14 @@
             2
           ],
           "text": "Absorbs \"Furiae Warrior,\" then deals massive Imaginary DMG to all targets and inflicts Vulnerability on them. The DMG and Vulnerability states are distributed evenly among the targets. The more \"Furiae Warriors\" absorbed, the higher the DMG dealt.",
-          "nousr_fallback": {
-            "target": "aoe",
-            "multiplier": 3,
-            "note": "total multiplier split evenly over all allies; /4 assumes 4 allies alive"
+          "ally_debuff": {
+            "stat": "dmg-taken",
+            "value": 1.2,
+            "turns": 2,
+            "chance": 1,
+            "effect_hit_rate": 0,
+            "certain": true,
+            "modifier": "MModifier_Monster_W4_Claymore_00_Skill04_DamageTakenUp"
           }
         },
         {
@@ -170,11 +174,29 @@
           "skill_id": 401301005,
           "params": [],
           "text": "Summons \"Furiae Warrior.\"",
-          "kind": "summon"
+          "kind": "summon",
+          "summon_count": 2
         }
       ],
       "max_phase": 1,
       "interactions": [
+        {
+          "kind": "absorb-summons",
+          "skill": "skill04",
+          "summons": [
+            "furiae-warrior-4012010"
+          ],
+          "max": 2,
+          "per_absorbed": 4,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: Monster_W4_Claymore_00_Skill04_Phase02 MaxSummonCount 2 (4 only for template 4013013), RetargetList CasterSummonedMinions ByRandom MaxNumber 2 -> SummonCount, ForceKill; DamagePercentage (Skill04[0] + Skill04[2] x SummonCount) / TargetCount",
+          "text": "Game text: Drowned in the Crimson Sea absorbs \"Furiae Warrior\"; the more absorbed, the higher the DMG dealt."
+        },
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "not run: a Weakness Break while it charges (Skill03) cancels Drowned in the Crimson Sea (Skill04); the sim always lands it",
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: MModifier_Monster_W4_Claymore_00_Skill03_Aim OnBeingBreak: AIFlag 1"
+        },
         {
           "kind": "war-armor",
           "layers": 6,
@@ -197,7 +219,7 @@
         "skill01",
         "skill05",
         "skill02",
-        "skill03",
+        "first?skill01!:skill03",
         "skill04"
       ],
       "one_more_per_turn": {
@@ -211,9 +233,9 @@
         "source": "Config/ConfigCharacter/Monster/Monster_W4_Claymore_00_Config.json: Monster_W4_Claymore_00_PassiveSkillInitiate add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMorePerTurn: skill03; adds it back: skill04 (tools/gamedata/stages/extra-actions.mjs)"
       },
       "rotation": {
-        "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W4_Claymore_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 (else Skill02 if NOT ByAny(PredicateList=[ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\")]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\" IndexValue=1)]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\" IndexValue=2)]) AliveStateMask=\"Mask_AliveOnly\")])) | AIFlag=5: Skill05 | AIFlag=2: Skill02 (else Skill01 if NOT ByAny(PredicateList=[ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(HighestFirst=true), TargetIndex(IndexType=\"IndexStrict\")]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(HighestFirst=true), TargetIndex(IndexType=\"IndexStrict\" IndexValue=1)]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(HighestFirst=true), TargetIndex(IndexType=\"IndexStrict\" IndexValue=2)]) AliveStateMask=\"Mask_AliveOnly\")])) | AIFlag=3: Skill03 (else Skill01 if ByAnd(PredicateList=[ByIsContainModifier(ModifierName=OneMore), ByIsContainModifier(ModifierName=MMonster_W4_Claymore_00_314070 Inverse=true)]) & ByAny(PredicateList=[ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\")]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\" IndexValue=1)]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\" IndexValue=2)]) AliveStateMask=\"Mask_AliveOnly\")]); Skill02 if ByAnd(PredicateList=[ByIsContainModifier(ModifierName=OneMore), ByIsContainModifier(ModifierName=MMonster_W4_Claymore_00_314070 Inverse=true)]) & NOT ByAny(PredicateList=[ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\")]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\" IndexValue=1)]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\" IndexValue=2)]) AliveStateMask=\"Mask_AliveOnly\")])) | AIFlag=4: Skill04. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Claymore_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
-        "source": "Config/ConfigAI/Monster_W4_Claymore_00_AI.json"
+        "confidence": "decoded",
+        "notes": "Monster_W4_Claymore_00_AI read by hand (dump.mjs 30127122): the Charging step sweeps instead as the first action of a turn (it holds OneMore then) and stays. Drowned in the Crimson Sea: (Skill04[0] + Skill04[2] x Furiae Warriors absorbed, at most 2) / N per ally unit and Vulnerability Skill04[1] / N for Skill04[3] turns (interactions.mjs absorb-summons; Monster_W4_Claymore_00_Skill04_Phase02). Not modelled: a Weakness Break while Charging (Skill03) cancels Skill04 (MModifier_Monster_W4_Claymore_00_Skill03_Aim OnBeingBreak: AIFlag 1). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Claymore_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "source": "Config/ConfigAI/Monster_W4_Claymore_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "summons": [
         "furiae-warrior-4012010"
@@ -654,7 +676,7 @@
           "id": "skill03",
           "name": "Fury Falls, and All Bows to Strife",
           "target": "aoe",
-          "multiplier": 0.9,
+          "multiplier": 0,
           "energy": 20,
           "tag": "AoE ATK",
           "damage_type": "imaginary",
@@ -666,7 +688,16 @@
             0.15,
             0.3
           ],
-          "text": "Controls \"Savage God, Mad King, Incarnation of Strife\" to deal Imaginary DMG to all ally target characters based on a percentage of their Max HP. This DMG ignores the target's DEF, with a high chance of applying Imprisonment to targets in the \"Conquered\" state."
+          "text": "Controls \"Savage God, Mad King, Incarnation of Strife\" to deal Imaginary DMG to all ally target characters based on a percentage of their Max HP. This DMG ignores the target's DEF, with a high chance of applying Imprisonment to targets in the \"Conquered\" state.",
+          "max_hp_ratio": 0.9,
+          "ignores_def": true,
+          "characters_only": true,
+          "ally_imprison": {
+            "chance": 1.5,
+            "effect_hit_rate": 0,
+            "delay": 0.3
+          },
+          "note": "Skill03Damage x target Max HP, DEF ignored; the ratio by the Conquers absorbed at Skill04 (absorb-summons max_hp_by_count). Imprisonment only on the Strife-Granted Fear holders."
         },
         {
           "id": "skill04",
@@ -698,10 +729,8 @@
           "hp_ratio_source": "default (no PhaseMaxHPRatio)",
           "opening": [],
           "pattern": [
-            "skill01",
-            "skill02",
-            "skill04",
-            "skill03"
+            "skill01+skill02",
+            "skill04+skill03"
           ],
           "enter": {
             "trigger": "hp-zero",
@@ -716,56 +745,136 @@
       ],
       "interactions": [
         {
-          "kind": "skill-summons",
+          "kind": "untargetable",
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Hearse_00_Ability.json: Monster_W4_Hearse_00_Passive01 AddModifier MMonster_Fuyan_00_Unselectable (AttachEntityUnselectable, ImmuneDebuff; nothing removes it), Monster_W4_Hearse_00_LeaveTeam RemoveEntityFromTeamFormation (no slot); no StanceBase (no Toughness)",
+          "text": "The Giver stands behind the Savage God for the whole fight: it cannot be targeted, takes no slot in the line and is not one of the enemies standing; its HP falls only through the Savage God (their shared HP) and Conquer or Be Conquered."
+        },
+        {
+          "kind": "linked-summons",
+          "summons": [
+            {
+              "key": "savage-god-mad-king-incarnation-of-strife-4014012",
+              "place": "after"
+            }
+          ],
+          "shared_hp": true,
+          "follows_phase": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Hearse_00_Ability.json: Monster_W4_Hearse_00_Passive01 OnAdd SummonMonster {SummonID0} AfterCaster (template != 4014022), OnListenCharacterCreate DefineHPSharedGroup MainTarget=Caster SubTargets=the Savage God; Monster_W4_Nikadory_00_Passive01 LockHPNikadory (it cannot die alone in phase 1); Monster_W4_Hearse_00_PhaseController OnLimboWaitHeal -> Monster_W4_Hearse_00_PassiveSkill_Insert: for the Savage God ExitBreak, ResetStance, SetHP ratio 1, SetMonsterPhase Inc, AIFlag 1, SetActionDelay 0, Monster_W4_Nikadory_00_AddShield (War Armor full), LockHPNikadory removed",
+          "text": "Game text: the Savage God is summoned with The Giver and they share one HP; when The Giver changes phase the Savage God changes phase with it (HP, Toughness and War Armor full, it acts at once)."
+        },
+        {
+          "kind": "turn-link",
+          "leader": "savage-god-mad-king-incarnation-of-strife-4014012",
+          "phases": [
+            {
+              "phase": 1,
+              "every": 2,
+              "first": 1
+            },
+            {
+              "phase": 2,
+              "every": 1,
+              "first": 1
+            }
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Hearse_00_Ability.json: Monster_W4_Hearse_00_SetSpeed (BaseSpeed += 0 x SG Speed - BaseSpeed: 0); Monster_W4_Hearse_00_Passive01 SetupActionDelayLink LinkOwner=the Savage God Follower=Caster OrderInLink 1; its named action state W4_Hearse_00 switched off OnPhase2 and on in OnListenTurnPhase2Begin of every 2nd Savage God turn (MDF_TurnCount), and by Monster_W4_Hearse_00_Action after a phase-2 turn with AIFlag 1",
+          "text": "The Giver has no SPD of its own: it acts right after the Savage God, after every 2nd Savage God turn in phase 1 (the first after its first turn: inferred, IN-GAME CHECK G37-2) and after every Savage God turn in phase 2."
+        },
+        {
+          "kind": "paired-summons",
           "skill": "skill01",
-          "summons": [],
-          "replace": false,
+          "summon_key": "conquer-or-be-conquered-4012060",
+          "delay": 0,
+          "hp_ratio_by_phase": [
+            {
+              "phase": 2,
+              "ratio": 1.2
+            }
+          ],
+          "pair_dmg_taken": 1,
+          "mark": {
+            "skill": "skill02",
+            "dmg_taken": 0.1,
+            "until": "skill03"
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Hearse_00_Ability.json: Monster_W4_Hearse_00_Skill01_Phase02: earlier Conquers MDF_KillByHearse 1 + ForceKill; ByCompareCharacterNumber AllLightTeam.RemoveServant 4/3/2/1 -> that many SummonMonster {SummonID1} DelayRatio 0; Monster_W4_HearsePart_00_Passive OnCreate pairs each with the leftmost character without Monster_W4_Hearse_00_AlreadyAdd (LeftToRightLightTeamTarget.RemoveServant), whose Monster_W4_HearsePart_00_Soul gives Defender_AllDamageTypeTakenRatio + Skill01[0] for that character and its servant; Skill02_Phase02 Monster_W4_Hearse_00_Sign (AllDamageTypeTakenRatio Skill02[0]) on AllLightTeam.RemoveServant, removed by its Conquer's kill (KillByHearse 0) and by Skill03; Skill03's MCommon_Confine on alias Monster_W4_Hearse_00_Skill03_Target (Sign holders)",
+          "text": "Game text: \"Conquer or Be Conquered\" is summoned for each character and takes more DMG from its paired character and their memosprite; Strife-Granted Fear increases a character's DMG taken until their Conquer is defeated; Fury Falls, and All Bows to Strife Imprisons the characters still in Fear."
+        },
+        {
+          "kind": "summon-defeated",
+          "summons": [
+            "conquer-or-be-conquered-4012060"
+          ],
+          "hp_loss": 0.135,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_HearsePart_00_Ability.json: Monster_W4_HearsePart_00_Passive OnBeforeDying, MDF_KillByHearse 0 (a kill by the players): LoseHPByRatio RatioType MaxHP on Monster_W4_Hearse_00_Self, Ratio Skill01[2] (phase 1) / Skill01[3] (phase 2) of the Conquer",
+          "text": "Game text: when the players defeat Conquer or Be Conquered, The Giver loses HP. Read: the HP loss can take the shared pool to 0 and start its phase change (IN-GAME CHECK G37-4)."
+        },
+        {
+          "kind": "absorb-summons",
+          "skill": "skill04",
+          "summons": [
+            "conquer-or-be-conquered-4012060"
+          ],
+          "attack": "skill03",
+          "max_hp_by_count": [
+            0.3,
+            0.45,
+            0.6,
+            0.75,
+            1.2
+          ],
+          "recover_linked": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Hearse_00_Ability.json: Monster_W4_Hearse_00_Skill04_Phase02: every Conquer (CasterSummonedMinions) KillByHearse 1, Skill04Count += 1, SetDieImmediately; the Savage God: dispel STAT_CTRL, if broken ExitBreakState + ResetStance, Monster_W4_Nikadory_00_EnduranceLockWeakness (Weakness Protected on all Types) until Skill03; Skill03_Phase02: Skill03Damage = Skill03[0] - Skill03[3] x (4 - Skill03Count) (+ Skill03[4] when Skill03Count = 4, not Mainline), DamageValue = target MaxHP x Skill03Damage on AllLightTeam.RemoveServant, Skill03_Prepare Defender DEF delta -DEF",
+          "text": "Game text: The Fallen Feeds My Might absorbs every Conquer or Be Conquered; Fury Falls, and All Bows to Strife deals more DMG the more were absorbed; the Savage God recovers from Weakness Break and cannot have its Toughness reduced until then."
+        },
+        {
+          "kind": "clear-summons",
+          "on_skills": [],
+          "on_break": false,
+          "on_phase_change": true,
+          "summons": [
+            "conquer-or-be-conquered-4012060"
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Hearse_00_Ability.json: Monster_W4_Hearse_00_PhaseController OnLimboWaitHeal: every Conquer MDF_KillByHearse 1 + ForceKill (no HP loss), before the phase-change insert",
+          "text": "The Giver's phase change sends the Conquers away without the HP loss."
+        },
+        {
+          "kind": "note",
           "modelled": false,
-          "text": "summons on skill01 not run: Monster_W4_Hearse_00_Skill01_Phase02: a SummonMonster behind ByCompareCharacterNumber (a branch the generator does not evaluate)",
-          "source": "Config/ConfigAbility/Monster/Monster_W4_Hearse_00_Ability.json: Monster_W4_Hearse_00_Skill01_Phase02: SummonMonster  (tools/gamedata/stages/summons.mjs)"
+          "text": "not run: Conquered (each paired character's Max Restorable HP -50% x its Conquer's HP ratio, DirtyHPRatio: the engine has no heal cap)",
+          "source": "Config/ConfigAbility/Monster/Monster_W4_HearsePart_00_Ability.json: Monster_W4_HearsePart_00_BlackBlood StackProperty DirtyHPRatio = MDF_DirtyHPRatio"
         }
       ],
       "pattern": [
         "skill01"
       ],
-      "one_more_per_turn": {
-        "extra": 1,
-        "source": "Config/ConfigCharacter/Monster/Monster_W4_Hearse_00_Config.json: Monster_W4_Hearse_00_PassiveSkill_Insert, Monster_W4_Hearse_00_Passive01 add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN) (tools/gamedata/stages/extra-actions.mjs)"
-      },
       "rotation": {
-        "confidence": "auto",
+        "confidence": "decoded",
         "phases": [
           {
             "phase": 1,
-            "opening": [],
             "pattern": [
               "skill01"
             ],
-            "note": "walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01"
+            "note": "AIFlag 1: Skill01 (one action per turn)."
           },
           {
             "phase": 2,
-            "opening": [],
             "pattern": [
-              "skill01",
-              "skill02",
-              "skill04",
-              "skill03"
+              "skill01+skill02",
+              "skill04+skill03"
             ],
-            "note": "walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill02 | AIFlag=3: Skill04 | AIFlag=4: Skill03"
+            "note": "AIFlag 1 Skill01 -> 2 Skill02 -> 3 Skill04 -> 4 Skill03, two actions per turn (the phase-2 insert's OneMore)."
           }
         ],
-        "notes": "Config/ConfigAI/Monster_W4_Hearse_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs); phase 1 shown as the pattern, every phase in phases[]: walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Hearse_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
-        "source": "Config/ConfigAI/Monster_W4_Hearse_00_AI.json"
+        "notes": "Monster_W4_Hearse_00_AI read by hand (decode-giver.md section 3). Not modelled: Conquered (Max Restorable HP -50% x its Conquer's HP ratio: DirtyHPRatio; no heal cap in the engine); Monster_W4_Hearse_00_LeaveTeam re-adding it to the formation around the phase-change insert (no effect while it is unselectable). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Hearse_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs). It holds OneMorePerTurn; its extra actions are the hand rotation's per_turn / OneMore chains (no one_more_per_turn).",
+        "source": "Config/ConfigAI/Monster_W4_Hearse_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "summons": [
         "savage-god-mad-king-incarnation-of-strife-4014012",
         "conquer-or-be-conquered-4012060"
       ],
-      "mechanics": [
-        "summon:savage-god-mad-king-incarnation-of-strife-4014012",
-        "summon:conquer-or-be-conquered-4012060"
-      ],
+      "mechanics": [],
       "passives": [],
       "notes": "Stats = MonsterTemplateConfig 4014020 base x MonsterConfig 4014020 ratio x EliteGroup 167 x HardLevelGroup 3 Lv95. toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
       "source": {
@@ -916,13 +1025,14 @@
           "id": "skill13",
           "name": "Pyre of High Graves",
           "target": "aoe",
-          "multiplier": 0,
+          "multiplier": 1.8,
           "energy": 10,
           "tag": "AoE ATK",
           "damage_type": "imaginary",
           "skill_id": 401401206,
           "params": [],
-          "text": "Deals Imaginary DMG to all targets."
+          "text": "Deals Imaginary DMG to all targets.",
+          "note": "Skill13: 5 hits of 0.2 x Skill03[1] (1.8 in all) on every ally (decoded)."
         },
         {
           "id": "skill04",
@@ -939,26 +1049,27 @@
             10
           ],
           "text": "Deals successive minor Imaginary DMG to random single targets.",
-          "hits": 1
+          "hits": 5
         },
         {
           "id": "skill14",
           "name": "Ruination of Night and Light",
           "target": "bounce",
-          "multiplier": 0,
+          "multiplier": 0.9,
           "energy": 5,
           "tag": "Bounce",
           "damage_type": "imaginary",
           "skill_id": 401401208,
           "params": [],
           "text": "Deals successive minor Imaginary DMG to random single targets.",
-          "hits": 1
+          "hits": 10,
+          "note": "Skill14: Skill04[0] per hit, Skill04[2] hits (decoded)."
         },
         {
           "id": "skill05",
           "name": "Calamity Eternal",
-          "target": "none",
-          "multiplier": 0,
+          "target": "aoe",
+          "multiplier": 0.8,
           "energy": 5,
           "tag": "Enhance",
           "damage_type": "imaginary",
@@ -971,8 +1082,7 @@
           ],
           "text": "Deals Imaginary DMG to all targets and apply \"Glory\". At the same time, this unit obtains \"Titanic Corpus.\" When \"Titanic Corpus\" stacks are reduced to 0, this unit's action is delayed, takes massive Imaginary DMG, and regenerates Energy for all targets. Possessing \"Titanic Corpus\" will greatly increase the DMG dealt by the next attack, with a high chance of inflicting Imprisonment on all attacked targets.",
           "delay_ratio": 1.25,
-          "kind": "enhance",
-          "note": "non-attack tag but has a damage type; any damage it deals is not modelled"
+          "note": "Skill05: Skill05[0] x ATK on every ally (decoded); its Titanic Corpus, Glory and Charge are not run."
         },
         {
           "id": "skill06",
@@ -986,12 +1096,7 @@
           "params": [
             14
           ],
-          "text": "Deals massive Imaginary DMG to all targets. The DMG is distributed evenly among the targets.",
-          "nousr_fallback": {
-            "target": "aoe",
-            "multiplier": 3.5,
-            "note": "total multiplier split evenly over all allies; /4 assumes 4 allies alive"
-          }
+          "text": "Deals massive Imaginary DMG to all targets. The DMG is distributed evenly among the targets."
         }
       ],
       "max_phase": 2,
@@ -1018,7 +1123,7 @@
           "pattern": [
             "skill14",
             "first?skill12!:skill05",
-            "skill13",
+            "skill06",
             "first?skill13!:skill11",
             "skill12",
             "first?skill11!:skill13"
@@ -1035,6 +1140,12 @@
         }
       ],
       "interactions": [
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "not run: Titanic Corpus (Skill05: 12 layers, DMG taken -30%, War Armor off meanwhile; a Glory holder's attack removes its Glory stacks from it; at 0: its action delayed 10%, every character +15% max Energy, 10% Max HP Imaginary DMG on itself), Glory (+30% DMG, +10% Energy Regeneration Rate a stack, max 2), Charge (Skill06 +20% DMG and a 60% Imprisonment, cancelled with Titanic Corpus); Skill05 deals only its Skill05[0] x ATK",
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Nikadory_00_Ability.json: Monster_W4_Nikadory_00_Skill05_Phase02 (Titanic Corpus, Glory), Skill06 Charge"
+        },
         {
           "kind": "war-armor",
           "layers": 7,
@@ -1072,11 +1183,10 @@
         "source": "Config/ConfigCharacter/Monster/Monster_W4_Nikadory_00_Config_WithHearse.json: Monster_W4_Nikadory_00_Passive01 add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN) (tools/gamedata/stages/extra-actions.mjs)"
       },
       "rotation": {
-        "confidence": "auto",
+        "confidence": "inferred",
         "phases": [
           {
             "phase": 1,
-            "opening": [],
             "pattern": [
               "skill12",
               "skill13",
@@ -1085,24 +1195,23 @@
               "skill06",
               "skill11"
             ],
-            "note": "walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill12 | AIFlag=2: Skill13 | AIFlag=3: Skill14 | AIFlag=4: first?skill12!:skill05 | AIFlag=5: Skill06 | AIFlag=6: Skill11"
+            "note": "With The Giver (modifier Monster_W4_Nikadory_00_WithHearse): AIFlag 1 Skill12 -> 2 Skill13 -> 3 Skill14 -> 4 holds OneMore ? Skill12 (stays) : Skill05 -> 5 Skill06 -> 6 Skill11 -> 1."
           },
           {
             "phase": 2,
-            "opening": [],
             "pattern": [
               "skill14",
               "first?skill12!:skill05",
-              "skill13",
+              "skill06",
               "first?skill13!:skill11",
               "skill12",
               "first?skill11!:skill13"
             ],
-            "note": "walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill14 | AIFlag=2: first?skill12!:skill05 | AIFlag=3: Skill13 (else Skill06 if ByIsContainModifier(ModifierName=Monster_W4_Nikadory_00_UltraPrepare)) | AIFlag=4: first?skill13!:skill11 | AIFlag=5: Skill12 | AIFlag=6: first?skill11!:skill13"
+            "note": "With The Giver: AIFlag 1 Skill14 -> 2 holds OneMore ? Skill12 (stays) : Skill05 -> 3 holds Monster_W4_Nikadory_00_UltraPrepare (Calamity Eternal, the step before, gives it) ? Skill06 : Skill13 -> 4 holds OneMore ? Skill13 (stays) : Skill11 -> 5 Skill12 -> 6 holds OneMore ? Skill11 (stays) : Skill13 -> 1. Read: step 3 is Skill06 (UltraPrepare from the Skill05 just used; inferred)."
           }
         ],
-        "notes": "Config/ConfigAI/Monster_W4_Nikadory_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs); phase 1 shown as the pattern, every phase in phases[]: walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill12 | AIFlag=2: Skill13 | AIFlag=3: Skill14 | AIFlag=4: first?skill12!:skill05 | AIFlag=5: Skill06 | AIFlag=6: Skill11. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Nikadory_00_Config_WithHearse.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
-        "source": "Config/ConfigAI/Monster_W4_Nikadory_00_AI.json"
+        "notes": "Monster_W4_Nikadory_00_AI with Monster_W4_Nikadory_00_Config_WithHearse, read by hand (dump.mjs 30127122). Summoned by The Giver with one shared HP pool; its phase follows The Giver's (interactions.mjs, The Giver 4014020). Not modelled (framework job reset-moc-1037): Titanic Corpus (Skill05: 12 layers, DMG taken -30%, War Armor removed meanwhile; each attack of a Glory holder removes its Glory stacks; at 0: +10% delay, every character +15% max Energy, 10% Max HP Imaginary DMG on itself), Glory (+30% DMG and +10% Energy Regeneration Rate per stack, max 2, +1 before each Skill / Ultimate, removed by Skill06), Charge (Skill06 +20% DMG and a 60% Imprisonment, cancelled with Titanic Corpus). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Nikadory_00_Config_WithHearse.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "source": "Config/ConfigAI/Monster_W4_Nikadory_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "mechanics": [
         "passive-not-decoded:Valorous Death Before Glorious Return (PassiveSkill02)"
@@ -1212,15 +1321,13 @@
       "attacks": [],
       "max_phase": 1,
       "pattern": [],
+      "acts": false,
       "rotation": {
         "confidence": "decoded",
-        "notes": "AISkillSequence [401206001] (Monster_Common_SequenceThree_AI uses these in order, repeating). Pattern entries without a matching active skill were dropped: skill01.",
-        "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
+        "notes": "Skill01: Tyrant of the Vanquished, \"will not take action\": no turns. Its params are read by The Giver (interactions.mjs 4014020: Skill01[0] DMG taken from its paired character, Skill01[2] The Giver's HP loss when it is defeated, Skill01[4] its HP x1.2 in phase 2). PassiveSkill01: Bearing All Wounds (more DMG from its paired character and their memosprite; a killing blow takes The Giver's HP): built as The Giver's paired-summons pair_dmg_taken and summon-defeated hp_loss. Pattern entries without a matching active skill were dropped: skill01.",
+        "source": "Config/ConfigAI/Monster_Common_SequenceThree_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
-      "mechanics": [
-        "passive-not-decoded:Tyrant of the Vanquished (Skill01)",
-        "passive-not-decoded:Bearing All Wounds (PassiveSkill01)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 401206001,

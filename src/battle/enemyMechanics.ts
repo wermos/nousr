@@ -12,6 +12,7 @@ import type { Battle } from './battle'
 import { BREAK_BASE_DELAY } from './enemies'
 import { ReductionDispels } from './reductionDispel'
 import { RevengeActions } from './revengeAction'
+import { PairedSummonRules } from './pairedSummons'
 import type { EnemyAttack } from '../enemy/profile'
 
 /**
@@ -203,13 +204,25 @@ export class EnemyMechanics {
   readonly dispels: ReductionDispels
   /** Revenge actions ("Bitter Fracture"; src/battle/revengeAction.ts). */
   readonly revenge: RevengeActions
+  /** Turn-linked hidden holders, phase-following linked summons, paired and absorbed summons (src/battle/pairedSummons.ts). */
+  readonly paired: PairedSummonRules
 
   constructor(private readonly battle: Battle) {
     const { timeline, enemies } = battle
     const bus = timeline.bus
     this.dispels = new ReductionDispels(battle, (enemy) => this.of<DmgTakenReduction>(enemy, 'dmg-taken-reduction'))
     this.revenge = new RevengeActions(battle, (enemy) => this.of<RevengeAction>(enemy, 'revenge-action'))
-    for (const id of [...enemies.ids]) this.appeared(id)
+    this.paired = new PairedSummonRules(
+      battle,
+      (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS,
+      (owner) => this.linkedOf(owner),
+      (enemy) => {
+        const run = this.armorRun(enemy)
+        if (run !== undefined) run.layers = run.def.layers
+      },
+      (id) => this.appeared(id),
+    )
+    for (const id of [...enemies.ids, ...enemies.untargetableStanding()]) this.appeared(id)
     bus.on('waveStarted', ({ enemies: added }) => { for (const id of added) this.appeared(id) })
     // A layer emptied by an enemy's own Toughness reduction: that enemy's own Break DMG (`ownLayerBreak`).
     bus.on('toughnessLayerDepleted', ({ enemy, by }) => { if (by !== undefined) this.ownLayerBreak(by, enemy) })
@@ -387,6 +400,11 @@ export class EnemyMechanics {
       this.countdown.delete(unit)
       party.knockDown(unit)
     } else this.countdown.set(unit, left - 1)
+  }
+
+  /** Kernel buffs for `attacker`'s hits on `enemy` that depend on both (a paired summon's DMG taken from its character). */
+  pairInjectedBuffs(attacker: UnitId, enemy: UnitId): InjectedBuff[] {
+    return this.paired.injectedBuffs(attacker, enemy)
   }
 
   /** Kernel buffs for an attacker's hits from enemy mechanics: `negative-hp`'s DMG and Break Efficiency down while its HP is below 0. */
@@ -1022,6 +1040,7 @@ export class EnemyMechanics {
       this.linked.set(enemy, out)
       for (const id of out) this.appeared(id)
     }
+    this.paired.holderAppeared(enemy)
     const tally = this.of<TallyState>(enemy, 'tally-state')[0]
     if (tally !== undefined && !this.tallies.has(enemy)) this.tallies.set(enemy, { def: tally, inState: false, tally: 0, debuffTurns: 0 })
     const counter = this.of<StackCounter>(enemy, 'stack-counter')[0]
@@ -1054,6 +1073,14 @@ export class EnemyMechanics {
       takeTurn: () => this.timerTurn(enemy, t),
     })
     if (t.actsAtOnce !== false) this.actsNext(id)
+    else if (t.initialGauge !== undefined) this.firstTurnAfter(id, t.initialGauge)
+  }
+
+  /** A battle event's first turn after `gauge` of a full gauge (it was just added with a full one). */
+  private firstTurnAfter(id: UnitId, gauge: number): void {
+    const { timeline } = this.battle
+    if (gauge < 1) timeline.advance(id, 1 - gauge)
+    else if (gauge > 1) timeline.delay(id, gauge - 1)
   }
 
   /**
@@ -1064,6 +1091,9 @@ export class EnemyMechanics {
   private timerTurn(owner: UnitId, t: SummonTimer): void {
     const { enemies } = this.battle
     if (!enemies.has(owner)) return
+    // An ally helper made by the timer's summoning ability (`AllyHelper.withTimer`): at its first turn, whatever the field.
+    const helper = this.of<AllyHelper>(owner, 'ally-helper')[0]
+    if (helper?.withTimer === true) this.bringHelper(owner, helper)
     if (t.fieldBelow !== undefined && enemies.ids.length >= t.fieldBelow) return
     if (t.phases === undefined) {
       enemies.summonFor(owner, t.count)
@@ -1336,7 +1366,7 @@ export class EnemyMechanics {
     this.killCountInserts()
     this.charmInserts()
     this.ragePending()
-    for (const owner of this.pendingClear) this.clearSummons(owner)
+    for (const owner of this.pendingClear) for (const def of this.of<ClearSummons>(owner, 'clear-summons')) if (def.onBreak) this.clearSummons(owner, def.summons)
     this.pendingClear.clear()
     const parts = this.partBreaks
     this.partBreaks = []
@@ -1621,14 +1651,18 @@ export class EnemyMechanics {
     const { timeline } = this.battle
     if (this.of(enemy, 'timed-vulnerability').length > 0) this.phaseStart.set(enemy, timeline.now)
     const def = this.of<AllyHelper>(enemy, 'ally-helper')[0]
-    if (def === undefined || this.helpers.size > 0) return
+    if (def === undefined || def.withTimer === true) return
+    this.bringHelper(enemy, def)
+  }
+
+  /** The ally helper of `enemy` joins (one per battle: "Allies can only have 1"); its first turn after `initialGauge` of a full gauge. */
+  private bringHelper(enemy: UnitId, def: AllyHelper): void {
+    if (this.helpers.size > 0) return
     const id = `${enemy}:ally-helper`
     const run: HelperRun = { def, id, holder: enemy, charge: 0, insertReady: true, turns: 0, enhanced: 0 }
     this.helpers.set(enemy, run)
     this.battle.addBattleEvent({ id, baseSpd: def.spd, takeTurn: () => this.helperTurn(run) })
-    // First turn after `initialGauge` of a full gauge.
-    if (def.initialGauge < 1) timeline.advance(id, 1 - def.initialGauge)
-    else if (def.initialGauge > 1) timeline.delay(id, def.initialGauge - 1)
+    this.firstTurnAfter(id, def.initialGauge)
   }
 
   /** Charge for an ally helper; at the threshold an extra turn at once (one at a time). */
@@ -1652,8 +1686,12 @@ export class EnemyMechanics {
       run.insertReady = true
       enemies.takeDamage(holder, def.enhanced.trueDmgMaxHp * enemies.maxHp(holder))
       enemies.takeDamage(holder, this.plainHit(holder, def.element, def.enhanced.hpMultiplier * def.maxHp))
-      if (def.enhanced.toughness > 0 && enemies.has(holder) && !enemies.isBroken(holder)) {
-        if (enemies.reduceToughness(holder, def.enhanced.toughness, { throughProtection: def.enhanced.forced })) this.mechanicBreak(holder)
+      // Forced (the AS Conductor's ForceStanceDamage): through Weakness Protected, whatever its Weakness; else only through a Weakness to
+      // its Type, as the basic attack (MoC 1037 King Pom-Pom: Avatar_W5_PamPart_Skill02_Phase02 has no forced DamageStance; local fork
+      // 2026-12-14, a fix: the unforced case reduced Toughness without a Weakness).
+      const enhancedWeak = def.enhanced.forced ? 1 : this.immuneTo(holder).includes(def.element) ? 0 : this.battle.weaknessChance(holder, def.element)
+      if (def.enhanced.toughness > 0 && enemies.has(holder) && !enemies.isBroken(holder) && enhancedWeak > 0) {
+        if (enemies.reduceToughness(holder, def.enhanced.toughness * enhancedWeak, { throughProtection: def.enhanced.forced })) this.mechanicBreak(holder)
       }
       const l = this.layers.get(holder)
       if (l !== undefined && l.left > 0) {
@@ -1708,7 +1746,7 @@ export class EnemyMechanics {
     }
     for (const def of this.of<LayeredReduction>(enemy, 'layered-reduction')) if (def.enteredBy === attack) this.setLayers(enemy, def)
     for (const def of this.of<MarkedSummons>(enemy, 'marked-summons')) if (def.collectedBy.includes(attack)) this.marked.get(enemy)?.clear()
-    for (const def of this.of<ClearSummons>(enemy, 'clear-summons')) if (def.onSkills.includes(attack)) this.clearSummons(enemy)
+    for (const def of this.of<ClearSummons>(enemy, 'clear-summons')) if (def.onSkills.includes(attack)) this.clearSummons(enemy, def.summons)
   }
 
   /** Marks after an attack's summons came (`marked-summons`): the unmarked summons furthest from their turn first. */
@@ -1748,17 +1786,19 @@ export class EnemyMechanics {
     if (p !== undefined) this.layers.set(enemy, { left: p.layers, perLayer: p.perLayer, def })
   }
 
-  /** Its summons leave (forced: no "defeated" effects). */
-  private clearSummons(owner: UnitId): void {
+  /** Its summons leave (forced: no "defeated" effects); only those of `keys` when given (`ClearSummons.summons`). */
+  private clearSummons(owner: UnitId, keys?: readonly string[]): void {
     const { enemies } = this.battle
-    for (const id of [...enemies.ids]) if (enemies.summonerOf(id) === owner) enemies.forceDefeat(id)
+    for (const id of [...enemies.ids]) {
+      if (enemies.summonerOf(id) === owner && (keys === undefined || keys.includes(enemies.specOf(id).name))) enemies.forceDefeat(id)
+    }
   }
 
   /** A phase change: the phase clock and the time stacks start over, Steam Wash again, summons sent away, stance and marks gone. */
   private traitPhase(enemy: UnitId): void {
     if (this.of(enemy, 'timed-vulnerability').length > 0) this.phaseStart.set(enemy, this.battle.timeline.now)
     for (const def of this.of<LayeredReduction>(enemy, 'layered-reduction')) if (def.onPhaseChange) this.setLayers(enemy, def)
-    for (const def of this.of<ClearSummons>(enemy, 'clear-summons')) if (def.onPhaseChange) this.clearSummons(enemy)
+    for (const def of this.of<ClearSummons>(enemy, 'clear-summons')) if (def.onPhaseChange) this.clearSummons(enemy, def.summons)
     for (const def of this.of<SkillState>(enemy, 'skill-state')) this.setStance(enemy, def, undefined)
     this.marked.get(enemy)?.clear()
   }

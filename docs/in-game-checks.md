@@ -1276,3 +1276,66 @@ SkillP01 [0.6, 0.75, 0.5]). DESIGN.md "Dispellable DMG-taken reduction" / "Super
    action is its own (Wrathful Blazing Axe); its advanced gauge stays (the break delay applies). Built so at the break, and at its
    turn start when it is Frozen or cannot act (a control applied and gone before its turn is not seen). Check: break the Axe with a
    follow-up or Ultimate between the kill and its turn: no Fire of Vengeance.
+
+## MoC 1037 "Echo of Darkness" (local fork, 2026-12-14; framework job reset-moc-1037; checks MT1-MT3, E37-1 to E37-7, G37-1 to G37-9)
+
+Period (`src/periods/moc202612EchoOfDarkness.ts`, header has the decode):
+
+1. **MT1, a hit's size.** Read: each Memory Turbulence hit = the target's BaseHP (here its Max HP) x 12% minion / 2% elite / 1.2% boss,
+   True DMG. Check: one boss hit on Node 1's Harbinger (19,832,163 HP: 237,985).
+2. **MT2, the wave change.** Read: the MoC wave change restarts the cycle without the battle event's Phase1, so the count carries to the
+   next real cycle start. Check: Basic ATKs just before wave 1 ends; do hits land at the wave-2 entry or only at the next cycle?
+3. **MT3, cycle 1.** Read: no hits at the battle start (the count is 0); the Basic ATKs of cycle 1 fire at the start of cycle 2.
+
+Stages (`tools/gamedata/stages/rotations.mjs` / `interactions.mjs` "MoC 1037"; generic primitives in DESIGN.md "MoC 1037 stages"):
+
+4. **E37-1, the Savage God's Skill13 (Node 2).** Settled from the data (2026-12-14): 5 hits of 0.2 x Skill03[1] = 1.8 in all;
+   #-89997346 belongs to the FT-mode config (`Monster_W4_Nikadory_00_Config_FT`), not this stage. Check (low priority): one Skill13 hit.
+5. **E37-2, the Savage God's Skill14.** Settled from the data: Skill04[0] (0.9) per hit, Skill04[2] = 10 hits (1 on a taunting or
+   random target, then 9 random). Check (low priority): its hit count.
+6. **E37-3, the Savage God's phase-2 order.** Read: skill14, first?skill12!:skill05, skill06, first?skill13!:skill11, skill12,
+   first?skill11!:skill13 (step 3: `UltraPrepare ? skill06 : skill13`, always skill06 with The Giver present; the game forces the AIFlag
+   by its turn number). Check: its turns after the phase change.
+7. **E37-4, the Present (Node 3).** Read: OneMorePerTurn (its passive `Monster_W3_Figure_Solo_PassiveSkill_Initiate`, outside the stage
+   datamine: hand `one_more_per_turn` extra 1); order skill02, first?skill02!:skill04, skill05, skill01. The game uses skill04 only
+   when an ally holds a DoT (else skill01); built as always skill04 (its own skills give the Carousal DoT, read as usually present). Check:
+   the Present's actions per turn.
+8. **E37-5, King Pom-Pom's Enforcer.** First turn after 0.55 of a gauge (PassiveSkill01[1] passed to the battle event's OnAdd); 2 enemy
+   Alloy Pommies each turn while there is room. The ally Alloy Pommy comes with the Enforcer's first turn (`with_timer`).
+9. **E37-6, the ally Alloy Pommy's Enhanced attack.** Its ability has no ForceStanceDamage, so its 60 Toughness lands only through a
+   Quantum Weakness (built: `forced: false`). Check: the Enhanced attack on a King Pom-Pom without the Weakness (no Toughness bar change).
+10. **E37-7, the Harbinger's opening (Node 1).** skill01pre at Skill01[0] 240% (hash -1126825319).
+
+Node 2 wave 2, The Giver / the Savage God / Conquer or Be Conquered (built 2026-12-14; DESIGN.md "MoC 1037 Node 2"; tests
+`src/battle/pairedSummons.test.ts`):
+
+11. **G37-1, The Giver off the line.** Built: not targetable, no slot (no Blast adjacency), not counted among the enemies standing
+    (`MMonster_Fuyan_00_Unselectable`, `RemoveEntityFromTeamFormation`). Check: an AoE / Blast in wave 2 hits only the Savage God and
+    the Conquers; an "enemies on the field" count (e.g. a kit's per-enemy bonus) does not include The Giver.
+12. **G37-2, The Giver's first turn.** Read (I/U): its first Skill01 comes right after the Savage God's first turn, then after every
+    2nd (turns 1, 3, 5, ...). Alternative: after turns 2, 4, 6. Check: the action bar / when the first Conquers appear in wave 2.
+13. **G37-3, phase 2's cadence.** Read: after every Savage God turn, alternating [Skill01 + Skill02] and [Skill04 + Skill03]
+    (the window to kill the Conquers is one Savage God turn). Check: the number of Savage God turns between Skill02 and Skill03.
+14. **G37-4, a Conquer kill into phase 2.** Built: an ally's kill costs The Giver 13.5% of its Max HP (LoseHPByRatio), and when that
+    takes the shared pool to 0 in phase 1 the phase change follows. Check: a Conquer killed with the pool under 13.5%.
+15. **G37-5, Conquer places.** Built: the Conquers stand to the right of the Savage God in summon order (the game's slots are
+    KeepOnFirst / BeforeCaster / Last / KeepOnLast around The Giver's empty place). Matters for Blast adjacency only. Check: their slots.
+16. **G37-6, Fury Falls, and All Bows to Strife.** Built: (0.9 - 0.15 x (4 - n) + (n = 4 ? 0.3 : 0)) x each character's Max HP for n
+    Conquers absorbed (0.30 / 0.45 / 0.60 / 0.75 / 1.20), DEF ignored, RES and DMG taken applied (Fear's +10% included), characters
+    only. Check: one character's HP loss against its Max HP for a known n.
+17. **G37-7, the Imprisonment after it.** Built: 150% base chance (Effect Hit Rate 0, then the character's Effect RES), +30% delay, only
+    on characters still holding Strife-Granted Fear; drawn only (`--random-draw ally-cc`), like every chance-based crowd control.
+    [Design · small] at 150% base it is certain for an Effect RES of 33% or less; the EV run still leaves it out (decision 2026-12-14).
+18. **G37-8, Distribute.** Built for every stage: the total multiplier over the N units hit (memosprites count): the Savage God's
+    Skill06 14 / N, the Praetor's (12 + 4 x Warriors absorbed, at most 2) / N with Vulnerability 1.2 / N for 2 turns that lands
+    whatever the Effect RES (a plain AddModifier); also the AS Guide's Skill02 and PF Corroded Axe's Skill02. Check: one Skill06 hit
+    with a memosprite on the field (N = 5: 2.8 x ATK).
+19. **G37-9, Rise from the Grave.** Built: 2 Furiae Warriors per Skill05 (its side has at most 3 units then). Check: the count.
+
+Not built (each node's `unmodelled` list, run warnings): Node 1: the Dark Sun Gryphon's Archers attacking after each Gryphon attack (the
+sim gives them own turns), Corrosion and Carol of Heat Death, the Harbinger's Juvenile Stings / Nemesis / Mortal Instinct / Whirling
+Carapace / Wingflap poison, the Rocking Rebel's Aha-Instant cancel and Frenzied Rendition. Node 2: the Savage God's Titanic Corpus,
+Glory and Charge (Skill05: DMG taken -30% and War Armor off until its next action, every character +30% DMG / +10% ERR per Glory stack
+(max 2, +1 before each Skill / Ultimate), Corpus layers removed by Glory holders' attacks, at 0 its 10% Max HP hit / +10% delay /
++15% Energy; Charge: Skill06 +20% DMG and a 60% Imprisonment), Conquered (Max Restorable HP -50% x the Conquer's HP ratio), the
+Praetor's charge cancelled by a Weakness Break, the Offspring's Devour (ATK theft, unrestorable HP, the closer's ATK reward). Node 3: Joy Ascendant's split into Preludes / Finales, the Present's Carousal DoT and its detonation.

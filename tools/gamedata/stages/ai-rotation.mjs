@@ -105,8 +105,11 @@ export function aiPhases(ai) {
  * else the id itself.
  */
 export function stepSkills(id) {
-  const br = /^(?:first|afflicted|field<\d+|holds=\w+)\?(\w+)!?:(\w+)!?$/.exec(id)
-  return br ? [br[1], br[2]] : id.split('+')
+  // The else branch may itself be a branch step ("first?a!:field<5?b:c", src/stage/stage.ts).
+  const br = /^(?:first|afflicted|field<\d+|holds=\w+)\?(\w+)!?:(.+)$/.exec(id)
+  if (!br) return id.split('+')
+  const rest = br[2].replace(/!$/, '')
+  return [br[1], ...(rest.includes('?') ? stepSkills(rest) : [rest])]
 }
 
 /** A branch condition the engine evaluates: 'first' (holds OneMore) or 'field<N'; undefined for any other. */

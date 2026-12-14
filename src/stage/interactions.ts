@@ -82,12 +82,12 @@
  * - `layered-reduction` (Steam Wash / Lasting Antibac): its attack `enteredBy` (and, with `onPhaseChange`, each phase change) gives it
  *   the phase's `layers`, each cutting its DMG taken by `perLayer` (x (1 - perLayer x layers), a separate multiplier), and DMG dealt
  *   +`dmgDealt`. Only an `ally-helper`'s Enhanced attack removes a layer; the last one removed: it loses `emptyTrueDmg` x its Max HP.
- * - `ally-helper` (the Alloy Pommy, an ally battle event this enemy brings at its appearance): SPD `spd`, Max HP `maxHp`, first turn
- *   after `initialGauge` of a gauge. Charge: +`perPunchline` per Punchline the team gains, +`onSummonDefeated` when an ally defeats one
+ * - `ally-helper` (the Alloy Pommy, an ally battle event this enemy brings at its appearance, or with `withTimer` at its summon timer's
+ *   first turn: MoC King Pom-Pom, local fork 2026-12-14): SPD `spd`, Max HP `maxHp`, first turn after `initialGauge` of a gauge. Charge: +`perPunchline` per Punchline the team gains, +`onSummonDefeated` when an ally defeats one
  *   of this enemy's summons. At `threshold` it takes an extra turn at once. Its turn: with `threshold` Charge the Enhanced attack on
  *   this enemy (Charge -`threshold`; True DMG `enhanced.trueDmgMaxHp` x this enemy's Max HP; `enhanced.toughness`, through Toughness
- *   Protection when `forced`; removes 1 `layered-reduction` layer), else the basic attack (`basic.toughness` if this enemy is weak to
- *   `element` and not protected; the team gains `basic.punchline`). Both deal `hpMultiplier` x its Max HP of `element` DMG.
+ *   Protection when `forced`, else only through a Weakness to `element` like the basic one; removes 1 `layered-reduction` layer), else
+ *   the basic attack (`basic.toughness` if this enemy is weak to `element` and not protected; the team gains `basic.punchline`). Both deal `hpMultiplier` x its Max HP of `element` DMG.
  * - `skill-state` (stances): using a listed attack puts it in that state (the others end): DMG taken x (1 - `dmgReduction`), DMG dealt
  *   +`dmgDealt`, SPD +`spdPct`; it ends with an attack in `endsOn`, a new state, or (with `endsOnBreak`) a Weakness Break.
  * - `count-protection`: its attack `enteredBy` gives it Toughness Protection while at least `fieldAtLeast` enemies stand; the first
@@ -145,6 +145,28 @@
  *   applied in not counted); another kill whose buff is the same game modifier (`modifier`) replaces it (Stacking Replace). A
  *   memosprite's kill gives it to its owner.
  *   IN-GAME CHECK LF1-LF3, docs/in-game-checks.md "PF 2028 Node 2 passives".
+ *
+ * Hidden holders and paired summons (local fork, 2026-12-14; MoC 1037 Node 2, The Giver / the Savage God / Conquer or Be Conquered,
+ * decoded from Monster_W4_Hearse_00 / Monster_W4_Nikadory_00 / Monster_W4_HearsePart_00; docs/in-game-checks.md "MoC 1037"):
+ * - `untargetable` (the game's AttachEntityUnselectable + RemoveEntityFromTeamFormation for the whole fight): it is not in the line
+ *   (no target, no AoE / Blast hit, no slot, not counted among the enemies standing), but it is alive: its wave is not cleared while
+ *   it stands, and hits on its HP shared group (`linked-summons` with `sharedHp`) take its HP.
+ * - `linked-summons` with `followsPhase`: when this enemy enters a phase, each linked summon enters its own next phase too (its
+ *   phase's Max HP, Toughness refilled, its War Armor full again, its turn order from the start, its phase `enter` gauge).
+ * - `turn-link` (the game's SetupActionDelayLink, its BaseSpeed 0): it takes no turns of its own (off the action order); it takes a
+ *   turn right after the end of its linked summon `leader`'s turn number `first`, then every `every`-th, counted from the start of
+ *   its current phase (`phases`, by its own phase).
+ * - `paired-summons`: each `skill` brings one `summon` per character standing (memosprites not counted; its earlier ones leave first,
+ *   forced), each paired with one character, left to right; its Max HP x the summoner's phase's `hpRatioByPhase` ratio. A summon
+ *   takes +`pairDmgTaken` DMG from its paired character (and that character's memosprite). `mark`: the summoner's attack `mark.skill`
+ *   gives every character with a summon paired to it the mark (DMG taken +`mark.dmgTaken`); an ally defeating that summon removes it;
+ *   the attack `mark.until` removes every mark after its hits, and its Imprisonment (`EnemyAttack.allyImprison`) lands only on mark
+ *   holders.
+ * - `absorb-summons`: its attack `skill` takes up to `max` of its living `summons` (forced: no "defeated" effects) before the attack's
+ *   hits; its attack `attack` (the same one when unset) then deals `perAbsorbed` x ATK more per absorbed summon and, with
+ *   `maxHpByCount`, `maxHpByCount[n]` x the target's Max HP for n absorbed instead of its own `maxHpRatio`; the count is spent by
+ *   that attack. `recoverLinked`: at `skill` its linked summons' Weakness Break ends (Toughness full) and their crowd control is
+ *   dispelled, and they have Toughness Protection until `attack` is used.
  */
 
 import type { Element } from '../scenario/types'
@@ -175,6 +197,8 @@ export interface LinkedSummons {
   /** Stage enemy keys, in the order they appear, each before or after this enemy in the line. */
   summons: { key: string, place: 'before' | 'after' }[]
   sharedHp: boolean
+  /** Each linked summon enters its own next phase when this enemy enters one (the Giver's phase-change insert on the Savage God). */
+  followsPhase?: boolean
   source?: string
 }
 
@@ -257,6 +281,11 @@ export interface SummonTimer {
   actsOnPhaseChange: boolean
   /** Its first turn at once when it appears (the battle event's SetActionDelay 0); false: after a full gauge. Default true. */
   actsAtOnce?: boolean
+  /**
+   * With `actsAtOnce` false: its first turn after this part of a gauge (the battle event's OnAdd SetActionDelay NormalizedValue; King
+   * Pom-Pom's Venue Protocol Enforcer 0.55). Unset: a full gauge.
+   */
+  initialGauge?: number
   /** It summons only while its side has fewer than this many units (the game's ByCompareCharacterNumber AllDarkTeam Less N). */
   fieldBelow?: number
   /**
@@ -416,6 +445,8 @@ export interface AllyHelper {
   spd: number
   maxHp: number
   initialGauge: number
+  /** It comes at the first turn of this enemy's `summon-timer` (the game creates it inside the timer's summoning ability), not at its appearance. */
+  withTimer?: boolean
   element: Element
   threshold: number
   perPunchline: number
@@ -483,6 +514,8 @@ export interface ClearSummons {
   onSkills: string[]
   onBreak: boolean
   onPhaseChange: boolean
+  /** Stage enemy keys of the summons that leave; unset: every summon of this enemy. */
+  summons?: string[]
   source?: string
 }
 
@@ -594,9 +627,50 @@ export interface WarArmor {
   source?: string
 }
 
+export interface Untargetable {
+  kind: 'untargetable'
+  source?: string
+}
+
+export interface TurnLink {
+  kind: 'turn-link'
+  /** Stage enemy key of its linked summon whose turns it follows. */
+  leader: string
+  /** Per phase of its own: a turn after the leader's turn `first` of the phase, then after every `every`-th. A phase not listed: none. */
+  phases: { phase: number, every: number, first: number }[]
+  source?: string
+}
+
+export interface PairedSummons {
+  kind: 'paired-summons'
+  skill: string
+  summon: string
+  /** The summon's first turn after this share of a full gauge (SummonMonster DelayRatio). */
+  delay: number
+  /** The summon's Max HP x `ratio` while its summoner is in `phase` (unlisted phases: x1). */
+  hpRatioByPhase: { phase: number, ratio: number }[]
+  pairDmgTaken: number
+  mark?: { skill: string, dmgTaken: number, until: string }
+  source?: string
+}
+
+export interface AbsorbSummons {
+  kind: 'absorb-summons'
+  skill: string
+  summons: string[]
+  max?: number
+  /** The attack the absorbed count changes; unset: `skill`. */
+  attack?: string
+  perAbsorbed?: number
+  maxHpByCount?: number[]
+  recoverLinked?: boolean
+  source?: string
+}
+
 export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | KillCountVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
-  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff | RevengeAction
+  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff | RevengeAction |
+  Untargetable | TurnLink | PairedSummons | AbsorbSummons
 
 /** The game behaviour flags a `war-armor` refill may name that the engine checks (Weakness Broken, crowd control, a disabled action). */
 export const WAR_ARMOR_REFILL_FLAGS: readonly string[] = ['Break', 'STAT_CTRL', 'DisableAction']
@@ -679,10 +753,11 @@ export function parseInteractions(
           return []
         })
         if (summons.length === 0) problems.push(`${where}.summons must list at least one summon`)
-        const e: LinkedSummons = { kind: 'linked-summons', summons, sharedHp: raw.shared_hp === true, ...src }
+        const e: LinkedSummons = { kind: 'linked-summons', summons, sharedHp: raw.shared_hp === true, ...(raw.follows_phase === true && { followsPhase: true }), ...src }
         out.push(e)
         readings.push(`${key}: ${summons.map((s) => `${s.key} (${s.place} it)`).join(' and ')} stand on the field from the start` +
-          `${e.sharedHp ? '; they share its HP (a hit on one takes its HP), never die of damage and leave with it' : ''}`)
+          `${e.sharedHp ? '; they share its HP (a hit on one takes its HP), never die of damage and leave with it' : ''}` +
+          `${e.followsPhase === true ? '; each enters its next phase when this enemy does' : ''}`)
         break
       }
       case 'part-broken': {
@@ -763,6 +838,9 @@ export function parseInteractions(
       }
       case 'summon-timer': {
         const fieldBelow = num(raw.field_below)
+        const initialGauge = raw.initial_gauge === undefined ? undefined : num(raw.initial_gauge)
+        if (raw.initial_gauge !== undefined && (initialGauge === undefined || initialGauge < 0)) problems.push(`${where}.initial_gauge must be a number, 0 or more`)
+        if (raw.initial_gauge !== undefined && raw.acts_at_once !== false) problems.push(`${where}.initial_gauge needs acts_at_once: false`)
         const phases = raw.phases === undefined ? undefined : (Array.isArray(raw.phases) ? raw.phases : []).flatMap((p, j) => {
           const phase = isRecord(p) ? num(p.phase) : undefined
           const list = isRecord(p) && Array.isArray(p.summons) ? p.summons : undefined
@@ -784,14 +862,14 @@ export function parseInteractions(
         })
         const e: SummonTimer = {
           kind: 'summon-timer', spd: need('spd'), count: need('count', 1), actsOnPhaseChange: raw.acts_on_phase_change === true,
-          ...(raw.acts_at_once === false && { actsAtOnce: false }), ...(fieldBelow !== undefined && { fieldBelow }), ...(phases !== undefined && { phases }), ...src,
+          ...(raw.acts_at_once === false && { actsAtOnce: false }), ...(initialGauge !== undefined && { initialGauge }), ...(fieldBelow !== undefined && { fieldBelow }), ...(phases !== undefined && { phases }), ...src,
         }
         if (!(e.spd > 0)) problems.push(`${where}.spd must be above 0`)
         out.push(e)
         const per = phases === undefined
           ? `${e.count} of each of its summons per turn`
           : phases.map((p) => `in phase ${p.phase} ${p.summons.length} per turn (${p.summons.map((x) => `${x.keys.map((k, i) => `${k}${x.keys.length > 1 ? ` ${round(x.odds[i]! * 100)}%` : ''}`).join(' or ')}, first turn after ${round(x.delay * 100)}% of a gauge`).join('; ')})`).join(', ')
-        readings.push(`${key}: a summon timer (SPD ${round(e.spd)}, ${e.actsAtOnce === false ? 'first turn after a full gauge' : 'acts at once'}) brings ${per}` +
+        readings.push(`${key}: a summon timer (SPD ${round(e.spd)}, ${e.actsAtOnce === false ? `first turn after ${e.initialGauge !== undefined ? `${round(e.initialGauge * 100)}% of a gauge` : 'a full gauge'}` : 'acts at once'}) brings ${per}` +
           `${fieldBelow !== undefined ? ` while its side has fewer than ${fieldBelow} units` : ''}${e.actsOnPhaseChange ? ', and acts at once again when it changes phase' : ''}`)
         break
       }
@@ -969,12 +1047,13 @@ export function parseInteractions(
           element: el ?? 'Physical', threshold: need('threshold'), perPunchline: need('per_punchline'), onSummonDefeated: need('on_summon_defeated'),
           basic: { hpMultiplier: n(b, 'hp_multiplier', 'basic'), toughness: n(b, 'toughness', 'basic'), punchline: n(b, 'punchline', 'basic') },
           enhanced: { hpMultiplier: n(h, 'hp_multiplier', 'enhanced'), trueDmgMaxHp: n(h, 'true_dmg_max_hp', 'enhanced'), toughness: n(h, 'toughness', 'enhanced'), forced: h.forced === true },
+          ...(raw.with_timer === true && { withTimer: true }),
           ...src,
         }
         if (!(e.spd > 0) || !(e.threshold > 0)) problems.push(`${where}: spd and threshold must be above 0`)
         out.push(e)
-        readings.push(`${key}: brings the ally "${e.name}" (SPD ${round(e.spd)}, Max HP ${round(e.maxHp)}): +${round(e.perPunchline)} Charge per Punchline, +${round(e.onSummonDefeated)} when an ally ` +
-          `defeats one of its summons; at ${round(e.threshold)} an extra turn and an Enhanced attack on it (${round(e.enhanced.toughness)} Toughness${e.enhanced.forced ? ' through Weakness Protected' : ''}, ` +
+        readings.push(`${key}: brings${e.withTimer === true ? ' at its summon timer\'s first turn' : ''} the ally "${e.name}" (SPD ${round(e.spd)}, Max HP ${round(e.maxHp)}): +${round(e.perPunchline)} Charge per Punchline, +${round(e.onSummonDefeated)} when an ally ` +
+          `defeats one of its summons; at ${round(e.threshold)} an extra turn and an Enhanced attack on it (${round(e.enhanced.toughness)} Toughness${e.enhanced.forced ? ' through Weakness Protected' : ' if weak to its Type'}, ` +
           `True DMG ${round(e.enhanced.trueDmgMaxHp * 100, 3)}% of its Max HP, one Steam Wash layer); else a basic attack (${round(e.basic.toughness)} Toughness, +${round(e.basic.punchline)} Punchline)`)
         break
       }
@@ -1073,10 +1152,11 @@ export function parseInteractions(
       case 'clear-summons': {
         const e: ClearSummons = {
           kind: 'clear-summons', onSkills: Array.isArray(raw.on_skills) ? raw.on_skills.filter((x): x is string => typeof x === 'string') : [],
-          onBreak: raw.on_break === true, onPhaseChange: raw.on_phase_change === true, ...src,
+          onBreak: raw.on_break === true, onPhaseChange: raw.on_phase_change === true,
+          ...(Array.isArray(raw.summons) && { summons: raw.summons.filter((x): x is string => typeof x === 'string') }), ...src,
         }
         out.push(e)
-        readings.push(`${key}: its summons leave (no rewards) after ${[...e.onSkills, ...(e.onBreak ? ['the attack that breaks it'] : []), ...(e.onPhaseChange ? ['its phase change'] : [])].join(', ')}`)
+        readings.push(`${key}: ${e.summons !== undefined ? e.summons.join(' / ') : 'its summons'} leave (no rewards) after ${[...e.onSkills, ...(e.onBreak ? ['the attack that breaks it'] : []), ...(e.onPhaseChange ? ['its phase change'] : [])].join(', ')}`)
         break
       }
       case 'rage-state': {
@@ -1204,6 +1284,85 @@ export function parseInteractions(
         readings.push(`${key}: the first ally attack that hits it (not if ${unless.join(' / ') || 'nothing'}) gives the team ${e.punchline} Punchline and, after ` +
           `the action, one random effect (${said.join('; ')})${e.retriesOnAbort ? '; an aborted charm waits for the next attack' : ''}; priced at the chances ` +
           '(a stunned turn as one more full gauge of delay), drawn in the Monte Carlo option')
+        break
+      }
+      case 'untargetable': {
+        out.push({ kind: 'untargetable', ...src })
+        readings.push(`${key}: not targetable and not in the line (no slot, not counted among the enemies standing); its wave is not cleared while it stands`)
+        break
+      }
+      case 'turn-link': {
+        const leader = typeof raw.leader === 'string' ? raw.leader : undefined
+        if (leader === undefined) problems.push(`${where}.leader must be a stage enemy key`)
+        const phases = (Array.isArray(raw.phases) ? raw.phases : []).flatMap((x, j) => {
+          const r = isRecord(x) ? x : {}
+          const phase = num(r.phase), every = num(r.every), first = num(r.first)
+          const whole = (v: number | undefined): v is number => v !== undefined && Number.isInteger(v) && v >= 1
+          if (whole(phase) && whole(every) && whole(first)) return [{ phase, every, first }]
+          problems.push(`${where}.phases[${j}] must be { phase, every, first } (whole numbers, 1 or more)`)
+          return []
+        })
+        if (phases.length === 0) problems.push(`${where}.phases must list at least one phase`)
+        const e: TurnLink = { kind: 'turn-link', leader: leader ?? '', phases, ...src }
+        out.push(e)
+        readings.push(`${key}: no turns of its own; it acts right after ${e.leader}'s turns: ` +
+          phases.map((p) => `phase ${p.phase}: after its turn ${p.first}${p.every > 1 ? `, then every ${p.every}th` : ' and every one after'}`).join('; '))
+        break
+      }
+      case 'paired-summons': {
+        const skill = typeof raw.skill === 'string' ? raw.skill : undefined
+        const summon = typeof raw.summon_key === 'string' ? raw.summon_key : undefined
+        if (skill === undefined || summon === undefined) problems.push(`${where} needs skill (an attack id) and summon_key (a stage enemy key)`)
+        const hpRatioByPhase = (Array.isArray(raw.hp_ratio_by_phase) ? raw.hp_ratio_by_phase : []).flatMap((x, j) => {
+          const r = isRecord(x) ? x : {}
+          const phase = num(r.phase), ratio = num(r.ratio)
+          if (phase !== undefined && Number.isInteger(phase) && phase >= 1 && ratio !== undefined && ratio > 0) return [{ phase, ratio }]
+          problems.push(`${where}.hp_ratio_by_phase[${j}] must be { phase (a whole number), ratio (above 0) }`)
+          return []
+        })
+        let mark: PairedSummons['mark']
+        if (raw.mark !== undefined) {
+          const m = isRecord(raw.mark) ? raw.mark : {}
+          const dmgTaken = num(m.dmg_taken)
+          if (typeof m.skill !== 'string' || typeof m.until !== 'string' || dmgTaken === undefined || dmgTaken < 0) {
+            problems.push(`${where}.mark must be { skill, until (attack ids), dmg_taken (0 or more) }`)
+          } else mark = { skill: m.skill, dmgTaken, until: m.until }
+        }
+        const e: PairedSummons = {
+          kind: 'paired-summons', skill: skill ?? '', summon: summon ?? '', delay: need('delay'), hpRatioByPhase, pairDmgTaken: need('pair_dmg_taken'),
+          ...(mark !== undefined && { mark }), ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: each ${e.skill} brings one ${e.summon} per character standing (the earlier ones leave first), paired left to right` +
+          `${hpRatioByPhase.length > 0 ? ` (Max HP ${hpRatioByPhase.map((h) => `x${round(h.ratio)} in phase ${h.phase}`).join(', ')})` : ''}; ` +
+          `each takes +${round(e.pairDmgTaken * 100)}% DMG from its paired character and their memosprite` +
+          `${mark !== undefined ? `; ${mark.skill} marks each paired character (DMG taken +${round(mark.dmgTaken * 100)}%) until its summon is defeated or ${mark.until} is used; ${mark.until}'s Imprisonment lands only on marked characters` : ''}`)
+        break
+      }
+      case 'absorb-summons': {
+        const skill = typeof raw.skill === 'string' ? raw.skill : undefined
+        if (skill === undefined) problems.push(`${where}.skill must be an attack id`)
+        const summons = Array.isArray(raw.summons) ? raw.summons.filter((x): x is string => typeof x === 'string') : []
+        if (summons.length === 0) problems.push(`${where}.summons must list at least one stage enemy key`)
+        const max = raw.max === undefined ? undefined : num(raw.max)
+        if (raw.max !== undefined && (max === undefined || !Number.isInteger(max) || max < 1)) problems.push(`${where}.max must be a whole number, 1 or more`)
+        const perAbsorbed = raw.per_absorbed === undefined ? undefined : num(raw.per_absorbed)
+        if (raw.per_absorbed !== undefined && (perAbsorbed === undefined || perAbsorbed < 0)) problems.push(`${where}.per_absorbed must be a number, 0 or more`)
+        const table = raw.max_hp_by_count === undefined ? undefined : Array.isArray(raw.max_hp_by_count) ? raw.max_hp_by_count.map(num) : []
+        if (table !== undefined && (table.length === 0 || table.some((x) => x === undefined || x < 0))) problems.push(`${where}.max_hp_by_count must be a list of numbers, 0 or more`)
+        const attack = typeof raw.attack === 'string' ? raw.attack : undefined
+        const e: AbsorbSummons = {
+          kind: 'absorb-summons', skill: skill ?? '', summons, ...(max !== undefined && { max }), ...(attack !== undefined && { attack }),
+          ...(perAbsorbed !== undefined && { perAbsorbed }), ...(table !== undefined && { maxHpByCount: table.map((x) => x ?? 0) }),
+          ...(raw.recover_linked === true && { recoverLinked: true }), ...src,
+        }
+        out.push(e)
+        const by = e.attack ?? e.skill
+        readings.push(`${key}: ${e.skill} absorbs ${e.max !== undefined ? `up to ${e.max} of ` : ''}its living ${summons.join(' / ')} (no rewards); ` +
+          `${by} then deals` +
+          `${perAbsorbed !== undefined ? ` +${round(perAbsorbed)} x ATK per summon absorbed` : ''}` +
+          `${e.maxHpByCount !== undefined ? ` ${e.maxHpByCount.map((x) => `${round(x * 100)}%`).join(' / ')} of the target's Max HP for ${e.maxHpByCount.map((_, n) => n).join(' / ')} absorbed` : ''}` +
+          `${e.recoverLinked === true ? `; at ${e.skill} its linked summons recover from Weakness Break and crowd control and have Toughness Protection until ${by}` : ''}`)
         break
       }
       default:

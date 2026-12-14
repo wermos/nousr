@@ -106,12 +106,25 @@ export interface EnemyAttack {
   /** Stages only (job pf-cc): hits only characters, not memosprites (the game's `AllLightTeam.RemoveServant`). */
   charactersOnly?: boolean
   /**
+   * Stages only (local fork 2026-12-14; the Giver's Fury Falls, and All Bows to Strife: Skill03_Prepare sets the defender's DEF delta to
+   * -DEF): its hits ignore the ally's DEF (RES, DMG reductions and DMG taken still apply).
+   */
+  ignoresDef?: boolean
+  /**
+   * Stages only (local fork 2026-12-14; the game's "Distribute": DamagePercentage = total / the number of alive ally units, memosprites
+   * included, one hit each): `multiplier` is the TOTAL, and each of the N units it hits takes `multiplier` / N (an `allyDebuff`'s value
+   * too: "the DMG and Vulnerability states are distributed evenly"), N counted when it hits.
+   */
+  splitEvenly?: boolean
+  /**
    * Stages only (local fork 2026-12-13, framework job pf-dmg): each ally it hits gets this debuff (the game's MCommon_DefenceRatioDown:
    * `stat` 'def', DEF -`value`; MCommon_AllDamageTypeTakenRatio: 'dmg-taken', DMG taken +`value`) for `turns` of its own turns, at the
    * chance it was hit x min(1, `chance` x (1 + `effectHitRate`) x (1 - the ally's Effect RES)), in expected value (the value x that
-   * chance); one per `modifier` and enemy (another hit from the same enemy replaces it). DESIGN.md "Enemy debuffs on allies".
+   * chance); one per `modifier` and enemy (another hit from the same enemy replaces it). DESIGN.md "Enemy debuffs on allies". `certain`
+   * (local fork 2026-12-14): a plain AddModifier with no Chance (the Praetor's Drowned in the Crimson Sea): it lands on every ally hit,
+   * whatever its Effect RES.
    */
-  allyDebuff?: { stat: 'def' | 'dmg-taken', value: number, turns: number, chance: number, effectHitRate: number, modifier: string }
+  allyDebuff?: { stat: 'def' | 'dmg-taken', value: number, turns: number, chance: number, effectHitRate: number, modifier: string, certain?: boolean }
   /**
    * Stages only (2026-12-06): the team gains this much Punchline when the enemy uses it ("grants the target team Punchline", the
    * game's Punchline-gain task in the skill's ability, decoded by tools/gamedata/stages/punchline.mjs).

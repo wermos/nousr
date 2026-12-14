@@ -351,7 +351,10 @@
       "max_phase": 1,
       "pattern": [
         "skill01",
-        "skill01"
+        "first?skill01!:field<5?skill02:skill01",
+        "skill01",
+        "first?skill01!:skill03",
+        "skill04"
       ],
       "one_more_per_turn": {
         "extra": 1,
@@ -364,14 +367,16 @@
         "source": "Config/ConfigCharacter/Monster/Monster_W4_Griffin_01_Config.json: Monster_W4_Griffin_01_PassiveSkillInitiate add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMorePerTurn: skill03; adds it back: skill04 (tools/gamedata/stages/extra-actions.mjs)"
       },
       "rotation": {
-        "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W4_Griffin_01_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start); stops at AIFlag=2 (decision does not change the flag). Steps: AIFlag=1: Skill01 | AIFlag=2: Skill01 (else Skill01 if NOT ByIsContainModifier(ModifierName=OneMore) & ByCompareCharacterNumber(TargetType=AllTeammate CompareType=\"GreaterEqual\" CompareNumber=4); Skill02 if NOT ByIsContainModifier(ModifierName=OneMore) & NOT ByCompareCharacterNumber(TargetType=AllTeammate CompareType=\"GreaterEqual\" CompareNumber=4)). Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Griffin_01_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
-        "source": "Config/ConfigAI/Monster_W4_Griffin_01_AI.json"
+        "confidence": "inferred",
+        "notes": "Monster_W4_Griffin_01_AI read by hand (dump.mjs 30127121). Icon of Evernight (Skill02_Phase02) loops its SummonMonster twice: 2 Archers of the Dark Sun per use (summons.mjs decodes it); an Archer's defeat costs it Skill02[2] (12%) of its Max HP (summon-defeated). Not modelled: the Archers never take turns of their own (the game: \"Archers of the Dark Sun will not actively take action. After this unit attacks, all summoned Archers of the Dark Sun will perform one attack.\" - OnListenAfterAttack insert; the sim gives them their own turns at their SPD); Corrosion (part of the HP lost stays recoverable; Carol of Heat Death scales with it and removes it). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Griffin_01_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "source": "Config/ConfigAI/Monster_W4_Griffin_01_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "summons": [
         "archer-of-the-dark-sun-403205002"
       ],
       "mechanics": [
+        "summons-attack-after-owner",
+        "corrosion-hp-conversion",
         "summon:archer-of-the-dark-sun-403205002"
       ],
       "passives": [],
@@ -659,7 +664,7 @@
         {
           "id": "skill01pre",
           "target": "single",
-          "multiplier": 0,
+          "multiplier": 2.4,
           "energy": 10,
           "tag": "Single Target",
           "damage_type": "fire",
@@ -699,7 +704,7 @@
       },
       "rotation": {
         "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W3_Sam_01_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01Pre | AIFlag=2: Skill04 | AIFlag=3: Skill03 | AIFlag=4: Skill06 | AIFlag=5: Skill01 | AIFlag=6: Skill02. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W3_Sam_01_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Skill01Pre reads Skill01[0] (2.4) by hand. Not modelled (framework job reset-moc-1037 decode): Gene Duplication's 4 Juvenile Stings (delays 0.75 / 1.0 / 1.25 / 1.5), the player's Nemesis pick (acts at once, Break Effect up), Stings unselectable except to Nemesis and no crits on them from others, Mortal Instinct (Primordial Tide at 5 stacks, heals the Corrosion), extra hits per living Sting, Whirling Carapace Corrosion, the end of Gene Duplication (DMG taken up, Corrosion cleared). || Config/ConfigAI/Monster_W3_Sam_01_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01Pre | AIFlag=2: Skill04 | AIFlag=3: Skill03 | AIFlag=4: Skill06 | AIFlag=5: Skill01 | AIFlag=6: Skill02. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W3_Sam_01_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W3_Sam_01_AI.json"
       },
       "summons": [

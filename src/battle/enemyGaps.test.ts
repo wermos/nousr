@@ -116,6 +116,18 @@ describe('branch steps (an AI decision per action)', () => {
     full.b.run()
     expect(full.log).toEqual(['100 enemy1 b', '200 enemy1 b'])
   })
+
+  it('a nested branch in the else position decides in turn; the outer branch says whether the step stays (the Dark Sun Gryphon, MoC 1037)', () => {
+    // "first?a!:field<N?b:c": the first action of a turn -> a and the step stays; a later action -> b below N enemies, else c; used up.
+    // Turn 2 opens with x (step 2); its extra action meets the branch again as a later action.
+    const nested = (fieldBelow: number) => branch('first-action', a, branch('field-below', b2, c, undefined, fieldBelow), 'then')
+    const below = battle([[boss([nested(2), x], { oneMorePerTurn: { extra: 1 } })]], 2)
+    below.b.run()
+    expect(below.log).toEqual(['100 enemy1 a', '100 enemy1 b', '200 enemy1 x', '200 enemy1 b'])
+    const full = battle([[boss([nested(1), x], { oneMorePerTurn: { extra: 1 } })]], 2)
+    full.b.run()
+    expect(full.log).toEqual(['100 enemy1 a', '100 enemy1 c', '200 enemy1 x', '200 enemy1 c'])
+  })
 })
 
 describe('stack-counter (the Winged Serpent\'s Whirl and Torque Counter)', () => {

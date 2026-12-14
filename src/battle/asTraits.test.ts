@@ -222,6 +222,37 @@ describe('layered-reduction (Steam Wash) and ally-helper (Alloy Pommy)', () => {
     expect(b.enemies.toughness('enemy1')).toBe(600 - 15 * turns)
   })
 
+  it('an unforced Enhanced attack (MoC 1037 King Pom-Pom) takes Toughness only through a Weakness to its Type, as the basic one', () => {
+    // Basic: 5 Punchline -> 5 Charge -> extra turn: Enhanced (60 Toughness unforced). A Physical striker leaves the Toughness alone.
+    const make = () => battle([boss([helper({ initialGauge: 0.1, threshold: 5, basic: { hpMultiplier: 0, toughness: 0, punchline: 5 }, enhanced: { hpMultiplier: 0, trueDmgMaxHp: 0, toughness: 60, forced: false } })],
+      { profile: profile('boss', 10_000_000, { spd: 1000, attacks: [STRIKE], pattern: [STRIKE] }) })], striker('Physical'), { cycles: 1 })
+    const plain = make()
+    plain.run()
+    expect(mechanics(plain).helperOf('enemy1')!.enhanced).toBeGreaterThan(0)
+    expect(plain.enemies.toughness('enemy1')).toBe(600)
+    const weak = make()
+    weak.addWeaknessSource('test', (_e, element) => (element === 'Quantum' ? 1 : 0))
+    weak.run()
+    const n = mechanics(weak).helperOf('enemy1')!.enhanced
+    expect(n).toBeGreaterThan(0)
+    expect(weak.enemies.toughness('enemy1')).toBe(600 - 60 * n)
+  })
+
+  it('withTimer: the helper comes at its holder\'s summon timer\'s first turn (initialGauge 0.55 of the timer\'s gauge), not at its appearance', () => {
+    // Timer SPD 100, first turn after 0.55 of a gauge: AV 55. Helper SPD 1000 (a gauge = 10 AV), a full gauge from then: turns at 65, 75, ...
+    const timer: EnemyInteraction = { kind: 'summon-timer', spd: 100, count: 1, actsOnPhaseChange: false, actsAtOnce: false, initialGauge: 0.55, phases: [{ phase: 1, summons: [] }] }
+    const make = (withTimer: boolean) => battle([boss([timer, helper({ spd: 1000, initialGauge: 1, threshold: 1e9, withTimer })],
+      { profile: profile('boss', 10_000_000, { spd: 1, attacks: [STRIKE], pattern: [STRIKE] }) })], striker('Physical'), { cycles: 1 })
+    const late = make(true)
+    late.run()
+    // Cycle 1 ends at AV 150: turns at 65 ... 145 = 9.
+    expect(mechanics(late).helperOf('enemy1')!.turns).toBe(9)
+    const early = make(false)
+    early.run()
+    // At its holder's appearance (AV 0): turns at 10 ... 150 = 15.
+    expect(mechanics(early).helperOf('enemy1')!.turns).toBe(15)
+  })
+
   it('the basic attack gains Punchline (its own Charge); the last layer gone costs it emptyTrueDmg x Max HP', () => {
     const b = battle([boss([wash, helper({ initialGauge: 0.1, threshold: 5 })], { profile: profile('boss', 10_000_000, { spd: 1000, attacks: [WASH, STRIKE], pattern: [STRIKE] }), opening: [WASH] })], striker('Ice'), { cycles: 3 })
     b.run()

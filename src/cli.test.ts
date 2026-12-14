@@ -236,7 +236,7 @@ describe('nousr run', () => {
     writeJson(dir, 'bad.json', scenarioFile({ battle: { mode: 'moc', cycles: 3, period: 'moc-2099-01-nope' } }))
     const bad = await run(['run', 'bad.json'], dir)
     expect(bad.code).toBe(1)
-    expect(bad.err).toMatch(/unknown period "moc-2099-01-nope" \(known periods: moc-2026-11-survival-of-the-fittest\)/)
+    expect(bad.err).toMatch(/unknown period "moc-2099-01-nope" \(known periods: moc-2026-11-survival-of-the-fittest, moc-2026-12-echo-of-darkness\)/)
     writeJson(dir, 'ok.json', scenarioFile({ battle: { mode: 'moc', cycles: 3, period: 'moc-2026-11-survival-of-the-fittest' } }))
     const ok = await run(['run', 'ok.json'], dir)
     expect(ok.code).toBe(0)

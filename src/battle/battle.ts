@@ -550,7 +550,19 @@ export class Battle {
     return this.enemies.primary
   }
 
-  /** Team-wide buffs the battle itself adds to every kernel request (Aha's Big Help). Empty for an enemy-profile battle. */
+  /**
+   * Adds team-wide buffs to every ally kernel request from now on, as Aha's Big Help (local fork 2026-12-14: a MoC period's standing
+   * buff, src/periods, e.g. Echo of Darkness' Basic ATK DMG +50%). Each must be aimed at the team. Call from a module's `create`.
+   */
+  addFieldBuffs(buffs: readonly InjectedBuff[]): void {
+    for (const b of buffs) {
+      if (b.target !== 'team') throw new Error(`Field buff ${b.label ?? b.stat}: target must be 'team', got '${b.target}'`)
+      if (!Number.isFinite(b.value)) throw new Error(`Field buff ${b.label ?? b.stat}: value ${b.value} is not a finite number`)
+    }
+    this.fieldBuffs.push(...buffs)
+  }
+
+  /** Team-wide buffs the battle itself adds to every kernel request (Aha's Big Help, `addFieldBuffs`). Empty for an enemy-profile battle. */
   private readonly fieldBuffs: InjectedBuff[] = []
   /** The stage's game mode (Pure Fiction, Apocalyptic Shadow), created after the period; undefined otherwise. */
   private mode: StageModeInstance | undefined
@@ -2604,7 +2616,7 @@ export class Battle {
       injectedBuffs.push(...(state.injectedBuffs ?? []), ...(gear.injectedBuffs ?? []), ...this.fieldBuffs)
       // The stage mode's rules on this enemy (DMG taken, a Boss's DMG reduction): src/modes. Must not ask the kernel.
       if (this.mode?.injectedBuffs) injectedBuffs.push(...this.mode.injectedBuffs(attacker.key, enemy))
-      if (this.enemyMechanics) injectedBuffs.push(...this.enemyMechanics.injectedBuffs(enemy, attacker.kit.element), ...this.enemyMechanics.attackerInjectedBuffs(attacker.key))
+      if (this.enemyMechanics) injectedBuffs.push(...this.enemyMechanics.injectedBuffs(enemy, attacker.kit.element), ...this.enemyMechanics.attackerInjectedBuffs(attacker.key), ...this.enemyMechanics.pairInjectedBuffs(attacker.key, enemy))
       if (this.happiness) injectedBuffs.push(...this.happiness.injectedBuffs(attacker.key))
       teammates = this.members
         .filter((m) => m !== attacker)

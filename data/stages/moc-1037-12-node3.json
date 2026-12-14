@@ -379,18 +379,25 @@
         }
       ],
       "max_phase": 1,
-      "opening": [
-        "skill02"
-      ],
       "pattern": [
-        "skill02"
+        "skill02",
+        "first?skill02!:skill04",
+        "skill05",
+        "skill01"
       ],
-      "rotation": {
-        "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W3_Figure_01_AI_Solo.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill02 | AIFlag=2: Skill02. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed.",
-        "source": "Config/ConfigAI/Monster_W3_Figure_01_AI_Solo.json"
+      "one_more_per_turn": {
+        "extra": 1,
+        "source": "MonsterConfig 3003050 AbilityNameList: Monster_W3_Figure_Solo_PassiveSkill_Initiate (Monster_W3_FigureBoss_00_Ability.json) adds OneMorePerTurn; read by hand (rotations.mjs), its AI file branches on OneMore"
       },
-      "mechanics": [],
+      "rotation": {
+        "confidence": "inferred",
+        "notes": "Monster_W3_Figure_01_AI_Solo read by hand (dump.mjs 30127123). Not modelled: Carousal of Wantonness / Revelry (Skill01 / 02 / 04 params [1, 2, 1.2]: a DoT of 120% ATK for 2 turns) and Wash Away All Sins (Skill05: every DoT on every ally deals its damage once more and is dispelled; the sim prices it as its listed 125% AoE).",
+        "source": "Config/ConfigAI/Monster_W3_Figure_01_AI_Solo.json (read by hand: tools/gamedata/stages/rotations.mjs)"
+      },
+      "mechanics": [
+        "dot:carousal",
+        "dot-detonate"
+      ],
       "passives": [
         {
           "skill_id": 300305006,
@@ -618,6 +625,111 @@
           }
         }
       ],
+      "interactions": [
+        {
+          "kind": "layered-reduction",
+          "entered_by": "skill03",
+          "on_phase_change": true,
+          "phases": [
+            {
+              "phase": 1,
+              "layers": 2,
+              "per_layer": 0.3
+            },
+            {
+              "phase": 2,
+              "layers": 2,
+              "per_layer": 0.45
+            }
+          ],
+          "dmg_dealt": 0.3,
+          "empty_true_dmg": 0.1,
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability.json: Monster_W5_Pam_00_Skill03_Phase02 (High-Temp Sterilization Mode): Modifier_Monster_W5_Pam_00_Rage (DMG dealt Skill03[0]); ByCompareMonsterPhase 1: Modifier_Monster_W5_Pam_00_DefenceUp (Skill03[1] layers x Skill03[2]), else Skill03[4] x Skill03[5]; Modifier_Monster_W5_Pam_00_DefenceUp (AllDamageReduce = layers x value; each re-add removes a layer), re-added by Monster_W5_Pam_00_summon_zangshui_monitor (PassiveSkill01_Phase01) only on the ally Alloy Pommy's Enhanced Basic ATK; _DefenceUp_Boom at 0 layers: TrueDamage ByMaxHP Skill03[3] on itself; Monster_W5_Pam_PassiveSkill_PhaseChange_Insert: TriggerAbility Monster_W5_Pam_00_Skill03_Phase01 for every template but 5014021 (this one is 5014020)",
+          "text": "Game text Skill03 \"High-Temp Sterilization Mode\": \"Enters the Steam Wash state, increasing DMG dealt by this unit, and gains a set number of Lasting Antibac stacks, reduces the DMG this unit receives. When all stacks of Lasting Antibac are removed, exits the Steam Wash state and receives massive DMG.\""
+        },
+        {
+          "kind": "ally-helper",
+          "name": "Alloy Pommy",
+          "spd": 145.20000000000002,
+          "max_hp": 33789.465,
+          "with_timer": true,
+          "initial_gauge": 1,
+          "element": "quantum",
+          "threshold": 20,
+          "per_punchline": 1,
+          "on_summon_defeated": 0,
+          "basic": {
+            "hp_multiplier": 4,
+            "toughness": 30,
+            "punchline": 5
+          },
+          "enhanced": {
+            "hp_multiplier": 3,
+            "true_dmg_max_hp": 0.015,
+            "toughness": 60,
+            "forced": false
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_W5_Pam_00_Ability.json: BattleEventAbility_W5_Pam_SummonMonster (the Enforcer 20033's turn insert): while MDF_BEAlive is 0, CreateBattleEvent 20032 Team TeamLight (no InitModify; the Caster lacks custom bool #1557799697, so no PassiveSkill01_P6_SpeedRatio) and MDF_BEAlive 1; later turns only move it; ExcelOutput/BattleEventConfig 20032 (TeamNeutral DummyCharacter, BaseHP 90 / BaseSpeed 110, HardLevel scaled, ParamList [20]); BattleEventSkillConfig 2003201 Housecleaning [4, 5, 30], 2003202 Dirt Water Slinging [0.015, 20, 3, 60], 2003203 [20]; Config/ConfigAbility/Activity/Avatar/Avatar_AvatarChange_W5_PamPart_00_Ability.json: Avatar_W5_PamPart_Skill02_Phase02 (the MoC Enhanced Basic ATK) deals its damage by DamageByAttackProperty with no forced DamageStance (only the _IF version has ForceStanceDamage), so its Toughness needs a Quantum Weakness (King Pom-Pom has none)",
+          "text": "Talent \"Scrubber's Mutiny\": \"Each time allies gain 1 Punchline, the ally Alloy Pommy accumulates 1 Charge. Upon reaching 20 Charge, it can use an Enhanced Basic ATK to remove 1 stack of Lasting Antibac from Alloy Mechatron: King Pom-Pom. A maximum of 1 ally Alloy Pommy can exist, and it cannot be targeted by either side.\""
+        },
+        {
+          "kind": "summon-timer",
+          "spd": 158.4,
+          "count": 1,
+          "acts_on_phase_change": false,
+          "phases": [
+            {
+              "phase": 1,
+              "summons": [
+                {
+                  "keys": [
+                    "alloy-pommy-5012120"
+                  ],
+                  "odds": [
+                    1
+                  ],
+                  "delay": 0.25
+                },
+                {
+                  "keys": [
+                    "alloy-pommy-5012120"
+                  ],
+                  "odds": [
+                    1
+                  ],
+                  "delay": 0.75
+                }
+              ]
+            },
+            {
+              "phase": 2,
+              "summons": [
+                {
+                  "keys": [
+                    "alloy-pommy-5012120"
+                  ],
+                  "odds": [
+                    1
+                  ],
+                  "delay": 0.25
+                },
+                {
+                  "keys": [
+                    "alloy-pommy-5012120"
+                  ],
+                  "odds": [
+                    1
+                  ],
+                  "delay": 0.75
+                }
+              ]
+            }
+          ],
+          "acts_at_once": false,
+          "initial_gauge": 0.55,
+          "source": "Config/ConfigCharacter/Monster/Monster_W5_Pam_00_Config.json: Monster_W5_Pam_00_PassiveSkill02_Phase01 CreateBattleEvent 20033 (BattleEventConfig BaseSpeed 120 x HardLevel SPD; first turn after OnAdd SetActionDelay NormalizedValue PassiveSkill01_P2_DelayPercentage = PassiveSkill01[1] of a gauge); each turn BattleEventAbility_W5_Pam_SummonMonster: phase 1: _SummonID01, delay fixed DelayRatio; _SummonID01, delay fixed DelayRatio / phase 2: _SummonID01, delay fixed DelayRatio; _SummonID01, delay fixed DelayRatio (tools/gamedata/stages/summon-events.mjs)"
+        }
+      ],
       "opening": [
         "skill01",
         "first?skill01!:skill03"
@@ -669,9 +781,7 @@
         "alloy-pommy-5012120"
       ],
       "mechanics": [
-        "summon:alloy-pommy-5012120",
-        "voracity-corrosion-3",
-        "passive-not-decoded:Scrubber's Mutiny (PassiveSkill01)"
+        "voracity-corrosion-3"
       ],
       "passives": [
         {
@@ -794,6 +904,18 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "death-punchline",
+          "tiers": [
+            {
+              "punchline": 5
+            }
+          ],
+          "source": "Config/ConfigAbility/Monster/Monster_W5_PamPart_00_Ability.json: Monster_W5_PamPart_00_PassiveSkill01_Phase01 OnStart TriggerAbility Monster_W5_PamPart_00_PassiveSkill01_Phase02 -> AddModifier Modifier_Monster_W5_PamPart_00_DeathRattle (Deathrattle, KeepOnDeathrattle): OnDeathrattle the Punchline-gain task (JDOLDFECMPL mode EGFCFCBHJJP, punchline.mjs) of #1609675909 = PassiveSkill01[0]",
+          "text": "Talent \"Circuit Malfunction\": \"When a target receives a killing blow, they gain Punchline.\" (params [5])."
+        }
+      ],
       "pattern": [
         "skill01",
         "skill02"
@@ -804,8 +926,7 @@
         "source": "Config/ConfigAI/Monster_W5_PamPart_00_AI.json"
       },
       "mechanics": [
-        "voracity-corrosion-3",
-        "passive-not-decoded:Circuit Malfunction (PassiveSkill01)"
+        "voracity-corrosion-3"
       ],
       "passives": [
         {

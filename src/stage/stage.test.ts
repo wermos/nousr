@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseScenario, ScenarioError } from '../scenario/load'
+import { parseScenario, ScenarioError, stagePeriod } from '../scenario/load'
 import { stageBattleSetup } from '../run/run'
 import { transformRatio } from '../kits/phainon'
 import { loadStage, parseStage, StageError, stageEnemyCount, VORACITY_PARAMS } from './stage'
@@ -141,6 +141,15 @@ describe('reading a stage file', () => {
     expect(idle.enemies.boss!.phases![1]!.acts).toBe(true)
   })
 
+  it('a one-phase enemy with acts: false and no attacks (no active skill in its AI) takes no turns, without the generic-loop warning', () => {
+    const still = parseStage(file({}, { grunt: { attacks: [], pattern: [], acts: false } }))
+    expect(still.enemies.grunt!.phases).toEqual([{ hpRatio: 1, opening: [], pattern: [], acts: false }])
+    expect(still.unmodelled.some((u) => u.includes('generic loop'))).toBe(false)
+    const loop = parseStage(file({}, { grunt: { attacks: [], pattern: [] } }))
+    expect(loop.enemies.grunt!.phases).toBeUndefined()
+    expect(loop.unmodelled.some((u) => u.includes('grunt') && u.includes('generic loop'))).toBe(true)
+  })
+
   it('warns where the engine runs a phase differently from the data', () => {
     const odd = [
       { phase: 1, hp_ratio: 1 },
@@ -226,10 +235,13 @@ describe('a scenario on a stage', () => {
     expect(() => parseScenario(scenario({ stage: 'no-such-stage' }))).toThrow(/cannot read stage "no-such-stage"/)
   })
 
-  it('an unknown stage period is a warning line, not a run error', () => {
+  it('a stage period with a module runs it (MoC 1037 Echo of Darkness); an unknown one is a warning line, not a run error', () => {
     const s = parseScenario(scenario({ stage: 'moc-1037-12-node3' }))
-    expect(s.battle.period).toBeNull()
-    expect(s.enemies.stage!.stage.unmodelled).toContainEqual(expect.stringMatching(/period "moc-2026-12-echo-of-darkness" has no period module/))
+    expect(s.battle.period).toBe('moc-2026-12-echo-of-darkness')
+    expect(s.enemies.stage!.stage.unmodelled).not.toContainEqual(expect.stringMatching(/has no period module/))
+    const unknown = { ...loadStage('moc-1037-12-node3'), period: 'moc-2099-01-nope', unmodelled: [] as string[] }
+    expect(stagePeriod(unknown)).toBeNull()
+    expect(unknown.unmodelled).toContainEqual(expect.stringMatching(/period "moc-2099-01-nope" has no period module/))
   })
 })
 
@@ -406,6 +418,17 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(() => parseStage(file({}, { boss: { pattern: ['first?saw:nope'] } }))).toThrow(/nope/)
     // Review EA-6: a branch inside a OneMore chain would parse and do nothing.
     expect(() => parseStage(file({}, { boss: { pattern: ['saw+first?saw:clamp'] } }))).toThrow(/inside a OneMore chain/)
+  })
+
+  it('a branch step in the else position ("first?a!:field<5?b:c", MoC 1037 Dark Sun Gryphon); a nested `!` is an error', () => {
+    const s = parseStage(file({}, { boss: { opening: [], pattern: ['first?saw!:field<5?call:clamp'] } }))
+    const step = s.enemies.boss!.profile.pattern[0]!
+    expect(step.branch).toMatchObject({ when: 'first-action', repeat: 'then' })
+    expect(step.branch!.then.id).toBe('saw')
+    expect(step.branch!.else.branch).toMatchObject({ when: 'field-below', fieldBelow: 5 })
+    expect([step.branch!.else.branch!.then.id, step.branch!.else.branch!.else.id]).toEqual(['call', 'clamp'])
+    expect(() => parseStage(file({}, { boss: { pattern: ['first?saw:field<5?call!:clamp'] } }))).toThrow(/nests a branch step that keeps the step/)
+    expect(() => parseStage(file({}, { boss: { pattern: ['first?saw:clamp+saw'] } }))).toThrow(/neither an attack id nor a branch step/)
   })
 
   it('shared_state and "holds=S?a:b" branch steps (Hemotort Resonance of the Pheasants); bad entries are errors', () => {
@@ -722,7 +745,9 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
     expect(saw({ chance: 0.2, effect_hit_rate: 0.36, delay: 0.5 }).allyImprison).toEqual({ chance: 0.2, effectHitRate: 0.36, delay: 0.5, rolls: 1 })
     expect(saw({ chance: 0.2, effect_hit_rate: 0.36, delay: 0.5, rolls: 2 }).allyImprison).toEqual({ chance: 0.2, effectHitRate: 0.36, delay: 0.5, rolls: 2 })
     expect(saw(undefined)).not.toHaveProperty('allyImprison')
-    for (const bad of [{ chance: 1.2, effect_hit_rate: 0, delay: 0.5 }, { chance: 0.2, effect_hit_rate: -1, delay: 0.5 }, { chance: 0.2, effect_hit_rate: 0, delay: -0.1 },
+    // A base chance above 100% (the Giver's Skill03: 150%) is valid; the roll caps it after Effect Hit Rate and RES.
+    expect(saw({ chance: 1.5, effect_hit_rate: 0, delay: 0.3 }).allyImprison).toEqual({ chance: 1.5, effectHitRate: 0, delay: 0.3, rolls: 1 })
+    for (const bad of [{ chance: -0.1, effect_hit_rate: 0, delay: 0.5 }, { chance: 0.2, effect_hit_rate: -1, delay: 0.5 }, { chance: 0.2, effect_hit_rate: 0, delay: -0.1 },
       { chance: 0.2, effect_hit_rate: 0, delay: 0.5, rolls: 0 }, { chance: 0.2, effect_hit_rate: 0, delay: 0.5, rolls: 1.5 }, { chance: 0.2, delay: 0.5 }, 'x']) {
       expect(() => withImprison(bad)).toThrow(/ally_imprison must be/)
     }
