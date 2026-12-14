@@ -1714,7 +1714,10 @@ export class Enemies {
       : b.when === 'holds-state' ? this.holdsState(enemy, b.state ?? '')
         : b.when === 'allies-afflicted' ? this.afflictedProbe?.() === true
           : this.field.length < (b.fieldBelow ?? MAX_FIELD)
-    return { attack: yes ? b.then : b.else, advance: b.repeat !== (yes ? 'then' : 'else') }
+    const picked = yes ? b.then : b.else
+    // A nested branch step (in the else position, without its own `!`) decides in turn; the outer branch says whether the step stays.
+    const attack = picked.branch !== undefined ? this.decide(enemy, picked, holdsOneMore).attack : picked
+    return { attack, advance: b.repeat !== (yes ? 'then' : 'else') }
   }
 
   /**
@@ -1724,7 +1727,8 @@ export class Enemies {
   skipStep(enemy: UnitId, attackId: string): boolean {
     if (!this.has(enemy)) return false
     const step = this.rawStep(enemy)
-    const ids = step.branch !== undefined ? [step.branch.then.id, step.branch.else.id] : [step.id]
+    const leaves = (s: EnemyAttack): string[] => (s.branch !== undefined ? [...leaves(s.branch.then), ...leaves(s.branch.else)] : [s.id])
+    const ids = leaves(step)
     if (!ids.includes(attackId)) return false
     this.turnsTaken.set(enemy, this.requireEnemy(enemy) + 1)
     return true

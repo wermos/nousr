@@ -82,12 +82,12 @@
  * - `layered-reduction` (Steam Wash / Lasting Antibac): its attack `enteredBy` (and, with `onPhaseChange`, each phase change) gives it
  *   the phase's `layers`, each cutting its DMG taken by `perLayer` (x (1 - perLayer x layers), a separate multiplier), and DMG dealt
  *   +`dmgDealt`. Only an `ally-helper`'s Enhanced attack removes a layer; the last one removed: it loses `emptyTrueDmg` x its Max HP.
- * - `ally-helper` (the Alloy Pommy, an ally battle event this enemy brings at its appearance): SPD `spd`, Max HP `maxHp`, first turn
- *   after `initialGauge` of a gauge. Charge: +`perPunchline` per Punchline the team gains, +`onSummonDefeated` when an ally defeats one
+ * - `ally-helper` (the Alloy Pommy, an ally battle event this enemy brings at its appearance, or with `withTimer` at its summon timer's
+ *   first turn: MoC King Pom-Pom, local fork 2026-12-14): SPD `spd`, Max HP `maxHp`, first turn after `initialGauge` of a gauge. Charge: +`perPunchline` per Punchline the team gains, +`onSummonDefeated` when an ally defeats one
  *   of this enemy's summons. At `threshold` it takes an extra turn at once. Its turn: with `threshold` Charge the Enhanced attack on
  *   this enemy (Charge -`threshold`; True DMG `enhanced.trueDmgMaxHp` x this enemy's Max HP; `enhanced.toughness`, through Toughness
- *   Protection when `forced`; removes 1 `layered-reduction` layer), else the basic attack (`basic.toughness` if this enemy is weak to
- *   `element` and not protected; the team gains `basic.punchline`). Both deal `hpMultiplier` x its Max HP of `element` DMG.
+ *   Protection when `forced`, else only through a Weakness to `element` like the basic one; removes 1 `layered-reduction` layer), else
+ *   the basic attack (`basic.toughness` if this enemy is weak to `element` and not protected; the team gains `basic.punchline`). Both deal `hpMultiplier` x its Max HP of `element` DMG.
  * - `skill-state` (stances): using a listed attack puts it in that state (the others end): DMG taken x (1 - `dmgReduction`), DMG dealt
  *   +`dmgDealt`, SPD +`spdPct`; it ends with an attack in `endsOn`, a new state, or (with `endsOnBreak`) a Weakness Break.
  * - `count-protection`: its attack `enteredBy` gives it Toughness Protection while at least `fieldAtLeast` enemies stand; the first
@@ -257,6 +257,11 @@ export interface SummonTimer {
   actsOnPhaseChange: boolean
   /** Its first turn at once when it appears (the battle event's SetActionDelay 0); false: after a full gauge. Default true. */
   actsAtOnce?: boolean
+  /**
+   * With `actsAtOnce` false: its first turn after this part of a gauge (the battle event's OnAdd SetActionDelay NormalizedValue; King
+   * Pom-Pom's Venue Protocol Enforcer 0.55). Unset: a full gauge.
+   */
+  initialGauge?: number
   /** It summons only while its side has fewer than this many units (the game's ByCompareCharacterNumber AllDarkTeam Less N). */
   fieldBelow?: number
   /**
@@ -416,6 +421,8 @@ export interface AllyHelper {
   spd: number
   maxHp: number
   initialGauge: number
+  /** It comes at the first turn of this enemy's `summon-timer` (the game creates it inside the timer's summoning ability), not at its appearance. */
+  withTimer?: boolean
   element: Element
   threshold: number
   perPunchline: number
@@ -763,6 +770,9 @@ export function parseInteractions(
       }
       case 'summon-timer': {
         const fieldBelow = num(raw.field_below)
+        const initialGauge = raw.initial_gauge === undefined ? undefined : num(raw.initial_gauge)
+        if (raw.initial_gauge !== undefined && (initialGauge === undefined || initialGauge < 0)) problems.push(`${where}.initial_gauge must be a number, 0 or more`)
+        if (raw.initial_gauge !== undefined && raw.acts_at_once !== false) problems.push(`${where}.initial_gauge needs acts_at_once: false`)
         const phases = raw.phases === undefined ? undefined : (Array.isArray(raw.phases) ? raw.phases : []).flatMap((p, j) => {
           const phase = isRecord(p) ? num(p.phase) : undefined
           const list = isRecord(p) && Array.isArray(p.summons) ? p.summons : undefined
@@ -784,14 +794,14 @@ export function parseInteractions(
         })
         const e: SummonTimer = {
           kind: 'summon-timer', spd: need('spd'), count: need('count', 1), actsOnPhaseChange: raw.acts_on_phase_change === true,
-          ...(raw.acts_at_once === false && { actsAtOnce: false }), ...(fieldBelow !== undefined && { fieldBelow }), ...(phases !== undefined && { phases }), ...src,
+          ...(raw.acts_at_once === false && { actsAtOnce: false }), ...(initialGauge !== undefined && { initialGauge }), ...(fieldBelow !== undefined && { fieldBelow }), ...(phases !== undefined && { phases }), ...src,
         }
         if (!(e.spd > 0)) problems.push(`${where}.spd must be above 0`)
         out.push(e)
         const per = phases === undefined
           ? `${e.count} of each of its summons per turn`
           : phases.map((p) => `in phase ${p.phase} ${p.summons.length} per turn (${p.summons.map((x) => `${x.keys.map((k, i) => `${k}${x.keys.length > 1 ? ` ${round(x.odds[i]! * 100)}%` : ''}`).join(' or ')}, first turn after ${round(x.delay * 100)}% of a gauge`).join('; ')})`).join(', ')
-        readings.push(`${key}: a summon timer (SPD ${round(e.spd)}, ${e.actsAtOnce === false ? 'first turn after a full gauge' : 'acts at once'}) brings ${per}` +
+        readings.push(`${key}: a summon timer (SPD ${round(e.spd)}, ${e.actsAtOnce === false ? `first turn after ${e.initialGauge !== undefined ? `${round(e.initialGauge * 100)}% of a gauge` : 'a full gauge'}` : 'acts at once'}) brings ${per}` +
           `${fieldBelow !== undefined ? ` while its side has fewer than ${fieldBelow} units` : ''}${e.actsOnPhaseChange ? ', and acts at once again when it changes phase' : ''}`)
         break
       }
@@ -969,12 +979,13 @@ export function parseInteractions(
           element: el ?? 'Physical', threshold: need('threshold'), perPunchline: need('per_punchline'), onSummonDefeated: need('on_summon_defeated'),
           basic: { hpMultiplier: n(b, 'hp_multiplier', 'basic'), toughness: n(b, 'toughness', 'basic'), punchline: n(b, 'punchline', 'basic') },
           enhanced: { hpMultiplier: n(h, 'hp_multiplier', 'enhanced'), trueDmgMaxHp: n(h, 'true_dmg_max_hp', 'enhanced'), toughness: n(h, 'toughness', 'enhanced'), forced: h.forced === true },
+          ...(raw.with_timer === true && { withTimer: true }),
           ...src,
         }
         if (!(e.spd > 0) || !(e.threshold > 0)) problems.push(`${where}: spd and threshold must be above 0`)
         out.push(e)
-        readings.push(`${key}: brings the ally "${e.name}" (SPD ${round(e.spd)}, Max HP ${round(e.maxHp)}): +${round(e.perPunchline)} Charge per Punchline, +${round(e.onSummonDefeated)} when an ally ` +
-          `defeats one of its summons; at ${round(e.threshold)} an extra turn and an Enhanced attack on it (${round(e.enhanced.toughness)} Toughness${e.enhanced.forced ? ' through Weakness Protected' : ''}, ` +
+        readings.push(`${key}: brings${e.withTimer === true ? ' at its summon timer\'s first turn' : ''} the ally "${e.name}" (SPD ${round(e.spd)}, Max HP ${round(e.maxHp)}): +${round(e.perPunchline)} Charge per Punchline, +${round(e.onSummonDefeated)} when an ally ` +
+          `defeats one of its summons; at ${round(e.threshold)} an extra turn and an Enhanced attack on it (${round(e.enhanced.toughness)} Toughness${e.enhanced.forced ? ' through Weakness Protected' : ' if weak to its Type'}, ` +
           `True DMG ${round(e.enhanced.trueDmgMaxHp * 100, 3)}% of its Max HP, one Steam Wash layer); else a basic attack (${round(e.basic.toughness)} Toughness, +${round(e.basic.punchline)} Punchline)`)
         break
       }

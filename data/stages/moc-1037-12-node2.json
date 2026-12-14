@@ -197,7 +197,7 @@
         "skill01",
         "skill05",
         "skill02",
-        "skill03",
+        "first?skill01!:skill03",
         "skill04"
       ],
       "one_more_per_turn": {
@@ -211,9 +211,9 @@
         "source": "Config/ConfigCharacter/Monster/Monster_W4_Claymore_00_Config.json: Monster_W4_Claymore_00_PassiveSkillInitiate add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); removes OneMorePerTurn: skill03; adds it back: skill04 (tools/gamedata/stages/extra-actions.mjs)"
       },
       "rotation": {
-        "confidence": "auto",
-        "notes": "Config/ConfigAI/Monster_W4_Claymore_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs): walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill01 (else Skill02 if NOT ByAny(PredicateList=[ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\")]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\" IndexValue=1)]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\" IndexValue=2)]) AliveStateMask=\"Mask_AliveOnly\")])) | AIFlag=5: Skill05 | AIFlag=2: Skill02 (else Skill01 if NOT ByAny(PredicateList=[ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(HighestFirst=true), TargetIndex(IndexType=\"IndexStrict\")]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(HighestFirst=true), TargetIndex(IndexType=\"IndexStrict\" IndexValue=1)]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(HighestFirst=true), TargetIndex(IndexType=\"IndexStrict\" IndexValue=2)]) AliveStateMask=\"Mask_AliveOnly\")])) | AIFlag=3: Skill03 (else Skill01 if ByAnd(PredicateList=[ByIsContainModifier(ModifierName=OneMore), ByIsContainModifier(ModifierName=MMonster_W4_Claymore_00_314070 Inverse=true)]) & ByAny(PredicateList=[ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\")]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\" IndexValue=1)]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\" IndexValue=2)]) AliveStateMask=\"Mask_AliveOnly\")]); Skill02 if ByAnd(PredicateList=[ByIsContainModifier(ModifierName=OneMore), ByIsContainModifier(ModifierName=MMonster_W4_Claymore_00_314070 Inverse=true)]) & NOT ByAny(PredicateList=[ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\")]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\" IndexValue=1)]) AliveStateMask=\"Mask_AliveOnly\"), ByTargetAliveState(TargetType=TargetSequence(Sequence=[AllLightTeam, TargetSortByFormation(), TargetIndex(IndexType=\"IndexStrict\" IndexValue=2)]) AliveStateMask=\"Mask_AliveOnly\")])) | AIFlag=4: Skill04. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Claymore_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
-        "source": "Config/ConfigAI/Monster_W4_Claymore_00_AI.json"
+        "confidence": "decoded",
+        "notes": "Monster_W4_Claymore_00_AI read by hand (dump.mjs 30127122): the Charging step sweeps instead as the first action of a turn (it holds OneMore then) and stays. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Claymore_00_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "source": "Config/ConfigAI/Monster_W4_Claymore_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "summons": [
         "furiae-warrior-4012010"
@@ -916,13 +916,14 @@
           "id": "skill13",
           "name": "Pyre of High Graves",
           "target": "aoe",
-          "multiplier": 0,
+          "multiplier": 1.8,
           "energy": 10,
           "tag": "AoE ATK",
           "damage_type": "imaginary",
           "skill_id": 401401206,
           "params": [],
-          "text": "Deals Imaginary DMG to all targets."
+          "text": "Deals Imaginary DMG to all targets.",
+          "note": "Skill13 value read as Skill03[1] (the without-Giver branch); the with-Giver value #-89997346 is unresolved (inferred)."
         },
         {
           "id": "skill04",
@@ -945,14 +946,15 @@
           "id": "skill14",
           "name": "Ruination of Night and Light",
           "target": "bounce",
-          "multiplier": 0,
+          "multiplier": 0.9,
           "energy": 5,
           "tag": "Bounce",
           "damage_type": "imaginary",
           "skill_id": 401401208,
           "params": [],
           "text": "Deals successive minor Imaginary DMG to random single targets.",
-          "hits": 1
+          "hits": 5,
+          "note": "Skill14 read as Skill04[0] per hit x Skill04[1] hits (inferred; its own dynamics are unresolved)."
         },
         {
           "id": "skill05",
@@ -1018,7 +1020,7 @@
           "pattern": [
             "skill14",
             "first?skill12!:skill05",
-            "skill13",
+            "skill06",
             "first?skill13!:skill11",
             "skill12",
             "first?skill11!:skill13"
@@ -1072,11 +1074,10 @@
         "source": "Config/ConfigCharacter/Monster/Monster_W4_Nikadory_00_Config_WithHearse.json: Monster_W4_Nikadory_00_Passive01 add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN) (tools/gamedata/stages/extra-actions.mjs)"
       },
       "rotation": {
-        "confidence": "auto",
+        "confidence": "inferred",
         "phases": [
           {
             "phase": 1,
-            "opening": [],
             "pattern": [
               "skill12",
               "skill13",
@@ -1085,24 +1086,23 @@
               "skill06",
               "skill11"
             ],
-            "note": "walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill12 | AIFlag=2: Skill13 | AIFlag=3: Skill14 | AIFlag=4: first?skill12!:skill05 | AIFlag=5: Skill06 | AIFlag=6: Skill11"
+            "note": "With The Giver (modifier Monster_W4_Nikadory_00_WithHearse): AIFlag 1 Skill12 -> 2 Skill13 -> 3 Skill14 -> 4 holds OneMore ? Skill12 (stays) : Skill05 -> 5 Skill06 -> 6 Skill11 -> 1."
           },
           {
             "phase": 2,
-            "opening": [],
             "pattern": [
               "skill14",
               "first?skill12!:skill05",
-              "skill13",
+              "skill06",
               "first?skill13!:skill11",
               "skill12",
               "first?skill11!:skill13"
             ],
-            "note": "walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill14 | AIFlag=2: first?skill12!:skill05 | AIFlag=3: Skill13 (else Skill06 if ByIsContainModifier(ModifierName=Monster_W4_Nikadory_00_UltraPrepare)) | AIFlag=4: first?skill13!:skill11 | AIFlag=5: Skill12 | AIFlag=6: first?skill11!:skill13"
+            "note": "With The Giver: AIFlag 1 Skill14 -> 2 holds OneMore ? Skill12 (stays) : Skill05 -> 3 holds Monster_W4_Nikadory_00_UltraPrepare (Calamity Eternal, the step before, gives it) ? Skill06 : Skill13 -> 4 holds OneMore ? Skill13 (stays) : Skill11 -> 5 Skill12 -> 6 holds OneMore ? Skill11 (stays) : Skill13 -> 1. Read: step 3 is Skill06 (UltraPrepare from the Skill05 just used; inferred)."
           }
         ],
-        "notes": "Config/ConfigAI/Monster_W4_Nikadory_00_AI.json, walked automatically (tools/gamedata/stages/ai-rotation.mjs); phase 1 shown as the pattern, every phase in phases[]: walked from AIFlag=1 (assumed start). Steps: AIFlag=1: Skill12 | AIFlag=2: Skill13 | AIFlag=3: Skill14 | AIFlag=4: first?skill12!:skill05 | AIFlag=5: Skill06 | AIFlag=6: Skill11. Branches on \"holds OneMore\" (the first action of a turn) and on \"fewer than N units\" are branch steps the engine evaluates (\"first?a:b\", \"field<N?a:b\"); other branch conditions are not evaluated (the branch without an extra action / special mark is taken); decisions guarded only by modifiers (lock-ons, extra actions) are not followed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Nikadory_00_Config_WithHearse.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
-        "source": "Config/ConfigAI/Monster_W4_Nikadory_00_AI.json"
+        "notes": "Monster_W4_Nikadory_00_AI with Monster_W4_Nikadory_00_Config_WithHearse, read by hand (dump.mjs 30127122). Not modelled (framework job reset-moc-1037): it is summoned by The Giver at the wave start and shares ONE HP pool with it (DefineHPSharedGroup; The Giver is unselectable and acts after every 2nd Savage God turn); its phase follows The Giver's phase change; Titanic Corpus; Glory. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Nikadory_00_Config_WithHearse.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "source": "Config/ConfigAI/Monster_W4_Nikadory_00_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "mechanics": [
         "passive-not-decoded:Valorous Death Before Glorious Return (PassiveSkill02)"

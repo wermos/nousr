@@ -395,6 +395,53 @@ export const INTERACTIONS = {
       why: 'Battle event text 20058: "Each time allies gain 1 Punchline, accumulates 1 point of Charge. When the Charge reaches 80 points, immediately gains 1 extra turn and Enhanced Basic ATK. ... Enhanced Basic ATK consumes 80 points of Charge, dealing Quantum DMG to one designated enemy target and True DMG equal to a certain percentage of the target\'s Max HP, and removes 1 stack of the Lasting Antibac effect from the target."',
     },
   ],
+  // Alloy Mechatron: King Pom-Pom (MoC 1037 "Echo of Darkness" node 3 boss, template 5014020; framework job reset-moc-1037, 2026-12-14):
+  // the MoC original of the Conductor above, read from its own (non-IF) files. Its Venue Protocol Enforcer (battle event 20033) is the
+  // summon timer summon-events.mjs decodes (2 enemy Alloy Pommies per turn, first turn after PassiveSkill01[1] of a gauge).
+  5014020: [
+    {
+      kind: 'layered-reduction',
+      entered_by: 'skill03',
+      on_phase_change: { hasTask: [PAM, 'Monster_W5_Pam_PassiveSkill_PhaseChange_Insert', 'TriggerAbility'] },
+      phases: [{ phase: 1, layers: P('Skill03', 1), per_layer: P('Skill03', 2) }, { phase: 2, layers: P('Skill03', 4), per_layer: P('Skill03', 5) }],
+      dmg_dealt: P('Skill03', 0),
+      empty_true_dmg: P('Skill03', 3),
+      covers: ['state:steam-wash-lasting-antibac'],
+      source: `${PAM}: Monster_W5_Pam_00_Skill03_Phase02 (High-Temp Sterilization Mode): Modifier_Monster_W5_Pam_00_Rage (DMG dealt Skill03[0]); ByCompareMonsterPhase 1: Modifier_Monster_W5_Pam_00_DefenceUp (Skill03[1] layers x Skill03[2]), else Skill03[4] x Skill03[5]; Modifier_Monster_W5_Pam_00_DefenceUp (AllDamageReduce = layers x value; each re-add removes a layer), re-added by Monster_W5_Pam_00_summon_zangshui_monitor (PassiveSkill01_Phase01) only on the ally Alloy Pommy's Enhanced Basic ATK; _DefenceUp_Boom at 0 layers: TrueDamage ByMaxHP Skill03[3] on itself; Monster_W5_Pam_PassiveSkill_PhaseChange_Insert: TriggerAbility Monster_W5_Pam_00_Skill03_Phase01 for every template but 5014021 (this one is 5014020)`,
+      why: 'Game text Skill03 "High-Temp Sterilization Mode": "Enters the Steam Wash state, increasing DMG dealt by this unit, and gains a set number of Lasting Antibac stacks, reduces the DMG this unit receives. When all stacks of Lasting Antibac are removed, exits the Steam Wash state and receives massive DMG."',
+    },
+    {
+      kind: 'ally-helper',
+      name: 'Alloy Pommy',
+      spd: { battleEventProperty: [20032, 'BaseSpeed'] },
+      max_hp: { battleEventProperty: [20032, 'BaseHP'] },
+      // Created by the Enforcer's summoning ability at its first turn (MDF_BEAlive 0), no InitModify: a full gauge from then.
+      with_timer: true,
+      initial_gauge: 1,
+      element: 'quantum',
+      threshold: { battleEventSkillParam: [2003203, 0] },
+      per_punchline: 1,
+      // MAvatar_W5_PamPart_ExtraAction_Mark is given only by the AS Daybreak Squadron's death rattle (Monster_W5_Ranger_00_Ability_IF); this
+      // stage has none.
+      on_summon_defeated: 0,
+      basic: { hp_multiplier: { battleEventSkillParam: [2003201, 0] }, toughness: { battleEventSkillParam: [2003201, 2] }, punchline: { battleEventSkillParam: [2003201, 1] } },
+      enhanced: { hp_multiplier: { battleEventSkillParam: [2003202, 2] }, true_dmg_max_hp: { battleEventSkillParam: [2003202, 0] }, toughness: { battleEventSkillParam: [2003202, 3] }, forced: false },
+      covers: ['ally-summon:alloy-pommy'],
+      source: `${PAM}: BattleEventAbility_W5_Pam_SummonMonster (the Enforcer 20033's turn insert): while MDF_BEAlive is 0, CreateBattleEvent 20032 Team TeamLight (no InitModify; the Caster lacks custom bool #1557799697, so no PassiveSkill01_P6_SpeedRatio) and MDF_BEAlive 1; later turns only move it; ExcelOutput/BattleEventConfig 20032 (TeamNeutral DummyCharacter, BaseHP 90 / BaseSpeed 110, HardLevel scaled, ParamList [20]); BattleEventSkillConfig 2003201 Housecleaning [4, 5, 30], 2003202 Dirt Water Slinging [0.015, 20, 3, 60], 2003203 [20]; ${PAMPART_AV}: Avatar_W5_PamPart_Skill02_Phase02 (the MoC Enhanced Basic ATK) deals its damage by DamageByAttackProperty with no forced DamageStance (only the _IF version has ForceStanceDamage), so its Toughness needs a Quantum Weakness (King Pom-Pom has none)`,
+      why: 'Talent "Scrubber\'s Mutiny": "Each time allies gain 1 Punchline, the ally Alloy Pommy accumulates 1 Charge. Upon reaching 20 Charge, it can use an Enhanced Basic ATK to remove 1 stack of Lasting Antibac from Alloy Mechatron: King Pom-Pom. A maximum of 1 ally Alloy Pommy can exist, and it cannot be targeted by either side."',
+    },
+  ],
+  // The enemy Alloy Pommy (King Pom-Pom's summon, MoC 1037 node 3): Circuit Malfunction. Its passive reaches the death rattle through a
+  // TriggerAbility (PassiveSkill01_Phase01 -> _Phase02), which death-rattle.mjs does not follow: read by hand.
+  5012120: [
+    {
+      kind: 'death-punchline',
+      tiers: [{ punchline: P('PassiveSkill01', 0) }],
+      covers: ['passive-not-decoded:Circuit Malfunction (PassiveSkill01)'],
+      source: 'Config/ConfigAbility/Monster/Monster_W5_PamPart_00_Ability.json: Monster_W5_PamPart_00_PassiveSkill01_Phase01 OnStart TriggerAbility Monster_W5_PamPart_00_PassiveSkill01_Phase02 -> AddModifier Modifier_Monster_W5_PamPart_00_DeathRattle (Deathrattle, KeepOnDeathrattle): OnDeathrattle the Punchline-gain task (JDOLDFECMPL mode EGFCFCBHJJP, punchline.mjs) of #1609675909 = PassiveSkill01[0]',
+      why: 'Talent "Circuit Malfunction": "When a target receives a killing blow, they gain Punchline." (params [5]).',
+    },
+  ],
   // Daybreak Squadron: Blazeweaver 5013052, Cinderborne 5013072, Azurewing 5013042, Dawnlance 5013062 (summoned by the Conductor).
   ...Object.fromEntries([5013052, 5013072, 5013042, 5013062].map((t) => [t, [
     {

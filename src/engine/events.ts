@@ -401,6 +401,11 @@ export interface EngineEvents {
     allyEnergy: Record<string, number>
     at: number
   }
+  /**
+   * A MoC period dealt its own True DMG hits (local fork 2026-12-14: Echo of Darkness' Memory Turbulence, src/periods): `hits` hits of
+   * random enemy targets, `enemyDamage` the (expected) DMG each enemy took. Not in the result's `totalDamage`, as Let There Be Laughter.
+   */
+  periodHits: { period: string, hits: number, enemyDamage: Record<string, number>, at: number }
   /** A member gained a Certified Banger state (`Elation.grantCertifiedBanger`): `points` on the state `id`, for `turns` (undefined: indefinite). */
   certifiedBangerGained: { member: string, id: string, points: number, turns: number | undefined, source: UnitId, at: number }
 }

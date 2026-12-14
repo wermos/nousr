@@ -23,7 +23,8 @@
 // Pattern ids may be OneMore chains "a+b" and branch steps "first?a:b" / "field<N?a:b" (`!` after the branch that keeps the step:
 //   ai-rotation.mjs, src/stage/stage.ts). `walk_check: true`: build-stages.mjs checks the pattern (and each phase's) against the AI walk
 //   with branch steps, so a hand rotation that only writes out the walk cannot drift from the data.
-// `per_turn`: an extra action every turn after its own. Values here and in `attack_overrides` may be P(key, i): a skill parameter of
+// `one_more_per_turn` {extra, source}: a OneMorePerTurn holder whose passive extra-actions.mjs cannot read (outside the fetched files);
+//   the decoded one wins. `per_turn`: an extra action every turn after its own. Values here and in `attack_overrides` may be P(key, i): a skill parameter of
 //   the monster, resolved by the generator (build-stages.mjs), so every number stays a data value.
 // `ally_imprison` {chance, delay, effect_hit_rate: 'level', rolls?} in `attack_overrides`: each hit may Imprison the ally it lands on
 //   (the game's AddModifier MCommon_Confine with a Chance; `rolls` chances per engine hit when the game splits one hit into several);
@@ -364,6 +365,75 @@ export const ROTATIONS = {
   },
   401207604: { extend: true, notes: 'The Long Arms of Sorrow: Skill01 (300%) every turn; enhanced to Skill02 (blast + Atrophy) while the Guide is in Fragrance of Death. Breaking it lowers the Guide\'s Toughness.' },
   401207704: { extend: true, notes: 'As the other Long Arms of Sorrow (other Weakness pair).' },
+
+  // ---------------- MoC 1037 "Echo of Darkness" floor 12 (2026-12-14, framework job reset-moc-1037) ----------------
+  4033030: {
+    // Dark Sun Gryphon (node 1, wave 1)
+    confidence: 'inferred',
+    // Monster_W4_Griffin_01_AI (CurrentPhase Phase01; it holds OneMorePerTurn: extra-actions.mjs): AIFlag 1 Skill01 -> 2: holds OneMore
+    // -> Skill01, the flag stays; else AIFlag 3 and ByCompareCharacterNumber AllTeammate (every enemy but itself) >= 4 -> Skill01, else
+    // Skill02 (Icon of Evernight: summon) = "field<5" counting itself -> 3 Skill01 -> 4: holds OneMore -> Skill01, stays; else remove
+    // OneMore, AIFlag 5, Skill03 (Prophecy of the Eclipse, Charging) -> 5 Skill04 (Carol of Heat Death) -> 1. The nested branch of step 2
+    // is "first?skill01!:field<5?skill02:skill01" (a branch in the else position: src/stage/stage.ts).
+    pattern: ['skill01', 'first?skill01!:field<5?skill02:skill01', 'skill01', 'first?skill01!:skill03', 'skill04'],
+    notes:
+      'Monster_W4_Griffin_01_AI read by hand (dump.mjs 30127121). Icon of Evernight (Skill02_Phase02) loops its SummonMonster twice: 2 Archers of the Dark Sun per use (summons.mjs decodes it); an Archer\'s defeat costs it Skill02[2] (12%) of its Max HP (summon-defeated). Not modelled: the Archers never take turns of their own (the game: "Archers of the Dark Sun will not actively take action. After this unit attacks, all summoned Archers of the Dark Sun will perform one attack." - OnListenAfterAttack insert; the sim gives them their own turns at their SPD); Corrosion (part of the HP lost stays recoverable; Carol of Heat Death scales with it and removes it).',
+    mechanics: ['summons-attack-after-owner', 'corrosion-hp-conversion'],
+  },
+  3024030: {
+    // Harbinger of Death: Swarm Nightmare (node 1 boss)
+    extend: true,
+    // Skill01Pre (its opening single hit) reads Skill01[0] (config Monster_W3_Sam_01 DynamicValues #-1126825319 = Skill01[0]); its own
+    // MonsterSkillConfig row has no ParamList, so the generic reading gave 0.
+    attack_overrides: { skill01pre: { multiplier: P('Skill01', 0) } },
+    notes:
+      'Skill01Pre reads Skill01[0] (2.4) by hand. Not modelled (framework job reset-moc-1037 decode): Gene Duplication\'s 4 Juvenile Stings (delays 0.75 / 1.0 / 1.25 / 1.5), the player\'s Nemesis pick (acts at once, Break Effect up), Stings unselectable except to Nemesis and no crits on them from others, Mortal Instinct (Primordial Tide at 5 stacks, heals the Corrosion), extra hits per living Sting, Whirling Carapace Corrosion, the end of Gene Duplication (DMG taken up, Corrosion cleared).',
+  },
+  4013010: {
+    // Furiae Praetor (node 2, wave 1)
+    confidence: 'decoded',
+    // Monster_W4_Claymore_00_AI (OneMorePerTurn holder): AIFlag 1 Skill01 (Skill02 if the left slots are empty) -> 5 Skill05 (summon)
+    // -> 2 Skill02 -> 3: holds OneMore and lacks MMonster_W4_Claymore_00_314070 (a HardLevel marker this stage never gives) -> Skill01 /
+    // Skill02 sweep and the flag stays; else remove OneMorePerTurn and OneMore, AIFlag 4, Skill03 (Charging) -> 4 Skill04 -> 1.
+    pattern: ['skill01', 'skill05', 'skill02', 'first?skill01!:skill03', 'skill04'],
+    targets: { skill01: 'sweep', skill02: 'sweep' },
+    notes: 'Monster_W4_Claymore_00_AI read by hand (dump.mjs 30127122): the Charging step sweeps instead as the first action of a turn (it holds OneMore then) and stays.',
+  },
+  4014012: {
+    // Savage God, Mad King, Incarnation of Strife (node 2, wave 2; summoned by The Giver)
+    confidence: 'inferred',
+    pattern: ['skill12', 'skill13', 'skill14', 'first?skill12!:skill05', 'skill06', 'skill11'],
+    phases: [
+      { phase: 1, pattern: ['skill12', 'skill13', 'skill14', 'first?skill12!:skill05', 'skill06', 'skill11'], note: 'With The Giver (modifier Monster_W4_Nikadory_00_WithHearse): AIFlag 1 Skill12 -> 2 Skill13 -> 3 Skill14 -> 4 holds OneMore ? Skill12 (stays) : Skill05 -> 5 Skill06 -> 6 Skill11 -> 1.' },
+      { phase: 2, pattern: ['skill14', 'first?skill12!:skill05', 'skill06', 'first?skill13!:skill11', 'skill12', 'first?skill11!:skill13'], note: 'With The Giver: AIFlag 1 Skill14 -> 2 holds OneMore ? Skill12 (stays) : Skill05 -> 3 holds Monster_W4_Nikadory_00_UltraPrepare (Calamity Eternal, the step before, gives it) ? Skill06 : Skill13 -> 4 holds OneMore ? Skill13 (stays) : Skill11 -> 5 Skill12 -> 6 holds OneMore ? Skill11 (stays) : Skill13 -> 1. Read: step 3 is Skill06 (UltraPrepare from the Skill05 just used; inferred).' },
+    ],
+    // Skill13 (Pyre of High Graves, no ParamList of its own): Skill13_Phase02 deals 5 hits of HitSplitRatio 0.2 (100% of one value) to
+    // every ally; with The Giver on the field (ByCompareCharacterNumber AllDarkTeamWithAllDarkTeamUnselectable MonsterUniqueID 401402 >= 1)
+    // the value is the dynamic #-89997346, which no config of it defines (unresolved); without, Skill03[1] (1.8). Read: Skill03[1] (inferred).
+    // Skill14 (Ruination of Night and Light, no ParamList): bounces reading dynamics its config does not define either; read as the phase-1
+    // Sky-Piercing Lance's Skill04[0] per hit (0.9) and Skill04[1] (5) hits (inferred).
+    attack_overrides: {
+      skill13: { multiplier: P('Skill03', 1), note: 'Skill13 value read as Skill03[1] (the without-Giver branch); the with-Giver value #-89997346 is unresolved (inferred).' },
+      skill14: { multiplier: P('Skill04', 0), hits: P('Skill04', 1), note: 'Skill14 read as Skill04[0] per hit x Skill04[1] hits (inferred; its own dynamics are unresolved).' },
+    },
+    notes:
+      'Monster_W4_Nikadory_00_AI with Monster_W4_Nikadory_00_Config_WithHearse, read by hand (dump.mjs 30127122). Not modelled (framework job reset-moc-1037): it is summoned by The Giver at the wave start and shares ONE HP pool with it (DefineHPSharedGroup; The Giver is unselectable and acts after every 2nd Savage God turn); its phase follows The Giver\'s phase change; Titanic Corpus; Glory.',
+  },
+  3003050: {
+    // Present Inebriated in Revelry (node 3, wave 1)
+    confidence: 'inferred',
+    // Monster_W3_Figure_01_AI_Solo (OneMorePerTurn from its MonsterConfig AbilityNameList Monster_W3_Figure_Solo_PassiveSkill_Initiate:
+    // extra-actions.mjs reads the monster's own ability list too): AIFlag 1 Skill02 -> 2 holds OneMore ? Skill02 (stays) : an ally with
+    // a DoT (STAT_DOT) ? Skill04 (Charging) : Skill01 (back to 1) -> 3 Skill05 -> 4 Skill01 -> 1. Read: an ally holds a DoT at step 2
+    // (Skill02 just inflicted Carousal on every ally with a high chance), so Skill04.
+    pattern: ['skill02', 'first?skill02!:skill04', 'skill05', 'skill01'],
+    // Its OneMorePerTurn: MonsterConfig 3003050 AbilityNameList Monster_W3_Figure_Solo_PassiveSkill_Initiate (defined in
+    // Config/ConfigAbility/Monster/Monster_W3_FigureBoss_00_Ability.json, outside the files fetched for the stages: read by hand).
+    one_more_per_turn: { extra: 1, source: 'MonsterConfig 3003050 AbilityNameList: Monster_W3_Figure_Solo_PassiveSkill_Initiate (Monster_W3_FigureBoss_00_Ability.json) adds OneMorePerTurn; read by hand (rotations.mjs), its AI file branches on OneMore' },
+    notes:
+      'Monster_W3_Figure_01_AI_Solo read by hand (dump.mjs 30127123). Not modelled: Carousal of Wantonness / Revelry (Skill01 / 02 / 04 params [1, 2, 1.2]: a DoT of 120% ATK for 2 turns) and Wash Away All Sins (Skill05: every DoT on every ally deals its damage once more and is dispelled; the sim prices it as its listed 125% AoE).',
+    mechanics: ['dot:carousal', 'dot-detonate'],
+  },
 
   503201002: {
     // Frenzied Beast's Seed Germ

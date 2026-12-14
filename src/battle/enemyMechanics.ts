@@ -1054,6 +1054,14 @@ export class EnemyMechanics {
       takeTurn: () => this.timerTurn(enemy, t),
     })
     if (t.actsAtOnce !== false) this.actsNext(id)
+    else if (t.initialGauge !== undefined) this.firstTurnAfter(id, t.initialGauge)
+  }
+
+  /** A battle event's first turn after `gauge` of a full gauge (it was just added with a full one). */
+  private firstTurnAfter(id: UnitId, gauge: number): void {
+    const { timeline } = this.battle
+    if (gauge < 1) timeline.advance(id, 1 - gauge)
+    else if (gauge > 1) timeline.delay(id, gauge - 1)
   }
 
   /**
@@ -1064,6 +1072,9 @@ export class EnemyMechanics {
   private timerTurn(owner: UnitId, t: SummonTimer): void {
     const { enemies } = this.battle
     if (!enemies.has(owner)) return
+    // An ally helper made by the timer's summoning ability (`AllyHelper.withTimer`): at its first turn, whatever the field.
+    const helper = this.of<AllyHelper>(owner, 'ally-helper')[0]
+    if (helper?.withTimer === true) this.bringHelper(owner, helper)
     if (t.fieldBelow !== undefined && enemies.ids.length >= t.fieldBelow) return
     if (t.phases === undefined) {
       enemies.summonFor(owner, t.count)
@@ -1621,14 +1632,18 @@ export class EnemyMechanics {
     const { timeline } = this.battle
     if (this.of(enemy, 'timed-vulnerability').length > 0) this.phaseStart.set(enemy, timeline.now)
     const def = this.of<AllyHelper>(enemy, 'ally-helper')[0]
-    if (def === undefined || this.helpers.size > 0) return
+    if (def === undefined || def.withTimer === true) return
+    this.bringHelper(enemy, def)
+  }
+
+  /** The ally helper of `enemy` joins (one per battle: "Allies can only have 1"); its first turn after `initialGauge` of a full gauge. */
+  private bringHelper(enemy: UnitId, def: AllyHelper): void {
+    if (this.helpers.size > 0) return
     const id = `${enemy}:ally-helper`
     const run: HelperRun = { def, id, holder: enemy, charge: 0, insertReady: true, turns: 0, enhanced: 0 }
     this.helpers.set(enemy, run)
     this.battle.addBattleEvent({ id, baseSpd: def.spd, takeTurn: () => this.helperTurn(run) })
-    // First turn after `initialGauge` of a full gauge.
-    if (def.initialGauge < 1) timeline.advance(id, 1 - def.initialGauge)
-    else if (def.initialGauge > 1) timeline.delay(id, def.initialGauge - 1)
+    this.firstTurnAfter(id, def.initialGauge)
   }
 
   /** Charge for an ally helper; at the threshold an extra turn at once (one at a time). */
@@ -1652,8 +1667,12 @@ export class EnemyMechanics {
       run.insertReady = true
       enemies.takeDamage(holder, def.enhanced.trueDmgMaxHp * enemies.maxHp(holder))
       enemies.takeDamage(holder, this.plainHit(holder, def.element, def.enhanced.hpMultiplier * def.maxHp))
-      if (def.enhanced.toughness > 0 && enemies.has(holder) && !enemies.isBroken(holder)) {
-        if (enemies.reduceToughness(holder, def.enhanced.toughness, { throughProtection: def.enhanced.forced })) this.mechanicBreak(holder)
+      // Forced (the AS Conductor's ForceStanceDamage): through Weakness Protected, whatever its Weakness; else only through a Weakness to
+      // its Type, as the basic attack (MoC 1037 King Pom-Pom: Avatar_W5_PamPart_Skill02_Phase02 has no forced DamageStance; local fork
+      // 2026-12-14, a fix: the unforced case reduced Toughness without a Weakness).
+      const enhancedWeak = def.enhanced.forced ? 1 : this.immuneTo(holder).includes(def.element) ? 0 : this.battle.weaknessChance(holder, def.element)
+      if (def.enhanced.toughness > 0 && enemies.has(holder) && !enemies.isBroken(holder) && enhancedWeak > 0) {
+        if (enemies.reduceToughness(holder, def.enhanced.toughness * enhancedWeak, { throughProtection: def.enhanced.forced })) this.mechanicBreak(holder)
       }
       const l = this.layers.get(holder)
       if (l !== undefined && l.left > 0) {

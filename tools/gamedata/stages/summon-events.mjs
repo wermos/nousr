@@ -29,17 +29,33 @@ const named = (x) => (typeof x === 'string' ? x : x?.Value)
 const fixedOf = (x) => (x && typeof x === 'object' && x.IsDynamic === false ? v(x.FixedValue) : typeof x === 'number' ? x : undefined)
 const hashOf = (x) => (x?.IsDynamic && x.PostfixExpr?.OpCodes === 'AQAR' ? x.PostfixExpr.DynamicHashes?.[0] : undefined)
 
-/** Walks tasks down the default branches (phases.mjs `predicate` with `phase`); Retarget takes TaskList when its predicate holds. */
-function walk(list, visit, phase, guards = [], depth = 0) {
+/**
+ * A predicate's value on the default branches: phases.mjs `predicate`, except ByCheckCustomValueBool = the summoner holds the
+ * MonsterConfig CustomValueTag of that hash (`tagHashes`; as interactions.mjs `modifierSets`). Local fork 2026-12-14 (framework job
+ * reset-moc-1037): King Pom-Pom's Venue Protocol Enforcer inserts its summoning ability only for the unit holding Pam_MainBoss
+ * (Modifier_BattleEventAbility_SummonMonster OnPhase1 Retarget AllDarkTeam ByAny [ByCheckCustomValueBool ParamEntity #1898157109]);
+ * with the flag read as off it was never found. The unit checked is read as the summoner (the one boss of the field with that tag).
+ */
+function holds(p, phase, tagHashes) {
+  const k = type(p)
+  const inv = p?.Inverse === true
+  if (k === 'ByCheckCustomValueBool') return tagHashes.has(p.Key?.Hash) !== inv
+  if (k === 'ByAnd') return (p.PredicateList ?? []).every((q) => holds(q, phase, tagHashes)) !== inv
+  if (k === 'ByAny') return (p.PredicateList ?? []).some((q) => holds(q, phase, tagHashes)) !== inv
+  return predicate(p, phase)
+}
+
+/** Walks tasks down the default branches (`holds` with `phase`); Retarget takes TaskList when its predicate holds. */
+function walk(list, visit, phase, tagHashes, guards = [], depth = 0) {
   if (!Array.isArray(list) || depth > 14) return
   for (const t of list) {
     if (!t || typeof t !== 'object') continue
     if (visit(t, guards) === false) continue
     const k = type(t)
     if (k === 'PredicateTaskList' || (k === 'Retarget' && t.Predicate)) {
-      const ok = predicate(t.Predicate, phase)
-      walk(ok === false ? t.FailedTaskList : (k === 'Retarget' ? t.TaskList : t.SuccessTaskList), visit, phase, [...guards, t.Predicate], depth + 1)
-    } else for (const key of ['TaskList', 'SuccessTaskList', 'OnSuccess']) if (Array.isArray(t[key])) walk(t[key], visit, phase, guards, depth + 1)
+      const ok = holds(t.Predicate, phase, tagHashes)
+      walk(ok === false ? t.FailedTaskList : (k === 'Retarget' ? t.TaskList : t.SuccessTaskList), visit, phase, tagHashes, [...guards, t.Predicate], depth + 1)
+    } else for (const key of ['TaskList', 'SuccessTaskList', 'OnSuccess']) if (Array.isArray(t[key])) walk(t[key], visit, phase, tagHashes, guards, depth + 1)
   }
 }
 
@@ -61,6 +77,7 @@ export function decodeSummonEvents({ e, skills, keyOf, initialDelayOf, maxPhase 
   }
   const listed = Object.fromEntries(e.summons.map((id, i) => [`_SummonID${String(i + 1).padStart(2, '0')}`, id]))
   const values = { ...listed, ...(config.CustomValues ?? {}), ...e.customValues, ...e.dynamicValues }
+  const tagHashes = new Set((e.tags ?? []).map(gameHash))
   const passives = [...(config.AbilityList ?? []), ...(config.SkillAbilityList ?? []).filter((s) => !/^Skill\d+$/.test(s.Skill)).flatMap((s) => s.AbilityList ?? [])]
   // The passive's CreateBattleEvent tasks (default branches) and its DefineDynamicValue aliases of custom values (WolfID01 = WolfSummon01).
   const created = []
@@ -75,7 +92,7 @@ export function decodeSummonEvents({ e, skills, keyOf, initialDelayOf, maxPhase 
           const alias = Object.keys(values).find((k) => gameHash(k) === h)
           if (alias !== undefined) values[named(t.DynamicKey)] = values[alias]
         }
-      }, 1)
+      }, 1, tagHashes)
     }
   }
   const out = []
@@ -85,11 +102,22 @@ export function decodeSummonEvents({ e, skills, keyOf, initialDelayOf, maxPhase 
     const evAbility = (row.AbilityList ?? []).map((n) => idx.abilities.get(n)?.ability).find(Boolean)
     if (!evAbility) continue
     let actsAtOnce = false
+    // Its first turn after a part of a gauge: OnAdd SetActionDelay NormalizedValue = a value the CreateBattleEvent passes (King Pom-Pom's
+    // Venue Protocol Enforcer: PassiveSkill01_P2_DelayPercentage = PassiveSkill01[1]).
+    let initialGauge
+    const passed = new Map(Object.entries(ev.dynamic).map(([k, x]) => [gameHash(k), { name: k, hash: hashOf(x) }]))
     const mods = []
     walk(evAbility.OnAdd, (t) => {
       if (type(t) === 'SetActionDelay' && fixedOf(t.Value) === 0) actsAtOnce = true
+      if (type(t) === 'SetActionDelay' && t.NormalizedValue !== undefined) {
+        const f = fixedOf(t.NormalizedValue)
+        const h = hashOf(t.NormalizedValue)
+        const via = h !== undefined ? passed.get(h) : undefined
+        const p = typeof f === 'number' ? { value: f, from: 'fixed' } : param(via?.hash ?? h)
+        if (p !== undefined) initialGauge = { value: p.value, from: `OnAdd SetActionDelay NormalizedValue ${via ? `${via.name} = ` : ''}${p.from}` }
+      }
       if (type(t) === 'AddModifier' && ['Caster', undefined].includes(t.TargetType?.Alias)) mods.push(named(t.ModifierName))
-    }, 1)
+    }, 1, tagHashes)
     // The modifier's turn-start insert: the summoning ability, and the field condition on its way.
     let insert
     let fieldBelow
@@ -101,12 +129,11 @@ export function decodeSummonEvents({ e, skills, keyOf, initialDelayOf, maxPhase 
         insert = named(t.AbilityName)
         const below = guards.find((g) => type(g) === 'ByCompareCharacterNumber' && g.CompareType === 'Less' && g.TargetType?.Alias === 'AllDarkTeam')
         if (below) fieldBelow = fixedOf(below.CompareNumber)
-      }, 1)
+      }, 1, tagHashes)
     }
     const summonAbility = insert ? idx.abilities.get(insert)?.ability : undefined
     if (!summonAbility) continue
     // A DelayRatio / odds hash: a name the CreateBattleEvent passes (resolved through the config), else the config's own value.
-    const passed = new Map(Object.entries(ev.dynamic).map(([k, x]) => [gameHash(k), { name: k, hash: hashOf(x) }]))
     const delayOf = (task, monsterId) => {
       const d = task.DelayRatio
       if (d === undefined) return { value: initialDelayOf(monsterId), from: "no DelayRatio: the summon's InitialDelayRatio (inferred)" }
@@ -125,7 +152,7 @@ export function decodeSummonEvents({ e, skills, keyOf, initialDelayOf, maxPhase 
       const slots = []
       const oneSummon = (list) => {
         const found = []
-        walk(list, (t) => { if (type(t) === 'SummonMonster') found.push(t) }, phase)
+        walk(list, (t) => { if (type(t) === 'SummonMonster') found.push(t) }, phase, tagHashes)
         if (found.length !== 1 || (found[0].SummonMonsterDataList ?? []).length !== 1) return undefined
         const entry = found[0].SummonMonsterDataList[0]
         const hash = entry.MonsterIDFromCustomValue?.Hash ?? entry.MonsterID?.PostfixExpr?.DynamicHashes?.[0]
@@ -157,7 +184,7 @@ export function decodeSummonEvents({ e, skills, keyOf, initialDelayOf, maxPhase 
             if (s) slots.push({ keys: [s.key], odds: [1], delay: s.delay, from: s.from })
           }
         }
-      }, phase)
+      }, phase, tagHashes)
       for (const s of slots) for (const k of s.keys) keysSeen.add(k)
       phases.push({ phase, summons: slots.map(({ from, ...s }) => s), from: slots.map((s) => s.from) })
     }
@@ -174,8 +201,9 @@ export function decodeSummonEvents({ e, skills, keyOf, initialDelayOf, maxPhase 
       phases: phases.map(({ from, ...p }) => p),
       ...(notes.length && { modelled: false, text: `summon timer not run: ${[...new Set(notes)].join('; ')}` }),
       ...(!actsAtOnce && { acts_at_once: false }),
+      ...(!actsAtOnce && initialGauge !== undefined && { initial_gauge: +initialGauge.value.toFixed(6) }),
       covers: [...keysSeen].map((k) => `summon:${k}`),
-      source: `${file}: ${ev.ability} CreateBattleEvent ${ev.id} (BattleEventConfig ${spd?.from ?? 'no SPD'}; ${actsAtOnce ? 'OnAdd SetActionDelay 0: acts at once' : 'no SetActionDelay 0'}); each turn ${insert}${fieldBelow !== undefined ? ` while AllDarkTeam < ${fieldBelow}` : ''}: ` +
+      source: `${file}: ${ev.ability} CreateBattleEvent ${ev.id} (BattleEventConfig ${spd?.from ?? 'no SPD'}; ${actsAtOnce ? 'OnAdd SetActionDelay 0: acts at once' : initialGauge !== undefined ? `first turn after ${initialGauge.from} of a gauge` : 'no SetActionDelay 0'}); each turn ${insert}${fieldBelow !== undefined ? ` while AllDarkTeam < ${fieldBelow}` : ''}: ` +
         phases.map((p) => `phase ${p.phase}: ${p.from.join('; ') || 'none'}`).join(' / ') + ' (tools/gamedata/stages/summon-events.mjs)',
     })
   }

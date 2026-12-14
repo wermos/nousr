@@ -332,9 +332,11 @@ function profile(monsterId, scale, ctx) {
   const handTurns = rot.per_turn !== undefined || [rot.pattern, rot.opening, ...(rot.phases ?? []).flatMap((p) => [p.pattern, p.opening])].some((l) => (l ?? []).some((k) => k.includes('+')))
   const keepIds = (l) => (l ?? []).filter((k) => ids.has(k))
   const pt = decodedTurns?.perTurn
+  // A hand `one_more_per_turn` (rotations.mjs) where the holder's passive is outside the fetched files (a MonsterConfig AbilityNameList
+  // ability: the Present Inebriated in Revelry, local fork 2026-12-14); the decoded one wins when there is one.
   const oneMorePerTurn = pt && !handTurns
     ? { ...pt, ...(pt.ends_turn && { ends_turn: keepIds(pt.ends_turn) }), ...(pt.stops && { stops: keepIds(pt.stops) }), ...(pt.restarts && { restarts: keepIds(pt.restarts) }) }
-    : undefined
+    : !pt && rot.one_more_per_turn !== undefined ? rot.one_more_per_turn : undefined
   // A lock-on: { count, attack, last, spd_pct } -> the attacks it brings, in order.
   const lockOn = rot.lock_on ? Object.fromEntries(Object.entries(withParams(rot.lock_on, skills, 'lock_on')).map(([k, l]) => [k, {
     attacks: Array.from({ length: l.count }, (_, i) => (i === l.count - 1 && l.last ? l.last : l.attack)),
@@ -897,6 +899,26 @@ function checks(files) {
   for (const [what, ok] of death) {
     if (!ok) bad++
     console.log(`  ${ok ? 'ok  ' : 'MISS'} game text / recording (ledger 67): ${what}`)
+  }
+  // MoC 1037 "Echo of Darkness" (framework job reset-moc-1037, 2026-12-14): game text of its stage enemies.
+  const m37 = (n, id) => byMonster(files.find((x) => x.id === `moc-1037-12-node${n}`), id)
+  if (files.some((x) => x.id === 'moc-1037-12-node3')) {
+    const pom = m37(3, 5014020)
+    const timer = kind(pom, 'summon-timer')
+    const moc37 = [
+      ['King Pom-Pom "Scrubber\'s Mutiny": the ally Alloy Pommy charges 1 per Punchline and acts at 20 ("Upon reaching 20 Charge"), at the Enforcer\'s first turn',
+        (() => { const h = kind(pom, 'ally-helper'); return h?.threshold === 20 && h?.per_punchline === 1 && h?.with_timer === true && h?.enhanced?.forced === false })()],
+      ['King Pom-Pom: the Venue Protocol Enforcer (SPD 120 x HardLevel) summons an enemy Alloy Pommy for each side ("summons an Alloy Pommy for both ally and enemy teams"): 2 a turn, first turn after 0.55 of a gauge',
+        timer?.initial_gauge === 0.55 && timer?.acts_at_once === false && timer?.phases?.every((p) => p.summons.length === 2) && timer?.modelled === undefined],
+      ['King Pom-Pom "High-Temp Sterilization Mode": Lasting Antibac 2 x 30% (phase 1), 2 x 45% (phase 2)',
+        (() => { const l = kind(pom, 'layered-reduction'); return l?.phases?.[0]?.layers === 2 && l.phases[0].per_layer === 0.3 && l.phases[1]?.per_layer === 0.45 })()],
+      ['Alloy Pommy "Circuit Malfunction": 5 Punchline at its defeat', kind(m37(3, 5012120), 'death-punchline')?.tiers?.[0]?.punchline === 5],
+      ['Harbinger of Death: its opening Malignform Elytra (Skill01Pre) deals Skill01\'s 240%', m37(1, 3024030)?.attacks.find((a) => a.id === 'skill01pre')?.multiplier === 2.4],
+    ]
+    for (const [what, ok] of moc37) {
+      if (!ok) bad++
+      console.log(`  ${ok ? 'ok  ' : 'MISS'} game text (job reset-moc-1037): ${what}`)
+    }
   }
   // PF 2028 DMG-side passives (job pf-dmg, 2026-12-13): game text / status text.
   const pf2 = (id) => byMonster(files.find((x) => x.id === 'pf-2028-4-node2'), id)

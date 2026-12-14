@@ -14,6 +14,7 @@ export const MONTE_CARLO_DRAWS = [
   "Aha's Let There Be Laughter loops (ally or enemy, then which one)",
   "Silver Wolf LV.999's Top Loot Box effect (Sword / Kaboom / Bean; whether the box triggers stays expected value)",
   "an enemy's first-hit charm effect (the Autonomous Wand's Happiness Charm: its ATK up / every enemy advanced / its teammates stunned)",
+  "a MoC period's random-target hits (Echo of Darkness' Memory Turbulence: each hit's enemy, uniformly among those on the field at its start)",
 ] as const
 export const MONTE_CARLO_NOT_DRAWN = [
   'whether a proc happens (an attack with a chance; Top Loot Box trigger odds)',

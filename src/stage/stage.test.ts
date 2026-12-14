@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseScenario, ScenarioError } from '../scenario/load'
+import { parseScenario, ScenarioError, stagePeriod } from '../scenario/load'
 import { stageBattleSetup } from '../run/run'
 import { transformRatio } from '../kits/phainon'
 import { loadStage, parseStage, StageError, stageEnemyCount, VORACITY_PARAMS } from './stage'
@@ -226,10 +226,13 @@ describe('a scenario on a stage', () => {
     expect(() => parseScenario(scenario({ stage: 'no-such-stage' }))).toThrow(/cannot read stage "no-such-stage"/)
   })
 
-  it('an unknown stage period is a warning line, not a run error', () => {
+  it('a stage period with a module runs it (MoC 1037 Echo of Darkness); an unknown one is a warning line, not a run error', () => {
     const s = parseScenario(scenario({ stage: 'moc-1037-12-node3' }))
-    expect(s.battle.period).toBeNull()
-    expect(s.enemies.stage!.stage.unmodelled).toContainEqual(expect.stringMatching(/period "moc-2026-12-echo-of-darkness" has no period module/))
+    expect(s.battle.period).toBe('moc-2026-12-echo-of-darkness')
+    expect(s.enemies.stage!.stage.unmodelled).not.toContainEqual(expect.stringMatching(/has no period module/))
+    const unknown = { ...loadStage('moc-1037-12-node3'), period: 'moc-2099-01-nope', unmodelled: [] as string[] }
+    expect(stagePeriod(unknown)).toBeNull()
+    expect(unknown.unmodelled).toContainEqual(expect.stringMatching(/period "moc-2099-01-nope" has no period module/))
   })
 })
 
@@ -406,6 +409,17 @@ describe('enemy interactions (src/stage/interactions.ts): read from the file, de
     expect(() => parseStage(file({}, { boss: { pattern: ['first?saw:nope'] } }))).toThrow(/nope/)
     // Review EA-6: a branch inside a OneMore chain would parse and do nothing.
     expect(() => parseStage(file({}, { boss: { pattern: ['saw+first?saw:clamp'] } }))).toThrow(/inside a OneMore chain/)
+  })
+
+  it('a branch step in the else position ("first?a!:field<5?b:c", MoC 1037 Dark Sun Gryphon); a nested `!` is an error', () => {
+    const s = parseStage(file({}, { boss: { opening: [], pattern: ['first?saw!:field<5?call:clamp'] } }))
+    const step = s.enemies.boss!.profile.pattern[0]!
+    expect(step.branch).toMatchObject({ when: 'first-action', repeat: 'then' })
+    expect(step.branch!.then.id).toBe('saw')
+    expect(step.branch!.else.branch).toMatchObject({ when: 'field-below', fieldBelow: 5 })
+    expect([step.branch!.else.branch!.then.id, step.branch!.else.branch!.else.id]).toEqual(['call', 'clamp'])
+    expect(() => parseStage(file({}, { boss: { pattern: ['first?saw:field<5?call!:clamp'] } }))).toThrow(/nests a branch step that keeps the step/)
+    expect(() => parseStage(file({}, { boss: { pattern: ['first?saw:clamp+saw'] } }))).toThrow(/neither an attack id nor a branch step/)
   })
 
   it('shared_state and "holds=S?a:b" branch steps (Hemotort Resonance of the Pheasants); bad entries are errors', () => {

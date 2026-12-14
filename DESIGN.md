@@ -303,6 +303,14 @@ the known ones, and the module's `check` runs while each team is planned. `Battl
 *To add a period:* write `src/periods/<name>.ts` exporting a `PeriodModule`, add it to the list in
 `src/periods/index.ts`, and set `battle.period` in the scenario to its ID. Nothing else changes.
 
+*`moc-2026-12-echo-of-darkness`* (local fork 2026-12-14, framework job reset-moc-1037; `src/periods/moc202612EchoOfDarkness.ts`,
+MazeBuff 3030150 / `BattleEventAbility_Challenge_Month_50`): allies' Basic ATK DMG +50% (`Battle.addFieldBuffs`, a field buff the kernel
+reads like a stage buff); each ally Basic ATK adds 1 to a count (max 15); at the start of each cycle with a count, a period battle event
+(`period.memory-turbulence`, off the timeline) takes an extra turn and deals count hits of True DMG, each a share of a random enemy's Max
+HP by rank (minion 12%, elite 2%, boss 1.2%: the event's skill parameters), then the count resets. The EV run spreads each hit evenly over
+the enemies standing, the Monte Carlo draws one per hit (`battle.random`, a MONTE_CARLO_DRAWS line); the hits are `periodHits` events, not in
+`totalDamage`. IN-GAME CHECKs MT1-MT3 in the module header and docs/in-game-checks.md.
+
 *`moc-2026-11-survival-of-the-fittest`:* its rule is about Punchlines and Aha, the Elation path's mechanic. Until 2026-12-09 a team
 with no Elation-path character ran exactly as with `period: null`; since then the period applies to every team (local fork, below).
 **Since
@@ -724,6 +732,19 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   `ELATION`, `MERRYMAKING`, `BREAK_EFFICIENCY` (`InjectedStat`), and the bus event `actionStarted` (before an action's body, for
   "before the skill is used" effects). Scores are paced at Starward's targets (3 nodes; `STARWARD` in src/modes/mode.ts, with the
   Prismatic Star target as `score.prismatic`), the same per-node share as the regular 2-node targets.
+- **MoC 1037 "Echo of Darkness" stages (local fork 2026-12-14, framework job reset-moc-1037).** Generic additions, each with tests:
+  *nested branch steps*: the else of a branch step may itself be a branch ("first?a!:field<5?b:a", the Dark Sun Gryphon's step 2, from
+  its AI file); only the outer branch may keep the step (`!`); `Enemies.decide` recurses, `skipStep` and `ai-rotation.mjs` `stepSkills`
+  see every leaf. *`summon-timer.initial_gauge`*: a timer battle event whose OnAdd `SetActionDelay NormalizedValue` comes from the
+  CreateBattleEvent's passed dynamic value (summon-events.mjs; MoC King Pom-Pom's Enforcer: 0.55) has its first turn after that share
+  of a gauge (`EnemyMechanics.firstTurnAfter`); summon-events.mjs now evaluates `ByCheckCustomValueBool` against the summoner's own
+  CustomValueTags (as the rage loop, MR3). *`ally-helper.with_timer`*: the helper comes with the holder's summon timer's first turn
+  (MoC King Pom-Pom: the Alloy Pommy is created by the Enforcer's OnPhase1 together with the first summons), not when the holder
+  appears. *An unforced Enhanced attack* (`enhanced.forced: false`, the MoC Alloy Pommy's 2003202 has no `ForceStanceDamage`) takes
+  Toughness only through a Weakness to its Type, as its basic attack (before: always). *Hand `one_more_per_turn`* in rotations.mjs
+  when the passive's file is outside the stage datamine (the Present 3003050, `Monster_W3_FigureBoss_00_Ability.json`). Readings that
+  are inferred and IN-GAME CHECKs: docs/in-game-checks.md "MoC 1037 stages"; what is not built is each node's `unmodelled` list (run
+  warnings).
 
 ## Death risk (local fork, 2026-12-06; framework ledger 68)
 

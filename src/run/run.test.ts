@@ -530,7 +530,7 @@ describe('what cannot be run yet is refused clearly', () => {
     it('an unknown period stops the run and lists the known ids', () => {
       const { scenario, options } = setup(period('moc-2099-01-nope'))
       expect(() => runScenario(scenario, options)).toThrow(
-        /battle\.period: unknown period "moc-2099-01-nope" \(known periods: moc-2026-11-survival-of-the-fittest\)/,
+        /battle\.period: unknown period "moc-2099-01-nope" \(known periods: moc-2026-11-survival-of-the-fittest, moc-2026-12-echo-of-darkness\)/,
       )
     })
 

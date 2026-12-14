@@ -1276,3 +1276,36 @@ SkillP01 [0.6, 0.75, 0.5]). DESIGN.md "Dispellable DMG-taken reduction" / "Super
    action is its own (Wrathful Blazing Axe); its advanced gauge stays (the break delay applies). Built so at the break, and at its
    turn start when it is Frozen or cannot act (a control applied and gone before its turn is not seen). Check: break the Axe with a
    follow-up or Ultimate between the kill and its turn: no Fire of Vengeance.
+
+## MoC 1037 "Echo of Darkness" (local fork, 2026-12-14; framework job reset-moc-1037; checks MT1-MT3, E37-1 to E37-7)
+
+Period (`src/periods/moc202612EchoOfDarkness.ts`, header has the decode):
+
+1. **MT1, a hit's size.** Read: each Memory Turbulence hit = the target's BaseHP (here its Max HP) x 12% minion / 2% elite / 1.2% boss,
+   True DMG. Check: one boss hit on Node 1's Harbinger (19,832,163 HP: 237,985).
+2. **MT2, the wave change.** Read: the MoC wave change restarts the cycle without the battle event's Phase1, so the count carries to the
+   next real cycle start. Check: Basic ATKs just before wave 1 ends; do hits land at the wave-2 entry or only at the next cycle?
+3. **MT3, cycle 1.** Read: no hits at the battle start (the count is 0); the Basic ATKs of cycle 1 fire at the start of cycle 2.
+
+Stages (`tools/gamedata/stages/rotations.mjs` / `interactions.mjs` "MoC 1037"; generic primitives in DESIGN.md "MoC 1037 stages"):
+
+4. **E37-1, the Savage God's Skill13 (Node 2).** Its multiplier is read as Skill03[1] (1.8); the value with the Giver's link
+   (#-89997346) is unresolved. Check: one Skill13 hit's number.
+5. **E37-2, the Savage God's Skill14.** Read as Skill04[0] x Skill04[1] hits (inferred from the param layout). Check: its hit count.
+6. **E37-3, the Savage God's phase-2 order.** Read: skill14, first?skill12!:skill05, skill06, first?skill13!:skill11, skill12,
+   first?skill11!:skill13 (step 3 = skill06 inferred). Moot until The Giver's structure is built (wave 2 is The Giver alone, below).
+7. **E37-4, the Present (Node 3).** Read: OneMorePerTurn (its passive `Monster_W3_Figure_Solo_PassiveSkill_Initiate`, outside the stage
+   datamine: hand `one_more_per_turn` extra 1); order skill02, first?skill02!:skill04, skill05, skill01. The game uses skill04 only
+   when an ally holds a DoT (else skill01); built as always skill04 (its own skills give the Carousal DoT, read as usually present). Check:
+   the Present's actions per turn.
+8. **E37-5, King Pom-Pom's Enforcer.** First turn after 0.55 of a gauge (PassiveSkill01[1] passed to the battle event's OnAdd); 2 enemy
+   Alloy Pommies each turn while there is room. The ally Alloy Pommy comes with the Enforcer's first turn (`with_timer`).
+9. **E37-6, the ally Alloy Pommy's Enhanced attack.** Its ability has no ForceStanceDamage, so its 60 Toughness lands only through a
+   Quantum Weakness (built: `forced: false`). Check: the Enhanced attack on a King Pom-Pom without the Weakness (no Toughness bar change).
+10. **E37-7, the Harbinger's opening (Node 1).** skill01pre at Skill01[0] 240% (hash -1126825319).
+
+Not built (each node's `unmodelled` list, run warnings): Node 1: the Dark Sun Gryphon's Archers attacking after each Gryphon attack (the
+sim gives them own turns), Corrosion and Carol of Heat Death, the Harbinger's Juvenile Stings / Nemesis / Mortal Instinct / Whirling
+Carapace / Wingflap poison, the Rocking Rebel's Aha-Instant cancel and Frenzied Rendition. Node 2: The Giver's shared HP pool with the
+Savage God, its untargetable state and Conquer or Be Conquered (the sim's wave 2 is The Giver alone), the Savage God's Titanic Corpus,
+the Offspring's Devour. Node 3: Joy Ascendant's split into Preludes / Finales, the Present's Carousal DoT and its detonation.

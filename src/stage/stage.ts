@@ -716,12 +716,20 @@ function parseStageEnemy(
   const statesRead: { state: string, where: string }[] = []
   const resolve = (pid: unknown, where: string): EnemyAttack | undefined => {
     // "first?a:b" / "field<N?a:b" / "holds=S?a:b": a decision of its AI with two branches (`EnemyAttack.branch`); a `!` after a branch:
-    // that branch leaves the step in place (the AI sets the same flag again).
-    const br = typeof pid === 'string' && !byId.has(pid) ? /^(first|afflicted|field<(\d+)|holds=(\w+))\?(\w+)(!?):(\w+)(!?)$/.exec(pid) : null
+    // that branch leaves the step in place (the AI sets the same flag again). The else branch may itself be a branch step without
+    // a `!` ("first?a!:field<5?b:c": the Dark Sun Gryphon's AIFlag 2, local fork 2026-12-14); the engine decides it in turn.
+    const head = typeof pid === 'string' && !byId.has(pid) ? /^(first|afflicted|field<(\d+)|holds=(\w+))\?(\w+)(!?):(.+)$/.exec(pid) : null
+    const tail = head ? (head[6]!.includes('?') ? [head[6]!, head[6]!, ''] : /^(\w+)(!?)$/.exec(head[6]!)) : null
+    const br = head && tail ? [head[0]!, head[1], head[2], head[3], head[4], head[5], tail[1]!, tail[2]!] as const : null
+    if (head && !tail) problems.push(`${where}: "${pid}" has an else branch that is neither an attack id nor a branch step`)
     if (br) {
       const then = resolve(br[4], `${where} (then)`)
       const otherwise = resolve(br[6], `${where} (else)`)
       if (then === undefined || otherwise === undefined) return undefined
+      if (otherwise.kind === 'branch' && otherwise.branch?.repeat !== undefined) {
+        problems.push(`${where}: "${pid}" nests a branch step that keeps the step ("!"); only the outer branch can`)
+        return undefined
+      }
       if (br[5] === '!' && br[7] === '!') {
         problems.push(`${where}: "${pid}" keeps the step on both branches`)
         return undefined
