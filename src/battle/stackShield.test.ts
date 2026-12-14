@@ -121,6 +121,9 @@ describe('stack-shield', () => {
     act(b, 'a', 'skill')
     expect(s.stacksOf(g, 'a')).toBe(2)
     expect(s.layersOf(g)).toBe(10)
+    // A memosprite's own Skill adds none to its owner's stacks (IN-GAME CHECK G37-13).
+    b.timeline.bus.emit('actionStarted', { actor: 'b-memo', owner: 'b', action: 'skill', kind: 'skill', serial: 999, at: b.timeline.now })
+    expect(s.stacksOf(g, 'b')).toBe(1)
     act(b, 'a', 'skill')
     expect(s.stacksOf(g, 'a')).toBe(2)
     expect(s.layersOf(g)).toBe(8)

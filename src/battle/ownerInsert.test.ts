@@ -109,6 +109,17 @@ describe.skipIf(!HAVE)('MoC 1037 Node 1: the Archers of the Dark Sun', () => {
     expect(b.enemies.isBroken(x)).toBe(false)
     expect(mechanics(b).ownerInserts.log.map((l) => [l.summon, l.event])).toEqual([[x, 'recovered'], [y, 'attacked']])
   })
+
+  it('a Frozen Archer does not attack: the next Gryphon attack dispels its Freeze instead (Skill01_Abort: DispelStatus STAT_CTRL)', () => {
+    const b = battle()
+    const g = byName(b, GRYPHON)[0]!
+    b.enemies.useAttack(g, 'skill02')
+    const [x, y] = byName(b, ARCHER) as [string, string]
+    b.enemies.freeze(x)
+    b.enemies.useAttack(g, 'skill01')
+    expect(b.enemies.isFrozen(x)).toBe(false)
+    expect(mechanics(b).ownerInserts.log.map((l) => [l.summon, l.event])).toEqual([[x, 'recovered'], [y, 'attacked']])
+  })
 })
 
 describe.skipIf(!HAVE)('MoC 1037 Node 1: Corrosion', () => {
@@ -141,6 +152,37 @@ describe.skipIf(!HAVE)('MoC 1037 Node 1: Corrosion', () => {
     expect(m.attackerInjectedBuffs('a')).toContainEqual(expect.objectContaining({ stat: 'DMG_PERCENT', value: 0.5 }))
     b.performAction('a', 'basic', 'basic', () => { b.attack({ attacker: 'a', ability: 'BASIC', parts: [{ shape: 'single', scaling: 1, hit: 0, toughness: 0 }] }) })
     expect(m.attackerInjectedBuffs('a').some((x) => x.label?.startsWith('Corrosion') === true)).toBe(false)
+  })
+
+  it('the heal counts each distinct enemy hit: a Blast on both enemies heals 2 x 20%', () => {
+    const b = battle()
+    const g = byName(b, GRYPHON)[0]!
+    const m = mechanics(b)
+    b.enemies.useAttack(g, 'skill01')
+    const amount = m.corrosion.amountOf('a')
+    const [left, right] = b.enemies.ids as [string, string]
+    b.performAction('a', 'basic', 'basic', () => { b.attack({ attacker: 'a', ability: 'BLAST', parts: [{ shape: 'blast', scaling: 1, adjacent: 1, target: left, hit: 0, toughness: 0 }] }) })
+    expect(right).toBeDefined()
+    expect(m.corrosion.amountOf('a')).toBeCloseTo(0.6 * amount, 6)
+  })
+
+  it('DoT damage is not an attack hit (no heal: IN-GAME CHECK C37-2); a memosprite\'s attack heals its owner\'s Corrosion (C37-3)', () => {
+    const b = battle()
+    const g = byName(b, GRYPHON)[0]!
+    const m = mechanics(b)
+    b.enemies.useAttack(g, 'skill01')
+    const amount = m.corrosion.amountOf('a')
+    const bus = b.timeline.bus
+    const ev = { at: b.timeline.now, cycle: 1 }
+    bus.emit('damageDealt', { attacker: 'a', enemy: g, ability: 'DOT', scaling: 1, damage: 1, chance: 1, ...ev })
+    bus.emit('actionUsed', { actor: 'a', action: 'basic', kind: 'basic', serial: 900, ...ev })
+    expect(m.corrosion.amountOf('a')).toBeCloseTo(amount, 6)
+    // A memosprite 'm' of 'a': its hit and its action end are credited to 'a'.
+    const ownerOf = b.ownerOf.bind(b)
+    ;(b as unknown as { ownerOf: (u: string) => string | undefined }).ownerOf = (u) => (u === 'm' ? 'a' : ownerOf(u))
+    bus.emit('damageDealt', { attacker: 'm', enemy: g, ability: 'BASIC', scaling: 1, damage: 1, chance: 1, ...ev })
+    bus.emit('actionUsed', { actor: 'm', owner: 'a', action: 'basic', kind: 'basic', serial: 901, ...ev })
+    expect(m.corrosion.amountOf('a')).toBeCloseTo(0.8 * amount, 6)
   })
 
   it('Carol of Heat Death deals 1 x each ally\'s Corrosion as extra DMG (DEF and DMG taken apply) and removes it', () => {

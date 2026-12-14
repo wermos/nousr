@@ -121,6 +121,8 @@ describe.skipIf(!HAVE)('MoC 1037 Node 1: the Rocking Rebel and an Aha Instant', 
     b.enemies.settle()
     expect(hp - b.enemies.hp(g)).toBeGreaterThan(0)
     expect(hp - b.enemies.hp(g)).toBeLessThanOrEqual(0.1 * b.enemies.maxHp(r) + 1e-6)
+    // Mitigated like any enemy-on-enemy hit (`plainHit`: DEF, RES, the unbroken reduction): 0.36 of the 10% here.
+    expect((hp - b.enemies.hp(g)) / (0.1 * b.enemies.maxHp(r))).toBeCloseTo(0.36, 2)
     expect(b.elation.punchline - before).toBe(10)
     expect(mechanics(b).ahaReactions.isFrenzied(r)).toBe(false)
   })

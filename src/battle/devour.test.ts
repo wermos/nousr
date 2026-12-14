@@ -169,6 +169,9 @@ describe.skipIf(!HAVE)('MoC 1037 Node 2: the Furiae Warrior\'s Reverberation on 
     ;(m as unknown as { armorRun: (e: string) => { layers: number } }).armorRun(w).layers = 0
     b.enemies.useAttack(w, 'skill01')
     expect(m.selfReverberations.isReverberated(w)).toBe(true)
+    // It lasts until the end of its next turn: the end of the turn it used Skill01 in does not remove it (IN-GAME CHECK S37-1).
+    b.timeline.bus.emit('turnEnd', { unit: w, at: b.timeline.now, cycle: 1 } as never)
+    expect(m.selfReverberations.isReverberated(w)).toBe(true)
     const av = b.timeline.av(w)
     attackOn(b, 'a', w)
     expect(m.selfReverberations.isReverberated(w)).toBe(false)

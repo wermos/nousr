@@ -152,6 +152,12 @@ describe.skipIf(!HAVE)('MoC 1037 Node 3: Illwish Fission in a battle', () => {
     for (const other of b.enemies.ids.filter((id) => id !== f && b.enemies.specOf(id).name === FINALE)) b.enemies.breakNow(other)
     b.enemies.useAttack(f, 'skill02')
     expect(planned[0]! / planned[1]!).toBeCloseTo(1 + 4 * 0.35, 9)
+    // Three other Finales able (the last Prelude split too): min(4, 3 x 2) = 4 still.
+    for (const id of b.enemies.ids) if (b.enemies.isBroken(id)) b.enemies.resetToughness(id)
+    kill(b, p1)
+    expect(b.enemies.ids.filter((id) => b.enemies.specOf(id).name === FINALE)).toHaveLength(4)
+    b.enemies.useAttack(f, 'skill02')
+    expect(planned[2]! / planned[1]!).toBeCloseTo(1 + 4 * 0.35, 9)
   })
 
   it('Paramount Bliss: Jubilation marks at 50% per hit (17.5% per mini hit); Euphoric Spiral on a holder costs 1 Skill Point and delays it 25%', () => {

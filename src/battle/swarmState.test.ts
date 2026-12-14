@@ -149,11 +149,17 @@ describe.skipIf(!HAVE)('MoC 1037 Node 1: Gene Duplication in a battle', () => {
     const m = mechanics(b)
     const spd = b.timeline.spd(h)
     b.enemies.useAttack(h, 'skill04')
-    for (const s of stings(b)) {
+    const all = stings(b)
+    for (const s of all.slice(0, -1)) {
       b.enemies.takeDamage(s, b.enemies.hp(s) + 1, 0, { unit: 'a', memosprite: false })
       b.enemies.settle()
     }
+    const gauge = b.timeline.gauge(h)
+    b.enemies.takeDamage(all.at(-1)!, b.enemies.hp(all.at(-1)!) + 1, 0, { unit: 'a', memosprite: false })
+    b.enemies.settle()
     expect(m.swarms.isActive(h)).toBe(false)
+    // Delayed 200% of a gauge (on top of the Weakness Break's own 25%).
+    expect(b.timeline.gauge(h) - gauge).toBeGreaterThanOrEqual(2 * 10_000 - 1)
     expect(b.enemies.isBroken(h)).toBe(true)
     expect(b.timeline.spd(h)).toBeCloseTo(spd, 6)
     expect(m.injectedBuffs(h)).toContainEqual(expect.objectContaining({ stat: 'VULNERABILITY', value: 0.5 }))
@@ -175,6 +181,22 @@ describe.skipIf(!HAVE)('MoC 1037 Node 1: Gene Duplication in a battle', () => {
     b.enemies.useAttack(h, 'skill05')
     expect(b.enemies.hp(h) - hp).toBeCloseTo(c, 6)
     expect(m.swarms.carapaceOf(h)).toBe(0)
+  })
+
+  it('Primordial Tide heals at most 10% of its Max HP; the rest stays recoverable', () => {
+    const b = battle()
+    const h = b.enemies.ids[0]!
+    const m = mechanics(b)
+    b.performAction('b', 'basic', 'basic', hit(b, 'b'))
+    b.enemies.settle()
+    const max = b.enemies.maxHp(h)
+    const run = (m.swarms as unknown as { runs: Map<string, { carapace: number }> }).runs.get(h)!
+    b.enemies.takeDamage(h, 0.3 * max, 0, { unit: 'a', memosprite: false })
+    run.carapace = 0.15 * max
+    const hp = b.enemies.hp(h)
+    b.enemies.useAttack(h, 'skill05')
+    expect(b.enemies.hp(h) - hp).toBeCloseTo(0.1 * max, 3)
+    expect(m.swarms.carapaceOf(h)).toBeCloseTo(0.05 * max, 3)
   })
 })
 
