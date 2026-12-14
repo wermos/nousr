@@ -316,6 +316,7 @@ describe('a scenario file end to end (src/run)', () => {
       energyRegen: basic.ERR,
       effectRes: basic.RES,
       critDmg: basic.CD,
+      baseAtk: basic.baseATK,
     })
     expect(member.kernel.unit).toEqual({ characterId: ACHERON, eidolon: 0, ex: 0, lightConeId: ALONG_THE_PASSING_SHORE, superimposition: 1 })
   })

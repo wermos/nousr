@@ -121,6 +121,11 @@ export interface MemberSetup {
      * basic stats. For a kit that reads the game's `CriticalDamageBase` (Bronya's Ultimate).
      */
     critDmg?: number
+    /**
+     * Base ATK (character + light cone base, the game's `BaseAttack`), from the kernel's basic stats. For enemy effects that read it
+     * (MoC 1037's Devour: ATK down by min(BaseAttack, 1000)). Left out: unknown.
+     */
+    baseAtk?: number
   }
   /** How the damage kernel knows this member. */
   kernel: { unit: KernelUnit, build: KernelBuild }
@@ -798,6 +803,19 @@ export class Battle {
     if (!(n > 0)) throw new Error(`consumeSkillPointOffset needs a positive amount, got ${n}`)
     this.timeline.bus.emit('skillPointsChanged', {
       by, requested: -n, delta: -n, before: this.skillPointCount, after: this.skillPointCount, at: this.timeline.now, offset: resource,
+    })
+  }
+
+  /**
+   * An enemy takes up to `n` Skill Points from the team's pool (never below 0; local fork 2026-12-14, the game's ModifyTeamBoostPoint with a
+   * negative value from a monster). Emits `skillPointsChanged` with `by: enemy`, a negative delta (0 on an empty pool) and `removed`.
+   */
+  removeSkillPoints(n: number, enemy: UnitId): void {
+    if (!(n >= 0)) throw new Error(`removeSkillPoints needs a non-negative amount, got ${n}`)
+    const before = this.skillPointCount
+    this.skillPointCount = Math.max(0, this.skillPointCount - n)
+    this.timeline.bus.emit('skillPointsChanged', {
+      by: enemy, requested: -n, delta: this.skillPointCount - before, before, after: this.skillPointCount, at: this.timeline.now, removed: true,
     })
   }
 

@@ -520,6 +520,7 @@ function memberSetup(
       energyRegen: basic.ERR,
       effectRes: basic.RES,
       critDmg: basic.CD,
+      ...(basic.baseATK !== undefined && { baseAtk: basic.baseATK }),
     },
     kernel: { unit, build },
     equipment,

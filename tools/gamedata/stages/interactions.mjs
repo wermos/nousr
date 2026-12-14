@@ -141,6 +141,77 @@ const LYCANKING = 'Config/ConfigAbility/Monster/Monster_W2_LycanKing_00_Ability.
 const LYCAN = 'Config/ConfigAbility/Monster/Monster_W2_Lycan_00_Ability.json'
 const HEARSE = 'Config/ConfigAbility/Monster/Monster_W4_Hearse_00_Ability.json'
 
+const JOY = 'Config/ConfigAbility/Monster/Monster_XP_Elite02_03_Ability.json'
+/**
+ * A Joy Ascendant split (Monster_XP_Elite02_03_Deathrattle_<lv>): two SummonMonster of the CustomValues `child` (BeforeCaster, AfterCaster),
+ * DelayRatio PassiveSkill01[before] / [after] when the caster is on the Left (else swapped), InitHP_<lv>: LoseHPByRatio MaxHP (1 -
+ * PassiveSkill01[hp]) and ReduceStanceRatio (1 - PassiveSkill01[stance]) on the children, the Punchline task with PassiveSkill01[6].
+ */
+function joySplit(child, hp, before, after, stance, lv, cover) {
+  return {
+    kind: 'death-split',
+    children: [
+      { key: { customValueSummon: child }, place: 'before', delay: P('PassiveSkill01', before) },
+      { key: { customValueSummon: child }, place: 'after', delay: P('PassiveSkill01', after) },
+    ],
+    swap_unless_left: true,
+    hp_ratio: P('PassiveSkill01', hp),
+    toughness_ratio: P('PassiveSkill01', stance),
+    punchline: P('PassiveSkill01', 6),
+    covers: [cover],
+    source: `${JOY}: Modifier_Monster_XP_Elite02_03_Deathrattle OnDeathrattle (layer ${lv === 'LV1' ? 1 : 2}) TurnInsertAbility Monster_XP_Elite02_03_Deathrattle_${lv} then SetDieImmediately; Deathrattle_${lv}: RemoveEntityFromTeamFormation, SummonMonster MonsterIDFromCustomValue ${child} BeforeCaster / AfterCaster (DelayRatio PassiveSkill01[${before}] / [${after}] when ByIsTeamLocationIndexType Left, else swapped), AddModifier Monster_XP_Elite02_03_InitHP_${lv} on CasterSummonedMinions (LoseHPByRatio MaxHP 1 - PassiveSkill01[${hp}], ReduceStanceRatio 1 - PassiveSkill01[${stance}], AIFlag 7), the Punchline task (punchline.mjs) PassiveSkill01[6]`,
+    why: 'Game text (Illwish Fission): "Upon receiving fatal damage, splits into 2 ... and grants targets a certain amount of Punchline."',
+  }
+}
+/**
+ * Jubilation's assist ("if there are other Joy Ascendants on the field, they will also use this ability simultaneously"): Skill02_Phase02
+ * counts the family (CustomValueTag XP_Elite02_03_Mark) not under STAT_CTRL / DisableAction / Break; each other one runs Assist_01 and
+ * Assist_03, each +1 to the caster's Skill02_AssistCount (MaxLayer 4); each of the 4 main hits then adds AssistCount mini hits
+ * (Skill02_TaskTemplate_Assist_01_Damage: Skill02[0] x Skill02[2], SPHitRatio Skill02[2]) on random allies other than its target.
+ */
+const JOY_ASSIST = {
+  kind: 'family-assist',
+  attack: 'skill02',
+  family: ['joy-ascendant-5023010', 'joy-ascendant-prelude-5023011', 'joy-ascendant-finale-5023012'],
+  per_member: 2,
+  max: 4,
+  ratio: P('Skill02', 2),
+  covers: [],
+  source: `${JOY}: Monster_XP_Elite02_03_Skill02_Phase02 SameMonsterNum (tag XP_Elite02_03_Mark, not STAT_CTRL / DisableAction / Break) > 1 -> each other one Assist_01 and Assist_03 (+1 Skill02_AssistCount each, MaxLayer 4); Skill02_Phase03 each main hit + AssistCount x Skill02_TaskTemplate_Assist_01_Damage (DamagePercentage Skill02[0] x Skill02[2], SPHitRatio Skill02[2]) on random other allies`,
+  why: 'Game text (Jubilation): "When this ability is used, if there are other Joy Ascendants on the field, they will also use this ability simultaneously."',
+}
+
+/**
+ * Paramount Bliss (Modifier_Monster_XP_Elite02_03_ElationControl, MonsterStatusConfig 250230101, StatusType Other: a plain AddModifier, no
+ * Chance against Effect RES): each Jubilation hit ByRandomChance Skill02[1]; Euphoric Spiral (Skill04_Phase02) on a holder ModifyTeamBoostPoint
+ * -Skill04[2], ModifyActionDelay AddNormalizedValue Skill04[1], then removes it; the holder's Basic ATK (OnAfterSkillUse ByCurrentSkillType)
+ * removes it, ByRandomChance Skill02[3] -> ModifyTeamBoostPoint +1.
+ */
+const JOY_BLISS = {
+  kind: 'ally-mark',
+  mark: 'paramount-bliss',
+  apply: { attack: 'skill02', chance: P('Skill02', 1) },
+  consume: { attack: 'skill04', sp_loss: P('Skill04', 2), delay: P('Skill04', 1) },
+  on_basic: { sp: 1, chance: P('Skill02', 3) },
+  covers: [],
+  source: `${JOY}: Skill02_Phase03 each hit ByRandomChance Skill02[1] AddModifier Modifier_Monster_XP_Elite02_03_ElationControl (OnAfterSkillUse Basic ATK: ByRandomChance Skill02_P4_BuffChance = Skill02[3] ModifyTeamBoostPoint +1, then removed); Skill04_Phase02 on its holders ModifyTeamBoostPoint 0 - Skill04[2], ModifyActionDelay AddNormalizedValue Skill04[1], RemoveModifier`,
+  why: 'Game text: Jubilation\'s hits may inflict "Paramount Bliss" (removed after the holder\'s Basic ATK, with a high chance of an extra Skill Point); Euphoric Spiral removes it, delays the holder and reduces Skill Points.',
+}
+
+/** A Weakness Break while Budding (AIFlag 5: Euphoric Spiral next) sets AIFlag 7 (its pattern's Skill02 step): Euphoric Spiral is cancelled. */
+const JOY_BREAK = {
+  kind: 'break-rotation',
+  when: 'charging',
+  charge: 'skill03',
+  release: 'skill04',
+  then: [],
+  resume_at: 2,
+  restart_one_more: false,
+  covers: [],
+  source: `${JOY}: Monster_XP_Elite02_03_PhaseControl OnBeingBreak: ByCompareDynamicValue AIFlag == 5 -> SetDynamicValue AIFlag 7; Monster_XP_Elite02_03_Charge removed OnBeingBreak (Monster_XP_Elite02_03_AI: 5 Skill04, 7 Skill02)`,
+  why: 'A Weakness Break while it is Budding (after Blossoming Smile) cancels Euphoric Spiral: its next actions are Jubilation, then Blossoming Smile again.',
+}
+
 /** Per MonsterTemplateID: the interactions, each with its source and reading. */
 export const INTERACTIONS = {
   // Borisin Warhead: Hoolay (MoC 1036 node 1): Moon Rage (framework ledger 74).
@@ -471,6 +542,10 @@ export const INTERACTIONS = {
       hp_ratio_by_phase: [{ phase: 2, ratio: { summonParam: [1, 'Skill01', 4] } }],
       pair_dmg_taken: { summonParam: [1, 'Skill01', 0] },
       mark: { skill: 'skill02', dmg_taken: P('Skill02', 0), until: 'skill03' },
+      // Conquered (Monster_W4_HearsePart_00_BlackBlood, StackProperty DirtyHPRatio): Skill01[0] on every character at the summon; each hit on the
+      // paired Conquer (OnAfterBeingHitAll) resets it to SoulHPRatio (= Skill01[0]) x the Conquer's HP ratio, not re-added at 0 HP; Skill03
+      // removes it with Fear (decode-giver.md section 4).
+      unrestorable: P('Skill01', 0),
       covers: ['summon:conquer-or-be-conquered-4012060'],
       source: `${HEARSE}: Monster_W4_Hearse_00_Skill01_Phase02: earlier Conquers MDF_KillByHearse 1 + ForceKill; ByCompareCharacterNumber AllLightTeam.RemoveServant 4/3/2/1 -> that many SummonMonster {SummonID1} DelayRatio 0; Monster_W4_HearsePart_00_Passive OnCreate pairs each with the leftmost character without Monster_W4_Hearse_00_AlreadyAdd (LeftToRightLightTeamTarget.RemoveServant), whose Monster_W4_HearsePart_00_Soul gives Defender_AllDamageTypeTakenRatio + Skill01[0] for that character and its servant; Skill02_Phase02 Monster_W4_Hearse_00_Sign (AllDamageTypeTakenRatio Skill02[0]) on AllLightTeam.RemoveServant, removed by its Conquer's kill (KillByHearse 0) and by Skill03; Skill03's MCommon_Confine on alias Monster_W4_Hearse_00_Skill03_Target (Sign holders)`,
       why: 'Game text: "Conquer or Be Conquered" is summoned for each character and takes more DMG from its paired character and their memosprite; Strife-Granted Fear increases a character\'s DMG taken until their Conquer is defeated; Fury Falls, and All Bows to Strife Imprisons the characters still in Fear.',
@@ -505,7 +580,6 @@ export const INTERACTIONS = {
       source: `${HEARSE}: Monster_W4_Hearse_00_PhaseController OnLimboWaitHeal: every Conquer MDF_KillByHearse 1 + ForceKill (no HP loss), before the phase-change insert`,
       why: 'The Giver\'s phase change sends the Conquers away without the HP loss.',
     },
-    { kind: 'note', modelled: false, text: 'not run: Conquered (each paired character\'s Max Restorable HP -50% x its Conquer\'s HP ratio, DirtyHPRatio: the engine has no heal cap)', source: 'Config/ConfigAbility/Monster/Monster_W4_HearsePart_00_Ability.json: Monster_W4_HearsePart_00_BlackBlood StackProperty DirtyHPRatio = MDF_DirtyHPRatio' },
   ],
   // Furiae Praetor (MoC 1037 node 2, wave 1): Drowned in the Crimson Sea absorbs its Furiae Warriors (its summon #0).
   4013010: [
@@ -519,11 +593,253 @@ export const INTERACTIONS = {
       source: 'Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: Monster_W4_Claymore_00_Skill04_Phase02 MaxSummonCount 2 (4 only for template 4013013), RetargetList CasterSummonedMinions ByRandom MaxNumber 2 -> SummonCount, ForceKill; DamagePercentage (Skill04[0] + Skill04[2] x SummonCount) / TargetCount',
       why: 'Game text: Drowned in the Crimson Sea absorbs "Furiae Warrior"; the more absorbed, the higher the DMG dealt.',
     },
-    { kind: 'note', modelled: false, text: 'not run: a Weakness Break while it charges (Skill03) cancels Drowned in the Crimson Sea (Skill04); the sim always lands it', source: 'Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: MModifier_Monster_W4_Claymore_00_Skill03_Aim OnBeingBreak: AIFlag 1' },
+    {
+      kind: 'break-rotation',
+      when: 'charging',
+      charge: 'skill03',
+      release: 'skill04',
+      then: [],
+      resume_at: 0,
+      restart_one_more: true,
+      covers: [],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Claymore_00_Ability.json: MModifier_Monster_W4_Claymore_00_Skill03_Aim (added by Skill03, removed by Skill04) OnBeingBreak: SetDynamicValue AIFlag 1, AddModifier OneMorePerTurn, RemoveSelfModifier',
+      why: 'A Weakness Break while it charges (Skill03) cancels Drowned in the Crimson Sea (Skill04): its turns start over (AIFlag 1) and it acts twice a turn again.',
+    },
+  ],
+  // Dark Sun Gryphon (MoC 1037 node 1, wave 1): every Weakness Break starts its turns over.
+  4033030: [
+    {
+      kind: 'break-rotation',
+      when: 'always',
+      then: [],
+      resume_at: 0,
+      restart_one_more: true,
+      covers: [],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Griffin_01_Ability.json: MMonster_W4_Griffin_01_AI OnBeingBreak DefineDynamicValue AIFlag 1 (OneMorePerTurn refreshed when held); MMonster_W4_Griffin_01_Skill03_Enhance (the charge, from Skill03) OnBeingBreak AIFlag <= 2 ? 1 : 3, AddModifier OneMorePerTurn, RemoveSelfModifier: AIFlag ends at 1 in either order',
+      why: 'A Weakness Break starts its turns over (AIFlag 1): a charged Carol of Heat Death (Skill04) is cancelled and it acts twice a turn again.',
+    },
+    {
+      kind: 'owner-attack-insert',
+      // (stage field summon_key: a field named `summon` would read as a summon reference to the resolver)
+      summon_key: { summon: 0 },
+      after: ['skill01', 'skill04'],
+      attack: 'skill01',
+      recover: true,
+      // Generator only (build-stages.mjs): ShadowControl OnStack AttackDelta / HPDelta on the Archer itself, x Skill02[1] / Skill02[0].
+      summon_hp_ratio: P('Skill02', 0),
+      summon_atk_ratio: P('Skill02', 1),
+      covers: ['summons-attack-after-owner'],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Griffin_01_Ability.json: MMonster_W4_Griffin_01_Skill02_ShadowControl (on CasterSummonedMinions after Icon of Evernight; MuteSpeed, LockActionDelayChange, SetEntityActionState Shadow; OnStack AttackDelta Attack x (Skill02[1] - 1), HPDelta MaxHP x (Skill02[0] - 1)) OnListenAfterAttack (attacker = its summoner): ByIsTargetAbleToAction ? TurnInsertAbility Monster_W4_Shooter_01_Skill01_Phase01_Insert (MonsterInsertAttackOthers, AbortBehaviorFlags DisableAction / STAT_CTRL / Break) : Monster_W4_Shooter_01_Skill01_Abort (DispelStatus STAT_CTRL, ExitBreakState); Config/ConfigAbility/Monster/Monster_W4_Shooter_01_Ability.json: Skill01_Phase02_Insert ModifySPNew AllEnemy 10, one Physical hit Skill01[0]; decode: .work/runs-out/moc1037-gaps/decode-n1.md section 1a',
+      why: 'Game text (Icon of Evernight / Archers of the Dark Sun): "will not actively take action. After this unit attacks, all summoned Archers of the Dark Sun will perform one attack."',
+    },
+    {
+      kind: 'ally-corrosion',
+      apply: ['skill01'],
+      transfer: P('Skill01', 1),
+      heal: P('Skill01', 2),
+      dmg_bonus: P('Skill01', 4),
+      detonate: { attack: 'skill04', ratio: P('Skill04', 1) },
+      covers: ['corrosion-hp-conversion'],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Griffin_01_Ability.json: Skill01_Phase02 AddModifier MMonster_AML_Minion02_01_RallyHP_Controller_V2 on GriffinTarget_0n.WithServant before the hit (MDF_RallyTransferRatio Skill01[1], MDF_Rally_HealPercentage Skill01[2], MDF_Rally_Strongth_AllDamageTypeAddedRatio Skill01[4]); Skill04_Phase02 per target DamageValue = max(0, line - HP) x MaxHP x Skill04[1] on the first hit, then RemoveModifier Controller_V2 / RallyHP_V2 on AllLightTeam; Config/ConfigAbility/Monster/Monster_AML_Minion02_01_Ability.json: MMonster_AML_Minion02_01_RallyHP_Controller_V2 OnBefore/AfterBeingHitAll (line RallyHP: (1 - T) x after + T x before; with Corrosion: old line - (1 - T) x (before - after)), RallyHP_V2 OnAfterHit HealCount +1 per distinct enemy (HealMark), OnAfterAttack HealHP HealCount x MDF_Rally_HealPercentage x (line - HP), OnHPChange at the line -> RallyHP_V2_Strongth (Attacker_AllDamageTypeAddedRatio for the next attack); decode: .work/runs-out/moc1037-gaps/decode-n1.md section 1b',
+      why: 'Game text: Corrosion "converts part of the HP lost into recoverable HP; attacking restores it"; Carol of Heat Death "deals additional DMG equal to the HP under Corrosion and removes it".',
+    },
+  ],
+  // Archer of the Dark Sun (template 4032050; the Gryphon's summon): Fated End, its insert's Corrosion.
+  4032050: [
+    {
+      kind: 'ally-corrosion',
+      apply: ['skill01'],
+      transfer: P('SkillP01', 0),
+      heal: P('SkillP01', 1),
+      dmg_bonus: P('SkillP01', 3),
+      covers: ['passive-not-decoded:Fated End (SkillP01)'],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Shooter_01_Ability.json: Monster_W4_Shooter_01_Skill01_Phase02_Insert AddModifier MMonster_AML_Minion02_01_RallyHP_Controller_V2 on AllEnemy before its hit with SkillP01 [0.5, 0.2, 0, 0.5] (hashes -147244550 / 1794976316 / -2028083939 / -1089063255 = SkillP01[0..3]); Config/ConfigAbility/Monster/Monster_AML_Minion02_01_Ability.json: MMonster_AML_Minion02_01_RallyHP_Controller_V2 OnBefore/AfterBeingHitAll (line RallyHP: (1 - T) x after + T x before; with Corrosion: old line - (1 - T) x (before - after)), RallyHP_V2 OnAfterHit HealCount +1 per distinct enemy (HealMark), OnAfterAttack HealHP HealCount x MDF_Rally_HealPercentage x (line - HP), OnHPChange at the line -> RallyHP_V2_Strongth (Attacker_AllDamageTypeAddedRatio for the next attack); decode: .work/runs-out/moc1037-gaps/decode-n1.md section 1b',
+      why: 'Talent "Fated End": its attacks inflict Corrosion.',
+    },
+  ],
+  // Harbinger of Death: Swarm Nightmare (MoC 1037 node 1, wave 2): Gene Duplication (local fork 2026-12-14, framework job moc1037-gaps;
+  // decode: .work/runs-out/moc1037-gaps/decode-n1.md section 2). Its Skill04 summons behind a ByAnd [phase 1 AND (template 3024031 /
+  // 3024032 / custom bool #1563013071)] whose Failed branch holds the last two: false for 3024030 (neither template, no such bool), so
+  // 4 Stings at PassiveSkill03[2] + k x PassiveSkill03[3] (read by hand: summons.mjs does not evaluate the ByAnd).
+  // Present Inebriated in Revelry (template 3003050; MoC 1037 node 3, wave 1): the Carousals and their detonation, read by hand
+  // (decode-n3.md section 2a).
+  3003050: [
+    {
+      kind: 'ally-dots',
+      dots: [
+        { key: 'carousal-of-wantonness', multiplier: P('Skill01', 2), layers: 1, max_layers: P('Skill01', 3), turns: P('Skill01', 1) },
+        { key: 'carousal-of-revelry', multiplier: P('Skill01', 2), layers: 1, max_layers: P('Skill01', 4), turns: P('Skill01', 1) },
+      ],
+      attacks: [
+        { attack: 'skill01', target: 'single', pick: 'one-of' },
+        { attack: 'skill02', target: 'all', pick: 'one-of' },
+        { attack: 'skill04', target: 'all', pick: 'each' },
+      ],
+      chance: P('Skill01', 0),
+      effect_hit_rate: { effectHitLevel: true },
+      detonate: { attack: 'skill05', ratio: P('Skill05', 0), dispel: true },
+      covers: ['dot:carousal', 'dot-detonate'],
+      source: 'Config/ConfigAbility/Monster/Monster_W3_Figure_01_Ability.json: Skill01_Phase02 AddModifier on the skill target with RandomConfig 50 / 50 ' +
+        'MMonster_W3_Figure_01_Poison (Carousal of Wantonness, Wind) or MMonster_W3_Figure_01_Electric (Carousal of Revelry, Lightning), Skill02_Phase02 the same ' +
+        'per ally of AllLightTeam, Skill04_Phase02 both on every ally (two AddModifiers, no RandomConfig); Chance Skill0n[0] = 1, LifeTime [1] = 2, DMG% [2] = 1.2 ' +
+        '(the same in Skill01 / 02 / 04), MaxLayer Skill01[3] / [4] = 3, Stacking ReplaceByCaster, LayerAddWhenStack 1, StatusType Debuff (the HardLevelGroup ' +
+        'StatusProbability 0.36 as Effect Hit Rate); the tick OnPhase1: DamagePercentage x PoisonLayer of the snapshot ATK (UseSnapshotEntity), no damage of the ' +
+        'skills themselves; Skill05_Phase02: TriggerModifierCustomEvent DOT_TriggerRatio = Skill05[0] on every ally with STAT_DOT (each Carousal deals ' +
+        'DOT_TriggerRatio x DMG% x layers), then RemoveModifierByBehaviorFlag STAT_DOT on all allies; Skill05 has no DamageByAttackProperty',
+      why: 'Game text: Carousal of Wantonness / Revelry (stackable DoTs); "Wash Away All Sins For You": every DoT deals its damage once at once and is dispelled.',
+    },
+    {
+      kind: 'break-rotation',
+      when: 'always',
+      then: ['skill02', 'skill01'],
+      resume_at: 0,
+      source: 'Config/ConfigAbility/Monster/Monster_W3_Figure_01_Ability.json: Monster_W3_Figure_01_Passive OnBeingBreak removes the DotMarks and the ' +
+        'DotMarkListener and sets AIFlag 7; Monster_W3_Figure_01_AI_Solo: AIFlag 7 Skill02 -> 6 Skill01 -> 1 (Skill02, its pattern start)',
+      why: 'A Weakness Break skips a pending "Wash Away All Sins For You": Skill02, Skill01, then its turns from the start.',
+    },
+  ],
+  // God-Devourer Offspring (template 5023020; MoC 1037 node 2, wave 1): Devour, read by hand (decode-n2-other.md section 3, decode-n3.md
+  // section 3).
+  5023020: [
+    {
+      kind: 'devour',
+      skill: 'skill02',
+      instead: 'skill04',
+      atk_loss: { ratio: P('Skill02', 1), max: P('Skill02', 2) },
+      unrestorable: P('Skill02', 0),
+      count: P('Skill02', 3),
+      self_atk: P('Skill02', 4),
+      reward: { ratio: P('Skill03', 0), turns: P('Skill03', 1) },
+      covers: ['passive-not-decoded:Sacred Regurgitation (PassiveSkill01)'],
+      source: 'Config/ConfigAbility/Monster/Monster_W5_Eater_00_Ability.json: Skill02_Phase02 on one character (EnemySelect AllowEnemyServant Forbidden; AI ' +
+        'SelectAISkillTarget AIModifierNameSelector(MMonster_W5_Eater_00_Skill02_Ate, Inverse), no SortConfig): MMonster_W5_Eater_00_Skill02_Ate OnStack ' +
+        'MDF_LoseAttack = min(BaseAttack x Skill02[1], Skill02[2]); _Skill02_LoseAttack AttackAddedRatio = -LoseAttack / BaseAttack; _Skill02_BlackBlood ' +
+        'DirtyHPRatio Skill02[0]; MMonster_W5_Eater_00_Skill02_Eater on itself: AttackAddedRatio Skill02[4], CurrentCount Skill02[3]; OnAfterBeingAttacked ' +
+        '(TeamLight): count -1, DirtyHPRatio and ATK loss x count / Skill02[3], HealByTargetMaxHP Skill02[0] / Skill02[3]; count 0: TurnInsertAbility ' +
+        'Skill03_Phase01 on the 6th attacker (aborted by Break); OnBeingBreak and OnDeathrattle (killer on AllLightTeam: ByTargetListIntersects): ' +
+        'Skill03_Phase03; Skill03: AttackConvert = LoseAttack x Skill03[0] for Skill03[1] turns (Stacking Multiple); OnDestroy heals the share left; ' +
+        'Monster_W5_Eater_00_AI AIFlag 2: holding Eater -> Skill04, else Skill02; PassiveSkill01 (Sacred Regurgitation) has no params of its own: ' +
+        'its text is the Eater modifier above',
+      why: 'Game text: Feast of the Living Offering devours a character (ATK down, Max Restorable HP down) and raises its own ATK; Sacred Regurgitation: each attack on it gives back part of both and heals; Rite of Expiation: whoever ends it gains ATK.',
+    },
+  ],
+  // Rocking Rebel (template 5013010; MoC 1037 node 1, wave 1): its Aha Instant reactions, read by hand (decode-n1.md section 3).
+  5013010: [
+    {
+      kind: 'aha-reaction',
+      // AIFlag 2 = Sweep the Right, its pattern's step 3 ([skill01, skill03, skill04, skill02, skill05]).
+      charge: { attack: 'skill03', release: 'skill04', punchline: P('Skill03', 1), dmg_taken: P('Skill03', 2), turns: P('Skill03', 3), then: [], resume_at: 3, restart_one_more: true },
+      hype: {
+        attack: 'skill05', spd_pct: P('Skill05', 0), spd_turns: P('Skill05', 4),
+        frenzied: { hp_ratio: P('Skill05', 5), element: 'imaginary', toughness: P('Skill05', 6), punchline: P('Skill05', 7) },
+      },
+      covers: ['charge-cancel:aha-instant', 'buff-allies:spd', 'passive-not-decoded:Music Madness (PassiveSkill01)'],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Claymore_02_Ability.json: Skill03_Phase02 adds Skill03_Eff / Skill03_Aim; Aim OnListenElationTimeStart: ' +
+        'MDF_Trigger 1, TurnInsertAbility Skill042_Phase01 (MonsterBuffSelf; aborted by Break / DisableAction / STAT_CTRL); Skill042_Phase02 removes Eff and Aim, ' +
+        'Punchline +Skill03[1] (the Punchline-gain task), Skill03_AllDamageTypeTaken AllDamageTypeTakenRatio Skill03[2] LifeTime Skill03[3] (Replace); Aim ' +
+        'OnBeingBreak removes the charge (the bonus only with MDF_Trigger 1); Aim OnDestroy: AIFlag 2, OneMorePerTurn back. Skill05_Phase02 (no Frenzied ' +
+        'Rendition): Skill05_Speed on AllTeammate SpeedAddedRatio Skill05[0] LifeTime Skill05[4]; Skill052_Phase02 (Frenzied Rendition): DamageByAttackProperty ' +
+        'AllTeammate Imaginary ByMaxHP Skill05[5], StanceValue Skill05[6], then Skill05_Status (Revelry), Punchline +Skill05[7], the Rendition removed. ' +
+        'PassiveSkill01 (Music Madness): MModifier_Monster_W4_Claymore_02_Status OnListenElationTimeStart adds the Rendition (no LifeTime)',
+      why: 'Game text: an Aha Instant cancels Performance Rehearsal (Punchline, it takes more DMG; Time to Rock! is skipped); Get Hyped! speeds up the other enemies, or in Frenzied Rendition (Music Madness) damages them and gives Punchline.',
+    },
+    {
+      kind: 'note',
+      modelled: false,
+      text: 'not run: Revelry (Get Hyped! in Frenzied Rendition: Skill05_Status on up to Skill05[2] = 2 random other enemies of rank 3 or less, base chance Skill05[1] = 50%, 1 turn: DisableAction, the holder loses its turn and the Rebel inserts a sweep at that turn start; on an Archer it is dispelled by the Archer\'s Abort). A chance-based crowd control on enemies: the expected-value run has no partial lost turn and the drawn runs do not draw it yet',
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Claymore_02_Ability.json: Skill052_Phase02 AddModifier Skill05_Status (Chance Skill05[1], LifeTime Skill05[3]); Skill05_Status_Phase1 OnPhase1 inserts Skill01 / Skill02 (50 / 50)',
+    },
+  ],
+  // Furiae Warrior (template 4012010; MoC 1037 node 2, wave 1, the Praetor's summon): its Reverberation on itself at 0 War Armor.
+  4012010: [
+    {
+      kind: 'self-reverberation',
+      attack: 'skill01',
+      turns: P('Skill01', 2),
+      delay: P('Skill01', 3),
+      covers: ['self-reverberation:at-0-war-armor'],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Strongman_00_Ability.json: Skill01_Phase02 with no War Armor layer (MMonster_Heaven_StoneShield): if the Caster ' +
+        'holds neither MCommon_Unstable_Monster nor MCommon_Shake_Monster, AddModifier MCommon_Unstable_Monster on the Caster (no Chance), LifeTime Skill01[2], ' +
+        'MDF_Shake_ActionDelayRatio Skill01[3]; attacked while holding it: MCommon_Shake_Monster (DisableAction, STAT_CTRL, 1 turn, the action delay)',
+      why: 'Game text: at 0 War Armor, Collision of the Third Orbit Reverberates the Warrior itself; the next attack on it makes it lose its next action.',
+    },
+  ],
+  3024030: [    {
+      kind: 'skill-summons',
+      skill: 'skill04',
+      summons: [0, 1, 2, 3].map((k) => ({ key: { summon: 0 }, delay: { sum: [P('PassiveSkill03', 2), { times: [P('PassiveSkill03', 3), k] }] } })),
+      replace: false,
+      covers: ['summon:juvenile-sting-8022012'],
+      source: 'Config/ConfigAbility/Monster/Monster_W3_Sam_01_Ability.json: Monster_W3_Sam_01_Skill04_Phase02 SummonMonster _SummonID01 (SummonIDList[0] 8022012) BeforeCaster MinionDelay = PassiveSkill03[2], AfterCaster +PassiveSkill03[3], then ByAnd (CurrentPhase 1, ByCompareMonsterTemplateID 3024031 / 3024032 or custom bool #1563013071) Failed: First, Last (+PassiveSkill03[3] each); MCommon_Servant, Skill04UnselectableMark, Skill04Unselectable on the summons',
+      why: 'Skill04 "Rend, Putrefy, Engorge": summons Juvenile Stings and enters Gene Duplication.',
+    },
+    {
+      kind: 'swarm-state',
+      skill: 'skill04',
+      summon_key: { summon: 0 },
+      spd_pct: P('Skill04', 0),
+      nemesis: { break_effect: P('Skill04', 3) },
+      counter: { start: P('PassiveSkill03', 0), max: P('PassiveSkill03', 1), attack: 'skill05' },
+      extra_hits: [
+        { attack: 'skill01', multiplier: P('Skill01', 1), adjacent: 0 },
+        { attack: 'skill01pre', multiplier: P('Skill01', 1), adjacent: 0 },
+        { attack: 'skill02', multiplier: P('Skill02', 2), adjacent: P('Skill02', 2) },
+        { attack: 'skill03', multiplier: P('Skill03', 1), adjacent: 0 },
+        { attack: 'skill05', multiplier: P('Skill05', 1), adjacent: 0 },
+      ],
+      summon_spd: { attack: 'skill06', flat: P('Skill06', 0), turns: P('Skill06', 1) },
+      end: { dmg_taken: P('Skill04', 1), delay: P('Skill04', 2) },
+      carapace: { per_attack: P('PassiveSkill01', 0), cap: P('PassiveSkill01', 2), heal_on: 'skill05', heal_cap: P('PassiveSkill01', 1) },
+      covers: ['passive-not-decoded:Whirling Carapace (PassiveSkill01)', 'passive-not-decoded:Symbiosis, Swarm, Gnaw (PassiveSkill02)', 'passive-not-decoded:Universal Blight, Howl of the Life Eater (PassiveSkill03)'],
+      source: 'Config/ConfigAbility/Monster/Monster_W3_Sam_01_Ability.json: Skill04_Phase02 MMonster_W3_Sam_01_Enhance (Gene Duplication: SpeedAddedRatio Skill04[0]; OnStack ChargeCount PassiveSkill03[0], max PassiveSkill03[1]; OnListenAfterAttack of its summon +1, at max SetActionDelay 0, AIFlag 7 = Skill05, RemoveModifier OneMorePerTurn), TurnInsertAction ControlSkill03 on BattleEvent 20029 (SelectAvatar, AutoLockType HighWEDO_DamageCarry): MMonster_W3_Sam_01_Skill04Target (BreakDamageAddedRatioBase Skill04[3]) + SetActionDelay 0 on the pick; MMonster_W3_Sam_01_EnhanceEffectMinion (the Stings lose Skill04Unselectable only during the holder\'s actions); Skill04Command (Sam01Command: summons -> Nemesis holders; Sam01CommandCaster: it -> characters without Nemesis); Skill01 / Skill01Pre / Skill02 / Skill03 / Skill05 LoopExecuteTaskList x alive CasterSummonedMinions: Skill01[1] / Skill01[1] / Skill02[2] (+ adjacent) / Skill03[1] / Skill05[1]; Skill06 MCommon_SpeedUp SpeedDelta Skill06[0] LifeTime Skill06[1] on CasterSummonedMinions; PassiveSkill02: Passive OnListenCharacterLimbo with no summon left -> Skill07: RemoveModifier Enhance, MMonster_W3_Sam_01_TakenDamage (AllDamageTypeTakenRatio Skill04[1], removed OnEndBreak), TriggerStanceCountDown IgnoreMuteBreak when not broken, ModifyActionDelay Skill04[2], AIFlag 1; MMonster_W3_Sam_01_Shield (Whirling Carapace: RallyHP up to PassiveSkill01[0] x MaxHP per attack, line at most PassiveSkill01[2] x MaxHP above HP; ShieldRecoverMark at Skill05: heal min(it, PassiveSkill01[1] x MaxHP); cleared when Enhance ends)',
+      why: 'Skill04 "Rend, Putrefy, Engorge" / Gene Duplication: SPD up, the player picks a character for Nemesis (Break Effect up, acts at once; only that character can attack the Stings); Mortal Instinct: Primordial Tide after enough Sting attacks; Primal Hunger: Stings SPD up; when every Sting is defeated, its DMG taken rises until its break ends, it is Weakness Broken and its action delayed; Whirling Carapace.',
+    },
+  ],
+  // Juvenile Sting (template 8022012; the Harbinger's summon, config Monster_SW_Minion01_00_Config_SamMinion): Entomon Eulogy read by
+  // hand (its DMG-taken part sits behind a condition death-rattle.mjs does not evaluate: decode-n1.md 2h).
+  8022012: [
+    {
+      kind: 'death-blast',
+      element: 'wind',
+      hp_ratio: P('PassiveSkill01', 0),
+      toughness: P('PassiveSkill01', 5),
+      dmg_taken_up: { per_layer: P('PassiveSkill01', 2), max_layers: P('PassiveSkill01', 4), turns: P('PassiveSkill01', 3) },
+      covers: [],
+      source: 'Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01 (OnDeathrattle): Wind DamageByAttackProperty on AllTeammate ByMaxHP PassiveSkill01[0] (its own Max HP), StanceValue PassiveSkill01[5]; then AddModifier Monster_SW_Boss_00_DamageTakenUp (Config/ConfigAbility/Monster/Monster_SW_Boss_00_Ability.json) on AllTeammate with no Chance: AllDamageTypeTakenRatio PassiveSkill01[2] a layer, +1 layer, MaxLayer PassiveSkill01[4], LifeTime PassiveSkill01[3]',
+      why: '"Entomon Eulogy" (PassiveSkill01): When receiving a killing blow, deals Wind DMG to all friendly units, with a high chance to slightly increase their DMG received.',
+    },
+    { kind: 'note', modelled: false, text: 'not run: Meiotic Division (Monster_SW_Minion01_00_Split: at a turn with Modifier_TurnCount 0, if ByCompareCharacterNumber AllDarkTeam < 5, it inserts Skill02: one more Sting BeforeCaster at DelayRatio 0.5, then every 2 turns). Unresolved from the data: whether AllDarkTeam counts the Stings while they are Unselectable (at their own turns they are): read A (not counted) every Sting splits at its first turn and every 2 turns; read B (counted) only after a Sting dies. IN-GAME CHECK H37-5', source: 'Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Split (added without custom bool #2121242265), Skill02' },
   ],
   // Savage God, Mad King, Incarnation of Strife (MoC 1037 node 2, The Giver's summon): Calamity Eternal's after-effects.
   4014012: [
-    { kind: 'note', modelled: false, text: 'not run: Titanic Corpus (Skill05: 12 layers, DMG taken -30%, War Armor off meanwhile; a Glory holder\'s attack removes its Glory stacks from it; at 0: its action delayed 10%, every character +15% max Energy, 10% Max HP Imaginary DMG on itself), Glory (+30% DMG, +10% Energy Regeneration Rate a stack, max 2), Charge (Skill06 +20% DMG and a 60% Imprisonment, cancelled with Titanic Corpus); Skill05 deals only its Skill05[0] x ATK', source: 'Config/ConfigAbility/Monster/Monster_W4_Nikadory_00_Ability.json: Monster_W4_Nikadory_00_Skill05_Phase02 (Titanic Corpus, Glory), Skill06 Charge' },
+    {
+      kind: 'stack-shield',
+      skill: 'skill05',
+      layers: P('Skill05', 1),
+      dmg_reduction: P('Skill05', 2),
+      buff: {
+        name: 'Glory',
+        start: 1,
+        max: P('PassiveSkill02', 1),
+        dmg_per_stack: P('PassiveSkill02', 0),
+        err_per_stack: P('PassiveSkill02', 2),
+        gain_on_skill: true,
+        gain_on_ultimate: true,
+        removed_by: 'skill06',
+      },
+      break_delay: P('PassiveSkill01', 1),
+      energy_ratio: P('Skill05', 3),
+      self_damage: P('PassiveSkill01', 2),
+      element: 'imaginary',
+      charge: {
+        attack: 'skill06',
+        dmg_dealt: P('PassiveSkill02', 3),
+        imprison: { chance: P('PassiveSkill02', 4), effect_hit_rate: { effectHitLevel: true }, delay: P('PassiveSkill02', 5) },
+      },
+      covers: ['passive-not-decoded:Valorous Death Before Glorious Return (PassiveSkill02)', 'war-armor-variants'],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Nikadory_00_Ability.json: Monster_W4_Nikadory_00_Skill05_Phase02 AddModifier Monster_W4_Nikadory_00_EnhanceShield (Titanic Corpus, layers Skill05[1], AllDamageReduce Skill05[2]; StoneShield removed meanwhile), Monster_W4_Nikadory_00_Brave on AllTeammate characters (Glory: 1 layer, MaxLayer PassiveSkill02[1], MDF_DamageUpRatio_PerLayer PassiveSkill02[0] (AllDamageTypeAddedRatio) and MDF_EnergyAddRatio PassiveSkill02[2] (SPRatioBase) per layer; OnBeforeSkillUse / OnUltraSkillPrepare +1 layer; removed by Skill06), Monster_W4_Nikadory_00_Charge (AllDamageTypeAddedRatio PassiveSkill02[3]); EnhanceShield OnAfterBeingAttacked: layers -= the attacker\'s Brave layers; at 0: ModifyActionDelay PassiveSkill01[1], AllTeammate ModifySPNew MaxSP x Skill05[3], DamageByAttackProperty Imaginary MaxHP x PassiveSkill01[2], RemoveModifier Charge, StoneShield re-added (LayerAddWhenStack 0); Skill06 with Charge: Imprisonment Chance PassiveSkill02[4] (effect hit rate = HardLevelGroup StatusProbability), ActionDelay PassiveSkill02[5]; decode: .work/runs-out/reset-moc-1037/decode-n2-other.md',
+      why: 'Calamity Eternal (Skill05): "gains Titanic Corpus ... all characters gain Glory"; Titanic Corpus: "DMG taken reduced ... a character with Glory removes layers equal to their Glory stacks ... at 0 layers: action delayed, all characters regenerate Energy, takes Imaginary DMG"; Glory: "Increases DMG dealt and Energy Regeneration Rate per stack"; Charge: "Increases DMG dealt; the next Skill06 may Imprison".',
+    },
   ],
   // The enemy Alloy Pommy (King Pom-Pom's summon, MoC 1037 node 3): Circuit Malfunction. Its passive reaches the death rattle through a
   // TriggerAbility (PassiveSkill01_Phase01 -> _Phase02), which death-rattle.mjs does not follow: read by hand.
@@ -534,6 +850,26 @@ export const INTERACTIONS = {
       covers: ['passive-not-decoded:Circuit Malfunction (PassiveSkill01)'],
       source: 'Config/ConfigAbility/Monster/Monster_W5_PamPart_00_Ability.json: Monster_W5_PamPart_00_PassiveSkill01_Phase01 OnStart TriggerAbility Monster_W5_PamPart_00_PassiveSkill01_Phase02 -> AddModifier Modifier_Monster_W5_PamPart_00_DeathRattle (Deathrattle, KeepOnDeathrattle): OnDeathrattle the Punchline-gain task (JDOLDFECMPL mode EGFCFCBHJJP, punchline.mjs) of #1609675909 = PassiveSkill01[0]',
       why: 'Talent "Circuit Malfunction": "When a target receives a killing blow, they gain Punchline." (params [5]).',
+    },
+  ],
+  // Joy Ascendant's family (MoC 1037 node 3, wave 1): Illwish Fission (local fork 2026-12-14, framework job moc1037-gaps; decode:
+  // .work/runs-out/moc1037-gaps/decode-n3.md section 1). The parent splits into 2 Preludes (SummonID1), each Prelude into 2 Finales
+  // (SummonID2); the Finale does not split (its Deathrattle modifier is at layer 3, neither branch runs).
+  5023010: [joySplit('SummonID1', 0, 1, 2, 7, 'LV1', 'summon:joy-ascendant-prelude-5023011'), JOY_ASSIST, JOY_BLISS, JOY_BREAK],
+  5023011: [joySplit('SummonID2', 3, 4, 5, 8, 'LV2', 'summon:joy-ascendant-finale-5023012'), JOY_ASSIST, JOY_BLISS, JOY_BREAK],
+  5023012: [
+    JOY_ASSIST,
+    JOY_BLISS,
+    JOY_BREAK,
+    {
+      kind: 'death-split',
+      children: [],
+      hp_ratio: 1,
+      toughness_ratio: 1,
+      punchline: 0,
+      covers: [],
+      source: `${JOY}: Modifier_Monster_XP_Elite02_03_Deathrattle (LayerAddWhenStack 1, MaxLayer 3) is added once by PassiveSkill01_Phase02 and twice more by Monster_XP_Elite02_03_Config_Small's PassiveSkill03_Phase01_LV2: layer 3; OnDeathrattle inserts Deathrattle_LV1 only at layer 1 and _LV2 only at layer 2`,
+      why: 'Game text (Illwish Fission): "Joy Ascendant: Finale" will not split further.',
     },
   ],
   // Daybreak Squadron: Blazeweaver 5013052, Cinderborne 5013072, Azurewing 5013042, Dawnlance 5013062 (summoned by the Conductor).
@@ -648,7 +984,7 @@ export const INTERACTIONS = {
  */
 export function resolveInteractions({
   templateId, skills, summons, summonIds, customValues, weaknessesOf, ratios, traits, summonerSkills, configCustomValues, aiWalk, damageTypes,
-  table = INTERACTIONS[templateId], configDynamic, skillOfAbility, tags, summonSkills,
+  table = INTERACTIONS[templateId], configDynamic, skillOfAbility, tags, summonSkills, effectHitLevel,
 }) {
   /** Whether the monster holds a MonsterConfig CustomValueTag (ByCheckCustomValueBool keys are the tags' game hashes). */
   const tagHashes = new Set((tags ?? []).map(gameHash))
@@ -703,6 +1039,20 @@ export function resolveInteractions({
       const key = summons?.[x.summon]
       if (key === undefined) problems.push(`${what}: it has no summon #${x.summon}`)
       return key
+    }
+    if (x?.effectHitLevel === true) {
+      // The monster's effect hit rate (HardLevelGroup StatusProbability), as for rotations' Imprisonment.
+      if (typeof effectHitLevel !== 'number') problems.push(`${what}: needs the level's StatusProbability`)
+      return effectHitLevel
+    }
+    // Sums and products of resolved values (a delay of PassiveSkill03[2] + k x PassiveSkill03[3]).
+    if (Array.isArray(x?.sum)) return x.sum.map((y, i) => value(y, `${what}.sum[${i}]`)).reduce((a, b) => a + b, 0)
+    if (Array.isArray(x?.times)) return x.times.map((y, i) => value(y, `${what}.times[${i}]`)).reduce((a, b) => a * b, 1)
+    if (x?.customValueSummon !== undefined) {
+      // A summon named by a MonsterConfig CustomValues entry (a SummonMonster's MonsterIDFromCustomValue): its stage key.
+      const i = (summonIds ?? []).indexOf(customValues?.[x.customValueSummon])
+      if (i < 0) problems.push(`${what}: CustomValues ${x.customValueSummon} is not one of its summons`)
+      return summons?.[i]
     }
     if (x?.summonerParam) {
       const [key, i] = x.summonerParam

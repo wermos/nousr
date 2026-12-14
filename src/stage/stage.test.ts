@@ -817,7 +817,9 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
     expect(pf.enemies['aurumaton-spectral-envoy-201302012']!.strongReverberationLock).toEqual({})
     const warrior = pf.enemies['furiae-warrior-4012010']!
     expect(warrior.profile.attacks.find((a) => a.id === 'skill01')!.allyReverberation).toEqual({ chance: 0.4, effectHitRate: 0.28, delay: 0.4, turns: 1, whileWarArmor: true })
-    expect(warrior.mechanics).toContain('self-reverberation:at-0-war-armor')
+    // Its Reverberation on itself at 0 War Armor is built (job moc1037-gaps: `self-reverberation`), so no longer a mechanics tag.
+    expect(warrior.mechanics).not.toContain('self-reverberation:at-0-war-armor')
+    expect(warrior.interactions?.find((i) => i.kind === 'self-reverberation')).toMatchObject({ attack: 'skill01', turns: 1, delay: 0.4 })
     // Cocolia's Hoarfrost (PF n2): a single-target 150% hit that Freezes (was a target-none no-op).
     const cocolia = loadStage('pf-2028-4-node2').enemies['cocolia-100401012']!.profile.attacks.find((a) => a.id === 'skill04')!
     expect(cocolia).toMatchObject({ target: 'single', multiplier: 1.5, energy: 10, allyFreeze: { chance: 1, effectHitRate: 0.28, turns: 2, multiplier: 1.5, delayCost: 0.5 } })

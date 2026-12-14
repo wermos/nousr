@@ -167,6 +167,14 @@
  *   `maxHpByCount`, `maxHpByCount[n]` x the target's Max HP for n absorbed instead of its own `maxHpRatio`; the count is spent by
  *   that attack. `recoverLinked`: at `skill` its linked summons' Weakness Break ends (Toughness full) and their crowd control is
  *   dispelled, and they have Toughness Protection until `attack` is used.
+ *
+ * Splitting on death (local fork, 2026-12-14; MoC 1037 Node 3, Joy Ascendant's "Illwish Fission", Monster_XP_Elite02_03_Ability.json
+ * Deathrattle_LV1 / LV2; docs/in-game-checks.md "MoC 1037"):
+ * - `death-split`: defeated by damage (any killer; not a forced defeat) it splits: each of `children` comes onto the field just `before` /
+ *   `after` the place it stood in (a real defeat first: kill credit and kill Energy as for any defeat), with no summoner (they stay, and
+ *   the wave is not cleared until they are defeated), its first turn after `delay` full gauges (with `swapUnlessLeft` the two delays trade
+ *   places when it was not the leftmost enemy standing), at `hpRatio` of its own Max HP and `toughnessRatio` of its full Toughness (a
+ *   recovery from Weakness Break refills the whole bar); the team gains `punchline` Punchline per split. At most 5 enemies on the field.
  */
 
 import type { Element } from '../scenario/types'
@@ -491,6 +499,8 @@ export interface DeathBlast {
   markedHpRatio: number
   markedToughness: number
   defDown?: { chance: number, effectHitRate: number, value: number, turns: number }
+  /** Then each other enemy's DMG taken +`perLayer` a layer (+1 per blast, at most `maxLayers`) for `turns` of its turns (certain). */
+  dmgTakenUp?: { perLayer: number, maxLayers: number, turns: number }
   source?: string
 }
 
@@ -651,6 +661,11 @@ export interface PairedSummons {
   hpRatioByPhase: { phase: number, ratio: number }[]
   pairDmgTaken: number
   mark?: { skill: string, dmgTaken: number, until: string }
+  /**
+   * Conquered (the game's DirtyHPRatio): each paired character's Max HP x `unrestorable` x its summon's HP fraction cannot be healed back
+   * (kept at a forced defeat; gone at a defeat by the players, at `mark.until` and at the summoner's phase change or defeat).
+   */
+  unrestorable?: number
   source?: string
 }
 
@@ -667,10 +682,221 @@ export interface AbsorbSummons {
   source?: string
 }
 
-export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
+export interface DeathSplit {
+  kind: 'death-split'
+  /**
+   * The units it splits into, in order: each a stage enemy key (one of its summons), placed just `before` or `after` where it stood,
+   * its first turn after `delay` full gauges. Empty: it does not split (the last member of the family).
+   */
+  children: { key: string, place: 'before' | 'after', delay: number }[]
+  /** The two delays trade places when it was not the leftmost enemy standing (the game's ByIsTeamLocationIndexType Left). */
+  swapUnlessLeft: boolean
+  /** Each child enters with this share of its own Max HP, and `toughnessRatio` of its full bar. */
+  hpRatio: number
+  toughnessRatio: number
+  /** The team's Punchline per split. */
+  punchline: number
+  source?: string
+}
+
+export interface FamilyAssist {
+  kind: 'family-assist'
+  /** Its attack the others join. */
+  attack: string
+  /** Stage enemy keys of its family (itself included). */
+  family: string[]
+  /** Per other family member on the field that can act (not Weakness Broken, not Frozen, not under crowd control): this many mini hits per main hit, at most `max`. */
+  perMember: number
+  max: number
+  /** A mini hit deals `ratio` x the attack's multiplier and gives the ally `ratio` x its Energy. */
+  ratio: number
+  source?: string
+}
+
+export interface AllyMark {
+  kind: 'ally-mark'
+  /** The mark's name (one mark per name on an ally, whoever gave it). */
+  mark: string
+  /** Its attack `apply.attack` gives the mark at `apply.chance` per hit (its `family-assist` mini hits at `apply.chance` x their ratio). */
+  apply: { attack: string, chance: number }
+  /** Its attack `consume.attack` on a holder: the team loses `spLoss` Skill Points, the holder is delayed `delay` of a gauge; the mark goes. */
+  consume: { attack: string, spLoss: number, delay: number }
+  /** The holder's Basic ATK removes it and, at `chance`, the team gains `sp` Skill Points. */
+  onBasic: { sp: number, chance: number }
+  source?: string
+}
+
+export interface BreakRotation {
+  kind: 'break-rotation'
+  /** 'always': every Weakness Break; 'charging': only one while it charges (from its attack `charge` until its attack `release`). */
+  when: 'always' | 'charging'
+  charge?: string
+  release?: string
+  /** From its next action: these attacks (plain ids) once, then its pattern from step `resumeAt` (0: the start), then the pattern. */
+  then: string[]
+  resumeAt: number
+  /** Its own OneMorePerTurn comes back (a `stops` attack had ended it). */
+  restartOneMore: boolean
+  source?: string
+}
+
+export interface StackShield {
+  kind: 'stack-shield'
+  /** Its attack that raises it (after the attack's hits). */
+  skill: string
+  layers: number
+  /**
+   * DMG taken x (1 - dmgReduction) while it stands (one flat value); its War Armor is off meanwhile (no layers, no reduction, no refill).
+   * It ends (without its break effects) after its next own action.
+   */
+  dmgReduction: number
+  /** The buff every ally gets at the raise (memosprites share their owner's), removed by its attack `buff.removedBy` and its defeat. */
+  buff: {
+    name: string, start: number, max: number, dmgPerStack: number, errPerStack: number,
+    /** +1 stack before each Skill and each Ultimate of the holder. */
+    gainOnSkill: boolean, gainOnUltimate: boolean, removedBy: string,
+  }
+  /** Each ally attack that hits it removes as many layers as the attacker's `buff` stacks (none: nothing). At 0 layers: */
+  breakDelay: number
+  /** Every character regenerates `energyRatio` x its Max Energy (its Energy Regeneration Rate applies). */
+  energyRatio: number
+  /** It takes `selfDamage` x its Max HP of `element` DMG. */
+  selfDamage: number
+  element: Element
+  /** Its charge from the raise: DMG dealt +`dmgDealt` and its attack `attack` may Imprison its targets; the shield's break cancels it. */
+  charge: { attack: string, dmgDealt: number, imprison: { chance: number, effectHitRate: number, delay: number } }
+  source?: string
+}
+
+/**
+ * Summons that attack only after their summoner's attacks (the Dark Sun Gryphon's Archers): the `summon` never takes a turn of its own;
+ * after each of the holder's `after` attacks each standing one inserts its `attack`; one that cannot act (Weakness Broken, crowd
+ * control) instead has its control dispelled and its break ended when `recover` (src/battle/ownerInsert.ts).
+ */
+export interface OwnerAttackInsert {
+  kind: 'owner-attack-insert'
+  summon: string
+  after: string[]
+  attack: string
+  recover: boolean
+  source?: string
+}
+
+/**
+ * Corrosion on allies (the game's "RallyHP"): its `apply` attacks give the allies they target the controller before their hits; while
+ * held, `transfer` of the HP each enemy hit takes stays recoverable; each attack of the ally heals `heal` x it per distinct enemy hit;
+ * healed to the line: the ally's next attack +`dmgBonus` DMG; `detonate.attack` deals `detonate.ratio` x each ally's Corrosion as extra
+ * DMG and removes it (src/battle/allyCorrosion.ts).
+ */
+export interface AllyCorrosion {
+  kind: 'ally-corrosion'
+  apply: string[]
+  transfer: number
+  heal: number
+  dmgBonus: number
+  detonate?: { attack: string, ratio: number }
+  source?: string
+}
+
+/**
+ * A summoned swarm state with a player pick (the Harbinger's Gene Duplication; src/battle/swarmState.ts): `skill` starts it (its
+ * `skill-summons` bring the summons `summon`): SPD +`spdPct`; the Nemesis holder (a character) gains Break Effect +`nemesis.breakEffect`
+ * and acts at once; the summons are selectable only in the holder's actions and target it; the holder's own single-target attacks avoid
+ * it. Each summon attack +1 on `counter` (from `start`); at `max` it acts at once with `counter.attack`; `extraHits` per summon standing;
+ * `summonSpd`; every summon defeated: `end`; `carapace`: its own recoverable HP and the heal at `healOn`.
+ */
+export interface SwarmState {
+  kind: 'swarm-state'
+  skill: string
+  summon: string
+  spdPct: number
+  nemesis: { breakEffect: number }
+  counter: { start: number, max: number, attack: string }
+  extraHits: { attack: string, multiplier: number, adjacent: number }[]
+  summonSpd: { attack: string, flat: number, turns: number }
+  end: { dmgTaken: number, delay: number }
+  carapace: { perAttack: number, cap: number, healOn: string, healCap: number }
+  source?: string
+}
+
+/** One enemy DoT an `ally-dots` attack may inflict (a layered `EnemyAttack.dot`: +`layers` an application, at most `maxLayers`, `turns`). */
+export interface AllyDotKind {
+  key: string
+  multiplier: number
+  layers: number
+  maxLayers: number
+  turns: number
+}
+
+/**
+ * Enemy DoTs inflicted by attacks with no hits of their own (the Present Inebriated in Revelry's Carousals; src/battle/allyDots.ts): each
+ * `attacks` entry gives its `target` ('single': one ally by aggro; 'all': every ally) its `dots` ('one-of': one of them at random, each
+ * equally likely; 'each': all of them), landing with `chance` x (1 + `effectHitRate`) x (1 - Effect RES); `detonate.attack` makes each
+ * of the listed DoTs on every ally deal `detonate.ratio` x one tick at once, then (`dispel`) removes every enemy DoT on the allies.
+ */
+export interface AllyDots {
+  kind: 'ally-dots'
+  dots: AllyDotKind[]
+  attacks: { attack: string, target: 'single' | 'all', pick: 'one-of' | 'each' }[]
+  chance: number
+  effectHitRate: number
+  detonate?: { attack: string, ratio: number, dispel: boolean }
+  source?: string
+}
+
+/**
+ * Devour (MoC 1037's God-Devourer Offspring; src/battle/devour.ts): `skill` devours one character (aggro, not a memosprite; while it
+ * devours, `skill` becomes `instead`): its ATK -min(BaseAttack x `atkLoss.ratio`, `atkLoss.max`), `unrestorable` of its Max HP cannot
+ * be healed back; the devourer's ATK +`selfAtk`. Each ally attack on the devourer takes 1 from `count`: the character is healed
+ * `unrestorable` / `count` of its Max HP and both effects shrink by 1 / `count`. At 0, at the devourer's Weakness Break or its defeat:
+ * the closer (the attacker, breaker or killer) gains flat ATK `reward.ratio` x the stolen ATK for `reward.turns` turns; the character's
+ * defeat ends it with no reward.
+ */
+export interface Devour {
+  kind: 'devour'
+  skill: string
+  instead: string
+  atkLoss: { ratio: number, max: number }
+  unrestorable: number
+  count: number
+  selfAtk: number
+  reward: { ratio: number, turns: number }
+  source?: string
+}
+
+/**
+ * Reactions to an Aha Instant (MoC 1037's Rocking Rebel; src/battle/ahaReaction.ts). `charge`: while it charges (after `attack`, before
+ * `release`) an Aha Instant's start cancels the charge: the player team gains `punchline` Punchline, it takes +`dmgTaken` DMG for
+ * `turns` of its turns, and its turns go on with `then` and its pattern from step `resumeAt` (`restartOneMore`: its OneMorePerTurn
+ * back); a Weakness Break during the charge cancels it the same way, without the bonus. `hype`: `attack` gives the other enemies SPD
+ * +`spdPct` for `spdTurns` turns; after any Aha Instant since its last `attack` (Frenzied Rendition) it instead deals `frenzied.hpRatio`
+ * x its Max HP as `frenzied.element` DMG (`frenzied.toughness` Toughness through a Weakness) to each other enemy and the player team
+ * gains `frenzied.punchline` Punchline.
+ */
+export interface AhaReaction {
+  kind: 'aha-reaction'
+  charge?: { attack: string, release: string, punchline: number, dmgTaken: number, turns: number, then: string[], resumeAt: number, restartOneMore: boolean }
+  hype?: { attack: string, spdPct: number, spdTurns: number, frenzied: { hpRatio: number, element: Element, toughness: number, punchline: number } }
+  source?: string
+}
+
+/**
+ * An enemy's Reverberation on itself (MoC 1037's Furiae Warrior at 0 War Armor; src/battle/selfReverberation.ts): its `attack` with no
+ * War Armor layer left gives it Reverberation for `turns` of its turns; the next ally attack on it turns it into Shake: its next turn
+ * is lost and its action is delayed by `delay`.
+ */
+export interface SelfReverberation {
+  kind: 'self-reverberation'
+  attack: string
+  turns: number
+  delay: number
+  source?: string
+}
+
+export type EnemyInteraction = SelfReverberation | AhaReaction | Devour | AllyDots | SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | KillCountVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
   SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff | RevengeAction |
-  Untargetable | TurnLink | PairedSummons | AbsorbSummons
+  Untargetable | TurnLink | PairedSummons | AbsorbSummons | DeathSplit | FamilyAssist | AllyMark | BreakRotation | StackShield | OwnerAttackInsert | AllyCorrosion | SwarmState
 
 /** The game behaviour flags a `war-armor` refill may name that the engine checks (Weakness Broken, crowd control, a disabled action). */
 export const WAR_ARMOR_REFILL_FLAGS: readonly string[] = ['Break', 'STAT_CTRL', 'DisableAction']
@@ -1108,15 +1334,26 @@ export function parseInteractions(
           defDown = { chance: f('chance'), effectHitRate: f('effect_hit_rate'), value: f('value'), turns: f('turns') }
           if (defDown.value > 1) problems.push(`${where}.def_down.value must be at most 1`)
         }
+        let dmgTakenUp: DeathBlast['dmgTakenUp']
+        if (raw.dmg_taken_up !== undefined) {
+          const d = isRecord(raw.dmg_taken_up) ? raw.dmg_taken_up : {}
+          const f = (k: string): number => {
+            const x = num(d[k])
+            if (x === undefined || x < 0) problems.push(`${where}.dmg_taken_up.${k} must be a number, 0 or more`)
+            return x ?? 0
+          }
+          dmgTakenUp = { perLayer: f('per_layer'), maxLayers: f('max_layers'), turns: f('turns') }
+        }
         const e: DeathBlast = {
           kind: 'death-blast', element: el ?? 'Physical', hpRatio: need('hp_ratio'), toughness: need('toughness'),
           markedHpRatio: num(raw.marked_hp_ratio) ?? need('hp_ratio'), markedToughness: num(raw.marked_toughness) ?? need('toughness'),
-          ...(defDown !== undefined && { defDown }), ...src,
+          ...(defDown !== undefined && { defDown }), ...(dmgTakenUp !== undefined && { dmgTakenUp }), ...src,
         }
         out.push(e)
         readings.push(`${key}: defeated by damage it deals ${round(e.hpRatio * 100)}% of its Max HP as ${e.element} DMG and ${round(e.toughness)} Toughness (if weak) to every other enemy` +
           (e.markedHpRatio !== e.hpRatio || e.markedToughness !== e.toughness ? ` (${round(e.markedHpRatio * 100)}% / ${round(e.markedToughness)} when marked)` : '') +
-          (defDown !== undefined ? `, then DEF -${round(defDown.value * 100)}% for ${round(defDown.turns)} turn(s) (base chance ${round(defDown.chance * 100)}%, effect hit rate ${round(defDown.effectHitRate * 100)}%)` : ''))
+          (defDown !== undefined ? `, then DEF -${round(defDown.value * 100)}% for ${round(defDown.turns)} turn(s) (base chance ${round(defDown.chance * 100)}%, effect hit rate ${round(defDown.effectHitRate * 100)}%)` : '') +
+          (dmgTakenUp !== undefined ? `, then DMG taken +${round(dmgTakenUp.perLayer * 100)}% a layer (+1 per blast, at most ${dmgTakenUp.maxLayers}) for ${dmgTakenUp.turns} turn(s)` : ''))
         break
       }
       case 'death-punchline': {
@@ -1330,13 +1567,15 @@ export function parseInteractions(
         }
         const e: PairedSummons = {
           kind: 'paired-summons', skill: skill ?? '', summon: summon ?? '', delay: need('delay'), hpRatioByPhase, pairDmgTaken: need('pair_dmg_taken'),
-          ...(mark !== undefined && { mark }), ...src,
+          ...(mark !== undefined && { mark }), ...(num(raw.unrestorable) !== undefined && { unrestorable: num(raw.unrestorable)! }), ...src,
         }
+        if (e.unrestorable !== undefined && !(e.unrestorable >= 0 && e.unrestorable <= 1)) problems.push(`${where}.unrestorable must be a share (0 to 1)`)
         out.push(e)
         readings.push(`${key}: each ${e.skill} brings one ${e.summon} per character standing (the earlier ones leave first), paired left to right` +
           `${hpRatioByPhase.length > 0 ? ` (Max HP ${hpRatioByPhase.map((h) => `x${round(h.ratio)} in phase ${h.phase}`).join(', ')})` : ''}; ` +
           `each takes +${round(e.pairDmgTaken * 100)}% DMG from its paired character and their memosprite` +
           `${mark !== undefined ? `; ${mark.skill} marks each paired character (DMG taken +${round(mark.dmgTaken * 100)}%) until its summon is defeated or ${mark.until} is used; ${mark.until}'s Imprisonment lands only on marked characters` : ''}`)
+        if (e.unrestorable !== undefined) readings.push(`${key}: Conquered: each paired character's Max HP x ${round(e.unrestorable * 100)}% x its summon's HP fraction cannot be healed back (current HP is not cut)`)
         break
       }
       case 'absorb-summons': {
@@ -1363,6 +1602,273 @@ export function parseInteractions(
           `${perAbsorbed !== undefined ? ` +${round(perAbsorbed)} x ATK per summon absorbed` : ''}` +
           `${e.maxHpByCount !== undefined ? ` ${e.maxHpByCount.map((x) => `${round(x * 100)}%`).join(' / ')} of the target's Max HP for ${e.maxHpByCount.map((_, n) => n).join(' / ')} absorbed` : ''}` +
           `${e.recoverLinked === true ? `; at ${e.skill} its linked summons recover from Weakness Break and crowd control and have Toughness Protection until ${by}` : ''}`)
+        break
+      }
+      case 'death-split': {
+        const children = (Array.isArray(raw.children) ? raw.children : []).flatMap((x, j) => {
+          const r = isRecord(x) ? x : {}
+          const delay = num(r.delay)
+          if (typeof r.key === 'string' && (r.place === 'before' || r.place === 'after') && delay !== undefined && delay >= 0) {
+            return [{ key: r.key, place: r.place as 'before' | 'after', delay }]
+          }
+          problems.push(`${where}.children[${j}] must be { key (a stage enemy key), place ('before' | 'after'), delay (0 or more) }`)
+          return []
+        })
+        const e: DeathSplit = {
+          kind: 'death-split', children, swapUnlessLeft: raw.swap_unless_left === true, hpRatio: need('hp_ratio'), toughnessRatio: need('toughness_ratio'),
+          punchline: need('punchline'), ...src,
+        }
+        if (e.hpRatio <= 0 || e.hpRatio > 1 || e.toughnessRatio > 1) problems.push(`${where}: hp_ratio must be above 0 and toughness_ratio 1 or less`)
+        out.push(e)
+        readings.push(children.length === 0
+          ? `${key}: does not split when defeated`
+          : `${key}: defeated by damage (not a forced defeat), it splits into ${children.map((c) => `${c.key} ${c.place} its place (first turn after ${round(c.delay * 100)}% of a gauge)`).join(' and ')}` +
+            `${e.swapUnlessLeft ? ' (the two delays swap when it was not the leftmost enemy)' : ''}; each enters at ${round(e.hpRatio * 100)}% of its own Max HP and ` +
+            `${round(e.toughnessRatio * 100)}% of its Toughness, and the team gains ${e.punchline} Punchline; the children must be defeated to clear the wave`)
+        break
+      }
+      case 'family-assist': {
+        const attack = typeof raw.attack === 'string' ? raw.attack : undefined
+        const family = Array.isArray(raw.family) ? raw.family.filter((x): x is string => typeof x === 'string') : []
+        if (attack === undefined || family.length === 0) problems.push(`${where} needs attack (an attack id) and family (stage enemy keys)`)
+        const e: FamilyAssist = { kind: 'family-assist', attack: attack ?? '', family, perMember: need('per_member'), max: need('max'), ratio: need('ratio'), ...src }
+        out.push(e)
+        readings.push(`${key}: when it uses ${e.attack}, every other one of ${family.join(' / ')} on the field that can act joins: ${e.perMember} mini hit(s) each per main hit ` +
+          `(at most ${e.max}), each ${round(e.ratio * 100)}% of the hit (and of its Energy), on the main hit's target in expected value`)
+        break
+      }
+      case 'ally-mark': {
+        const r = (x: unknown): Record<string, unknown> => (isRecord(x) ? x : {})
+        const apply = r(raw.apply), consume = r(raw.consume), onBasic = r(raw.on_basic)
+        const n = (o: Record<string, unknown>, f: string): number => {
+          const v = num(o[f])
+          if (v === undefined || v < 0) problems.push(`${where}: ${f} must be a number, 0 or more`)
+          return v ?? 0
+        }
+        if (typeof raw.mark !== 'string' || typeof apply.attack !== 'string' || typeof consume.attack !== 'string') problems.push(`${where} needs mark, apply.attack and consume.attack`)
+        const e: AllyMark = {
+          kind: 'ally-mark', mark: typeof raw.mark === 'string' ? raw.mark : '', apply: { attack: String(apply.attack ?? ''), chance: n(apply, 'chance') },
+          consume: { attack: String(consume.attack ?? ''), spLoss: n(consume, 'sp_loss'), delay: n(consume, 'delay') },
+          onBasic: { sp: n(onBasic, 'sp'), chance: n(onBasic, 'chance') }, ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: ${e.apply.attack} marks an ally with "${e.mark}" at ${round(e.apply.chance * 100)}% per hit; ${e.consume.attack} on a holder costs the team ` +
+          `${e.consume.spLoss} Skill Point(s) and delays it ${round(e.consume.delay * 100)}%; the holder's Basic ATK removes it with a ${round(e.onBasic.chance * 100)}% chance of +${e.onBasic.sp} Skill Point(s) ` +
+          '(expected value: an ally holds it when its chance is 1/2 or more)')
+        break
+      }
+      case 'stack-shield': {
+        const r = (x: unknown): Record<string, unknown> => (isRecord(x) ? x : {})
+        const b = r(raw.buff), c = r(raw.charge), imp = r(c.imprison)
+        const n = (o: Record<string, unknown>, f: string, what: string): number => {
+          const v = num(o[f])
+          if (v === undefined || v < 0) problems.push(`${where}.${what}${f} must be a number, 0 or more`)
+          return v ?? 0
+        }
+        const el = element(raw.element)
+        if (typeof raw.skill !== 'string' || typeof b.name !== 'string' || typeof b.removed_by !== 'string' || typeof c.attack !== 'string' || el === undefined) {
+          problems.push(`${where} needs skill, element, buff.name, buff.removed_by and charge.attack`)
+        }
+        const e: StackShield = {
+          kind: 'stack-shield', skill: String(raw.skill ?? ''), layers: need('layers', 1), dmgReduction: need('dmg_reduction'),
+          buff: {
+            name: String(b.name ?? ''), start: n(b, 'start', 'buff.'), max: n(b, 'max', 'buff.'), dmgPerStack: n(b, 'dmg_per_stack', 'buff.'),
+            errPerStack: n(b, 'err_per_stack', 'buff.'), gainOnSkill: b.gain_on_skill === true, gainOnUltimate: b.gain_on_ultimate === true, removedBy: String(b.removed_by ?? ''),
+          },
+          breakDelay: need('break_delay'), energyRatio: need('energy_ratio'), selfDamage: need('self_damage'), element: el ?? 'Physical',
+          charge: {
+            attack: String(c.attack ?? ''), dmgDealt: n(c, 'dmg_dealt', 'charge.'),
+            imprison: { chance: n(imp, 'chance', 'charge.imprison.'), effectHitRate: n(imp, 'effect_hit_rate', 'charge.imprison.'), delay: n(imp, 'delay', 'charge.imprison.') },
+          },
+          ...src,
+        }
+        if (e.dmgReduction >= 1) problems.push(`${where}.dmg_reduction must be below 1`)
+        out.push(e)
+        readings.push(`${key}: ${e.skill} raises ${e.layers} layers (DMG taken -${round(e.dmgReduction * 100)}%, its War Armor off) until after its next action, and gives every ally ` +
+          `${e.buff.name} (${e.buff.start} stack(s), at most ${e.buff.max}: DMG +${round(e.buff.dmgPerStack * 100)}% and Energy Regeneration Rate +${round(e.buff.errPerStack * 100)}% a stack, ` +
+          `+1 before each ${[e.buff.gainOnSkill ? 'Skill' : '', e.buff.gainOnUltimate ? 'Ultimate' : ''].filter(Boolean).join(' / ')}; removed by ${e.buff.removedBy}); each ally attack on it ` +
+          `removes the attacker's stacks in layers; at 0: delayed ${round(e.breakDelay * 100)}%, every character +${round(e.energyRatio * 100)}% of its Max Energy, ` +
+          `${round(e.selfDamage * 100)}% of its Max HP as ${e.element} DMG on itself, and its charge (DMG +${round(e.charge.dmgDealt * 100)}%, a ${round(e.charge.imprison.chance * 100)}% ` +
+          `Imprisonment on ${e.charge.attack}'s targets, drawn in the Monte Carlo option only) is cancelled`)
+        break
+      }
+      case 'break-rotation': {
+        const when = raw.when === 'always' || raw.when === 'charging' ? raw.when : undefined
+        const charge = typeof raw.charge === 'string' ? raw.charge : undefined
+        const release = typeof raw.release === 'string' ? raw.release : undefined
+        if (when === undefined || (when === 'charging' && (charge === undefined || release === undefined))) problems.push(`${where} needs when ('always' | 'charging'; charging needs charge and release attack ids)`)
+        const then = Array.isArray(raw.then) ? raw.then.filter((x): x is string => typeof x === 'string') : []
+        const resumeAt = need('resume_at')
+        if (!Number.isInteger(resumeAt)) problems.push(`${where}.resume_at must be a whole number`)
+        const e: BreakRotation = {
+          kind: 'break-rotation', when: when ?? 'always', ...(charge !== undefined && { charge }), ...(release !== undefined && { release }), then, resumeAt,
+          restartOneMore: raw.restart_one_more === true, ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: a Weakness Break${e.when === 'charging' ? ` while it charges (after ${charge}, before ${release}) cancels the charge and` : ''} moves its turns: ` +
+          `${then.length > 0 ? `${then.join(', ')}, then ` : ''}its pattern from step ${resumeAt + 1}${e.restartOneMore ? '; its OneMorePerTurn comes back' : ''}`)
+        break
+      }
+      case 'owner-attack-insert': {
+        const after = Array.isArray(raw.after) ? raw.after.filter((x): x is string => typeof x === 'string') : []
+        if (typeof raw.summon_key !== 'string' || typeof raw.attack !== 'string' || after.length === 0) problems.push(`${where} needs summon_key, attack and after (attack ids)`)
+        const e: OwnerAttackInsert = { kind: 'owner-attack-insert', summon: String(raw.summon_key ?? ''), after, attack: String(raw.attack ?? ''), recover: raw.recover === true, ...src }
+        out.push(e)
+        readings.push(`${key}: its ${e.summon} take no turns of their own; after each of its ${after.join(' / ')} each standing one attacks with ${e.attack}` +
+          `${e.recover ? ' (one that cannot act instead loses its crowd control and its Weakness Break)' : ''}`)
+        break
+      }
+      case 'ally-corrosion': {
+        const apply = Array.isArray(raw.apply) ? raw.apply.filter((x): x is string => typeof x === 'string') : []
+        if (apply.length === 0) problems.push(`${where} needs apply (attack ids)`)
+        const det = isRecord(raw.detonate) ? raw.detonate : undefined
+        const ratio = det !== undefined ? num(det.ratio) : undefined
+        if (det !== undefined && (typeof det.attack !== 'string' || ratio === undefined || ratio < 0)) problems.push(`${where}.detonate needs attack and ratio (0 or more)`)
+        const e: AllyCorrosion = {
+          kind: 'ally-corrosion', apply, transfer: need('transfer'), heal: need('heal'), dmgBonus: need('dmg_bonus'),
+          ...(det !== undefined && { detonate: { attack: String(det.attack ?? ''), ratio: ratio ?? 0 } }), ...src,
+        }
+        if (e.transfer > 1 || e.heal > 1) problems.push(`${where}: transfer and heal are shares (at most 1)`)
+        out.push(e)
+        readings.push(`${key}: ${apply.join(' / ')} give Corrosion: ${round(e.transfer * 100)}% of the HP each enemy hit takes stays recoverable; each attack of the ally ` +
+          `heals ${round(e.heal * 100)}% of it per enemy hit; healed in full: its next attack +${round(e.dmgBonus * 100)}% DMG` +
+          `${e.detonate !== undefined ? `; ${e.detonate.attack} deals ${round(e.detonate.ratio * 100)}% of each ally's Corrosion as extra DMG and removes it` : ''}`)
+        break
+      }
+      case 'swarm-state': {
+        const r = (x: unknown): Record<string, unknown> => (isRecord(x) ? x : {})
+        const n = (o: Record<string, unknown>, f: string, what: string): number => {
+          const v = num(o[f])
+          if (v === undefined || v < 0) problems.push(`${where}.${what}${f} must be a number, 0 or more`)
+          return v ?? 0
+        }
+        const str = (o: Record<string, unknown>, f: string, what: string): string => {
+          if (typeof o[f] !== 'string') problems.push(`${where}.${what}${f} must be an attack id`)
+          return String(o[f] ?? '')
+        }
+        const c = r(raw.counter), ss = r(raw.summon_spd), en = r(raw.end), cp = r(raw.carapace)
+        const extra = Array.isArray(raw.extra_hits) ? raw.extra_hits.map((x, i) => ({ attack: str(r(x), 'attack', `extra_hits[${i}].`), multiplier: n(r(x), 'multiplier', `extra_hits[${i}].`), adjacent: n(r(x), 'adjacent', `extra_hits[${i}].`) })) : []
+        const e: SwarmState = {
+          kind: 'swarm-state', skill: str(raw, 'skill', ''), summon: str(raw, 'summon_key', ''), spdPct: need('spd_pct'),
+          nemesis: { breakEffect: n(r(raw.nemesis), 'break_effect', 'nemesis.') },
+          counter: { start: n(c, 'start', 'counter.'), max: n(c, 'max', 'counter.'), attack: str(c, 'attack', 'counter.') },
+          extraHits: extra,
+          summonSpd: { attack: str(ss, 'attack', 'summon_spd.'), flat: n(ss, 'flat', 'summon_spd.'), turns: n(ss, 'turns', 'summon_spd.') },
+          end: { dmgTaken: n(en, 'dmg_taken', 'end.'), delay: n(en, 'delay', 'end.') },
+          carapace: { perAttack: n(cp, 'per_attack', 'carapace.'), cap: n(cp, 'cap', 'carapace.'), healOn: str(cp, 'heal_on', 'carapace.'), healCap: n(cp, 'heal_cap', 'carapace.') },
+          ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: ${e.skill} starts its swarm state (SPD +${round(e.spdPct * 100)}%; the Nemesis holder, the first character, Break Effect +${round(e.nemesis.breakEffect * 100)}% and acts at once; ` +
+          `${e.summon} selectable only in the holder's actions and target it; its own single-target attacks avoid the holder); each summon attack +1 from ${e.counter.start}, at ${e.counter.max} it acts at once with ${e.counter.attack}; ` +
+          `${extra.map((x) => `${x.attack} +${x.multiplier}${x.adjacent > 0 ? ` (adjacent +${x.adjacent})` : ''}`).join(', ')} x ATK per summon standing; ${e.summonSpd.attack}: summons +${e.summonSpd.flat} SPD for ${e.summonSpd.turns} turns; ` +
+          `every summon defeated: DMG taken +${round(e.end.dmgTaken * 100)}% until its break ends, a Weakness Break, delayed ${round(e.end.delay * 100)}%, its opening again; ` +
+          `up to ${round(e.carapace.perAttack * 100)}% Max HP recoverable per ally attack (at most ${round(e.carapace.cap * 100)}%), ${e.carapace.healOn} heals it (at most ${round(e.carapace.healCap * 100)}%)`)
+        break
+      }
+      case 'self-reverberation': {
+        if (typeof raw.attack !== 'string') problems.push(`${where} needs attack (an attack id)`)
+        const e: SelfReverberation = { kind: 'self-reverberation', attack: String(raw.attack ?? ''), turns: need('turns'), delay: need('delay'), ...src }
+        out.push(e)
+        readings.push(`${key}: ${e.attack} with no War Armor layer left Reverberates itself for ${e.turns} turn(s); the next ally attack on it: Shake, its next turn lost and its action delayed ${round(e.delay * 100)}%`)
+        break
+      }
+      case 'aha-reaction': {
+        const r = (x: unknown): Record<string, unknown> => (isRecord(x) ? x : {})
+        const n = (o: Record<string, unknown>, f: string, what: string): number => {
+          const v = num(o[f])
+          if (v === undefined || v < 0) problems.push(`${where}.${what}${f} must be a number, 0 or more`)
+          return v ?? 0
+        }
+        const str = (o: Record<string, unknown>, f: string, what: string): string => {
+          if (typeof o[f] !== 'string') problems.push(`${where}.${what}${f} must be an attack id`)
+          return String(o[f] ?? '')
+        }
+        const e: AhaReaction = { kind: 'aha-reaction', ...src }
+        if (raw.charge !== undefined) {
+          const c = r(raw.charge)
+          const resumeAt = n(c, 'resume_at', 'charge.')
+          if (!Number.isInteger(resumeAt)) problems.push(`${where}.charge.resume_at must be a whole number`)
+          e.charge = {
+            attack: str(c, 'attack', 'charge.'), release: str(c, 'release', 'charge.'), punchline: n(c, 'punchline', 'charge.'), dmgTaken: n(c, 'dmg_taken', 'charge.'),
+            turns: n(c, 'turns', 'charge.'), then: Array.isArray(c.then) ? c.then.filter((x): x is string => typeof x === 'string') : [], resumeAt, restartOneMore: c.restart_one_more === true,
+          }
+        }
+        if (raw.hype !== undefined) {
+          const h = r(raw.hype), f = r(h.frenzied)
+          const el = element(f.element)
+          if (el === undefined) problems.push(`${where}.hype.frenzied.element must be a Type`)
+          e.hype = {
+            attack: str(h, 'attack', 'hype.'), spdPct: n(h, 'spd_pct', 'hype.'), spdTurns: n(h, 'spd_turns', 'hype.'),
+            frenzied: { hpRatio: n(f, 'hp_ratio', 'hype.frenzied.'), element: el ?? 'Physical', toughness: n(f, 'toughness', 'hype.frenzied.'), punchline: n(f, 'punchline', 'hype.frenzied.') },
+          }
+        }
+        if (e.charge === undefined && e.hype === undefined) problems.push(`${where} needs charge or hype`)
+        out.push(e)
+        if (e.charge !== undefined) {
+          readings.push(`${key}: an Aha Instant while it charges (${e.charge.attack} until ${e.charge.release}) cancels the charge: Punchline +${e.charge.punchline}, its DMG taken +${round(e.charge.dmgTaken * 100)}% ` +
+            `for ${e.charge.turns} turns, its turns go on from step ${e.charge.resumeAt}; a Weakness Break during the charge cancels it without the bonus`)
+        }
+        if (e.hype !== undefined) {
+          readings.push(`${key}: ${e.hype.attack} gives the other enemies SPD +${round(e.hype.spdPct * 100)}% for ${e.hype.spdTurns} turns; after an Aha Instant it instead deals ` +
+            `${round(e.hype.frenzied.hpRatio * 100)}% of its Max HP as ${e.hype.frenzied.element} DMG to each other enemy and gives Punchline +${e.hype.frenzied.punchline}`)
+        }
+        break
+      }
+      case 'devour': {
+        const r = (x: unknown): Record<string, unknown> => (isRecord(x) ? x : {})
+        const n = (o: Record<string, unknown>, f: string, what: string): number => {
+          const v = num(o[f])
+          if (v === undefined || v < 0) problems.push(`${where}.${what}${f} must be a number, 0 or more`)
+          return v ?? 0
+        }
+        if (typeof raw.skill !== 'string' || typeof raw.instead !== 'string') problems.push(`${where} needs skill and instead (attack ids)`)
+        const loss = r(raw.atk_loss), reward = r(raw.reward)
+        const e: Devour = {
+          kind: 'devour', skill: String(raw.skill ?? ''), instead: String(raw.instead ?? ''),
+          atkLoss: { ratio: n(loss, 'ratio', 'atk_loss.'), max: n(loss, 'max', 'atk_loss.') },
+          unrestorable: need('unrestorable'), count: need('count'), selfAtk: need('self_atk'),
+          reward: { ratio: n(reward, 'ratio', 'reward.'), turns: n(reward, 'turns', 'reward.') }, ...src,
+        }
+        if (!Number.isInteger(e.count) || e.count < 1) problems.push(`${where}.count must be a whole number, 1 or more`)
+        if (e.unrestorable > 1) problems.push(`${where}.unrestorable must be a share (at most 1)`)
+        out.push(e)
+        readings.push(`${key}: ${e.skill} devours one character (aggro; while devouring, ${e.skill} becomes ${e.instead}): ATK -min(base ATK x ${round(e.atkLoss.ratio)}, ${e.atkLoss.max}), ` +
+          `${round(e.unrestorable * 100)}% of its Max HP unrestorable, its own ATK +${round(e.selfAtk * 100)}%; each ally attack on it: 1 of ${e.count} off, the character healed ` +
+          `${round((e.unrestorable / Math.max(1, e.count)) * 100)}% of its Max HP and both effects 1/${e.count} smaller; at 0, its Weakness Break or defeat: the closer +${round(e.reward.ratio * 100)}% of the stolen ATK as flat ATK for ${e.reward.turns} turns`)
+        break
+      }
+      case 'ally-dots': {
+        const r = (x: unknown): Record<string, unknown> => (isRecord(x) ? x : {})
+        const n = (o: Record<string, unknown>, f: string, what: string): number => {
+          const v = num(o[f])
+          if (v === undefined || v < 0) problems.push(`${where}.${what}${f} must be a number, 0 or more`)
+          return v ?? 0
+        }
+        const dots: AllyDotKind[] = (Array.isArray(raw.dots) ? raw.dots : []).map((x, i) => {
+          const o = r(x), w = `dots[${i}].`
+          if (typeof o.key !== 'string' || o.key === '') problems.push(`${where}.${w}key must be a name`)
+          return { key: String(o.key ?? ''), multiplier: n(o, 'multiplier', w), layers: n(o, 'layers', w), maxLayers: n(o, 'max_layers', w), turns: n(o, 'turns', w) }
+        })
+        if (dots.length === 0) problems.push(`${where} needs dots`)
+        const attacks: AllyDots['attacks'] = (Array.isArray(raw.attacks) ? raw.attacks : []).map((x, i) => {
+          const o = r(x)
+          const target = o.target === 'single' || o.target === 'all' ? o.target : undefined
+          const pick = o.pick === 'one-of' || o.pick === 'each' ? o.pick : undefined
+          if (typeof o.attack !== 'string' || target === undefined || pick === undefined) problems.push(`${where}.attacks[${i}] needs attack, target ('single' | 'all') and pick ('one-of' | 'each')`)
+          return { attack: String(o.attack ?? ''), target: target ?? 'all', pick: pick ?? 'each' }
+        })
+        if (attacks.length === 0) problems.push(`${where} needs attacks`)
+        const det = isRecord(raw.detonate) ? raw.detonate : undefined
+        if (det !== undefined && typeof det.attack !== 'string') problems.push(`${where}.detonate.attack must be an attack id`)
+        const e: AllyDots = {
+          kind: 'ally-dots', dots, attacks, chance: need('chance'), effectHitRate: need('effect_hit_rate'),
+          ...(det !== undefined && { detonate: { attack: String(det.attack ?? ''), ratio: n(det, 'ratio', 'detonate.'), dispel: det.dispel === true } }), ...src,
+        }
+        out.push(e)
+        readings.push(`${key}: ${attacks.map((a) => `${a.attack} gives ${a.target === 'single' ? 'one ally (aggro)' : 'every ally'} ${a.pick === 'one-of' ? 'one of' : 'each of'} ${dots.map((d) => d.key).join(' / ')}`).join('; ')} ` +
+          `(${round(e.chance * 100)}% base chance, Effect Hit Rate ${round(e.effectHitRate * 100)}%; ${dots.map((d) => `${d.key} ${round(d.multiplier * 100)}% ATK a layer, +${d.layers} a time, at most ${d.maxLayers}, ${d.turns} turns`).join('; ')})` +
+          `${e.detonate !== undefined ? `; ${e.detonate.attack}: each of them deals ${round(e.detonate.ratio * 100)}% of one tick at once${e.detonate.dispel ? ', then every enemy DoT on the allies is dispelled' : ''}` : ''}`)
         break
       }
       default:

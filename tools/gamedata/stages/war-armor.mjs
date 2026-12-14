@@ -209,7 +209,8 @@ export function decodeWarArmor({ e, skills }) {
       scanAdds(idx.files.get(hit.file) ?? {})
       const brought = r.variants.filter((n) => added.has(n))
       if (brought.length > 0) {
-        out.push({ kind: 'note', modelled: false, text: `War Armor variants not run: ${brought.join(', ')} (the controller's refill / layer rules change while they stand)`, source: `${src} (tools/gamedata/stages/war-armor.mjs)` })
+        // `covered_by`: a hand-read interaction that runs the variants (interactions.mjs `covers`) drops this note (build-stages.mjs).
+        out.push({ covered_by: 'war-armor-variants', kind: 'note', modelled: false, text: `War Armor variants not run: ${brought.join(', ')} (the controller's refill / layer rules change while they stand)`, source: `${src} (tools/gamedata/stages/war-armor.mjs)` })
       }
     }
   }

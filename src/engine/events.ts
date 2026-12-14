@@ -8,7 +8,7 @@ export type UnitId = string
  * Why an enemy's turn passed without an action. 'break-extended': a recovery hold kept it Weakness Broken (`Enemies.addRecoveryHold`,
  * Ruan Mei's Thanatoplum Rebloom).
  */
-export type SkipReason = 'frozen' | 'sublimation' | 'break-extended' | 'charm-stun'
+export type SkipReason = 'frozen' | 'sublimation' | 'break-extended' | 'charm-stun' | 'shake'
 
 /** One ally an enemy attack could hit, with what one hit of each kind would deal to it (`enemyAttackPlanned`). */
 export interface PlannedTarget {
@@ -96,6 +96,11 @@ export interface EngineEvents {
      * track the pool read `after`.
      */
     offset?: string
+    /**
+     * Set when an enemy took the Skill Points from the team's pool (`Battle.removeSkillPoints`; Joy Ascendant's Euphoric Spiral on a
+     * Paramount Bliss holder): `by` is the enemy. Not a consumption by an ally (Sparkle's Figment does not count it).
+     */
+    removed?: true
   }
   unitDowned: { unit: UnitId, at: number }
   /**
