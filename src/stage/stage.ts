@@ -948,10 +948,11 @@ function parseStageEnemy(
   for (const x of interactions) if (x.kind === 'revenge-action' && !byId.has(x.attack)) problems.push(`${at}.interactions: revenge-action attack "${x.attack}" is not one of its attacks`)
   for (const x of interactions) {
     const ids = x.kind === 'paired-summons' ? [x.skill, ...(x.mark !== undefined ? [x.mark.skill, x.mark.until] : [])]
-      : x.kind === 'absorb-summons' ? [x.skill, ...(x.attack !== undefined ? [x.attack] : [])] : []
+      : x.kind === 'absorb-summons' ? [x.skill, ...(x.attack !== undefined ? [x.attack] : [])]
+      : x.kind === 'owner-attack-insert' ? x.after : x.kind === 'ally-corrosion' ? [...x.apply, ...(x.detonate !== undefined ? [x.detonate.attack] : [])] : []
     for (const id of ids) if (!byId.has(id)) problems.push(`${at}.interactions: ${x.kind} attack "${id}" is not one of its attacks`)
     const keys = x.kind === 'paired-summons' ? [x.summon] : x.kind === 'absorb-summons' ? x.summons : x.kind === 'turn-link' ? [x.leader]
-      : x.kind === 'death-split' ? x.children.map((c) => c.key) : []
+      : x.kind === 'death-split' ? x.children.map((c) => c.key) : x.kind === 'owner-attack-insert' ? [x.summon] : []
     for (const k of keys) if (!summons.includes(k)) problems.push(`${at}.interactions: ${x.kind} summon "${k}" is not one of its summons`)
   }
   // HardLevel-gated boss traits (tools/gamedata/stages/traits.mjs): where each active one is applied, or that it is not.

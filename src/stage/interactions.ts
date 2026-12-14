@@ -761,10 +761,40 @@ export interface StackShield {
   source?: string
 }
 
+/**
+ * Summons that attack only after their summoner's attacks (the Dark Sun Gryphon's Archers): the `summon` never takes a turn of its own;
+ * after each of the holder's `after` attacks each standing one inserts its `attack`; one that cannot act (Weakness Broken, crowd
+ * control) instead has its control dispelled and its break ended when `recover` (src/battle/ownerInsert.ts).
+ */
+export interface OwnerAttackInsert {
+  kind: 'owner-attack-insert'
+  summon: string
+  after: string[]
+  attack: string
+  recover: boolean
+  source?: string
+}
+
+/**
+ * Corrosion on allies (the game's "RallyHP"): its `apply` attacks give the allies they target the controller before their hits; while
+ * held, `transfer` of the HP each enemy hit takes stays recoverable; each attack of the ally heals `heal` x it per distinct enemy hit;
+ * healed to the line: the ally's next attack +`dmgBonus` DMG; `detonate.attack` deals `detonate.ratio` x each ally's Corrosion as extra
+ * DMG and removes it (src/battle/allyCorrosion.ts).
+ */
+export interface AllyCorrosion {
+  kind: 'ally-corrosion'
+  apply: string[]
+  transfer: number
+  heal: number
+  dmgBonus: number
+  detonate?: { attack: string, ratio: number }
+  source?: string
+}
+
 export type EnemyInteraction = SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | KillCountVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
   SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff | RevengeAction |
-  Untargetable | TurnLink | PairedSummons | AbsorbSummons | DeathSplit | FamilyAssist | AllyMark | BreakRotation | StackShield
+  Untargetable | TurnLink | PairedSummons | AbsorbSummons | DeathSplit | FamilyAssist | AllyMark | BreakRotation | StackShield | OwnerAttackInsert | AllyCorrosion
 
 /** The game behaviour flags a `war-armor` refill may name that the engine checks (Weakness Broken, crowd control, a disabled action). */
 export const WAR_ARMOR_REFILL_FLAGS: readonly string[] = ['Break', 'STAT_CTRL', 'DisableAction']
@@ -1562,6 +1592,32 @@ export function parseInteractions(
         out.push(e)
         readings.push(`${key}: a Weakness Break${e.when === 'charging' ? ` while it charges (after ${charge}, before ${release}) cancels the charge and` : ''} moves its turns: ` +
           `${then.length > 0 ? `${then.join(', ')}, then ` : ''}its pattern from step ${resumeAt + 1}${e.restartOneMore ? '; its OneMorePerTurn comes back' : ''}`)
+        break
+      }
+      case 'owner-attack-insert': {
+        const after = Array.isArray(raw.after) ? raw.after.filter((x): x is string => typeof x === 'string') : []
+        if (typeof raw.summon_key !== 'string' || typeof raw.attack !== 'string' || after.length === 0) problems.push(`${where} needs summon_key, attack and after (attack ids)`)
+        const e: OwnerAttackInsert = { kind: 'owner-attack-insert', summon: String(raw.summon_key ?? ''), after, attack: String(raw.attack ?? ''), recover: raw.recover === true, ...src }
+        out.push(e)
+        readings.push(`${key}: its ${e.summon} take no turns of their own; after each of its ${after.join(' / ')} each standing one attacks with ${e.attack}` +
+          `${e.recover ? ' (one that cannot act instead loses its crowd control and its Weakness Break)' : ''}`)
+        break
+      }
+      case 'ally-corrosion': {
+        const apply = Array.isArray(raw.apply) ? raw.apply.filter((x): x is string => typeof x === 'string') : []
+        if (apply.length === 0) problems.push(`${where} needs apply (attack ids)`)
+        const det = isRecord(raw.detonate) ? raw.detonate : undefined
+        const ratio = det !== undefined ? num(det.ratio) : undefined
+        if (det !== undefined && (typeof det.attack !== 'string' || ratio === undefined || ratio < 0)) problems.push(`${where}.detonate needs attack and ratio (0 or more)`)
+        const e: AllyCorrosion = {
+          kind: 'ally-corrosion', apply, transfer: need('transfer'), heal: need('heal'), dmgBonus: need('dmg_bonus'),
+          ...(det !== undefined && { detonate: { attack: String(det.attack ?? ''), ratio: ratio ?? 0 } }), ...src,
+        }
+        if (e.transfer > 1 || e.heal > 1) problems.push(`${where}: transfer and heal are shares (at most 1)`)
+        out.push(e)
+        readings.push(`${key}: ${apply.join(' / ')} give Corrosion: ${round(e.transfer * 100)}% of the HP each enemy hit takes stays recoverable; each attack of the ally ` +
+          `heals ${round(e.heal * 100)}% of it per enemy hit; healed in full: its next attack +${round(e.dmgBonus * 100)}% DMG` +
+          `${e.detonate !== undefined ? `; ${e.detonate.attack} deals ${round(e.detonate.ratio * 100)}% of each ally's Corrosion as extra DMG and removes it` : ''}`)
         break
       }
       default:

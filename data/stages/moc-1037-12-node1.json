@@ -318,7 +318,9 @@
             0.12
           ],
           "text": "Summons an \"Archer of the Dark Sun.\" When \"Archer of the Dark Sun\" is defeated, this unit will lose a portion of HP. \"Archers of the Dark Sun\" will not actively take action. After this unit attacks, all summoned \"Archers of the Dark Sun\" will perform one attack.",
-          "kind": "summon"
+          "kind": "summon",
+          "summon_count": 2,
+          "note": "Skill02: 2 Archers of the Dark Sun (Skill02_Phase02 loops its SummonMonster twice; decoded)."
         },
         {
           "id": "skill03",
@@ -358,6 +360,33 @@
           "restart_one_more": true,
           "source": "Config/ConfigAbility/Monster/Monster_W4_Griffin_01_Ability.json: MMonster_W4_Griffin_01_AI OnBeingBreak DefineDynamicValue AIFlag 1 (OneMorePerTurn refreshed when held); MMonster_W4_Griffin_01_Skill03_Enhance (the charge, from Skill03) OnBeingBreak AIFlag <= 2 ? 1 : 3, AddModifier OneMorePerTurn, RemoveSelfModifier: AIFlag ends at 1 in either order",
           "text": "A Weakness Break starts its turns over (AIFlag 1): a charged Carol of Heat Death (Skill04) is cancelled and it acts twice a turn again."
+        },
+        {
+          "kind": "owner-attack-insert",
+          "summon_key": "archer-of-the-dark-sun-403205002",
+          "after": [
+            "skill01",
+            "skill04"
+          ],
+          "attack": "skill01",
+          "recover": true,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Griffin_01_Ability.json: MMonster_W4_Griffin_01_Skill02_ShadowControl (on CasterSummonedMinions after Icon of Evernight; MuteSpeed, LockActionDelayChange, SetEntityActionState Shadow; OnStack AttackDelta Attack x (Skill02[1] - 1), HPDelta MaxHP x (Skill02[0] - 1)) OnListenAfterAttack (attacker = its summoner): ByIsTargetAbleToAction ? TurnInsertAbility Monster_W4_Shooter_01_Skill01_Phase01_Insert (MonsterInsertAttackOthers, AbortBehaviorFlags DisableAction / STAT_CTRL / Break) : Monster_W4_Shooter_01_Skill01_Abort (DispelStatus STAT_CTRL, ExitBreakState); Config/ConfigAbility/Monster/Monster_W4_Shooter_01_Ability.json: Skill01_Phase02_Insert ModifySPNew AllEnemy 10, one Physical hit Skill01[0]; decode: .work/runs-out/moc1037-gaps/decode-n1.md section 1a",
+          "text": "Game text (Icon of Evernight / Archers of the Dark Sun): \"will not actively take action. After this unit attacks, all summoned Archers of the Dark Sun will perform one attack.\""
+        },
+        {
+          "kind": "ally-corrosion",
+          "apply": [
+            "skill01"
+          ],
+          "transfer": 0.5,
+          "heal": 0.2,
+          "dmg_bonus": 0.5,
+          "detonate": {
+            "attack": "skill04",
+            "ratio": 1
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Griffin_01_Ability.json: Skill01_Phase02 AddModifier MMonster_AML_Minion02_01_RallyHP_Controller_V2 on GriffinTarget_0n.WithServant before the hit (MDF_RallyTransferRatio Skill01[1], MDF_Rally_HealPercentage Skill01[2], MDF_Rally_Strongth_AllDamageTypeAddedRatio Skill01[4]); Skill04_Phase02 per target DamageValue = max(0, line - HP) x MaxHP x Skill04[1] on the first hit, then RemoveModifier Controller_V2 / RallyHP_V2 on AllLightTeam; Config/ConfigAbility/Monster/Monster_AML_Minion02_01_Ability.json: MMonster_AML_Minion02_01_RallyHP_Controller_V2 OnBefore/AfterBeingHitAll (line RallyHP: (1 - T) x after + T x before; with Corrosion: old line - (1 - T) x (before - after)), RallyHP_V2 OnAfterHit HealCount +1 per distinct enemy (HealMark), OnAfterAttack HealHP HealCount x MDF_Rally_HealPercentage x (line - HP), OnHPChange at the line -> RallyHP_V2_Strongth (Attacker_AllDamageTypeAddedRatio for the next attack); decode: .work/runs-out/moc1037-gaps/decode-n1.md section 1b",
+          "text": "Game text: Corrosion \"converts part of the HP lost into recoverable HP; attacking restores it\"; Carol of Heat Death \"deals additional DMG equal to the HP under Corrosion and removes it\"."
         }
       ],
       "pattern": [
@@ -379,15 +408,13 @@
       },
       "rotation": {
         "confidence": "inferred",
-        "notes": "Monster_W4_Griffin_01_AI read by hand (dump.mjs 30127121). Icon of Evernight (Skill02_Phase02) loops its SummonMonster twice: 2 Archers of the Dark Sun per use (summons.mjs decodes it); an Archer's defeat costs it Skill02[2] (12%) of its Max HP (summon-defeated). Not modelled: the Archers never take turns of their own (the game: \"Archers of the Dark Sun will not actively take action. After this unit attacks, all summoned Archers of the Dark Sun will perform one attack.\" - OnListenAfterAttack insert; the sim gives them their own turns at their SPD); Corrosion (part of the HP lost stays recoverable; Carol of Heat Death scales with it and removes it). Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Griffin_01_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
+        "notes": "Monster_W4_Griffin_01_AI read by hand (dump.mjs 30127121). Icon of Evernight (Skill02_Phase02) loops its SummonMonster twice: 2 Archers of the Dark Sun per use (summon_count 2); an Archer's defeat costs it Skill02[2] (12%) of its Max HP (summon-defeated). The Archers take no turns of their own and attack after its Skill01 / Skill04 (interactions.mjs owner-attack-insert); Corrosion and Carol of Heat Death's Corrosion DMG: interactions.mjs ally-corrosion. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Griffin_01_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W4_Griffin_01_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "summons": [
         "archer-of-the-dark-sun-403205002"
       ],
       "mechanics": [
-        "summons-attack-after-owner",
-        "corrosion-hp-conversion",
         "summon:archer-of-the-dark-sun-403205002"
       ],
       "passives": [],
@@ -436,8 +463,8 @@
       "name": "Archer of the Dark Sun",
       "rank": "MinionLv2",
       "level": 95,
-      "hp": 743706,
-      "atk": 625.51,
+      "hp": 520594,
+      "atk": 500.41,
       "def": 1150,
       "spd": 204.6,
       "toughness": 90,
@@ -477,17 +504,29 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "ally-corrosion",
+          "apply": [
+            "skill01"
+          ],
+          "transfer": 0.5,
+          "heal": 0.2,
+          "dmg_bonus": 0.5,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Shooter_01_Ability.json: Monster_W4_Shooter_01_Skill01_Phase02_Insert AddModifier MMonster_AML_Minion02_01_RallyHP_Controller_V2 on AllEnemy before its hit with SkillP01 [0.5, 0.2, 0, 0.5] (hashes -147244550 / 1794976316 / -2028083939 / -1089063255 = SkillP01[0..3]); Config/ConfigAbility/Monster/Monster_AML_Minion02_01_Ability.json: MMonster_AML_Minion02_01_RallyHP_Controller_V2 OnBefore/AfterBeingHitAll (line RallyHP: (1 - T) x after + T x before; with Corrosion: old line - (1 - T) x (before - after)), RallyHP_V2 OnAfterHit HealCount +1 per distinct enemy (HealMark), OnAfterAttack HealHP HealCount x MDF_Rally_HealPercentage x (line - HP), OnHPChange at the line -> RallyHP_V2_Strongth (Attacker_AllDamageTypeAddedRatio for the next attack); decode: .work/runs-out/moc1037-gaps/decode-n1.md section 1b",
+          "text": "Talent \"Fated End\": its attacks inflict Corrosion."
+        }
+      ],
       "pattern": [
         "skill01"
       ],
+      "acts": false,
       "rotation": {
         "confidence": "decoded",
         "notes": "AISkillSequence [403205001] (Monster_Common_SequenceThree_AI uses these in order, repeating).",
         "source": "MonsterConfig/MonsterTemplateConfig AISkillSequence"
       },
-      "mechanics": [
-        "passive-not-decoded:Fated End (SkillP01)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 403205002,
@@ -502,7 +541,7 @@
           "text": "When this unit's attack deals DMG to any target, converts a portion of the hit target's reduced HP to \"Corrosion\"."
         }
       ],
-      "notes": "Stats = MonsterTemplateConfig 4032050 base x MonsterConfig 403205002 ratio x EliteGroup 166 x HardLevelGroup 3 Lv95. Summoned (by dark-sun-gryphon-4033030); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum).",
+      "notes": "Stats = MonsterTemplateConfig 4032050 base x MonsterConfig 403205002 ratio x EliteGroup 166 x HardLevelGroup 3 Lv95. Summoned (by dark-sun-gryphon-4033030); scaled with the stage's EliteGroup and level like the stage's own enemies (inferred; IN-GAME CHECK its HP). toughness is in internal units (bar x3). effect_res = template StatusResistanceBase + HardLevelGroup StatusResistance (inferred sum). It never takes a turn of its own: it attacks after its summoner's attacks (owner-attack-insert on dark-sun-gryphon-4033030); hp x 0.7 and atk x 0.8 are its summoner's ShadowControl multiples (decoded).",
       "source": {
         "tables": "DimbreathBot/TurnBasedGameData @ 957e082: MonsterConfig 403205002, MonsterTemplateConfig 4032050, EliteGroup 166, HardLevelGroup 3:95, MonsterSkillConfig 403205001/403205002",
         "ratios": {

@@ -615,6 +615,44 @@ export const INTERACTIONS = {
       source: 'Config/ConfigAbility/Monster/Monster_W4_Griffin_01_Ability.json: MMonster_W4_Griffin_01_AI OnBeingBreak DefineDynamicValue AIFlag 1 (OneMorePerTurn refreshed when held); MMonster_W4_Griffin_01_Skill03_Enhance (the charge, from Skill03) OnBeingBreak AIFlag <= 2 ? 1 : 3, AddModifier OneMorePerTurn, RemoveSelfModifier: AIFlag ends at 1 in either order',
       why: 'A Weakness Break starts its turns over (AIFlag 1): a charged Carol of Heat Death (Skill04) is cancelled and it acts twice a turn again.',
     },
+    {
+      kind: 'owner-attack-insert',
+      // (stage field summon_key: a field named `summon` would read as a summon reference to the resolver)
+      summon_key: { summon: 0 },
+      after: ['skill01', 'skill04'],
+      attack: 'skill01',
+      recover: true,
+      // Generator only (build-stages.mjs): ShadowControl OnStack AttackDelta / HPDelta on the Archer itself, x Skill02[1] / Skill02[0].
+      summon_hp_ratio: P('Skill02', 0),
+      summon_atk_ratio: P('Skill02', 1),
+      covers: ['summons-attack-after-owner'],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Griffin_01_Ability.json: MMonster_W4_Griffin_01_Skill02_ShadowControl (on CasterSummonedMinions after Icon of Evernight; MuteSpeed, LockActionDelayChange, SetEntityActionState Shadow; OnStack AttackDelta Attack x (Skill02[1] - 1), HPDelta MaxHP x (Skill02[0] - 1)) OnListenAfterAttack (attacker = its summoner): ByIsTargetAbleToAction ? TurnInsertAbility Monster_W4_Shooter_01_Skill01_Phase01_Insert (MonsterInsertAttackOthers, AbortBehaviorFlags DisableAction / STAT_CTRL / Break) : Monster_W4_Shooter_01_Skill01_Abort (DispelStatus STAT_CTRL, ExitBreakState); Config/ConfigAbility/Monster/Monster_W4_Shooter_01_Ability.json: Skill01_Phase02_Insert ModifySPNew AllEnemy 10, one Physical hit Skill01[0]; decode: .work/runs-out/moc1037-gaps/decode-n1.md section 1a',
+      why: 'Game text (Icon of Evernight / Archers of the Dark Sun): "will not actively take action. After this unit attacks, all summoned Archers of the Dark Sun will perform one attack."',
+    },
+    {
+      kind: 'ally-corrosion',
+      apply: ['skill01'],
+      transfer: P('Skill01', 1),
+      heal: P('Skill01', 2),
+      dmg_bonus: P('Skill01', 4),
+      detonate: { attack: 'skill04', ratio: P('Skill04', 1) },
+      covers: ['corrosion-hp-conversion'],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Griffin_01_Ability.json: Skill01_Phase02 AddModifier MMonster_AML_Minion02_01_RallyHP_Controller_V2 on GriffinTarget_0n.WithServant before the hit (MDF_RallyTransferRatio Skill01[1], MDF_Rally_HealPercentage Skill01[2], MDF_Rally_Strongth_AllDamageTypeAddedRatio Skill01[4]); Skill04_Phase02 per target DamageValue = max(0, line - HP) x MaxHP x Skill04[1] on the first hit, then RemoveModifier Controller_V2 / RallyHP_V2 on AllLightTeam; Config/ConfigAbility/Monster/Monster_AML_Minion02_01_Ability.json: MMonster_AML_Minion02_01_RallyHP_Controller_V2 OnBefore/AfterBeingHitAll (line RallyHP: (1 - T) x after + T x before; with Corrosion: old line - (1 - T) x (before - after)), RallyHP_V2 OnAfterHit HealCount +1 per distinct enemy (HealMark), OnAfterAttack HealHP HealCount x MDF_Rally_HealPercentage x (line - HP), OnHPChange at the line -> RallyHP_V2_Strongth (Attacker_AllDamageTypeAddedRatio for the next attack); decode: .work/runs-out/moc1037-gaps/decode-n1.md section 1b',
+      why: 'Game text: Corrosion "converts part of the HP lost into recoverable HP; attacking restores it"; Carol of Heat Death "deals additional DMG equal to the HP under Corrosion and removes it".',
+    },
+  ],
+  // Archer of the Dark Sun (template 4032050; the Gryphon's summon): Fated End, its insert's Corrosion.
+  4032050: [
+    {
+      kind: 'ally-corrosion',
+      apply: ['skill01'],
+      transfer: P('SkillP01', 0),
+      heal: P('SkillP01', 1),
+      dmg_bonus: P('SkillP01', 3),
+      covers: ['passive-not-decoded:Fated End (SkillP01)'],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Shooter_01_Ability.json: Monster_W4_Shooter_01_Skill01_Phase02_Insert AddModifier MMonster_AML_Minion02_01_RallyHP_Controller_V2 on AllEnemy before its hit with SkillP01 [0.5, 0.2, 0, 0.5] (hashes -147244550 / 1794976316 / -2028083939 / -1089063255 = SkillP01[0..3]); Config/ConfigAbility/Monster/Monster_AML_Minion02_01_Ability.json: MMonster_AML_Minion02_01_RallyHP_Controller_V2 OnBefore/AfterBeingHitAll (line RallyHP: (1 - T) x after + T x before; with Corrosion: old line - (1 - T) x (before - after)), RallyHP_V2 OnAfterHit HealCount +1 per distinct enemy (HealMark), OnAfterAttack HealHP HealCount x MDF_Rally_HealPercentage x (line - HP), OnHPChange at the line -> RallyHP_V2_Strongth (Attacker_AllDamageTypeAddedRatio for the next attack); decode: .work/runs-out/moc1037-gaps/decode-n1.md section 1b',
+      why: 'Talent "Fated End": its attacks inflict Corrosion.',
+    },
   ],
   // Savage God, Mad King, Incarnation of Strife (MoC 1037 node 2, The Giver's summon): Calamity Eternal's after-effects.
   4014012: [

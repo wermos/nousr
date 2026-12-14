@@ -524,6 +524,20 @@ function addEnemy(map, monsterId, scale, ctx = {}) {
   if (map[p.id]) return p.id
   map[p.id] = p
   for (const s of summonIdsOf(enemyStats(d, monsterId, scale))) addEnemy(map, s, scale, { summon: p.id, summonerMonster: monsterId })
+  // A summon that attacks only after its summoner's attacks (interactions.mjs owner-attack-insert): no turns of its own, and the
+  // summoner's stat multiples on it (generator-only fields, taken off the interaction).
+  for (const x of p.interactions ?? []) {
+    if (x.kind !== 'owner-attack-insert') continue
+    const { summon_hp_ratio: hpRatio, summon_atk_ratio: atkRatio } = x
+    delete x.summon_hp_ratio
+    delete x.summon_atk_ratio
+    const s = map[x.summon_key]
+    if (!s) throw new Error(`${p.id}: owner-attack-insert summon ${x.summon_key} is not in the file`)
+    s.acts = false
+    if (typeof hpRatio === 'number') s.hp = Math.round(s.hp * hpRatio)
+    if (typeof atkRatio === 'number') s.atk = round(s.atk * atkRatio, 2)
+    s.notes += ` It never takes a turn of its own: it attacks after its summoner's attacks (owner-attack-insert on ${p.id}); hp x ${hpRatio} and atk x ${atkRatio} are its summoner's ShadowControl multiples (decoded).`
+  }
   return p.id
 }
 

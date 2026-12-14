@@ -374,6 +374,8 @@ export const ROTATIONS = {
 
   // ---------------- MoC 1037 "Echo of Darkness" floor 12 (2026-12-14, framework job reset-moc-1037) ----------------
   4033030: {
+    // Icon of Evernight summons 2 Archers (LoopExecuteTaskListWithInterval MaxLoopCount 2: decode-n1.md 1a).
+    attack_overrides: { skill02: { summon_count: 2, note: 'Skill02: 2 Archers of the Dark Sun (Skill02_Phase02 loops its SummonMonster twice; decoded).' } },
     // Dark Sun Gryphon (node 1, wave 1)
     confidence: 'inferred',
     // Monster_W4_Griffin_01_AI (CurrentPhase Phase01; it holds OneMorePerTurn: extra-actions.mjs): AIFlag 1 Skill01 -> 2: holds OneMore
@@ -383,7 +385,7 @@ export const ROTATIONS = {
     // is "first?skill01!:field<5?skill02:skill01" (a branch in the else position: src/stage/stage.ts).
     pattern: ['skill01', 'first?skill01!:field<5?skill02:skill01', 'skill01', 'first?skill01!:skill03', 'skill04'],
     notes:
-      'Monster_W4_Griffin_01_AI read by hand (dump.mjs 30127121). Icon of Evernight (Skill02_Phase02) loops its SummonMonster twice: 2 Archers of the Dark Sun per use (summons.mjs decodes it); an Archer\'s defeat costs it Skill02[2] (12%) of its Max HP (summon-defeated). Not modelled: the Archers never take turns of their own (the game: "Archers of the Dark Sun will not actively take action. After this unit attacks, all summoned Archers of the Dark Sun will perform one attack." - OnListenAfterAttack insert; the sim gives them their own turns at their SPD); Corrosion (part of the HP lost stays recoverable; Carol of Heat Death scales with it and removes it).',
+      'Monster_W4_Griffin_01_AI read by hand (dump.mjs 30127121). Icon of Evernight (Skill02_Phase02) loops its SummonMonster twice: 2 Archers of the Dark Sun per use (summon_count 2); an Archer\'s defeat costs it Skill02[2] (12%) of its Max HP (summon-defeated). The Archers take no turns of their own and attack after its Skill01 / Skill04 (interactions.mjs owner-attack-insert); Corrosion and Carol of Heat Death\'s Corrosion DMG: interactions.mjs ally-corrosion.',
     mechanics: ['summons-attack-after-owner', 'corrosion-hp-conversion'],
   },
   3024030: {
