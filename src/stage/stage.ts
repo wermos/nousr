@@ -222,6 +222,19 @@ export function stageEnemyCount(stage: Stage): number {
   return stage.waves.reduce((n, w) => n + w.enemies.length, 0)
 }
 
+/**
+ * The player picks a stage asks for (local fork 2026-12-15, framework job nemesis-pick): every `pick` id its enemies' interactions
+ * declare (e.g. the Harbinger of Death's swarm state: `nemesis`), summons included, sorted. A scenario team names the member for each in
+ * `teams[].picks`.
+ */
+export function stagePicks(stage: Stage): string[] {
+  const out = new Set<string>()
+  for (const e of Object.values(stage.enemies)) {
+    for (const x of e.interactions ?? []) if ('pick' in x && typeof x.pick === 'string') out.add(x.pick)
+  }
+  return [...out].sort()
+}
+
 export function loadStage(id: string, dir: string = STAGE_DIR): Stage {
   if (!/^[a-z0-9][a-z0-9_.-]*$/.test(id)) throw new StageError([`"${id}" is not a valid stage id`])
   const path = resolve(dir, `${id}.json`)

@@ -127,6 +127,8 @@ export interface TeamFile {
   policy: RuleFile[]
   /** The overworld leader (a member key): who the team enters battle with. Default: the first member. */
   leader?: string
+  /** Player picks for stage events (local fork 2026-12-15): pick id the stage declares -> member key. */
+  picks?: Record<string, string>
 }
 
 export interface ScenarioFile {
@@ -230,6 +232,8 @@ export interface Team {
   policy: Rule[]
   /** The overworld leader's member key, when the scenario names one (else the battle takes the first member). */
   leader?: string
+  /** Player picks for stage events, when the scenario gives any: pick id -> member key (checked against the members and the stage). */
+  picks?: Record<string, string>
 }
 
 export interface Scenario {

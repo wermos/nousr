@@ -7,7 +7,7 @@ import schema from '../../schema/scenario.schema.json' with { type: 'json' }
 import { loadLevelTable } from '../levels/levels'
 import { resolveLevels } from '../levels/resolve'
 import { defaultKitOptions, resolveKitOptions } from './kitOptions'
-import { ELEMENTS, loadStage, StageError, stageEnemyCount, STAGE_DIR } from '../stage/stage'
+import { ELEMENTS, loadStage, StageError, stageEnemyCount, stagePicks, STAGE_DIR } from '../stage/stage'
 import type { Stage } from '../stage/stage'
 import { PERIODS } from '../periods/index'
 import { MODE_PERIODS } from '../modes/index'
@@ -112,6 +112,15 @@ export function parseScenario(input: unknown, options: ParseOptions = {}): Scena
   })
 
   const enemies = resolveEnemies(file, options, problems)
+  // A player pick must be one the stage asks for (fail loudly: a misspelt or stale pick would otherwise change nothing silently).
+  const asked = enemies?.stage !== undefined ? stagePicks(enemies.stage.stage) : []
+  for (const team of teams) {
+    for (const id of Object.keys(team.picks ?? {})) {
+      if (!asked.includes(id)) {
+        problems.push(`team "${team.id}": picks.${id}: ${enemies?.stage !== undefined ? `stage "${enemies.stage.stage.id}" asks for ${asked.length > 0 ? `the picks ${asked.join(', ')}` : 'no player pick'}` : 'player picks apply to a stage only'}`)
+      }
+    }
+  }
 
   if (problems.length > 0) throw new ScenarioError(problems)
 
@@ -274,7 +283,15 @@ function resolveTeam(team: TeamFile, account: AccountScan | undefined, defaultTe
   })
 
   if (team.leader !== undefined && !keys.has(team.leader)) problems.push(`${at}: leader "${team.leader}" is not a member of this team`)
-  return { id: team.id, ...(team.name !== undefined && { name: team.name }), members, policy, ...(team.leader !== undefined && { leader: team.leader }) }
+  // Player picks name a character of this team by member key (a memosprite or summon is never a member: the game merges servants
+  // into their owner for such picks, e.g. BattleEvent 20029's LightSelect). The pick ids are checked against the stage in parseScenario.
+  for (const [id, key] of Object.entries(team.picks ?? {})) {
+    if (!keys.has(key)) problems.push(`${at}: picks.${id} "${key}" is not a member of this team`)
+  }
+  return {
+    id: team.id, ...(team.name !== undefined && { name: team.name }), members, policy, ...(team.leader !== undefined && { leader: team.leader }),
+    ...(team.picks !== undefined && Object.keys(team.picks).length > 0 && { picks: { ...team.picks } }),
+  }
 }
 
 function resolveMember(

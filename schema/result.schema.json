@@ -695,7 +695,9 @@
             "levels-scan-missing",
             "elation-not-modelled",
             "stage-not-modelled",
-            "stage-mechanic-reading"
+            "stage-mechanic-reading",
+            "player-pick",
+            "player-pick-fallback"
           ]
         },
         "message": { "type": "string" },

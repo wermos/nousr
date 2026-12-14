@@ -778,6 +778,9 @@ export const INTERACTIONS = {
       skill: 'skill04',
       summon_key: { summon: 0 },
       spd_pct: P('Skill04', 0),
+      // The player's pick (BattleEvent 20029 Skill03: TargetType LightSelect, servants merged to their owner; AutoLockType
+      // HighWEDO_DamageCarry): its id, by which a scenario team names the Nemesis holder (`teams[].picks.nemesis`; job nemesis-pick).
+      pick: 'nemesis',
       nemesis: { break_effect: P('Skill04', 3) },
       counter: { start: P('PassiveSkill03', 0), max: P('PassiveSkill03', 1), attack: 'skill05' },
       extra_hits: [

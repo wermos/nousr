@@ -162,6 +162,22 @@ describe('building a battle from a scenario', () => {
     expect(buildBattleSetup(scenario, 'solo', 1, options).leader).toBeUndefined()
   })
 
+  it('passes the team\'s player picks to the battle and echoes each as an info line (local fork 2026-12-15); none given: none passed', () => {
+    // MoC 1037 Node 1 asks for the pick "nemesis" (the Harbinger of Death's Gene Duplication).
+    const file = scenarioFile({ enemies: { stage: 'moc-1037-12-node1' } })
+    file.teams[0]!.picks = { nemesis: 'striker' }
+    const { scenario, options } = setup(file)
+    const plan = planTeam(scenario, 'solo', scenario.enemies.counts[0]!, options)
+    expect(plan.setup.picks).toEqual({ nemesis: 'striker' })
+    expect(plan.warnings.filter((w) => w.code === 'player-pick')).toEqual([
+      { severity: 'info', code: 'player-pick', message: 'Player pick "nemesis": "striker" (teams[].picks), at every time the stage asks for it.', team: 'solo', member: 'striker' },
+    ])
+    const none = setup(scenarioFile({ enemies: { stage: 'moc-1037-12-node1' } }))
+    const plain = planTeam(none.scenario, 'solo', none.scenario.enemies.counts[0]!, none.options)
+    expect(plain.setup.picks).toBeUndefined()
+    expect(plain.warnings.some((w) => w.code === 'player-pick')).toBe(false)
+  })
+
   it('passes ability_version through to the kernel\'s id mapping', () => {
     const file = scenarioFile()
     file.teams[0]!.members[0]!.ability_version = 0

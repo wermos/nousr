@@ -800,7 +800,8 @@ export interface AllyCorrosion {
 
 /**
  * A summoned swarm state with a player pick (the Harbinger's Gene Duplication; src/battle/swarmState.ts): `skill` starts it (its
- * `skill-summons` bring the summons `summon`): SPD +`spdPct`; the Nemesis holder (a character) gains Break Effect +`nemesis.breakEffect`
+ * `skill-summons` bring the summons `summon`): SPD +`spdPct`; the Nemesis holder (a character: the player pick `pick`, a scenario team's
+ * `picks[pick]`, else the first standing character) gains Break Effect +`nemesis.breakEffect`
  * and acts at once; the summons are selectable only in the holder's actions and target it; the holder's own single-target attacks avoid
  * it. Each summon attack +1 on `counter` (from `start`); at `max` it acts at once with `counter.attack`; `extraHits` per summon standing;
  * `summonSpd`; every summon defeated: `end`; `carapace`: its own recoverable HP and the heal at `healOn`.
@@ -810,6 +811,8 @@ export interface SwarmState {
   skill: string
   summon: string
   spdPct: number
+  /** The player pick's id (`stagePicks`; local fork 2026-12-15): a scenario team names the Nemesis holder in `picks[pick]`. */
+  pick: string
   nemesis: { breakEffect: number }
   counter: { start: number, max: number, attack: string }
   extraHits: { attack: string, multiplier: number, adjacent: number }[]
@@ -1748,8 +1751,9 @@ export function parseInteractions(
         }
         const c = r(raw.counter), ss = r(raw.summon_spd), en = r(raw.end), cp = r(raw.carapace)
         const extra = Array.isArray(raw.extra_hits) ? raw.extra_hits.map((x, i) => ({ attack: str(r(x), 'attack', `extra_hits[${i}].`), multiplier: n(r(x), 'multiplier', `extra_hits[${i}].`), adjacent: n(r(x), 'adjacent', `extra_hits[${i}].`) })) : []
+        if (typeof raw.pick !== 'string' || !/^[a-z][a-z0-9_]*$/.test(raw.pick)) problems.push(`${where}.pick must be a pick id (lower-case letters, digits, underscores)`)
         const e: SwarmState = {
-          kind: 'swarm-state', skill: str(raw, 'skill', ''), summon: str(raw, 'summon_key', ''), spdPct: need('spd_pct'),
+          kind: 'swarm-state', skill: str(raw, 'skill', ''), summon: str(raw, 'summon_key', ''), spdPct: need('spd_pct'), pick: String(raw.pick ?? ''),
           nemesis: { breakEffect: n(r(raw.nemesis), 'break_effect', 'nemesis.') },
           counter: { start: n(c, 'start', 'counter.'), max: n(c, 'max', 'counter.'), attack: str(c, 'attack', 'counter.') },
           extraHits: extra,
@@ -1759,7 +1763,7 @@ export function parseInteractions(
           ...src,
         }
         out.push(e)
-        readings.push(`${key}: ${e.skill} starts its swarm state (SPD +${round(e.spdPct * 100)}%; the Nemesis holder, the first character, Break Effect +${round(e.nemesis.breakEffect * 100)}% and acts at once; ` +
+        readings.push(`${key}: ${e.skill} starts its swarm state (SPD +${round(e.spdPct * 100)}%; the Nemesis holder (player pick "${e.pick}": teams[].picks, else the first standing character), Break Effect +${round(e.nemesis.breakEffect * 100)}% and acts at once; ` +
           `${e.summon} selectable only in the holder's actions and target it; its own single-target attacks avoid the holder); each summon attack +1 from ${e.counter.start}, at ${e.counter.max} it acts at once with ${e.counter.attack}; ` +
           `${extra.map((x) => `${x.attack} +${x.multiplier}${x.adjacent > 0 ? ` (adjacent +${x.adjacent})` : ''}`).join(', ')} x ATK per summon standing; ${e.summonSpd.attack}: summons +${e.summonSpd.flat} SPD for ${e.summonSpd.turns} turns; ` +
           `every summon defeated: DMG taken +${round(e.end.dmgTaken * 100)}% until its break ends, a Weakness Break, delayed ${round(e.end.delay * 100)}%, its opening again; ` +

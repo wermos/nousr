@@ -25,8 +25,9 @@ interface SwarmRun {
 /**
  * A summoned swarm state with a player pick (local fork 2026-12-14, framework job moc1037-gaps: MoC 1037 Node 1's Harbinger of Death
  * "Gene Duplication", Monster_W3_Sam_01_Ability.json; decode-n1.md sections 2a-2g). Engine:
- * - its `skill` (the summons come by its `skill-summons`) starts the state: SPD +`spdPct`; the Nemesis holder is picked (the first
- *   standing character: the auto battle's HighWEDO_DamageCarry, read as the team's first slot; IN-GAME CHECK H37-1), gains Break Effect
+ * - its `skill` (the summons come by its `skill-summons`) starts the state: SPD +`spdPct`; the Nemesis holder is picked: the player's
+ *   pick `Battle.picks[def.pick]` (scenario `teams[].picks`, local fork 2026-12-15, job nemesis-pick) when that character is standing,
+ *   else the first standing character (the auto battle's HighWEDO_DamageCarry, read as the team's first slot; IN-GAME CHECK H37-1), gains Break Effect
  *   +`nemesis.breakEffect` and acts at once (SetActionDelay 0); the summons are on the line (selectable) only during actions of the
  *   holder (or its memosprite), target the holder with their single-target attacks, and the holder's own single-target / blast
  *   attacks go to the other allies;
@@ -200,7 +201,7 @@ export class SwarmStateRules {
     run.active = true
     run.count = def.counter.start
     if (def.spdPct > 0) timeline.modifiers.apply({ id: SPD_ID, target: enemy, source: enemy, spdPct: def.spdPct })
-    const pick = party.standing().find((u) => party.get(u).kind === 'character')
+    const pick = this.pickFor(enemy, def)
     run.nemesis = pick
     this.log.push({ enemy, at: timeline.now, event: 'start', ...(pick !== undefined && { value: pick }) })
     for (const id of this.summonsOf(enemy, def)) {
@@ -212,6 +213,33 @@ export class SwarmStateRules {
     const gauge = timeline.gauge(pick)
     if (gauge > 0 && !timeline.isSuspended(pick)) timeline.advance(pick, gauge / ACTION_GAUGE)
   }
+
+  /**
+   * The Nemesis holder at a state start: the scenario's player pick (`Battle.picks[def.pick]`, a member key) when that character is
+   * standing; else (no pick given, or the picked one is downed) the first standing character, today's rule (IN-GAME CHECK H37-1).
+   * A fallback from a given pick is said in the run's warnings (`player-pick-fallback`, with a count).
+   */
+  private pickFor(enemy: UnitId, def: SwarmState): UnitId | undefined {
+    const { party, timeline } = this.battle
+    const characters = party.standing().filter((u) => party.get(u).kind === 'character')
+    const asked = this.battle.picks[def.pick]
+    if (asked === undefined || characters.includes(asked)) return asked ?? characters[0]
+    const fallback = characters[0]
+    this.fallbacks += 1
+    this.firstFallback ??= timeline.now
+    this.battle.warn({
+      severity: 'warning',
+      code: 'player-pick-fallback',
+      message: `Player pick "${def.pick}": "${asked}" was not standing when ${this.battle.enemies.specOf(enemy).name} started its swarm state, so ` +
+        `${fallback !== undefined ? `the first standing character "${fallback}"` : 'no one (no character standing)'} took it (the default rule). ` +
+        `First at AV ${this.firstFallback.toFixed(1)}; ${this.fallbacks} time${this.fallbacks === 1 ? '' : 's'} in this battle.`,
+    })
+    return fallback
+  }
+
+  /** Starts at which a given player pick was not standing (`pickFor`), and the first one's action value. */
+  private fallbacks = 0
+  private firstFallback: number | undefined
 
   private select(actor: UnitId | undefined): void {
     const { enemies } = this.battle

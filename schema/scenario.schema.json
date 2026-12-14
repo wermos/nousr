@@ -216,6 +216,12 @@
         "leader": {
           "$ref": "#/$defs/slug",
           "description": "(local fork, 2026-12-13) The overworld leader: the member key of the character the team walks into the fight with. Read by Techniques that depend on who entered battle (Anaxa's Technique implants that character's Type). Default: the first member."
+        },
+        "picks": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/slug" },
+          "additionalProperties": { "$ref": "#/$defs/slug" },
+          "description": "(local fork, 2026-12-15) Player picks a stage event asks for: pick id -> the member key of the character the player picks. The stage declares its pick ids (an interaction's \"pick\", e.g. \"nemesis\": the Harbinger of Death's Gene Duplication). A pick left out keeps the mechanic's default; if the picked member is not standing when the event asks, the default takes it and the run says so (warning player-pick-fallback)."
         }
       }
     },

@@ -418,12 +418,16 @@ function buildSetup(
   if (problems.length > 0) throw new RunError(problems)
   const stage = scenario.enemies.stage
   if (stage) warnings.push(...stageWarnings(stage, team.id))
+  for (const [id, key] of Object.entries(team.picks ?? {})) {
+    warnings.push({ severity: 'info', code: 'player-pick', message: `Player pick "${id}": "${key}" (teams[].picks), at every time the stage asks for it.`, team: team.id, member: key })
+  }
 
   return {
     setup: {
       members,
       policy: team.policy,
       ...(team.leader !== undefined && { leader: team.leader }),
+      ...(team.picks !== undefined && { picks: { ...team.picks } }),
       profile,
       enemyCount,
       weaknesses: scenario.enemies.weaknesses,
