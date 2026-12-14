@@ -505,7 +505,7 @@ export const INTERACTIONS = {
       source: `${HEARSE}: Monster_W4_Hearse_00_PhaseController OnLimboWaitHeal: every Conquer MDF_KillByHearse 1 + ForceKill (no HP loss), before the phase-change insert`,
       why: 'The Giver\'s phase change sends the Conquers away without the HP loss.',
     },
-    { kind: 'note', modelled: false, text: 'not run: Conquered (each paired character\'s Max Restorable HP -50% x its Conquer\'s HP ratio, DirtyHPRatio: the engine has no heal cap; IN-GAME CHECK E37-3)', source: 'Config/ConfigAbility/Monster/Monster_W4_HearsePart_00_Ability.json: Monster_W4_HearsePart_00_BlackBlood StackProperty DirtyHPRatio = MDF_DirtyHPRatio' },
+    { kind: 'note', modelled: false, text: 'not run: Conquered (each paired character\'s Max Restorable HP -50% x its Conquer\'s HP ratio, DirtyHPRatio: the engine has no heal cap)', source: 'Config/ConfigAbility/Monster/Monster_W4_HearsePart_00_Ability.json: Monster_W4_HearsePart_00_BlackBlood StackProperty DirtyHPRatio = MDF_DirtyHPRatio' },
   ],
   // Furiae Praetor (MoC 1037 node 2, wave 1): Drowned in the Crimson Sea absorbs its Furiae Warriors (its summon #0).
   4013010: [

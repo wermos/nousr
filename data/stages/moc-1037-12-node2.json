@@ -841,7 +841,7 @@
         {
           "kind": "note",
           "modelled": false,
-          "text": "not run: Conquered (each paired character's Max Restorable HP -50% x its Conquer's HP ratio, DirtyHPRatio: the engine has no heal cap; IN-GAME CHECK E37-3)",
+          "text": "not run: Conquered (each paired character's Max Restorable HP -50% x its Conquer's HP ratio, DirtyHPRatio: the engine has no heal cap)",
           "source": "Config/ConfigAbility/Monster/Monster_W4_HearsePart_00_Ability.json: Monster_W4_HearsePart_00_BlackBlood StackProperty DirtyHPRatio = MDF_DirtyHPRatio"
         }
       ],
