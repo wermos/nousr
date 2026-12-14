@@ -8,7 +8,7 @@ export type UnitId = string
  * Why an enemy's turn passed without an action. 'break-extended': a recovery hold kept it Weakness Broken (`Enemies.addRecoveryHold`,
  * Ruan Mei's Thanatoplum Rebloom).
  */
-export type SkipReason = 'frozen' | 'sublimation' | 'break-extended' | 'charm-stun'
+export type SkipReason = 'frozen' | 'sublimation' | 'break-extended' | 'charm-stun' | 'shake'
 
 /** One ally an enemy attack could hit, with what one hit of each kind would deal to it (`enemyAttackPlanned`). */
 export interface PlannedTarget {

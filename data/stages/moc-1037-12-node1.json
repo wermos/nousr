@@ -180,6 +180,40 @@
         }
       ],
       "max_phase": 1,
+      "interactions": [
+        {
+          "kind": "aha-reaction",
+          "charge": {
+            "attack": "skill03",
+            "release": "skill04",
+            "punchline": 10,
+            "dmg_taken": 0.4,
+            "turns": 2,
+            "then": [],
+            "resume_at": 3,
+            "restart_one_more": true
+          },
+          "hype": {
+            "attack": "skill05",
+            "spd_pct": 0.5,
+            "spd_turns": 1,
+            "frenzied": {
+              "hp_ratio": 0.1,
+              "element": "imaginary",
+              "toughness": 120,
+              "punchline": 10
+            }
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Claymore_02_Ability.json: Skill03_Phase02 adds Skill03_Eff / Skill03_Aim; Aim OnListenElationTimeStart: MDF_Trigger 1, TurnInsertAbility Skill042_Phase01 (MonsterBuffSelf; aborted by Break / DisableAction / STAT_CTRL); Skill042_Phase02 removes Eff and Aim, Punchline +Skill03[1] (the Punchline-gain task), Skill03_AllDamageTypeTaken AllDamageTypeTakenRatio Skill03[2] LifeTime Skill03[3] (Replace); Aim OnBeingBreak removes the charge (the bonus only with MDF_Trigger 1); Aim OnDestroy: AIFlag 2, OneMorePerTurn back. Skill05_Phase02 (no Frenzied Rendition): Skill05_Speed on AllTeammate SpeedAddedRatio Skill05[0] LifeTime Skill05[4]; Skill052_Phase02 (Frenzied Rendition): DamageByAttackProperty AllTeammate Imaginary ByMaxHP Skill05[5], StanceValue Skill05[6], then Skill05_Status (Revelry), Punchline +Skill05[7], the Rendition removed. PassiveSkill01 (Music Madness): MModifier_Monster_W4_Claymore_02_Status OnListenElationTimeStart adds the Rendition (no LifeTime)",
+          "text": "Game text: an Aha Instant cancels Performance Rehearsal (Punchline, it takes more DMG; Time to Rock! is skipped); Get Hyped! speeds up the other enemies, or in Frenzied Rendition (Music Madness) damages them and gives Punchline."
+        },
+        {
+          "kind": "note",
+          "modelled": false,
+          "text": "not run: Revelry (Get Hyped! in Frenzied Rendition: Skill05_Status on up to Skill05[2] = 2 random other enemies of rank 3 or less, base chance Skill05[1] = 50%, 1 turn: DisableAction, the holder loses its turn and the Rebel inserts a sweep at that turn start; on an Archer it is dispelled by the Archer's Abort). A chance-based crowd control on enemies: the expected-value run has no partial lost turn and the drawn runs do not draw it yet",
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Claymore_02_Ability.json: Skill052_Phase02 AddModifier Skill05_Status (Chance Skill05[1], LifeTime Skill05[3]); Skill05_Status_Phase1 OnPhase1 inserts Skill01 / Skill02 (50 / 50)"
+        }
+      ],
       "pattern": [
         "skill01",
         "skill03",
@@ -202,11 +236,7 @@
         "notes": "Monster_W4_Claymore_02_AI: AIFlag 1 Sweep the Left (Skill01; Skill02 if the left slots are empty) -> 3 Performance Rehearsal (Skill03, Charging; if it holds OneMore it sweeps instead) -> 4 Time to Rock! (Skill04, AoE 500%) -> 2 Sweep the Right -> 5 Get Hyped! (Skill05: SPD up to other enemies; in Frenzied Rendition it instead damages them and gives the player Punchline) -> 1. Charging is cancelled when an Aha Instant triggers (gives Punchline, it takes more DMG): with the current period's cycle-start Aha turn, Time to Rock! is often cancelled. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W4_Claymore_02_Config.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W4_Claymore_02_AI.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
-      "mechanics": [
-        "charge-cancel:aha-instant",
-        "buff-allies:spd",
-        "passive-not-decoded:Music Madness (PassiveSkill01)"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 501301006,

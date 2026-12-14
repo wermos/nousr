@@ -22,6 +22,8 @@ import { AllyCorrosionRules } from './allyCorrosion'
 import { SwarmStateRules } from './swarmState'
 import { AllyDotRules } from './allyDots'
 import { DevourRules } from './devour'
+import { AhaReactionRules } from './ahaReaction'
+import { SelfReverberationRules } from './selfReverberation'
 import type { EnemyAttack } from '../enemy/profile'
 
 /**
@@ -233,6 +235,10 @@ export class EnemyMechanics {
   readonly allyDots: AllyDotRules
   /** Devour on one character (src/battle/devour.ts). */
   readonly devour: DevourRules
+  /** Enemy reactions to an Aha Instant (src/battle/ahaReaction.ts). */
+  readonly ahaReactions: AhaReactionRules
+  /** An enemy's Reverberation on itself at 0 War Armor (src/battle/selfReverberation.ts). */
+  readonly selfReverberations: SelfReverberationRules
 
   constructor(private readonly battle: Battle) {
     const { timeline, enemies } = battle
@@ -271,6 +277,15 @@ export class EnemyMechanics {
     this.corrosion = new AllyCorrosionRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
     this.allyDots = new AllyDotRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
     this.devour = new DevourRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS)
+    this.selfReverberations = new SelfReverberationRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS, (enemy) => this.armorRun(enemy)?.layers)
+    this.ahaReactions = new AhaReactionRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS, (other, element, amount, toughness) => {
+      if (!enemies.has(other)) return
+      const dealt = this.plainHit(other, element, amount)
+      enemies.takeDamage(other, dealt)
+      // Toughness only through a Weakness to its Type (StanceDamageType), at an applied Weakness's chance, as for a death blast.
+      const weak = toughness > 0 && enemies.has(other) && !enemies.isBroken(other) ? this.battle.weaknessChance(other, element) : 0
+      if (weak > 0 && enemies.reduceToughness(other, toughness * weak)) this.mechanicBreak(other)
+    })
     for (const id of [...enemies.ids, ...enemies.untargetableStanding()]) this.appeared(id)
     bus.on('waveStarted', ({ enemies: added }) => { for (const id of added) this.appeared(id) })
     // A layer emptied by an enemy's own Toughness reduction: that enemy's own Break DMG (`ownLayerBreak`).
@@ -564,7 +579,7 @@ export class EnemyMechanics {
     if (run?.protections === true && run.def.dmgReduction > 0) {
       out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -run.def.dmgReduction, target: 'team', label: 'Enemy charge state (DMG reduction)' })
     }
-    out.push(...this.stackShields.enemyBuffs(enemy), ...this.swarms.enemyBuffs(enemy))
+    out.push(...this.stackShields.enemyBuffs(enemy), ...this.swarms.enemyBuffs(enemy), ...this.ahaReactions.enemyBuffs(enemy))
     out.push(...this.traitBuffs(enemy))
     // Death blasts' DEF reduction (`DeathBlast.defDown`), one per blasting enemy, at most 100% in all.
     let defDown = 0

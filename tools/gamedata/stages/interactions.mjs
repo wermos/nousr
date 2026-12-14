@@ -723,8 +723,48 @@ export const INTERACTIONS = {
       why: 'Game text: Feast of the Living Offering devours a character (ATK down, Max Restorable HP down) and raises its own ATK; Sacred Regurgitation: each attack on it gives back part of both and heals; Rite of Expiation: whoever ends it gains ATK.',
     },
   ],
-  3024030: [
+  // Rocking Rebel (template 5013010; MoC 1037 node 1, wave 1): its Aha Instant reactions, read by hand (decode-n1.md section 3).
+  5013010: [
     {
+      kind: 'aha-reaction',
+      // AIFlag 2 = Sweep the Right, its pattern's step 3 ([skill01, skill03, skill04, skill02, skill05]).
+      charge: { attack: 'skill03', release: 'skill04', punchline: P('Skill03', 1), dmg_taken: P('Skill03', 2), turns: P('Skill03', 3), then: [], resume_at: 3, restart_one_more: true },
+      hype: {
+        attack: 'skill05', spd_pct: P('Skill05', 0), spd_turns: P('Skill05', 4),
+        frenzied: { hp_ratio: P('Skill05', 5), element: 'imaginary', toughness: P('Skill05', 6), punchline: P('Skill05', 7) },
+      },
+      covers: ['charge-cancel:aha-instant', 'buff-allies:spd', 'passive-not-decoded:Music Madness (PassiveSkill01)'],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Claymore_02_Ability.json: Skill03_Phase02 adds Skill03_Eff / Skill03_Aim; Aim OnListenElationTimeStart: ' +
+        'MDF_Trigger 1, TurnInsertAbility Skill042_Phase01 (MonsterBuffSelf; aborted by Break / DisableAction / STAT_CTRL); Skill042_Phase02 removes Eff and Aim, ' +
+        'Punchline +Skill03[1] (the Punchline-gain task), Skill03_AllDamageTypeTaken AllDamageTypeTakenRatio Skill03[2] LifeTime Skill03[3] (Replace); Aim ' +
+        'OnBeingBreak removes the charge (the bonus only with MDF_Trigger 1); Aim OnDestroy: AIFlag 2, OneMorePerTurn back. Skill05_Phase02 (no Frenzied ' +
+        'Rendition): Skill05_Speed on AllTeammate SpeedAddedRatio Skill05[0] LifeTime Skill05[4]; Skill052_Phase02 (Frenzied Rendition): DamageByAttackProperty ' +
+        'AllTeammate Imaginary ByMaxHP Skill05[5], StanceValue Skill05[6], then Skill05_Status (Revelry), Punchline +Skill05[7], the Rendition removed. ' +
+        'PassiveSkill01 (Music Madness): MModifier_Monster_W4_Claymore_02_Status OnListenElationTimeStart adds the Rendition (no LifeTime)',
+      why: 'Game text: an Aha Instant cancels Performance Rehearsal (Punchline, it takes more DMG; Time to Rock! is skipped); Get Hyped! speeds up the other enemies, or in Frenzied Rendition (Music Madness) damages them and gives Punchline.',
+    },
+    {
+      kind: 'note',
+      modelled: false,
+      text: 'not run: Revelry (Get Hyped! in Frenzied Rendition: Skill05_Status on up to Skill05[2] = 2 random other enemies of rank 3 or less, base chance Skill05[1] = 50%, 1 turn: DisableAction, the holder loses its turn and the Rebel inserts a sweep at that turn start; on an Archer it is dispelled by the Archer\'s Abort). A chance-based crowd control on enemies: the expected-value run has no partial lost turn and the drawn runs do not draw it yet',
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Claymore_02_Ability.json: Skill052_Phase02 AddModifier Skill05_Status (Chance Skill05[1], LifeTime Skill05[3]); Skill05_Status_Phase1 OnPhase1 inserts Skill01 / Skill02 (50 / 50)',
+    },
+  ],
+  // Furiae Warrior (template 4012010; MoC 1037 node 2, wave 1, the Praetor's summon): its Reverberation on itself at 0 War Armor.
+  4012010: [
+    {
+      kind: 'self-reverberation',
+      attack: 'skill01',
+      turns: P('Skill01', 2),
+      delay: P('Skill01', 3),
+      covers: ['self-reverberation:at-0-war-armor'],
+      source: 'Config/ConfigAbility/Monster/Monster_W4_Strongman_00_Ability.json: Skill01_Phase02 with no War Armor layer (MMonster_Heaven_StoneShield): if the Caster ' +
+        'holds neither MCommon_Unstable_Monster nor MCommon_Shake_Monster, AddModifier MCommon_Unstable_Monster on the Caster (no Chance), LifeTime Skill01[2], ' +
+        'MDF_Shake_ActionDelayRatio Skill01[3]; attacked while holding it: MCommon_Shake_Monster (DisableAction, STAT_CTRL, 1 turn, the action delay)',
+      why: 'Game text: at 0 War Armor, Collision of the Third Orbit Reverberates the Warrior itself; the next attack on it makes it lose its next action.',
+    },
+  ],
+  3024030: [    {
       kind: 'skill-summons',
       skill: 'skill04',
       summons: [0, 1, 2, 3].map((k) => ({ key: { summon: 0 }, delay: { sum: [P('PassiveSkill03', 2), { times: [P('PassiveSkill03', 3), k] }] } })),

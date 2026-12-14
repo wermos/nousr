@@ -82,9 +82,9 @@ export const ROTATIONS = {
     // Furiae Warrior (job pf-cc): Skill01_Phase02 after the damage, while it holds War Armor (MMonster_Heaven_StoneShield Layer >= 1):
     // AddModifier MCommon_Unstable on the target holding neither Reverberation nor Strong Reverberation, Chance Skill01[1], LifeTime
     // Skill01[2], MDF_Shake_ActionDelayRatio Skill01[3] (Monster_W4_Strongman_00_Config.json). At 0 layers it puts
-    // MCommon_Unstable_Monster on itself instead (enemy-side Reverberation: not modelled, mechanics warning).
+    // MCommon_Unstable_Monster on itself instead (no Chance): the self-reverberation interaction (interactions.mjs 4012010).
     extend: true,
-    notes: 'Collision of the Third Orbit inflicts Reverberation while War Armor holds; at 0 War Armor it Reverberates itself (not modelled).',
+    notes: 'Collision of the Third Orbit inflicts Reverberation while War Armor holds; at 0 War Armor it Reverberates itself (self-reverberation interaction).',
     attack_overrides: { skill01: { ally_reverberation: { chance: P('Skill01', 1), turns: P('Skill01', 2), delay: P('Skill01', 3), effect_hit_rate: 'level', while_war_armor: true } } },
     mechanics: ['self-reverberation:at-0-war-armor'],
   },

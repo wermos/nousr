@@ -155,6 +155,28 @@ describe.skipIf(!HAVE)('MoC 1037 Node 2: Devour in a battle', () => {
   })
 })
 
+// The Furiae Warrior (Monster_W4_Strongman_00_Ability.json Skill01 [3, 0.4, 1, 0.4]): at 0 War Armor, Skill01 Reverberates itself (1 turn);
+// the next ally attack: Shake, its next turn lost and its action delayed 40%.
+describe.skipIf(!HAVE)('MoC 1037 Node 2: the Furiae Warrior\'s Reverberation on itself', () => {
+  it('only at 0 War Armor; the next ally attack on it costs it its next turn and delays it 40%', () => {
+    const b = battle(0)
+    const praetor = b.enemies.ids.find((id) => b.enemies.specOf(id).name === 'furiae-praetor-4013010')!
+    b.enemies.useAttack(praetor, 'skill05')
+    const w = b.enemies.ids.find((id) => b.enemies.specOf(id).name === 'furiae-warrior-4012010')!
+    const m = mechanics(b)
+    b.enemies.useAttack(w, 'skill01')
+    expect(m.selfReverberations.isReverberated(w)).toBe(false)
+    ;(m as unknown as { armorRun: (e: string) => { layers: number } }).armorRun(w).layers = 0
+    b.enemies.useAttack(w, 'skill01')
+    expect(m.selfReverberations.isReverberated(w)).toBe(true)
+    const av = b.timeline.av(w)
+    attackOn(b, 'a', w)
+    expect(m.selfReverberations.isReverberated(w)).toBe(false)
+    expect(b.timeline.av(w) - av).toBeCloseTo(0.4 * 10_000 / b.timeline.spd(w), 6)
+    expect((b.enemies as unknown as { skipping: Map<string, string> }).skipping.get(w)).toBe('shake')
+  })
+})
+
 describe.skipIf(!HAVE)('MoC 1037 Node 2: Conquered in a battle', () => {
   it('Skill01: 50% unrestorable on each character, then 50% x its Conquer\'s HP fraction; gone at the Conquer\'s defeat and at Skill03', () => {
     const b = battle(1)

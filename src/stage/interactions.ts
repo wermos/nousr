@@ -864,7 +864,36 @@ export interface Devour {
   source?: string
 }
 
-export type EnemyInteraction = Devour | AllyDots | SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
+/**
+ * Reactions to an Aha Instant (MoC 1037's Rocking Rebel; src/battle/ahaReaction.ts). `charge`: while it charges (after `attack`, before
+ * `release`) an Aha Instant's start cancels the charge: the player team gains `punchline` Punchline, it takes +`dmgTaken` DMG for
+ * `turns` of its turns, and its turns go on with `then` and its pattern from step `resumeAt` (`restartOneMore`: its OneMorePerTurn
+ * back); a Weakness Break during the charge cancels it the same way, without the bonus. `hype`: `attack` gives the other enemies SPD
+ * +`spdPct` for `spdTurns` turns; after any Aha Instant since its last `attack` (Frenzied Rendition) it instead deals `frenzied.hpRatio`
+ * x its Max HP as `frenzied.element` DMG (`frenzied.toughness` Toughness through a Weakness) to each other enemy and the player team
+ * gains `frenzied.punchline` Punchline.
+ */
+export interface AhaReaction {
+  kind: 'aha-reaction'
+  charge?: { attack: string, release: string, punchline: number, dmgTaken: number, turns: number, then: string[], resumeAt: number, restartOneMore: boolean }
+  hype?: { attack: string, spdPct: number, spdTurns: number, frenzied: { hpRatio: number, element: Element, toughness: number, punchline: number } }
+  source?: string
+}
+
+/**
+ * An enemy's Reverberation on itself (MoC 1037's Furiae Warrior at 0 War Armor; src/battle/selfReverberation.ts): its `attack` with no
+ * War Armor layer left gives it Reverberation for `turns` of its turns; the next ally attack on it turns it into Shake: its next turn
+ * is lost and its action is delayed by `delay`.
+ */
+export interface SelfReverberation {
+  kind: 'self-reverberation'
+  attack: string
+  turns: number
+  delay: number
+  source?: string
+}
+
+export type EnemyInteraction = SelfReverberation | AhaReaction | Devour | AllyDots | SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | KillCountVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
   SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff | RevengeAction |
   Untargetable | TurnLink | PairedSummons | AbsorbSummons | DeathSplit | FamilyAssist | AllyMark | BreakRotation | StackShield | OwnerAttackInsert | AllyCorrosion | SwarmState
@@ -1735,6 +1764,55 @@ export function parseInteractions(
           `${extra.map((x) => `${x.attack} +${x.multiplier}${x.adjacent > 0 ? ` (adjacent +${x.adjacent})` : ''}`).join(', ')} x ATK per summon standing; ${e.summonSpd.attack}: summons +${e.summonSpd.flat} SPD for ${e.summonSpd.turns} turns; ` +
           `every summon defeated: DMG taken +${round(e.end.dmgTaken * 100)}% until its break ends, a Weakness Break, delayed ${round(e.end.delay * 100)}%, its opening again; ` +
           `up to ${round(e.carapace.perAttack * 100)}% Max HP recoverable per ally attack (at most ${round(e.carapace.cap * 100)}%), ${e.carapace.healOn} heals it (at most ${round(e.carapace.healCap * 100)}%)`)
+        break
+      }
+      case 'self-reverberation': {
+        if (typeof raw.attack !== 'string') problems.push(`${where} needs attack (an attack id)`)
+        const e: SelfReverberation = { kind: 'self-reverberation', attack: String(raw.attack ?? ''), turns: need('turns'), delay: need('delay'), ...src }
+        out.push(e)
+        readings.push(`${key}: ${e.attack} with no War Armor layer left Reverberates itself for ${e.turns} turn(s); the next ally attack on it: Shake, its next turn lost and its action delayed ${round(e.delay * 100)}%`)
+        break
+      }
+      case 'aha-reaction': {
+        const r = (x: unknown): Record<string, unknown> => (isRecord(x) ? x : {})
+        const n = (o: Record<string, unknown>, f: string, what: string): number => {
+          const v = num(o[f])
+          if (v === undefined || v < 0) problems.push(`${where}.${what}${f} must be a number, 0 or more`)
+          return v ?? 0
+        }
+        const str = (o: Record<string, unknown>, f: string, what: string): string => {
+          if (typeof o[f] !== 'string') problems.push(`${where}.${what}${f} must be an attack id`)
+          return String(o[f] ?? '')
+        }
+        const e: AhaReaction = { kind: 'aha-reaction', ...src }
+        if (raw.charge !== undefined) {
+          const c = r(raw.charge)
+          const resumeAt = n(c, 'resume_at', 'charge.')
+          if (!Number.isInteger(resumeAt)) problems.push(`${where}.charge.resume_at must be a whole number`)
+          e.charge = {
+            attack: str(c, 'attack', 'charge.'), release: str(c, 'release', 'charge.'), punchline: n(c, 'punchline', 'charge.'), dmgTaken: n(c, 'dmg_taken', 'charge.'),
+            turns: n(c, 'turns', 'charge.'), then: Array.isArray(c.then) ? c.then.filter((x): x is string => typeof x === 'string') : [], resumeAt, restartOneMore: c.restart_one_more === true,
+          }
+        }
+        if (raw.hype !== undefined) {
+          const h = r(raw.hype), f = r(h.frenzied)
+          const el = element(f.element)
+          if (el === undefined) problems.push(`${where}.hype.frenzied.element must be a Type`)
+          e.hype = {
+            attack: str(h, 'attack', 'hype.'), spdPct: n(h, 'spd_pct', 'hype.'), spdTurns: n(h, 'spd_turns', 'hype.'),
+            frenzied: { hpRatio: n(f, 'hp_ratio', 'hype.frenzied.'), element: el ?? 'Physical', toughness: n(f, 'toughness', 'hype.frenzied.'), punchline: n(f, 'punchline', 'hype.frenzied.') },
+          }
+        }
+        if (e.charge === undefined && e.hype === undefined) problems.push(`${where} needs charge or hype`)
+        out.push(e)
+        if (e.charge !== undefined) {
+          readings.push(`${key}: an Aha Instant while it charges (${e.charge.attack} until ${e.charge.release}) cancels the charge: Punchline +${e.charge.punchline}, its DMG taken +${round(e.charge.dmgTaken * 100)}% ` +
+            `for ${e.charge.turns} turns, its turns go on from step ${e.charge.resumeAt}; a Weakness Break during the charge cancels it without the bonus`)
+        }
+        if (e.hype !== undefined) {
+          readings.push(`${key}: ${e.hype.attack} gives the other enemies SPD +${round(e.hype.spdPct * 100)}% for ${e.hype.spdTurns} turns; after an Aha Instant it instead deals ` +
+            `${round(e.hype.frenzied.hpRatio * 100)}% of its Max HP as ${e.hype.frenzied.element} DMG to each other enemy and gives Punchline +${e.hype.frenzied.punchline}`)
+        }
         break
       }
       case 'devour': {

@@ -362,6 +362,14 @@
       "max_phase": 1,
       "interactions": [
         {
+          "kind": "self-reverberation",
+          "attack": "skill01",
+          "turns": 1,
+          "delay": 0.4,
+          "source": "Config/ConfigAbility/Monster/Monster_W4_Strongman_00_Ability.json: Skill01_Phase02 with no War Armor layer (MMonster_Heaven_StoneShield): if the Caster holds neither MCommon_Unstable_Monster nor MCommon_Shake_Monster, AddModifier MCommon_Unstable_Monster on the Caster (no Chance), LifeTime Skill01[2], MDF_Shake_ActionDelayRatio Skill01[3]; attacked while holding it: MCommon_Shake_Monster (DisableAction, STAT_CTRL, 1 turn, the action delay)",
+          "text": "Game text: at 0 War Armor, Collision of the Third Orbit Reverberates the Warrior itself; the next attack on it makes it lose its next action."
+        },
+        {
           "kind": "war-armor",
           "layers": 3,
           "dmg_reduction": 0.1,
@@ -384,12 +392,10 @@
       ],
       "rotation": {
         "confidence": "auto",
-        "notes": "Collision of the Third Orbit inflicts Reverberation while War Armor holds; at 0 War Armor it Reverberates itself (not modelled). || Config/ConfigAI/Monster_W4_Strongman_00_AI.json: no flag state machine; modelled as its first active skill every turn.",
+        "notes": "Collision of the Third Orbit inflicts Reverberation while War Armor holds; at 0 War Armor it Reverberates itself (self-reverberation interaction). || Config/ConfigAI/Monster_W4_Strongman_00_AI.json: no flag state machine; modelled as its first active skill every turn.",
         "source": "Config/ConfigAI/Monster_W4_Strongman_00_AI.json"
       },
-      "mechanics": [
-        "self-reverberation:at-0-war-armor"
-      ],
+      "mechanics": [],
       "passives": [
         {
           "skill_id": 401201002,
