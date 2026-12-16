@@ -394,11 +394,28 @@ function withTraceOverrides<T>(units: readonly KernelUnit[], run: () => T): T {
  */
 const ASHBLAZING_4P = RelicSetKeyToIndex[SetKeys.TheAshblazingGrandDuke]
 
+type CharacterFactory = (typeof characterOptionMapping)[CharacterId]
+const stableWraps = new WeakMap<CharacterFactory, Map<string, CharacterFactory>>()
+/**
+ * One wrapper per (wrapped factory, kind of wrap), made once (local fork, 2026-12-15; PATCHES.md F7). Fribbels keeps a conditional
+ * controller per factory object and arguments (F7), so a wrap that made a new closure per request would make every request build
+ * its controllers again. The wraps that go through here depend on the wrapped factory alone, never on the request (the Ashblazing
+ * finalizer guard, the unbounded slider maxima), so the same function object can stand for them in every request. A wrap that
+ * depends on the request (`withExtraHits`) makes its own closure and so gets its own controllers for that request.
+ */
+function stableWrap(original: CharacterFactory, kind: string, make: () => CharacterFactory): CharacterFactory {
+  let byKind = stableWraps.get(original)
+  if (byKind === undefined) stableWraps.set(original, byKind = new Map())
+  let wrapped = byKind.get(kind)
+  if (wrapped === undefined) byKind.set(kind, wrapped = make())
+  return wrapped
+}
+
 function withoutAshblazingFinalizer<T>(characterId: string | undefined, run: () => T): T {
   if (characterId === undefined) return run()
   const original = characterOptionMapping[characterId as CharacterId]
   if (original === undefined) return run()
-  characterOptionMapping[characterId as CharacterId] = (eidolon, withContent, ex) => {
+  characterOptionMapping[characterId as CharacterId] = stableWrap(original, 'ashblazing', () => (eidolon, withContent, ex) => {
     const controller = original(eidolon, withContent, ex)
     const finalize = controller.finalizeCalculations
     if (finalize === undefined) return controller
@@ -416,7 +433,7 @@ function withoutAshblazingFinalizer<T>(characterId: string | undefined, run: () 
         }
       },
     }
-  }
+  })
   try {
     return run()
   } finally {
@@ -459,7 +476,7 @@ function withUnboundedCounts<T>(form: Form, run: () => T): T {
     const original = characterOptionMapping[id as CharacterId]
     if (original === undefined) continue
     originals.set(id as CharacterId, original)
-    characterOptionMapping[id as CharacterId] = (eidolon, withContent, ex) => {
+    characterOptionMapping[id as CharacterId] = stableWrap(original, 'unbounded', () => (eidolon, withContent, ex) => {
       const controller = original(eidolon, withContent, ex)
       const content = controller.content
       const teammateContent = controller.teammateContent
@@ -468,7 +485,7 @@ function withUnboundedCounts<T>(form: Form, run: () => T): T {
         content: () => withoutCountMaxima(content()),
         ...(teammateContent !== undefined ? { teammateContent: () => withoutCountMaxima(teammateContent()) } : {}),
       }
-    }
+    })
   }
   try {
     return run()
