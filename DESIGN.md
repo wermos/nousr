@@ -673,6 +673,18 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   (enemy hits and DoTs); DMG taken up: a negative `Party.setDamageReduction`. The expected value also in the Monte Carlo (not drawn).
   On the current stages: the Illumination Dragonfish (DEF -30%, 80%) and the Slacker (DMG taken +30%, 100%) on PF 2028 n1, the
   God-Devourer Offspring (DEF -20%) on MoC 1037 n2. Tests: `src/battle/allyDebuff.test.ts`; IN-GAME CHECK ED1.
+- **A charge state's turns (local fork 2026-12-13, framework job pf-dmg; the Guide's Fragrance of Death).** `ChargeState.stateAi`
+  (src/stage/interactions.ts `ChargeStateAi`, data `state_ai`, hand-read in tools/gamedata/stages/interactions.mjs from the Guide's AI
+  "Strengthen" groups, self-checked against the AI / ability files and the game text): per phase its order in the state from the
+  entry (`Enemies.setRotation`), and at the state's end (its break) its own phase order goes on from the step the state's was at (a step
+  its own order lacks: from the start); `alone`: steps of that order whose turn has no per-turn action (`Enemies.setPerTurnProbe`, new:
+  a mechanic picks or drops `EnemySpec.perTurn` per turn); `restoreAttack`: the per-turn action while a linked summon is Weakness Broken,
+  every other time (a toggle), ending every linked summon's break and making it act at once; `summonsAttack`: the linked summons' order
+  is that attack from the entry until the break ends, and the entry ends their breaks; `spd`: a SPD modifier in the state, `spdPerTurn` added to it at
+  each of its own turn ends in the state (not the turn it entered in).
+  `NegativeHp.fatalAttack`: that attack downs every ally below 0 HP as it starts. Not run: UltraReadyMark (the engine enters the state
+  after the whole enemy turn, so no action of that turn is left). Tests: `src/battle/chargeStateAi.test.ts`; IN-GAME CHECKs FOD1-FOD5:
+  docs/in-game-checks.md "Enemy pressure".
 - **Passives the generator decodes nothing for are reported (local fork 2026-12-13).** `build-stages.mjs` `undecodedPassives`: a
   named passive with game text whose skill key nothing else in its enemy entry names (`<key>[`, `_<key>`, `<key>:`, `<key> `) gets
   the mechanic tag `passive-not-decoded:<name> (<key>)`; the loader turns it into a "mechanics not modelled" warning for the enemies

@@ -971,6 +971,13 @@ function parseStageEnemy(
       : x.kind === 'death-split' ? x.children.map((c) => c.key) : x.kind === 'owner-attack-insert' ? [x.summon] : x.kind === 'swarm-state' ? [x.summon] : []
     for (const k of keys) if (!summons.includes(k)) problems.push(`${at}.interactions: ${x.kind} summon "${k}" is not one of its summons`)
   }
+  const own = (kind: string, ids: readonly (string | undefined)[]) => {
+    for (const id of ids) if (id !== undefined && !byId.has(id)) problems.push(`${at}.interactions: ${kind} attack "${id}" is not one of its attacks`)
+  }
+  for (const x of interactions) {
+    if (x.kind === 'charge-state' && x.stateAi !== undefined) own('charge-state state_ai', [x.stateAi.restoreAttack, ...(x.stateAi.rotations ?? []).flatMap((r) => r.pattern)])
+    if (x.kind === 'negative-hp') own('negative-hp fatal', [x.fatalAttack])
+  }
   // HardLevel-gated boss traits (tools/gamedata/stages/traits.mjs): where each active one is applied, or that it is not.
   for (const t of Array.isArray(raw.traits) ? raw.traits : []) {
     if (!isRecord(t) || t.active !== true) continue

@@ -483,6 +483,21 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
   2 turns) and the Slacker's Go On, Delay More! (DMG taken +30%, 100%, 2 turns) land after the hit's DMG, last 2 of the ally's own
   turns counted at their ends, and one per enemy (two Dragonfish: DEF -60%). Check: the debuff icon and its turn count on an ally hit
   by Nightly Luminosity, over its next two turns; with two Dragonfish, both icons (or the DMG of the next hit).
+- **Guide, its turns in Fragrance of Death (FOD1-FOD5; local fork 2026-12-13, job pf-dmg, decoded from Monster_W4_Pollux_00_IF_AI and the
+  ability file):** FOD1: in phase 1 it starts its loop over at To Mourn the Departing when it enters the state; in phase 2 its loop is
+  Death Wishes For More Death -> To Mourn the Departing -> To Bury the Slumbered, the Death Wishes turn without its extra action
+  (IF_Skill05 removes OneMorePerTurn in phase 2; _RemoveOneMore at each turn end removes it again before a Death Wishes turn, else adds
+  it back); after the state its own loop goes on from where the state's was. Check: a phase-2 Fragrance of Death, its actions until the
+  break. FOD2: in phase 1 its extra action is Bitterness Delivers Belated Evil News
+  (Skill04: every Broken Arm recovers with full Toughness and acts at once) when an Arm is Broken, but not twice in a row (AIFlagSkill04),
+  else To Stay the Fallen. The engine puts the extra action after its own action (the game: first in its turn). Check: break an Arm in
+  Fragrance of Death before the Guide's turn. FOD3: the Arms use The Dead Shan't Avoid (blast 300% / 150% + Atrophy 8% of each target's Max
+  HP) while the Guide is in the state and until its break ends; entering the state ends their breaks. Check: an Arm's attack in the state
+  (blast, two numbers per target). FOD4: SPD +5% (Skill05[0]) at the entry and +5% more at the end of each of its turns in the
+  state (_Strengthen OnPhase2: MDF_ShowValue1 += MDF_SpeedUpRatio); the engine skips the turn it entered in. Check: its place in the
+  action order over two or three turns in the state. FOD5: Death Wishes For More Death downs every ally in Death Rattle (below 0 HP) as it starts (Pursued DMG = the negative HP).
+  Not run: UltraReadyMark (an entry between its two actions of a turn makes the second To Stay the Fallen; the engine enters the state
+  after the whole turn).
 - **Guide, Corrosive Retaliation:** while it charges, each attack that hits an Arm costs the attacker 600 (mitigated).
 - **Guide, heals in Fragrance of Death (framework as-n2-gap.md):** each attack on the Guide or an Arm in the state heals every ally 30%
   of its Max HP x the share of the counter it took (30% for the whole counter); an Arm broken in the state heals every ally 30% of its Max

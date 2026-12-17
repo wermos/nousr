@@ -637,6 +637,15 @@ export class Enemies {
     this.inState = probe
   }
 
+  /**
+   * Asked for an enemy's per-turn extra action (`EnemySpec.perTurn`) as it comes: another of its attacks, null for none this turn,
+   * undefined for its own (`ChargeStateAi`: the Guide's Fragrance of Death).
+   */
+  private perTurnProbe: ((enemy: UnitId) => EnemyAttack | null | undefined) | undefined
+  setPerTurnProbe(probe: (enemy: UnitId) => EnemyAttack | null | undefined): void {
+    this.perTurnProbe = probe
+  }
+
   /** Attacks a mechanic set as an enemy's next action (`setNextAttack`). */
   private readonly nextSet = new Map<UnitId, EnemyAttack>()
 
@@ -2035,7 +2044,10 @@ export class Enemies {
         owed = 0
       }
     }
-    if (spec.perTurn !== undefined && this.has(enemy)) this.act(enemy, spec.perTurn)
+    if (spec.perTurn !== undefined && this.has(enemy)) {
+      const pick = this.perTurnProbe?.(enemy)
+      if (pick !== null) this.act(enemy, pick ?? spec.perTurn)
+    }
   }
 
   /**

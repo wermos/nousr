@@ -369,8 +369,19 @@ export const ROTATIONS = {
       'Monster_W2_Argenti_00_AI_IF (read by hand, ledger row 56): stances keyed by SAIFlag, steps by AIFlag; OneMore chains are one turn. Statues come with Skill11 / 12 / 13 (interactions: skill-summons); Skill16 Soul Regained collects the Soulfreed marks and the statues leave. Not run: a Weakness Break resets AIFlag to 1 and flips the stance (Lance <-> Shield); the Lance turn-start Collect_Power insert when a statue is Soulfreed.',
     mechanics: ['boss-phases:2', 'steadfast-safeguard', 'stances:lance-shield', 'summon-statues'],
   },
-  401207604: { extend: true, notes: 'The Long Arms of Sorrow: Skill01 (300%) every turn; enhanced to Skill02 (blast + Atrophy) while the Guide is in Fragrance of Death. Breaking it lowers the Guide\'s Toughness.' },
-  401207704: { extend: true, notes: 'As the other Long Arms of Sorrow (other Weakness pair).' },
+  // The Arms' Skill02 (used while they hold _PolluxPart_00_IF_Shield, in the Guide's Fragrance of Death: interactions.mjs state_ai):
+  // Monster_W4_PolluxPart_00_IF_Skill02_Phase02 hits the target with Skill02[0] ATK and DamageValue _MaxHP x Skill02[2] (Atrophy,
+  // ByBaseDamage), each adjacent target with Skill02[1] and _MaxHP x Skill02[3] (Monster_W4_PolluxPart_0{0,1}_Config_IF DynamicValues).
+  401207604: {
+    extend: true,
+    attack_overrides: { skill02: { max_hp_ratio: P('Skill02', 2), adjacent_max_hp_ratio: P('Skill02', 3) } },
+    notes: 'The Long Arms of Sorrow: Skill01 (300%) every turn; enhanced to Skill02 (blast + Atrophy) while the Guide is in Fragrance of Death. Breaking it lowers the Guide\'s Toughness.',
+  },
+  401207704: {
+    extend: true,
+    attack_overrides: { skill02: { max_hp_ratio: P('Skill02', 2), adjacent_max_hp_ratio: P('Skill02', 3) } },
+    notes: 'As the other Long Arms of Sorrow (other Weakness pair).',
+  },
 
   // ---------------- MoC 1037 "Echo of Darkness" floor 12 (2026-12-14, framework job reset-moc-1037) ----------------
   4033030: {

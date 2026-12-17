@@ -987,7 +987,25 @@ function checks(files) {
       return got.length > 0
     })()],
   ]
-  for (const [what, ok] of pfDmg) {
+  // The Guide's Fragrance of Death turns (job pf-dmg, 2026-12-13): game text (MonsterSkillConfig 401403604 / 06, the Arms' 401207602)
+  // and the AI / ability files the hand-read state_ai comes from.
+  const guideAi = JSON.stringify(readConfig('Config/ConfigAI/Monster_W4_Pollux_00_IF_AI.json') ?? {})
+  const guideIf = (readConfig('Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json')?.AbilityList ?? [])
+  const skill05 = JSON.stringify(guideIf.find((a) => a.Name === 'Monster_W4_Pollux_00_IF_Skill05_Phase02') ?? {})
+  const fod = kind(as(2, 401403604), 'charge-state')?.state_ai
+  const fodChecks = [
+    ['Guide: Skill04 "restore all Toughness, and immediately take action" for Broken Arms is its per-turn action in Fragrance of Death', fod?.restore_attack === 'skill04' &&
+      /Weakness Broken state to dispel their Weakness Break, restore all Toughness, and immediately take action/.test(as(2, 401403604)?.attacks?.find((a) => a.id === 'skill04')?.text ?? '')],
+    ['Guide: phase-2 Fragrance of Death loop Skill06 -> Skill03 -> Skill02, the Skill06 turn without the extra action (AI Phase2_Strengthen UseSkill06; IF_Skill05 / _RemoveOneMore remove OneMorePerTurn)',
+      JSON.stringify(fod?.rotations?.find((r) => r.phase === 2)) === '{"phase":2,"pattern":["skill06","skill03","skill02"],"alone":["skill06"]}' &&
+      guideAi.includes('Phase2_Strengthen') && guideAi.includes('UseSkill06') && /OneMorePerTurn/.test(skill05)],
+    ['Guide: Fragrance of Death SPD +Skill05[0] (5%), +5% more at the end of each of its turns', fod?.spd === 0.05 && fod?.spd_per_turn === 0.05],
+    ['Guide: Skill06 "Deals fatal damage to targets in the Death Rattle state"', kind(as(2, 401403604), 'negative-hp')?.fatal_attack === 'skill06' &&
+      /fatal damage to targets in the "Death Rattle" state/.test(as(2, 401403604)?.attacks?.find((a) => a.id === 'skill06')?.text ?? '')],
+    ['Long Arms: Skill02 in Fragrance of Death, "Quantum Atrophy DMG to one target and adjacent targets" = 8% Max HP each (Skill02[2], [3])', fod?.summons_attack === 'skill02' &&
+      [401207604, 401207704].every((id) => { const a = as(2, id)?.attacks?.find((x) => x.id === 'skill02'); return a?.max_hp_ratio === 0.08 && a?.adjacent_max_hp_ratio === 0.08 })],
+  ]
+  for (const [what, ok] of [...pfDmg, ...fodChecks]) {
     if (!ok) bad++
     console.log(`  ${ok ? 'ok  ' : 'MISS'} game text (job pf-dmg): ${what}`)
   }
