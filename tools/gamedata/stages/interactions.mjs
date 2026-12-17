@@ -907,12 +907,37 @@ export const INTERACTIONS = {
     ...[['skill11', 1, 'Lance\'s Summon": "Summons 4 statues of Speartips'], ['skill12', 2, 'Shield\'s Summon": "Summons 4 statues of The Shield'], ['skill13', 0, 'Honored Multitudes": "Summon 4 statues of The Honored']].map(([skill, summon, text]) => ({
       kind: 'skill-summons',
       skill,
-      summons: [0, 1, 2, 3].map((i) => ({ key: { summon }, delay: P(skill.replace('skill', 'Skill'), i) })),
+      // Per-position Weakness (local fork 2026-12-18, framework job as-n3-calib), Skill11 and Skill13 only (Skill12's Shields keep
+      // their own empty list until a taunt changes it). By parameter index i (the delay Skill1x[i]), order A of the RandomConfig:
+      // i = 0 -> DelayRatio04 -> the 3rd summon call -> rightmost (Summon04, Sword04: Fire + Ice); i = 1 -> DelayRatio03 -> 4th call ->
+      // leftmost (Summon01, Sword01: Physical + Imaginary); i = 2 -> DelayRatio01 -> 1st call -> right of the Knight (Summon03, Sword03:
+      // Physical + Imaginary); i = 3 -> DelayRatio02 -> 2nd call -> left of the Knight (Summon02, Sword02: Fire + Ice). Order B (the other
+      // 50%) swaps them ([P+I, F+I, F+I, P+I]): Read, the line [s4, s2, Knight, s1, s3] (each call First if the Knight stands in the left
+      // half, else Last; seen centred in recording rec-0023); the mark Types Min / Pos2 / Right / Max read as leftmost / 2nd / right of
+      // centre / rightmost (inferred; IN-GAME CHECK AS3-W).
+      summons: [0, 1, 2, 3].map((i) => ({
+        key: { summon },
+        delay: P(skill.replace('skill', 'Skill'), i),
+        ...(skill !== 'skill12' && { weaknesses: [0, 3].includes(i) ? ['fire', 'ice'] : ['physical', 'imaginary'], res_down: 0.2 }),
+        slot: [4, 1, 3, 2][i],
+      })),
       replace: false,
       covers: [`summon:${['the-honored-3021022', 'speartip-3021032', 'the-shield-3021042'][summon]}`],
-      source: `${ARGENTI_IF}: Monster_W2_Argenti_00_${skill.replace('skill', 'Skill')}_IF_Phase02 -> GlobalTemplates Argenti_SummonAllMonsters: 4 x SummonMonster SummonMonsterID (SummonID0${summon + 1}) with DelayRatio01..04 = ${skill.replace('skill', 'Skill')}[0..3] (two orders of the same four, 50/50)`,
-      why: `Game text "${text}."`,
+      source: `${ARGENTI_IF}: Monster_W2_Argenti_00_${skill.replace('skill', 'Skill')}_IF_Phase02 -> GlobalTemplates Argenti_SummonAllMonsters: 4 x SummonMonster SummonMonsterID (SummonID0${summon + 1}) with DelayRatio01, 02, 04, 03 in call order (each LocationType First when the caster is ByIsTeamLocationIndexType Left, else Last); RandomConfig 50/50: DelayRatio01..04 = ${skill.replace('skill', 'Skill')}[2, 3, 1, 0] or [3, 2, 0, 1]; then Summon01 (Min) / Summon02 (Pos2) / Summon03 (Right, not Max) / Summon04 (Max) marks by place in the line` +
+        (skill === 'skill12' ? '' : `; Monster_W2_Argenti_00_${skill.replace('skill', 'Skill')}_IF_Phase02 -> Argenti_AddWeaknessToAllSummons: Summon0N gets IF_SwordBase (clears its Weaknesses) + IF_Sword0N (Sword01 / 03: StackWeakness Physical, Imaginary; Sword02 / 04: Fire, Ice; StackWeakResistance Delta -0.2 on both)`),
+      why: `Game text "${text}."${skill === 'skill12' ? '' : ' Recording rec-0023: two Weakness icons per statue.'}`,
     })),
+    {
+      // The Shield's Taunt (local fork 2026-12-18, framework job as-n3-calib): line mark k (the skill-summons `slot` above, order A) taunts
+      // the character at party position k (their own Shields: the Shield's self-shield below).
+      kind: 'taunt-summons',
+      skill: 'skill15',
+      summon_key: { summon: 2 },
+      res_down: 0.2,
+      covers: ['taunt:the-shield'],
+      source: `${ARGENTI_IF}: Monster_W2_Argenti_00_Skill15_IF_Phase02: Taunt01..04_MarkModifier on the character at ByIsTeamLocationIndexType TeamLight (Min) / Pos2 / Pos3 / Max (AllLightTeamIgnoreServant), then each Shield's AssistSkill01_Phase02; ${TOTEM_IF}: Monster_W2_ArgentiTotem_02_IF_AssistSkill01_Phase02: the Shield with Monster_W2_Argenti_00_IF_Summon0k adds MCommon_CTRL_Taunt_ArgentiTotem_02_IF (LifeTime -1; TargetSelectRestrict Caster, EnemySelect; RemoveWhenCasterDead / Unstage) to the character with Taunt0k_MarkModifier; its OnStack: ByCharacterDamageType -> MMonster_W2_ArgentiTotem_02_IF_WeaknessChange01..07 on the Shield (ClearWeakness all Types, StackWeakness that Type, StackWeakResistance Delta -0.2)`,
+      why: 'Skill15 "Shield\'s Retribution" taunts; recording rec-0023: "Taunted, cannot select this target" at 643 / 661 AV, Phainon\'s Skill at 661 hit a Shield.',
+    },
     {
       kind: 'skill-state',
       states: [
@@ -956,7 +981,7 @@ export const INTERACTIONS = {
       source: `${ARGENTI_IF}: Monster_W2_Argenti_00_Skill16_IF_Phase02 (Soul Regained) ends with Argenti_KillAllMonsters; MMonster_W2_Argenti_00_IF_Boss_Enhance: at the end of the attack that breaks it Argenti_KillAllMonsters; Monster_W2_Argenti_00_IF_Passive02 OnLimboWaitHeal (phase change) Argenti_KillAllMonsters first (statues dispelled, Soulfreed removed, ForceKill: no death rattles, no rewards)`,
       why: 'Skill16 "Soul Regained": "Regains Soulfreed from all statues ..."; decoded: the statues leave with it, at its break and at its phase change.',
     },
-    { kind: 'note', modelled: false, text: 'not run: Skill09 "Strength of Honor" (unselectable until its next turn or until no statue is left), The Shield\'s Taunt (Skill15: position k taunts ally k) and its Weakness change, the statues\' per-position Weakness (Physical + Imaginary / Fire + Ice, RES -20%), Wreath stacks for Undeniable Fate (+100% per stack), Regain Enhancement (+8% DMG per collected mark), PowerAdd on later Skill14s, the stance flip on a break (AIFlag 1, Lance <-> Shield), the Speartip assist hits inside Sweeping Lance', source: `${ARGENTI_IF}: Skill09_IF_BOSS_Modifier, ${TOTEM_IF} MCommon_CTRL_Taunt_ArgentiTotem_02_IF / _WeaknessChange0N, Argenti_AddWeaknessToAllSummons, Monster_W2_Argenti_00_IF_FlowerPower, MMonster_W2_Argenti_00_IF_AIController OnBeingBreak` },
+    { kind: 'note', modelled: false, text: 'not run: Skill09 "Strength of Honor" (unselectable until its next turn or until no statue is left), The Shields\' death Shield on the characters (SkillP01_Insert: a stackable Shield on AllLightTeam), Wreath stacks for Undeniable Fate (+100% per stack), Regain Enhancement (+8% DMG per collected mark), PowerAdd on later Skill14s, the stance flip on a break (AIFlag 1, Lance <-> Shield), the Speartip assist hits inside Sweeping Lance', source: `${ARGENTI_IF}: Skill09_IF_BOSS_Modifier, ${TOTEM_IF} Monster_W2_ArgentiTotem_02_IF_SkillP01_Insert, Monster_W2_Argenti_00_IF_FlowerPower, MMonster_W2_Argenti_00_IF_AIController OnBeingBreak` },
   ],
   // Speartip (template 3021032), summoned by the Silver Knight.
   3021032: [
@@ -969,6 +994,19 @@ export const INTERACTIONS = {
       marked_toughness: P('SkillP01', 3),
       source: `${TOTEM_IF}: Monster_W2_ArgentiTotem_00_IF_PassiveSkillInitiate OnDeathrattle (killed by damage) -> Monster_W2_ArgentiTotem_00_IF_SkillP01_Insert: Physical DMG to AllTeammate (its own side) FormulaType ByMaxHP SkillP01[0] with StanceValue SkillP01[1]; with Soulfreed SkillP01[2] / SkillP01[3] (Monster_W2_ArgentiTotem_00_IF_Power_SkillP01_Insert)`,
       why: 'Rotation notes: "Speartip (AoE, explodes on the enemy side when killed)". Read: the share is of the Speartip\'s own Max HP (IN-GAME CHECK).',
+    },
+  ],
+  // The Shield (template 3021042), summoned by the Silver Knight: its own Shield (local fork 2026-12-18, framework job as-n3-calib).
+  3021042: [
+    {
+      kind: 'self-shield',
+      on_attacks: ['skill01'],
+      on_summoner_attacks: ['skill15'],
+      ratio: P('Skill01', 0),
+      marked_ratio: P('Skill01', 1),
+      covers: ['shield:the-shield'],
+      source: `${TOTEM_IF}: Monster_W2_ArgentiTotem_02_Skill01_IF_Phase02 (Diadem of the Stale) and Monster_W2_ArgentiTotem_02_IF_AssistSkill01_Phase02 (run by the Knight's Skill15): AddModifier Monster_W2_ArgentiTotem_02_IF_Shield_Modifier (Stacking Replace; OnCreate InitShield MDF_ShowValue) with MDF_ShowValue = _MaxHP x Skill01[1] with MMonster_W2_Argenti_00_IF_Power (Soulfreed), else x Skill01[0]. Not run: its OnStack SetResilience (read as no Toughness effect; IN-GAME CHECK AS3-S)`,
+      why: 'Skill01 "Diadem of the Stale": "Applies a Shield to this unit. The Shield Effect increases when under the \\"Soulfreed\\" state."; recording rec-0023: enemy Shields of 237,525 (= 950,302 Max HP x 25%, within the HUD) at 300-357 AV.',
     },
   ],
   // The Honored (template 3021022): on its own turn it gives the boss Wreath and leaves (ForceKill itself, no death rattle).

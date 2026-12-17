@@ -369,24 +369,48 @@
           "summons": [
             {
               "key": "speartip-3021032",
-              "delay": 0.25
+              "delay": 0.25,
+              "weaknesses": [
+                "fire",
+                "ice"
+              ],
+              "res_down": 0.2,
+              "slot": 4
             },
             {
               "key": "speartip-3021032",
-              "delay": 0.5
+              "delay": 0.5,
+              "weaknesses": [
+                "physical",
+                "imaginary"
+              ],
+              "res_down": 0.2,
+              "slot": 1
             },
             {
               "key": "speartip-3021032",
-              "delay": 0.7
+              "delay": 0.7,
+              "weaknesses": [
+                "physical",
+                "imaginary"
+              ],
+              "res_down": 0.2,
+              "slot": 3
             },
             {
               "key": "speartip-3021032",
-              "delay": 0.75
+              "delay": 0.75,
+              "weaknesses": [
+                "fire",
+                "ice"
+              ],
+              "res_down": 0.2,
+              "slot": 2
             }
           ],
           "replace": false,
-          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Monster_W2_Argenti_00_Skill11_IF_Phase02 -> GlobalTemplates Argenti_SummonAllMonsters: 4 x SummonMonster SummonMonsterID (SummonID02) with DelayRatio01..04 = Skill11[0..3] (two orders of the same four, 50/50)",
-          "text": "Game text \"Lance's Summon\": \"Summons 4 statues of Speartips.\""
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Monster_W2_Argenti_00_Skill11_IF_Phase02 -> GlobalTemplates Argenti_SummonAllMonsters: 4 x SummonMonster SummonMonsterID (SummonID02) with DelayRatio01, 02, 04, 03 in call order (each LocationType First when the caster is ByIsTeamLocationIndexType Left, else Last); RandomConfig 50/50: DelayRatio01..04 = Skill11[2, 3, 1, 0] or [3, 2, 0, 1]; then Summon01 (Min) / Summon02 (Pos2) / Summon03 (Right, not Max) / Summon04 (Max) marks by place in the line; Monster_W2_Argenti_00_Skill11_IF_Phase02 -> Argenti_AddWeaknessToAllSummons: Summon0N gets IF_SwordBase (clears its Weaknesses) + IF_Sword0N (Sword01 / 03: StackWeakness Physical, Imaginary; Sword02 / 04: Fire, Ice; StackWeakResistance Delta -0.2 on both)",
+          "text": "Game text \"Lance's Summon\": \"Summons 4 statues of Speartips.\" Recording rec-0023: two Weakness icons per statue."
         },
         {
           "kind": "skill-summons",
@@ -394,23 +418,27 @@
           "summons": [
             {
               "key": "the-shield-3021042",
-              "delay": 0.5
+              "delay": 0.5,
+              "slot": 4
             },
             {
               "key": "the-shield-3021042",
-              "delay": 0.7
+              "delay": 0.7,
+              "slot": 1
             },
             {
               "key": "the-shield-3021042",
-              "delay": 0.75
+              "delay": 0.75,
+              "slot": 3
             },
             {
               "key": "the-shield-3021042",
-              "delay": 1
+              "delay": 1,
+              "slot": 2
             }
           ],
           "replace": false,
-          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Monster_W2_Argenti_00_Skill12_IF_Phase02 -> GlobalTemplates Argenti_SummonAllMonsters: 4 x SummonMonster SummonMonsterID (SummonID03) with DelayRatio01..04 = Skill12[0..3] (two orders of the same four, 50/50)",
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Monster_W2_Argenti_00_Skill12_IF_Phase02 -> GlobalTemplates Argenti_SummonAllMonsters: 4 x SummonMonster SummonMonsterID (SummonID03) with DelayRatio01, 02, 04, 03 in call order (each LocationType First when the caster is ByIsTeamLocationIndexType Left, else Last); RandomConfig 50/50: DelayRatio01..04 = Skill12[2, 3, 1, 0] or [3, 2, 0, 1]; then Summon01 (Min) / Summon02 (Pos2) / Summon03 (Right, not Max) / Summon04 (Max) marks by place in the line",
           "text": "Game text \"Shield's Summon\": \"Summons 4 statues of The Shield.\""
         },
         {
@@ -419,24 +447,56 @@
           "summons": [
             {
               "key": "the-honored-3021022",
-              "delay": 0.75
+              "delay": 0.75,
+              "weaknesses": [
+                "fire",
+                "ice"
+              ],
+              "res_down": 0.2,
+              "slot": 4
             },
             {
               "key": "the-honored-3021022",
-              "delay": 1
+              "delay": 1,
+              "weaknesses": [
+                "physical",
+                "imaginary"
+              ],
+              "res_down": 0.2,
+              "slot": 1
             },
             {
               "key": "the-honored-3021022",
-              "delay": 1.25
+              "delay": 1.25,
+              "weaknesses": [
+                "physical",
+                "imaginary"
+              ],
+              "res_down": 0.2,
+              "slot": 3
             },
             {
               "key": "the-honored-3021022",
-              "delay": 1.25
+              "delay": 1.25,
+              "weaknesses": [
+                "fire",
+                "ice"
+              ],
+              "res_down": 0.2,
+              "slot": 2
             }
           ],
           "replace": false,
-          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Monster_W2_Argenti_00_Skill13_IF_Phase02 -> GlobalTemplates Argenti_SummonAllMonsters: 4 x SummonMonster SummonMonsterID (SummonID01) with DelayRatio01..04 = Skill13[0..3] (two orders of the same four, 50/50)",
-          "text": "Game text \"Honored Multitudes\": \"Summon 4 statues of The Honored.\""
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Monster_W2_Argenti_00_Skill13_IF_Phase02 -> GlobalTemplates Argenti_SummonAllMonsters: 4 x SummonMonster SummonMonsterID (SummonID01) with DelayRatio01, 02, 04, 03 in call order (each LocationType First when the caster is ByIsTeamLocationIndexType Left, else Last); RandomConfig 50/50: DelayRatio01..04 = Skill13[2, 3, 1, 0] or [3, 2, 0, 1]; then Summon01 (Min) / Summon02 (Pos2) / Summon03 (Right, not Max) / Summon04 (Max) marks by place in the line; Monster_W2_Argenti_00_Skill13_IF_Phase02 -> Argenti_AddWeaknessToAllSummons: Summon0N gets IF_SwordBase (clears its Weaknesses) + IF_Sword0N (Sword01 / 03: StackWeakness Physical, Imaginary; Sword02 / 04: Fire, Ice; StackWeakResistance Delta -0.2 on both)",
+          "text": "Game text \"Honored Multitudes\": \"Summon 4 statues of The Honored.\" Recording rec-0023: two Weakness icons per statue."
+        },
+        {
+          "kind": "taunt-summons",
+          "skill": "skill15",
+          "summon_key": "the-shield-3021042",
+          "res_down": 0.2,
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Monster_W2_Argenti_00_Skill15_IF_Phase02: Taunt01..04_MarkModifier on the character at ByIsTeamLocationIndexType TeamLight (Min) / Pos2 / Pos3 / Max (AllLightTeamIgnoreServant), then each Shield's AssistSkill01_Phase02; Config/ConfigAbility/Monster/Monster_W2_ArgentiTotem_00_Ability_IF.json: Monster_W2_ArgentiTotem_02_IF_AssistSkill01_Phase02: the Shield with Monster_W2_Argenti_00_IF_Summon0k adds MCommon_CTRL_Taunt_ArgentiTotem_02_IF (LifeTime -1; TargetSelectRestrict Caster, EnemySelect; RemoveWhenCasterDead / Unstage) to the character with Taunt0k_MarkModifier; its OnStack: ByCharacterDamageType -> MMonster_W2_ArgentiTotem_02_IF_WeaknessChange01..07 on the Shield (ClearWeakness all Types, StackWeakness that Type, StackWeakResistance Delta -0.2)",
+          "text": "Skill15 \"Shield's Retribution\" taunts; recording rec-0023: \"Taunted, cannot select this target\" at 643 / 661 AV, Phainon's Skill at 661 hit a Shield."
         },
         {
           "kind": "skill-state",
@@ -505,8 +565,8 @@
         {
           "kind": "note",
           "modelled": false,
-          "text": "not run: Skill09 \"Strength of Honor\" (unselectable until its next turn or until no statue is left), The Shield's Taunt (Skill15: position k taunts ally k) and its Weakness change, the statues' per-position Weakness (Physical + Imaginary / Fire + Ice, RES -20%), Wreath stacks for Undeniable Fate (+100% per stack), Regain Enhancement (+8% DMG per collected mark), PowerAdd on later Skill14s, the stance flip on a break (AIFlag 1, Lance <-> Shield), the Speartip assist hits inside Sweeping Lance",
-          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Skill09_IF_BOSS_Modifier, Config/ConfigAbility/Monster/Monster_W2_ArgentiTotem_00_Ability_IF.json MCommon_CTRL_Taunt_ArgentiTotem_02_IF / _WeaknessChange0N, Argenti_AddWeaknessToAllSummons, Monster_W2_Argenti_00_IF_FlowerPower, MMonster_W2_Argenti_00_IF_AIController OnBeingBreak"
+          "text": "not run: Skill09 \"Strength of Honor\" (unselectable until its next turn or until no statue is left), The Shields' death Shield on the characters (SkillP01_Insert: a stackable Shield on AllLightTeam), Wreath stacks for Undeniable Fate (+100% per stack), Regain Enhancement (+8% DMG per collected mark), PowerAdd on later Skill14s, the stance flip on a break (AIFlag 1, Lance <-> Shield), the Speartip assist hits inside Sweeping Lance",
+          "source": "Config/ConfigAbility/Monster/Monster_W2_Argenti_00_Ability_IF.json: Skill09_IF_BOSS_Modifier, Config/ConfigAbility/Monster/Monster_W2_ArgentiTotem_00_Ability_IF.json Monster_W2_ArgentiTotem_02_IF_SkillP01_Insert, Monster_W2_Argenti_00_IF_FlowerPower, MMonster_W2_Argenti_00_IF_AIController OnBeingBreak"
         },
         {
           "kind": "timed-vulnerability",
@@ -614,6 +674,13 @@
         "skill05",
         "skill16+skill11+skill14"
       ],
+      "one_more_per_turn": {
+        "extra": 1,
+        "restarts": [
+          "skill06"
+        ],
+        "source": "Config/ConfigCharacter/Monster/Monster_W2_Argenti_00_Config_IF.json: Monster_W2_Argenti_00_IF_Passive01 add(s) OneMorePerTurn (extra action(s) each turn: extra-actions.mjs HOLDER_EXTRA_ACTIONS_PER_TURN); adds it back: skill06 (tools/gamedata/stages/extra-actions.mjs)"
+      },
       "conditional": {
         "skill11": {
           "else": "skill14",
@@ -665,7 +732,7 @@
             "note": "Phase 2 (Monster_W2_Argenti_00_IF_Passive02 OnLimboWaitHeal: AIFlag 1, SAIFlag 3; acts at once): Honored (SAIFlag >= 3): 1 [OneMore] Skill13 -> 2 Skill01 while it still holds OneMore (else Skill09; read: it holds it, IN-GAME CHECK) -> Skill09 (Strength of Honor) -> 3 [OneMore] Skill10 (Undeniable Fate) -> 31 [OneMore] Skill16 -> Shield -> Lance -> Honored, repeating."
           }
         ],
-        "notes": "Monster_W2_Argenti_00_AI_IF (read by hand, ledger row 56): stances keyed by SAIFlag, steps by AIFlag; OneMore chains are one turn. Statues come with Skill11 / 12 / 13 (interactions: skill-summons); Skill16 Soul Regained collects the Soulfreed marks and the statues leave. Not run: a Weakness Break resets AIFlag to 1 and flips the stance (Lance <-> Shield); the Lance turn-start Collect_Power insert when a statue is Soulfreed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W2_Argenti_00_Config_IF.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs). It holds OneMorePerTurn; its extra actions are the hand rotation's per_turn / OneMore chains (no one_more_per_turn).",
+        "notes": "Monster_W2_Argenti_00_AI_IF (read by hand, ledger row 56): stances keyed by SAIFlag, steps by AIFlag; OneMore chains are one turn. Statues come with Skill11 / 12 / 13 (interactions: skill-summons); Skill16 Soul Regained collects the Soulfreed marks and the statues leave. Not run: a Weakness Break resets AIFlag to 1 and flips the stance (Lance <-> Shield); the Lance turn-start Collect_Power insert when a statue is Soulfreed. Extra actions decoded: Config/ConfigCharacter/Monster/Monster_W2_Argenti_00_Config_IF.json: branch \"holds OneMore\" read per action: the turn's first action (its passive adds OneMorePerTurn) and the actions a OneMore with a LifeTime covers (tools/gamedata/stages/extra-actions.mjs).",
         "source": "Config/ConfigAI/Monster_W2_Argenti_00_AI_IF.json (read by hand: tools/gamedata/stages/rotations.mjs)"
       },
       "summons": [
@@ -1097,6 +1164,19 @@
       ],
       "max_phase": 1,
       "interactions": [
+        {
+          "kind": "self-shield",
+          "on_attacks": [
+            "skill01"
+          ],
+          "on_summoner_attacks": [
+            "skill15"
+          ],
+          "ratio": 0.15,
+          "marked_ratio": 0.25,
+          "source": "Config/ConfigAbility/Monster/Monster_W2_ArgentiTotem_00_Ability_IF.json: Monster_W2_ArgentiTotem_02_Skill01_IF_Phase02 (Diadem of the Stale) and Monster_W2_ArgentiTotem_02_IF_AssistSkill01_Phase02 (run by the Knight's Skill15): AddModifier Monster_W2_ArgentiTotem_02_IF_Shield_Modifier (Stacking Replace; OnCreate InitShield MDF_ShowValue) with MDF_ShowValue = _MaxHP x Skill01[1] with MMonster_W2_Argenti_00_IF_Power (Soulfreed), else x Skill01[0]. Not run: its OnStack SetResilience (read as no Toughness effect; IN-GAME CHECK AS3-S)",
+          "text": "Skill01 \"Diadem of the Stale\": \"Applies a Shield to this unit. The Shield Effect increases when under the \\\"Soulfreed\\\" state.\"; recording rec-0023: enemy Shields of 237,525 (= 950,302 Max HP x 25%, within the HUD) at 300-357 AV."
+        },
         {
           "kind": "note",
           "modelled": false,

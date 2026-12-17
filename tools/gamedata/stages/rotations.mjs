@@ -24,7 +24,11 @@
 //   ai-rotation.mjs, src/stage/stage.ts). `walk_check: true`: build-stages.mjs checks the pattern (and each phase's) against the AI walk
 //   with branch steps, so a hand rotation that only writes out the walk cannot drift from the data.
 // `one_more_per_turn` {extra, source}: a OneMorePerTurn holder whose passive extra-actions.mjs cannot read (outside the fetched files);
-//   the decoded one wins. `per_turn`: an extra action every turn after its own. Values here and in `attack_overrides` may be P(key, i): a skill parameter of
+//   the decoded one wins. `per_turn`: an extra action every turn after its own. `chains: 'ai-one-more'` (local fork 2026-12-18, job
+//   as-n3-calib): the "a+b" chains are the AI's own OneMore links (a decision that adds OneMore), not the holder's per-turn extra action,
+//   so a decoded OneMorePerTurn is kept on top (by default a hand rotation with chains gets none: the Giver's chains ARE its per-turn
+//   action); the engine merges a chain begun while holding the per-turn OneMore with it (src/battle/enemies.ts takeTurnActions).
+//   Values here and in `attack_overrides` may be P(key, i): a skill parameter of
 //   the monster, resolved by the generator (build-stages.mjs), so every number stays a data value.
 // `ally_imprison` {chance, delay, effect_hit_rate: 'level', rolls?} in `attack_overrides`: each hit may Imprison the ally it lands on
 //   (the game's AddModifier MCommon_Confine with a Chance; `rolls` chances per engine hit when the game splits one hit into several);
@@ -343,6 +347,13 @@ export const ROTATIONS = {
     // turn, EnemyAttack.chain). "5 alive ? Skill14 : Skill11" (ByCompareTargetCount AllDarkTeam AliveOnly >= 5: the boss and 4 Speartips)
     // is `skill11` with the conditional below (fewer than 5 units: Skill11, else Skill14).
     confidence: 'decoded',
+    // Its chains are the AI's OneMore decisions (AddModifier OneMore before USE); Monster_W2_Argenti_00_IF_Passive01 OnStart also adds
+    // OneMorePerTurn (one extra action every turn, extra-actions.mjs). Recording rec-0023 (framework job as-n3-calib, 2026-12-18): every
+    // Knight turn that starts on a plain step shows "Extra Action" with the next step ([Skill11 + Skill14] at 15 AV, [Skill11 + Skill01]
+    // at 203, [Skill02 + Skill05] at 319), and a turn that starts on a chain is that chain alone ([Skill16 + Skill12 + Skill15] at 241,
+    // [Skill10 + Skill12 + Skill15] at 626): OneMore is Stacking Merge, LifeTime 1 (GlobalModifier_Common_Specific.json), so the
+    // chain's own OneMore and the per-turn one are one extra action.
+    chains: 'ai-one-more',
     // Monster_W2_Argenti_00_IF_Passive01 OnStart SetActionDelay SkillP02[0]: its first turn after 0.2 of a gauge (not InitialDelayRatio).
     initial_delay: P('SkillP02', 0),
     // Monster_W2_Argenti_00_Skill14_IF_Phase02 (Sweeping Lance): 4 loops, each hitting every ally once (Retarget ByRandom without the

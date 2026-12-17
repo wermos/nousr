@@ -21,6 +21,8 @@ export interface RunArgs {
   teams?: string[]
   enemies?: number[]
   log: boolean
+  /** `--enemy-log`: put stage enemies' actions in the JSON (`runs[].enemy_actions`; local fork 2026-12-18, anchors of enemy turns). */
+  enemyLog?: boolean
   /** `--log <team>[:<enemy count>]`: the runs whose action log is printed; no count = every run of that team. */
   logRuns: { team: string, enemyCount?: number }[]
   cycles: boolean
@@ -61,6 +63,7 @@ Options for run:
       --teams <a,b,...>     run only these teams
       --enemies <1,3,...>   run only these enemy counts (counts the scenario lists)
       --no-log              leave the action log out of the JSON
+      --enemy-log           also put the stage enemies' actions in the JSON (runs[].enemy_actions)
       --log <team>[:<count>] print a run's action log after the tables, every action (repeatable); without
                             a count, every run of that team (a stage run's count is its enemies in all)
       --cycles              add the per-cycle table
@@ -87,6 +90,7 @@ const RUN_OPTIONS = {
   teams: { type: 'string' },
   enemies: { type: 'string' },
   'no-log': { type: 'boolean' },
+  'enemy-log': { type: 'boolean' },
   log: { type: 'string', multiple: true },
   cycles: { type: 'boolean' },
   'no-color': { type: 'boolean' },
@@ -204,6 +208,7 @@ function parseRun(args: readonly string[]): Parsed {
     ...(teams !== undefined && { teams }),
     ...(enemies !== undefined && { enemies }),
     log: !(values['no-log'] ?? false),
+    ...(values['enemy-log'] === true && { enemyLog: true }),
     logRuns,
     cycles: values.cycles ?? false,
     noColor: values['no-color'] ?? false,

@@ -68,7 +68,16 @@
  * Summons made by a skill (2026-12-05, datamine audit B1; decoded for any monster by tools/gamedata/stages/summons.mjs):
  * - `skill-summons`: each time this enemy uses its attack `skill` (any attack, also one that deals damage) it summons the listed
  *   summons, in order, while the field has room; each one's first turn comes after `delay` x a full action gauge (SummonMonster
- *   DelayRatio). With `replace` the summons it brought with that skill before leave first (forced: no "defeated" effects).
+ *   DelayRatio). With `replace` the summons it brought with that skill before leave first (forced: no "defeated" effects). A summon
+ *   with `weaknesses` is weak to those elements instead of its spec's list, with `res_down` less RES to them; `slot` is its mark by
+ *   place in the line (1 = leftmost of the summons; the game's Summon0k), read by `taunt-summons` (local fork 2026-12-18).
+ * - `taunt-summons` (local fork 2026-12-18; the Silver Knight's Shield's Retribution): its attack `skill` makes each standing `summon`
+ *   with `slot` k taunt the character at party position k: while that summon stands, the character's own single-target / blast picks go
+ *   to it (its memosprite's do not: the Taunt is on the character), and the summon is weak only to that character's Type, with
+ *   `resDown` less RES to it.
+ * - `self-shield` (local fork 2026-12-18; The Shield's Diadem of the Stale and AssistSkill01): after its attacks in `onAttacks` and its
+ *   summoner's in `onSummonerAttacks` it has a Shield of `ratio` x its Max HP (`markedRatio` while it holds its summoner's
+ *   `marked-summons` mark), replacing what is left of the last one; the Shield takes damage before HP (Toughness unchanged).
  *
  * Apocalyptic Shadow boss traits and helpers (2026-12-06, datamine audit A1 / B2 / B3 / B6; framework ledger row 56):
  * - `timed-vulnerability` (the game's SoftFrenzy, "Nightmare of Battlegrounds"): while this enemy stands, every enemy on the field
@@ -323,10 +332,32 @@ export interface PhaseSummons {
 export interface SkillSummons {
   kind: 'skill-summons'
   skill: string
-  summons: { key: string, delay: number }[]
+  /**
+   * `weaknesses` (local fork 2026-12-18): this summon's Weakness list from that skill, in place of its spec's (the game clears its
+   * Weaknesses and sets new ones by its place in the line, as the Silver Knight's Argenti_AddWeaknessToAllSummons); `resDown`: its
+   * RES to those elements is that much lower (RES_PEN on hits of them).
+   */
+  summons: { key: string, delay: number, weaknesses?: Element[], resDown?: number, slot?: number }[]
   replace: boolean
   /** Only while fewer than this many enemies stand (a "fewer than N units" guard with N below the field cap: review SU-1). */
   fieldBelow?: number
+  source?: string
+}
+
+export interface TauntSummons {
+  kind: 'taunt-summons'
+  skill: string
+  summon: string
+  resDown: number
+  source?: string
+}
+
+export interface SelfShield {
+  kind: 'self-shield'
+  onAttacks: string[]
+  onSummonerAttacks: string[]
+  ratio: number
+  markedRatio?: number
   source?: string
 }
 
@@ -898,7 +929,7 @@ export interface SelfReverberation {
 
 export type EnemyInteraction = SelfReverberation | AhaReaction | Devour | AllyDots | SummonDefeated | SuperArmor | Barrier | SummonTimer | LinkedSummons | PartBroken | WeaknessFromSummons | ChargeState | Retaliation | NegativeHp |
   PhaseSummons | TallyState | StackCounter | DmgTakenReduction | ImmunityFromSummons | SkillSummons | TimedVulnerability | KillCountVulnerability | WeaknessCountDmg | EnemyCountAura | LayeredReduction | AllyHelper |
-  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | RageState | WarArmor | FirstHitCharm | KillerBuff | RevengeAction |
+  SkillState | CountProtection | MarkedSummons | DeathBlast | DeathPunchline | LeavesOnTurn | ClearSummons | TauntSummons | SelfShield | RageState | WarArmor | FirstHitCharm | KillerBuff | RevengeAction |
   Untargetable | TurnLink | PairedSummons | AbsorbSummons | DeathSplit | FamilyAssist | AllyMark | BreakRotation | StackShield | OwnerAttackInsert | AllyCorrosion | SwarmState
 
 /** The game behaviour flags a `war-armor` refill may name that the engine checks (Weakness Broken, crowd control, a disabled action). */
@@ -1130,17 +1161,50 @@ export function parseInteractions(
         if (skill === undefined) problems.push(`${where}.skill must be an attack id`)
         const summons = (Array.isArray(raw.summons) ? raw.summons : []).flatMap((s, k) => {
           const delay = isRecord(s) ? num(s.delay) : undefined
-          if (isRecord(s) && typeof s.key === 'string' && delay !== undefined && delay >= 0) return [{ key: s.key, delay }]
-          problems.push(`${where}.summons[${k}] must be { key, delay (0 or more) }`)
-          return []
+          if (!(isRecord(s) && typeof s.key === 'string' && delay !== undefined && delay >= 0)) {
+            problems.push(`${where}.summons[${k}] must be { key, delay (0 or more) }`)
+            return []
+          }
+          const weaknesses = s.weaknesses === undefined ? undefined : Array.isArray(s.weaknesses) ? s.weaknesses.map(element) : undefined
+          if (s.weaknesses !== undefined && (weaknesses === undefined || weaknesses.some((x) => x === undefined))) problems.push(`${where}.summons[${k}].weaknesses must be a list of elements`)
+          const resDown = s.res_down === undefined ? undefined : num(s.res_down)
+          if (s.res_down !== undefined && (resDown === undefined || resDown < 0 || resDown > 1)) problems.push(`${where}.summons[${k}].res_down must be a number from 0 to 1`)
+          if (resDown !== undefined && weaknesses === undefined) problems.push(`${where}.summons[${k}].res_down needs its weaknesses`)
+          const slot = s.slot === undefined ? undefined : num(s.slot)
+          if (s.slot !== undefined && (slot === undefined || !Number.isInteger(slot) || slot < 1)) problems.push(`${where}.summons[${k}].slot must be a whole number, 1 or more`)
+          return [{
+            key: s.key, delay, ...(weaknesses !== undefined && { weaknesses: weaknesses.filter((x): x is Element => x !== undefined) }), ...(resDown !== undefined && resDown > 0 && { resDown }),
+            ...(slot !== undefined && { slot }),
+          }]
         })
         if (summons.length === 0) problems.push(`${where}.summons must list at least one summon`)
         const fieldBelow = raw.field_below === undefined ? undefined : num(raw.field_below)
         if (raw.field_below !== undefined && (fieldBelow === undefined || !Number.isInteger(fieldBelow) || fieldBelow < 1)) problems.push(`${where}.field_below must be a whole number, 1 or more`)
         const e: SkillSummons = { kind: 'skill-summons', skill: skill ?? '', summons, replace: raw.replace === true, ...(fieldBelow !== undefined && { fieldBelow }), ...src }
         out.push(e)
-        readings.push(`${key}: each ${e.skill} summons ${summons.map((s) => `${s.key} (first turn after ${round(s.delay)} gauge)`).join(', ')}` +
+        readings.push(`${key}: each ${e.skill} summons ${summons.map((s) => `${s.key} (first turn after ${round(s.delay)} gauge${s.weaknesses !== undefined ? `; weak to ${s.weaknesses.join(' + ') || 'nothing'}${s.resDown !== undefined ? `, RES -${round(s.resDown * 100)}% to them` : ''}` : ''}${s.slot !== undefined ? `; line mark ${s.slot}` : ''})`).join(', ')}` +
           `${e.replace ? '; the ones it brought with it before leave first' : ''}${fieldBelow !== undefined ? `, only while fewer than ${fieldBelow} enemies stand` : ''}`)
+        break
+      }
+      case 'taunt-summons': {
+        if (typeof raw.skill !== 'string') problems.push(`${where}.skill must be an attack id`)
+        if (typeof raw.summon_key !== 'string') problems.push(`${where}.summon_key must be a stage enemy key`)
+        const resDown = num(raw.res_down ?? 0)
+        if (resDown === undefined || resDown < 0 || resDown > 1) problems.push(`${where}.res_down must be a number from 0 to 1`)
+        const e: TauntSummons = { kind: 'taunt-summons', skill: String(raw.skill ?? ''), summon: String(raw.summon_key ?? ''), resDown: resDown ?? 0, ...src }
+        out.push(e)
+        readings.push(`${key}: ${e.skill}: each standing ${e.summon} with line mark k taunts the character at party position k (that character's own single-target picks go to it while it stands); it becomes weak only to that character's Type${e.resDown > 0 ? `, RES -${round(e.resDown * 100)}% to it` : ''}`)
+        break
+      }
+      case 'self-shield': {
+        const ids = (f: string): string[] => (Array.isArray(raw[f]) ? (raw[f] as unknown[]).filter((x): x is string => typeof x === 'string') : [])
+        const markedRatio = raw.marked_ratio === undefined ? undefined : num(raw.marked_ratio)
+        if (raw.marked_ratio !== undefined && (markedRatio === undefined || markedRatio < 0)) problems.push(`${where}.marked_ratio must be a number, 0 or more`)
+        const e: SelfShield = { kind: 'self-shield', onAttacks: ids('on_attacks'), onSummonerAttacks: ids('on_summoner_attacks'), ratio: need('ratio'), ...(markedRatio !== undefined && { markedRatio }), ...src }
+        if (e.onAttacks.length + e.onSummonerAttacks.length === 0) problems.push(`${where} needs on_attacks or on_summoner_attacks`)
+        out.push(e)
+        readings.push(`${key}: after ${[...e.onAttacks, ...e.onSummonerAttacks.map((a) => `its summoner's ${a}`)].join(', ')} it has a Shield of ${round(e.ratio * 100)}% of its Max HP` +
+          `${e.markedRatio !== undefined ? ` (${round(e.markedRatio * 100)}% with its summoner's mark)` : ''}, replacing the last one; it takes damage before HP`)
         break
       }
       case 'tally-state': {

@@ -97,6 +97,8 @@ export interface ResultRun {
   /** `nousr run --random <n>`: the run played with random enemy targets, once per seed (DESIGN.md "Random targets on crowds"). */
   monte_carlo?: ResultMonteCarlo
   actions?: ResultAction[]
+  /** `--enemy-log`, stages only: every enemy action (one per part of a chain), in order. */
+  enemy_actions?: { at: number, enemy: string, name: string, attack: string }[]
 }
 
 /** Mean, spread and percentiles over the seeds that have the quantity (`n` of them). */

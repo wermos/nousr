@@ -322,6 +322,8 @@ export interface StageResult {
   bigHelp: boolean
   /** The mode's score (Pure Fiction, Apocalyptic Shadow), when the stage has a mode module. */
   score?: ModeScore
+  /** Every enemy action (`enemyAction`: one per part of a chain), in order: its action value, unit, stage key and attack id. */
+  enemyActions?: { at: number, enemy: UnitId, name: string, attack: string }[]
 }
 
 /** An enemy crowd control an ally can hold (`Battle.allyCrowdControlOf`; DESIGN.md "Ally crowd control"). */
@@ -761,6 +763,8 @@ export class Battle {
     this.mode = setup.stage?.mode?.create(this)
     // Enemy-side mechanics from the stage data (summon timers, super armor, ...), after the mode.
     this.enemyMechanics = setup.stage !== undefined && EnemyMechanics.needed(this) ? new EnemyMechanics(this) : undefined
+    // The enemies' actions for the result (`StageResult.enemyActions`; `--enemy-log`).
+    if (setup.stage !== undefined) this.timeline.bus.on('enemyAction', ({ enemy, attack }) => this.enemyLog.push({ at: this.timeline.now, enemy, name: this.enemies.specOf(enemy).name ?? enemy, attack }))
     // The Archlotus' Happiness / Puppet (job pf-cc), after the enemy mechanics (Laughter's End tells it).
     this.happiness = setup.stage !== undefined && Happiness.needed(this) ? new Happiness(this) : undefined
     this.checkPolicy()
@@ -1000,6 +1004,8 @@ export class Battle {
    * outside a turn (battle entry). Read by the policy quantity `<member>.acted_this_turn` (local fork, 2026-12-09).
    */
   private turnInProgress: { unit: UnitId, acted: boolean } | undefined
+  /** Every stage enemy action so far (`StageResult.enemyActions`). */
+  private readonly enemyLog: { at: number, enemy: UnitId, name: string, attack: string }[] = []
 
   /**
    * Queues an action the game inserts when the battle is entered (K37: `TurnInsertAction` from an `OnEnterBattle` callback, e.g. Dan
@@ -2343,6 +2349,7 @@ export class Battle {
       overkill: this.enemies.overkill,
       bigHelp: stage.bigHelp !== undefined,
       ...(this.mode !== undefined && { score: this.mode.score() }),
+      enemyActions: [...this.enemyLog],
     }
   }
 

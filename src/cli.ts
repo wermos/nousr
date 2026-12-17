@@ -185,6 +185,7 @@ function runCommand(args: RunArgs, deps: CliDeps): number {
     ...(loaded.accountSha256 !== undefined && { accountSha256: loaded.accountSha256 }),
     generator: { nousr: id.nousr, nousr_commit: id.nousr_commit, kernel: KERNEL_ID },
     ...(args.baseline !== undefined && { baseline: args.baseline }),
+    ...(args.enemyLog === true && { enemyLog: true }),
   })
   // The tables and `--log` read the log, so it is always built; `--no-log` only leaves it out of what is written.
   const output = args.log ? full : withoutLog(full)
