@@ -34,6 +34,9 @@ describe('command line parsing', () => {
       strict: true,
     })
     expect(parseCommandLine(['run', '--out=-', 's.json'])).toMatchObject({ out: '-' })
+    // --enemy-log (local fork 2026-12-18): the stage enemies' actions in the JSON; absent unless asked for.
+    expect(parseCommandLine(['run', 's.json', '--enemy-log'])).toMatchObject({ enemyLog: true })
+    expect(parseCommandLine(['run', 's.json'])).not.toHaveProperty('enemyLog')
   })
 
   it('--log takes any whole enemy count (a stage run counts all its enemies: PF n1 is 7), or none for every run of the team', () => {
