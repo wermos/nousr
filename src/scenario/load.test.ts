@@ -448,6 +448,33 @@ describe("Aha's Big Help default on a stage (real stage files)", () => {
   })
 })
 
+describe('player picks for stage events (teams[].picks, local fork 2026-12-15; real stage files)', () => {
+  // MoC 1037 Node 1's Harbinger of Death asks for one pick, "nemesis" (BattleEvent 20029's LightSelect); node 2 asks for none.
+  const onStage = (stage: string, picks: Record<string, string>): ScenarioFile => {
+    const file: ScenarioFile = { ...minimal(), enemies: { stage } }
+    file.teams[0]!.picks = picks
+    return file
+  }
+  it('a pick the stage asks for, naming a member: kept on the team', () => {
+    expect(problemsOf(onStage('moc-1037-12-node1', { nemesis: 'acheron' }))).toEqual([])
+    expect(parseScenario(onStage('moc-1037-12-node1', { nemesis: 'acheron' })).teams[0]!.picks).toEqual({ nemesis: 'acheron' })
+    expect(parseScenario({ ...minimal(), enemies: { stage: 'moc-1037-12-node1' } }).teams[0]!.picks).toBeUndefined()
+  })
+  it('a pick naming no member of the team is a problem', () => {
+    expect(problemsOf(onStage('moc-1037-12-node1', { nemesis: 'welt' }))).toEqual(['team "solo": picks.nemesis "welt" is not a member of this team'])
+  })
+  it('a pick the stage does not ask for, or any pick without a stage, is a problem (never silently ignored)', () => {
+    expect(problemsOf(onStage('moc-1037-12-node2', { nemesis: 'acheron' }))).toEqual(['team "solo": picks.nemesis: stage "moc-1037-12-node2" asks for no player pick'])
+    expect(problemsOf(onStage('moc-1037-12-node1', { nemesys: 'acheron' }))).toEqual(['team "solo": picks.nemesys: stage "moc-1037-12-node1" asks for the picks nemesis'])
+    const file = minimal()
+    file.teams[0]!.picks = { nemesis: 'acheron' }
+    expect(problemsOf(file)).toEqual(['team "solo": picks.nemesis: player picks apply to a stage only'])
+  })
+  it('the schema: a pick id and a member key are slugs', () => {
+    expect(problemsOf(onStage('moc-1037-12-node1', { nemesis: 'Acheron' })).length).toBeGreaterThan(0)
+  })
+})
+
 describe('account paths with a * follow the newest export', () => {
   const dir = mkdtempSync(join(tmpdir(), 'nousr-acct-'))
   afterAll(() => rmSync(dir, { recursive: true, force: true }))

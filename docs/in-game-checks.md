@@ -1341,7 +1341,11 @@ The rest of the enemy mechanics (built 2026-12-14, framework job moc1037-gaps; D
     a memosprite's attack heals its owner's Corrosion (C37-3); Carol of Heat Death's flat part is not split by its HitSplitRatio (C37-4).
     Check: one character's Corrosion bar across the wave change and after a memosprite attack; one Carol hit.
 22. **H37-1, the Nemesis.** Read: the team's first character slot (the auto battle's HighWEDO_DamageCarry). Check: who gets Nemesis at
-    Gene Duplication.
+    Gene Duplication. (Local fork, 2026-12-15, job nemesis-pick: the pick is now the player's choice, `teams[].picks.nemesis` (a member
+    key; DESIGN.md "Player picks"), applied at every Gene Duplication start; the reading above stays only as the default when no pick is
+    given, and as the fallback when the picked character is not standing then. What is left to check: in manual play, whether the
+    game lets the player pick any standing character (and only characters) at each new Gene Duplication; under auto battle, who
+    HighWEDO_DamageCarry picks.)
 23. **H37-5, Meiotic Division (not run, run warning).** Unresolved: whether the Unselectable Juvenile Stings count for AllDarkTeam.
     Read A (not counted): every Sting splits at its first turn and every 2 turns; read B (counted): only after a Sting dies. Check:
     the number of Stings during the swarm state with none defeated.

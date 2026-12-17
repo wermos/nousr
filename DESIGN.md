@@ -785,6 +785,14 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   holder (Break Effect, acts at once, the summons selectable only in its actions and aimed at it), the summon counters and extra hits,
   the end on the last summon's defeat (DMG taken, Weakness Break, delay, a new state), the carapace's recoverable HP and heal;
   as player play (not data, H37-6) the holder's attacks aim at the Sting with the least HP (`Enemies.primaryOverride` for that action).
+  *Player picks* (local fork, 2026-12-15, framework job nemesis-pick): a choice the game asks the player during a fight (the Nemesis:
+  BattleEvent 20029 `LightSelect`) is data plus a scenario field, not a special case. The stage interaction declares a pick id
+  (`swarm-state.pick` = `nemesis`; `stagePicks(stage)` lists a stage's ids); a scenario team names the character by member key in
+  `teams[].picks` (`{ "nemesis": "sunday" }`), checked at load against the team's members (memosprites are never members: the game
+  merges servants into their owner for this pick) and against the stage's ids (an id the stage does not ask for is an error); the run
+  echoes it (`player-pick`, info). The mechanic reads `Battle.picks[id]` at every time it asks (each Gene Duplication start); a pick left
+  out keeps today's rule (the first standing character), and a picked character not standing then is replaced by that rule with a
+  `player-pick-fallback` run warning (with a count). Default unchanged, so no stored result moved.
   *Layered DoTs on allies* (`dot.layers` / `maxLayers` / `turns`, the Juvenile Sting's Wind Shear; its LifeTime counts the holder's
   turns) and *`death-blast.dmgTakenUp`* (Entomon Eulogy: other enemies' DMG taken +x a layer). *`ally-dots`*
   (src/battle/allyDots.ts; the Present's Carousals and Wash Away All Sins): DoTs from attacks with no hits, in expected layers, and

@@ -785,6 +785,7 @@
           "skill": "skill04",
           "summon_key": "juvenile-sting-8022012",
           "spd_pct": 0.5,
+          "pick": "nemesis",
           "nemesis": {
             "break_effect": 2
           },

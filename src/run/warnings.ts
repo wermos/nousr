@@ -28,6 +28,10 @@ export type WarningCode =
   | 'stage-not-modelled'
   /** A stage mechanic that is modelled from a community reading rather than game text (Voracity Corrosion, Aha's Big Help). */
   | 'stage-mechanic-reading'
+  /** A player pick the team gives for a stage event (`teams[].picks`, e.g. the Harbinger's Nemesis), echoed (local fork 2026-12-15). */
+  | 'player-pick'
+  /** The member a player pick names was not standing when the event asked: the mechanic's default took it instead (local fork 2026-12-15). */
+  | 'player-pick-fallback'
 
 export interface RunWarning {
   /** `'warning'`: the numbers may be off or a choice is undecided. `'info'`: for the reader only. */

@@ -7,7 +7,8 @@ import type { Kit } from '../kits/kit'
 import { stageBattleSetup } from '../run/run'
 import type { Element } from '../scenario/types'
 import type { SkillSummons, SwarmState } from '../stage/interactions'
-import { loadStage } from '../stage/stage'
+import { loadStage, stagePicks } from '../stage/stage'
+import type { RunWarning } from '../run/warnings'
 import { Battle } from './battle'
 import type { MemberSetup } from './battle'
 import type { EnemyMechanics } from './enemyMechanics'
@@ -47,9 +48,10 @@ const member = (key: string): MemberSetup => ({
   kernel: { unit: { characterId: `striker-${key}`, lightConeId: 'none', eidolon: 0, superimposition: 1 }, build: { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet: '', planarSphere: '', linkRope: '', substatRolls: {} } },
 })
 
-function battle(): Battle {
+function battle(picks?: Record<string, string>): Battle {
   const field = stageBattleSetup({ stage: loadStage('moc-1037-12-node1'), targeting: 'highest-hp', bigHelp: false }).waves[1]!
   return new Battle({
+    ...(picks !== undefined && { picks }),
     members: ['a', 'b', 'c'].map(member),
     policy: ['a', 'b', 'c'].map((unit) => ({ unit, use: 'basic' as const, when: [] })),
     profile: field[0]!.profile,
@@ -215,6 +217,110 @@ describe.skipIf(!HAVE)('MoC 1037 Node 1: Gene Duplication in a battle', () => {
     b.enemies.useAttack(h, 'skill05')
     expect(b.enemies.hp(h) - hp).toBeCloseTo(0.1 * max, 3)
     expect(m.swarms.carapaceOf(h)).toBeCloseTo(0.05 * max, 3)
+  })
+})
+
+// The Nemesis pick as the player's choice (local fork 2026-12-15, framework job nemesis-pick). Game data: BattleEvent 20029 Skill03
+// `TargetType LightSelect` (the player picks one character, servants merged to their owner); BattleEvent20029_Phase01 puts
+// Skill04Target (Break Effect + Skill04[3] = +200%) and SetActionDelay 0 on the PICK. A new Gene Duplication asks again (decode-n1.md 2b,
+// 2f). The scenario's pick (`teams[].picks.nemesis`, a member key) replaces today's rule (the first standing character) when standing.
+const warningsOf = (b: Battle) => [...(b as unknown as { kitWarnings: Map<string, RunWarning> }).kitWarnings.values()]
+const killStings = (b: Battle) => {
+  for (const s of stings(b)) {
+    b.enemies.takeDamage(s, b.enemies.hp(s) + 1, 0, { unit: 'a', memosprite: false })
+    b.enemies.settle()
+  }
+}
+
+describe.skipIf(!HAVE)('MoC 1037 Node 1: the Nemesis pick (teams[].picks.nemesis)', () => {
+  it('the stage declares one player pick, "nemesis"; a stage without a swarm state declares none', () => {
+    expect(loadStage('moc-1037-12-node1').enemies[HARBINGER]!.interactions!.find((x): x is SwarmState => x.kind === 'swarm-state')!.pick).toBe('nemesis')
+    expect(stagePicks(loadStage('moc-1037-12-node1'))).toEqual(['nemesis'])
+    expect(stagePicks(loadStage('moc-1037-12-node2'))).toEqual([])
+  })
+
+  it('picked "c": c holds Nemesis (Break Effect +200%, acts at once), the Stings are on the line only in c\'s actions and target c; a, b get nothing', () => {
+    const b = battle({ nemesis: 'c' })
+    const h = b.enemies.ids[0]!
+    const m = mechanics(b)
+    b.enemies.useAttack(h, 'skill04')
+    expect(m.swarms.nemesisOf(h)).toBe('c')
+    expect(b.timeline.av('c')).toBeCloseTo(0, 9)
+    expect(b.timeline.av('a')).toBeGreaterThan(0)
+    expect(m.attackerInjectedBuffs('c')).toContainEqual(expect.objectContaining({ stat: 'BREAK_EFFECT', value: 2 }))
+    expect(m.attackerInjectedBuffs('a').some((x) => x.stat === 'BREAK_EFFECT')).toBe(false)
+    let seen = 0
+    b.performAction('a', 'basic', 'basic', () => { seen = b.enemies.ids.length })
+    expect(seen).toBe(1)
+    b.performAction('c', 'basic', 'basic', () => { seen = b.enemies.ids.length })
+    expect(seen).toBe(5)
+    const forced: (string | undefined)[] = []
+    b.timeline.bus.on('enemyAttackPlanned', ({ forced: f }) => forced.push(f))
+    b.enemies.useAttack(stings(b)[0]!, 'skill01')
+    expect(forced).toEqual(['c'])
+    expect(warningsOf(b)).toEqual([])
+  })
+
+  it('the pick applies at every Gene Duplication start: the second start picks "c" again', () => {
+    const b = battle({ nemesis: 'c' })
+    const h = b.enemies.ids[0]!
+    const m = mechanics(b)
+    b.enemies.useAttack(h, 'skill04')
+    killStings(b)
+    expect(m.swarms.isActive(h)).toBe(false)
+    expect(m.swarms.nemesisOf(h)).toBeUndefined()
+    b.enemies.useAttack(h, 'skill04')
+    expect(m.swarms.nemesisOf(h)).toBe('c')
+    expect(m.swarms.log.filter((x) => x.event === 'start').map((x) => x.value)).toEqual(['c', 'c'])
+  })
+
+  it('the picked character downed at a start: the first standing character takes it, and the run says so (count 2 after two starts)', () => {
+    const b = battle({ nemesis: 'b' })
+    const h = b.enemies.ids[0]!
+    const m = mechanics(b)
+    b.party.knockDown('b')
+    b.enemies.useAttack(h, 'skill04')
+    expect(m.swarms.nemesisOf(h)).toBe('a')
+    expect(b.timeline.av('a')).toBeCloseTo(0, 9)
+    let w = warningsOf(b)
+    expect(w).toHaveLength(1)
+    expect(w[0]).toMatchObject({ severity: 'warning', code: 'player-pick-fallback' })
+    expect(w[0]!.message).toContain('"b" could not be picked (downed, or not targetable')
+    expect(w[0]!.message).toContain('"a" took it')
+    expect(w[0]!.message).toContain('1 time in this battle')
+    killStings(b)
+    b.enemies.useAttack(h, 'skill04')
+    w = warningsOf(b)
+    expect(w).toHaveLength(1)
+    expect(w[0]!.message).toContain('2 times in this battle')
+  })
+
+  it('the picked character off the field (not targetable, as Phainon\'s teammates in his Transcendence): the first standing character takes it', () => {
+    const b = battle({ nemesis: 'c' })
+    const h = b.enemies.ids[0]!
+    b.party.setTargetable('b', false)
+    b.party.setTargetable('c', false)
+    b.enemies.useAttack(h, 'skill04')
+    expect(mechanics(b).swarms.nemesisOf(h)).toBe('a')
+    expect(warningsOf(b).map((w) => w.code)).toEqual(['player-pick-fallback'])
+    // Back on the field at the next start: picked.
+    b.party.setTargetable('c', true)
+    killStings(b)
+    b.enemies.useAttack(h, 'skill04')
+    expect(mechanics(b).swarms.nemesisOf(h)).toBe('c')
+  })
+
+  it('the first slot downed and no pick given: today\'s rule, the first STANDING character ("b"), with no warning', () => {
+    const b = battle()
+    const h = b.enemies.ids[0]!
+    b.party.knockDown('a')
+    b.enemies.useAttack(h, 'skill04')
+    expect(mechanics(b).swarms.nemesisOf(h)).toBe('b')
+    expect(warningsOf(b)).toEqual([])
+  })
+
+  it('a pick naming no member of the team stops the battle before it starts', () => {
+    expect(() => battle({ nemesis: 'zed' })).toThrow(/player pick "nemesis" names "zed", which is not a member/)
   })
 })
 
