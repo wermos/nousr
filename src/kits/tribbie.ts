@@ -232,7 +232,8 @@ export const Tribbie: Kit = {
     }
 
     // After another ally has attacked (its action has resolved): the Zone's Additional DMG, the Pebble
-    // energy, and, if it was an Ultimate, her talent (one follow-up per ally until she uses her own).
+    // energy, and, if it was an Ultimate, her talent (one follow-up per ally until she uses her own). TB-C2 SETTLED as this (framework
+    // ledger 210, recording rec-0041 173.5-191 s): two Ultimates in a row (The Herta's queued during Hyacine's) give two follow-ups.
     timeline.bus.on('actionUsed', (action) => {
       if (action.actor === me || !battle.isAlly(action.actor)) return
       allyZoneAdditional(action)

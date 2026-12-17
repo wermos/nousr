@@ -162,6 +162,15 @@ describe('simulateDeathRisk: HP, heals, shields', () => {
     expect(pDown(removed, 'a')).toBe(1)
   })
 
+  // Atrophy DMG (job as-n2-calib): the planned hit's fixed part (`mainFixed`) passes shields; the rest is absorbed as before.
+  it('a hit\'s fixed part passes shields', () => {
+    const hit = attack('single', { a: 120 }, {}, { at: 3 })
+    hit.allies[0]!.mainFixed = 80
+    const r = run(trace([unit('a', 100)], [{ type: 'shield', at: 1, unit: 'a', key: 'x', amount: 50 }, hit]), 50)
+    // 40 on the 50 shield (absorbed), 80 fixed off HP: 20 left.
+    expect(lowest(r, 'a')).toBe(20)
+  })
+
   it('HP lost outside an attack is replayed as it was; HP an ally spends stops at 1', () => {
     const dot = run(trace([unit('a', 100)], [{ type: 'loss', at: 1, unit: 'a', amount: 100, cause: 'damage' }]), 20)
     expect(pDown(dot, 'a')).toBe(1)

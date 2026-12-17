@@ -393,6 +393,10 @@ export const INTERACTIONS = {
       on: 'linked-summons',
       while: 'charging',
       damage: P('SkillP04', 0),
+      // Atrophy DMG (ExtraEffectConfig 401403604 "Corrosive Retaliation": "minor Quantum Atrophy DMG"; 401403002: "a fixed amount of
+      // DMG that cannot be offset by Shields"; _Reflex's DamageByAttackProperty ByBaseDamage + DamageBehavior 2): fixed (local fork
+      // 2026-12-18, job as-n2-calib).
+      fixed: true,
       source: `${POLLUX_IF}: MMonster_W4_PolluxPart_00_IF_Reflex (MDF_ReflexDamageValue = SkillP04[0]) on CasterSummonedMinions: OnAfterBeingAttacked DamageByAttackProperty DamageValue {MDF_ReflexDamageValue} ByBaseDamage on the attacker; added by PassiveSkill_Insert / SkillP01_Insert01 / _Strengthen_Break OnDestroy (charging), removed by Skill05 (Fragrance of Death)`,
       why: 'Game text SkillP04 "Flesh-Corroding Retaliation": the Long Arms of Sorrow gain "Corrosive Retaliation".',
     },

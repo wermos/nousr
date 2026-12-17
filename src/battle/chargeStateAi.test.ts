@@ -242,6 +242,15 @@ describe('negative-hp fatalAttack', () => {
     expect(downs).toEqual(['300 a'])
   })
 
+  // Job as-n2-calib: Hyacine and Little Ica both below 0 crashed the fatal loop ("No combatant hyacine.little_ica in the party").
+  it('a memosprite whose owner it downs has left the party: skipped, no error', () => {
+    const { b, downs } = fight('s6')
+    b.addMemosprite({ id: 'a.m', owner: 'a', name: 'm', maxHp: 1000, baseAggro: 4, baseSpd: 1, suspended: true, takeTurn: () => undefined })
+    b.run()
+    expect(downs[0]).toBe('300 a')
+    expect(b.party.has('a.m')).toBe(false)
+  })
+
   it('without it the ally below 0 HP stands until its countdown', () => {
     const { b, downs } = fight(undefined)
     b.run()

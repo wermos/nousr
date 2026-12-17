@@ -42,7 +42,8 @@
  * - `retaliation`: each attack an ally makes that hits this enemy (`on: 'self'`) or one of its linked summons (`on: 'linked-summons'`)
  *   costs the attacker `damage` (a flat amount, mitigated by the attacker's DEF and DMG reductions like an enemy hit; in expected value,
  *   times the chance the attack hit it), once per attack and enemy hit, while `while` holds: 'always', or 'charging' (this enemy's
- *   `charge-state` is charging: the Guide's Long Arms' Corrosive Retaliation).
+ *   `charge-state` is charging: the Guide's Long Arms' Corrosive Retaliation). `fixed` (local fork 2026-12-18): fixed DMG instead, not
+ *   mitigated and past shields (the game's Atrophy DMG; Corrosive Retaliation is one: ExtraEffectConfig 401403604 / 401403002).
  * - `negative-hp` ("Overloadable" / Death Rattle, the Guide's SkillP01): while this enemy stands, DMG can take an ally's HP below 0
  *   (down to -NEGATIVE_HP_FLOOR x Max HP, src/battle/enemyMechanics.ts) without downing it. An ally below 0 HP deals `dmgDown` less DMG (a
  *   separate multiplier) and has `breakDown` less Weakness Break Efficiency;
@@ -286,6 +287,8 @@ export interface Retaliation {
   damage: number
   on: 'self' | 'linked-summons'
   while: 'always' | 'charging'
+  /** Fixed DMG (local fork 2026-12-18, job as-n2-calib; the game's Atrophy DMG): not mitigated, past shields (`Party.takeFixedDamage`). */
+  fixed?: boolean
   source?: string
 }
 
@@ -1101,9 +1104,13 @@ export function parseInteractions(
         const on = raw.on ?? 'self'
         if (w !== 'always' && w !== 'charging') problems.push(`${where}.while must be "always" or "charging"`)
         if (on !== 'self' && on !== 'linked-summons') problems.push(`${where}.on must be "self" or "linked-summons"`)
-        const e: Retaliation = { kind: 'retaliation', damage: need('damage'), on: on === 'linked-summons' ? 'linked-summons' : 'self', while: w === 'charging' ? 'charging' : 'always', ...src }
+        if (raw.fixed !== undefined && typeof raw.fixed !== 'boolean') problems.push(`${where}.fixed must be true or false`)
+        const e: Retaliation = {
+          kind: 'retaliation', damage: need('damage'), on: on === 'linked-summons' ? 'linked-summons' : 'self', while: w === 'charging' ? 'charging' : 'always',
+          ...(raw.fixed === true && { fixed: true }), ...src,
+        }
         out.push(e)
-        readings.push(`${key}: each ally attack that hits ${e.on === 'self' ? 'it' : 'one of its linked summons'} costs the attacker ${round(e.damage)} DMG (mitigated)${e.while === 'charging' ? ' while it charges' : ''}`)
+        readings.push(`${key}: each ally attack that hits ${e.on === 'self' ? 'it' : 'one of its linked summons'} costs the attacker ${round(e.damage)} DMG ${e.fixed === true ? '(fixed: not mitigated, past shields)' : '(mitigated)'}${e.while === 'charging' ? ' while it charges' : ''}`)
         break
       }
       case 'negative-hp': {

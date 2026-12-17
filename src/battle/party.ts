@@ -314,13 +314,18 @@ export class Party {
     })
   }
 
-  /** Updates live stats. Lowering max HP below current HP lowers HP to match; nothing else moves. */
+  /**
+   * Updates live stats. Lowering max HP below current HP lowers HP to match; with negative HP allowed, lowering it under a negative HP
+   * past the floor (-floor x the new Max HP) raises HP to the floor (local fork 2026-12-18: the floor is a share of the live Max HP, as
+   * the HP Overload damage that reaches it; found by the S11 sweep when Robin's Max HP buff ended at -3,814 / 3,341). Nothing else moves.
+   */
   setStats(id: UnitId, stats: { maxHp?: number, def?: number, energyRegen?: number }): void {
     const m = this.state(id)
     if (stats.maxHp !== undefined) {
       if (!(stats.maxHp > 0)) throw new Error(`Combatant ${id}: maxHp must be positive, got ${stats.maxHp}`)
       m.maxHp = stats.maxHp
       m.hp = Math.min(m.hp, m.maxHp)
+      if (this.negativeHpFloor !== undefined && !m.downed) m.hp = Math.max(m.hp, -this.negativeHpFloor * m.maxHp)
     }
     if (stats.def !== undefined) m.def = stats.def
     if (stats.energyRegen !== undefined) m.energyRegen = stats.energyRegen
@@ -433,6 +438,19 @@ export class Party {
       this.applyDamage(this.state(rule.to), moved * factor, source)
     }
     return this.applyDamage(m, own, source)
+  }
+
+  /**
+   * Fixed DMG (local fork 2026-12-18, framework job as-n2-calib; the game's "Atrophy DMG", ExtraEffectConfig 401403002: "a fixed amount
+   * of DMG that cannot be offset by Shields or distributed"): no redirect rule moves it and shields do not absorb it (nor lose
+   * anything); it comes off HP with the same floor (negative HP) and knockdown rules as a hit. The caller passes it unmitigated.
+   * Returns the HP lost.
+   */
+  takeFixedDamage(id: UnitId, amount: number, source: UnitId): number {
+    const m = this.state(id)
+    if (m.downed || !(amount > 0)) return 0
+    const floor = this.negativeHpFloor !== undefined ? -this.negativeHpFloor * m.maxHp : 0
+    return this.loseHp(m, amount, 'damage', source, floor)
   }
 
   private applyDamage(m: State, amount: number, source: UnitId): { absorbed: number, lost: number } {

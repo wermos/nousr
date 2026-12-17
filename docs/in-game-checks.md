@@ -60,7 +60,9 @@ table) as settled; their `IN-GAME CHECK` notes now read "Settled by Smitty in ga
 
 **Settled by the data (local fork, 2026-12-06, framework review-inherited-kits-a AN-5):** every base hit of the Skill carries
 `SPHitRatio` 1 (30 for 1 + 4); the Ode's 3 extra bounces carry 0 (direction of one comparison inferred), so 30 with the Ode too, and
-the kit now gives 30. A recording of step 2 (+30 x ERR) is still a cheap confirmation (AN-C4).
+the kit now gives 30. **AN-C4 SETTLED as the sim (framework ledger 210, recording rec-0041, AS node 2):** Anaxa's energy circle
+(level linear in height, battle start 50% as the scale): turn 1 70 -> ~109 at turn start = Roaming Signifier 105.8, Ultimate ready
+right after one Skill; turn 2 ~16 -> ~94 over a Basic ATK + the Talent's free Skill + one enemy hit: 30 x ERR per Skill.
 
 **Why it matters:** it sets how often he uses his Ultimate. The game data prints "+6" for the Skill. For Welt's Skill the data
 also printed 6, and you measured 30 in game (6 per hit, 5 hits), so the sim gives Anaxa 6 per Skill instance: 30 for a normal
@@ -474,8 +476,10 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
 - **Judge, phase 2:** Name the Culprit, then Hemotort Decapitation at once (no ally turn between; seen twice), then Glower. Who takes the
   1,400% hit is the player's choice; the sim spreads it by aggro.
 - **Guide, Atrophy DMG:** a share of the TARGET's Max HP (To Mourn the Departing 30% on 3 random allies; entering Fragrance of Death 120%
-  on all; the FoD extra hits 15%), read as mitigated by DEF and DMG reduction like an ATK hit. Check: one To Mourn the Departing number
-  on an ally of known DEF and Max HP (unmitigated would be exactly 30% of Max HP).
+  on all; the FoD extra hits 15%). **SETTLED (local fork 2026-12-18, framework job as-n2-calib): fixed DMG, not mitigated and past
+  shields** (ExtraEffectConfig 401403002 "a fixed amount of DMG that cannot be offset by Shields or distributed"; every Atrophy task
+  is ByBaseDamage with DamageBehavior 2). Seen: the Fragrance of Death entry took 1.05-1.44x Max HP per ally in rec-0041, and To Mourn
+  the Departing moved the gauge 11 -> 29% (3 x 30% x 0.2 = +18%, unmitigated). It was read as mitigated before.
 - **Guide, ThirstBlood:** 80% ATK x (1 + HP%) at the start of each of the ally's turns, not removable, not stacking.
 - **Guide, an extra action every turn:** To Stay the Fallen (Skill01) and To Mourn the Departing / To Bury the Slumbered in one turn
   (seen 0:35-0:37).
@@ -498,7 +502,9 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
   action order over two or three turns in the state. FOD5: Death Wishes For More Death downs every ally in Death Rattle (below 0 HP) as it starts (Pursued DMG = the negative HP).
   Not run: UltraReadyMark (an entry between its two actions of a turn makes the second To Stay the Fallen; the engine enters the state
   after the whole turn).
-- **Guide, Corrosive Retaliation:** while it charges, each attack that hits an Arm costs the attacker 600 (mitigated).
+- **Guide, Corrosive Retaliation:** while it charges, each attack that hits an Arm costs the attacker 600, fixed DMG (Atrophy; local
+  fork 2026-12-18, it was read as mitigated). Supported by the gauge: The Herta's Enhanced Skill on both Arms +6-7% in game = 2 x 600 /
+  3,650 x 0.2. Open: whether a joint attack (Rin's joint follow-up) costs each of its attackers (NouSR: yes).
 - **Guide, heals in Fragrance of Death (framework as-n2-gap.md):** each attack on the Guide or an Arm in the state heals every ally 30%
   of its Max HP x the share of the counter it took (30% for the whole counter); an Arm broken in the state heals every ally 30% of its Max
   HP if in HP Overload, else 15% (an Arm broken while the Guide charges: none). The Arm-break heal is SEEN (recording 06.23.45.29 2:16.5:
@@ -509,7 +515,10 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
   (fit within 1.6%; RES 20% would leave +17 to +20%). Check: Archer's Skill on the left Arm with the right Arm broken vs not broken.
 - **HP Overload / Death Rattle:** an ally at 0 HP or below stays up with negative HP (the sim floors it at -100% Max HP: the real floor
   is not in the data), deals 90% less DMG (a separate multiplier) and has -50% Break Efficiency; it falls at the start of its third turn
-  still below 0. Check: the lowest negative HP number shown, and how many turns an ally acts in Death Rattle.
+  still below 0 (the countdown matches the recordings: badge 3, "The Reaper arrives in 2 turns", "in 1 turn", the fall). A heal to 0 HP
+  or more ends it; a later drop below 0 starts it anew (local fork 2026-12-18: `_NegativeBlood_Target` OnHPChange removes the
+  countdown's holder at NegativeHP 0). Check: the lowest negative HP number shown; an ally healed above 0 and hit below 0 again before
+  its turn shows badge 3 again.
 
 ## Silver Wolf LV.999: the kill continuation (local fork, 2026-12-07; `src/kits/silverWolfLv999.ts`, `fieldSettled`)
 
@@ -745,7 +754,8 @@ Kits `anaxa.ts`, `tribbie.ts`, `hyacine.ts`, `danHengPT.ts`, `sunday.ts`, `fuXua
 these readings; the IDs are the reviews' (framework `validation/review-inherited-kits-{a,b}-2026-12.md`, steps in more detail there).
 
 1. **AN-C1 Anaxa's extra Skill timing.** A lone enemy with exactly 3 Weaknesses, none Wind, no other implanter. His first action = Skill.
-   NouSR now: no extra Skill after it (Disclosure is read before the ability); his next Basic ATK is followed by one.
+   NouSR now: no extra Skill after it (Disclosure is read before the ability); his next Basic ATK is followed by one. **SETTLED as the
+   sim (framework ledger 210, recording rec-0041, AS node 2: his first Skill, then his Ultimate, no extra Skill).**
 2. **AN-C2 Sublimation and RES.** Same enemy (not Wind-weak). A non-crit Basic ATK before and during Sublimation (Ultimate, then Basic
    in that turn before the enemy acts). NouSR now: ratio about 1.0 (the Ultimate adds Weaknesses only); 1.25 would mean RES is removed.
 3. **AN-C5 Sublimation's implant.** Ultimate on a lone enemy with 3 innate Types and no live implants; after its turn, count the implanted
@@ -757,7 +767,8 @@ these readings; the IDs are the reviews' (framework `validation/review-inherited
    not weak to it: the implant icon is that character's Type (data) or Wind (NouSR). **R2 SETTLED (local fork, 2026-12-13,
    framework recording rec-2038, MoC 1036 node 3 entered on The Herta: "Additional Ice Weakness, 3 turn(s) remaining" on both
    wave-1 enemies): the entering character's Type, as the data says; built: `Battle.leader` (scenario `teams[].leader`, default the
-   first member), framework job loose-ends.** R3 Technique waves: a two-wave stage with the
+   first member), framework job loose-ends; seen again in rec-0041, AS node 2: Ice, The Herta leading, framework ledger 210.** R3
+   Technique waves: a two-wave stage with the
    Technique at E0 / E1: wave-2 enemies show no implant before they are hit (data, implemented). R4 Tenacious Resolve: on the AS node 2
    Guide, the same hit before and during Sublimation (same crit state): ratio (0.8 + 0.35) / (0.8 + 0.05 k) with k own Types (about
    1.21 for k = 3) means applied Weaknesses count; 1.0 means not (NouSR: not).
@@ -771,7 +782,9 @@ these readings; the IDs are the reviews' (framework `validation/review-inherited
 4. **TB-C1 Glass Ball.** All four characters' Max HP from the character screen (no Hyacine). Tribbie's Ultimate, then her non-crit Basic
    ATK on one enemy: NouSR now adds 9% of the sum including her own Max HP (about 5% more than without it).
 5. **TB-C2 Two Ultimates in a row.** Two allies with full energy, the second Ultimate queued as the first animation starts. Count her
-   talent follow-ups: NouSR 2; the data's queue check suggests 1.
+   talent follow-ups: NouSR 2; the data's queue check suggests 1. **SETTLED as the sim (framework ledger 210, recording rec-0041
+   173.5-191 s): The Herta's Ultimate queued during Hyacine's, before Tribbie's first follow-up fired: two follow-ups, the second
+   queued behind The Herta's Ultimate (only two Ultimates seen).**
 6. **HY-C1 Talent stacks.** Battle with the Technique off; Hyacine's first action = Skill. Tap Little Ica: NouSR now 3 stacks (one per
    ally healed), 1 under the old reading.
 7. **HY-C2 Take Sky in Hand.** In After Rain, an enemy AoE on 3-4 allies: Ica's HP drop (NouSR now 4% once) and the green numbers on an

@@ -397,7 +397,7 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   attacks, one per turn, SPD up meanwhile; a break or phase change ends it), `shieldToughness` (that attack on a shielded ally costs it
   Toughness instead, floor 1, in expected value over the shielded share), `perTurn` (an extra action every turn). Attacks may carry
   `randomTargets`, `mainMultiplier` (an AoE with a main target by aggro), `maxHpRatio` / `adjacentMaxHpRatio` / `maxHpRatioInState` (DMG
-  by the TARGET's Max HP, mitigated like a hit) and `dot` (an ally DoT of ATK x (1 + hpScale x HP%), chance-weighted, not stacking,
+  by the TARGET's Max HP, mitigated like a hit unless `fixedMaxHp`) and `dot` (an ally DoT of ATK x (1 + hpScale x HP%), chance-weighted, not stacking,
   ticking at the ally's turn start; not a hit). Interactions `retaliation` (flat DMG per attack on it or its linked summons; once per
   game attack, paid at the tally's flush points, however many `Battle.attack` calls the action makes: local fork 2026-12-13) and
   `negative-hp` (allies go below 0 HP, to -100% Max HP; Death Rattle = `FINAL_DMG_MULTIPLY`, a separate multiplier the battle applies
@@ -685,6 +685,22 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   `NegativeHp.fatalAttack`: that attack downs every ally below 0 HP as it starts. Not run: UltraReadyMark (the engine enters the state
   after the whole enemy turn, so no action of that turn is left). Tests: `src/battle/chargeStateAi.test.ts`; IN-GAME CHECKs FOD1-FOD5:
   docs/in-game-checks.md "Enemy pressure".
+- **Fixed DMG: the game's Atrophy DMG (local fork 2026-12-18, framework job as-n2-calib).** ExtraEffectConfig 401403002 "Atrophy DMG":
+  "a fixed amount of DMG that cannot be offset by Shields or distributed"; in the data every Atrophy task (the Guide's Skill01 / 02 in
+  its state, 03, 05, 06, the Long Arms' Skill02, `_Reflex`) is FinalFormulaType ByBaseDamage with DamageBehavior 2, and no ATK hit has
+  either. `EnemyAttack.fixedMaxHp` (data `fixed_max_hp`): the attack's Max-HP part is not mitigated (DEF, DMG reduction, the enemy's
+  outgoing multiplier) and passes redirects and shields (`Party.takeFixedDamage`: off HP, to the negative-HP floor); its ATK part is a
+  hit as before. `Retaliation.fixed` the same for a retaliation. `PlannedTarget.mainFixed` / `adjacentFixed` carry the part to the
+  death-risk replay. `build-stages.mjs` checks the flag sits exactly on the attacks whose ability has such a task. Settles framework
+  assumption EP2; checked against two recordings (the Fragrance of Death entry took 1.05-1.44x Max HP per ally; the gauge after To Mourn
+  the Departing +18% = 3 x 30% x 0.2). Tests: `src/battle/enemyPressure.test.ts`, `src/stage/stage.test.ts`, `src/battle/deathRisk.test.ts`.
+- **Death Rattle ends at 0 HP (local fork 2026-12-18, framework job as-n2-calib).** A heal that brings an ally to 0 HP or more ends its
+  countdown at once; a later drop below 0 starts a fresh one (before: only an own turn started at 0 HP or more cleared it). Data:
+  `_NegativeBlood_Target` OnHPChange -> `NegativeBlood_Update` removes `_Target_Display`, the holder of MDF_DeathCountDown, when
+  NegativeHP is 0, and adds it anew with the countdown at SkillP01[0] when it is not. HP raised without a heal (`Party.gainHp`) does not
+  clear it (no kit does that on the stages that have the rule). The fatal attack skips a memosprite whose owner it downed earlier in
+  the same loop. The floor (-100% Max HP, an assumption: not in the data) follows the live Max HP: a Max HP drop raises a negative HP
+  past the new floor to it (`Party.setStats`). Tests: `src/battle/enemyPressure.test.ts`, `src/battle/chargeStateAi.test.ts`.
 - **Passives the generator decodes nothing for are reported (local fork 2026-12-13).** `build-stages.mjs` `undecodedPassives`: a
   named passive with game text whose skill key nothing else in its enemy entry names (`<key>[`, `_<key>`, `<key>:`, `<key> `) gets
   the mechanic tag `passive-not-decoded:<name> (<key>)`; the loader turns it into a "mechanics not modelled" warning for the enemies

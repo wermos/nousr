@@ -415,6 +415,7 @@ export class EnemyMechanics {
     enemies.setLeaveProbe((enemy) => this.of(enemy, 'leaves-on-turn').length > 0)
     bus.on('toughnessRecovered', ({ enemy }) => this.recovered(enemy))
     bus.on('hpLost', ({ unit, amount }) => this.allyLostHp(unit, amount))
+    bus.on('healed', ({ unit }) => this.negativeHealed(unit))
     bus.on('damageDealt', ({ enemy, damage, attacker, chance, kind, elation, ability }) => {
       this.damaged(enemy, damage)
       if (kind === undefined && ability !== 'DOT') this.noteArmorHit(attacker, enemy, chance)
@@ -490,6 +491,17 @@ export class EnemyMechanics {
     } else this.countdown.set(unit, left - 1)
   }
 
+  /**
+   * A heal that brings an ally back to 0 HP or more ends its Death Rattle at once, countdown and all: a later drop below 0 starts a
+   * fresh one. Data: `_NegativeBlood_Target`'s OnHPChange runs `NegativeBlood_Update`, which removes `_Target_Display` (the holder of
+   * MDF_DeathCountDown) when NegativeHP is 0 and adds it anew, with the countdown at SkillP01[0], when it is not (job as-n2-calib).
+   */
+  private negativeHealed(unit: UnitId): void {
+    if (!this.countdown.has(unit)) return
+    const { party } = this.battle
+    if (!party.has(unit) || party.get(unit).hp >= 0) this.countdown.delete(unit)
+  }
+
   /** Kernel buffs for `attacker`'s hits on `enemy` that depend on both (a paired summon's DMG taken from its character). */
   pairInjectedBuffs(attacker: UnitId, enemy: UnitId): InjectedBuff[] {
     return this.paired.injectedBuffs(attacker, enemy)
@@ -538,7 +550,10 @@ export class EnemyMechanics {
     return out
   }
 
-  /** The end of a game attack: each retaliation owed hits its attacker (DEF and DMG reductions apply, like an enemy hit). */
+  /**
+   * The end of a game attack: each retaliation owed hits its attacker (DEF and DMG reductions apply, like an enemy hit; a `fixed` one is
+   * fixed DMG: unmitigated, past shields, local fork 2026-12-18).
+   */
   private retaliate(own = false): void {
     const due = own ? this.retaliationsOwn : this.retaliations
     if (due.size === 0) return
@@ -550,6 +565,10 @@ export class EnemyMechanics {
       if (!enemies.has(enemy) || !party.has(attacker) || party.get(attacker).downed) continue
       for (const { def: r, holder } of this.retaliationsFor(enemy)) {
         if (r.while === 'charging' && this.charges.get(holder)?.mode !== 'charging') continue
+        if (r.fixed === true) {
+          party.takeFixedDamage(attacker, r.damage * chance, enemy)
+          continue
+        }
         const damage = r.damage * chance * enemies.defMultiplier(attacker, enemy) * party.damageTakenMultiplier(attacker)
         if (damage > 0) party.takeDamage(attacker, damage, enemy)
       }
@@ -1706,7 +1725,8 @@ export class EnemyMechanics {
     if (def?.fatalAttack !== attack) return
     const { party } = this.battle
     for (const unit of party.standing()) {
-      if (!(party.get(unit).hp < 0)) continue
+      // A memosprite whose owner this loop downed has left the party (job as-n2-calib: Little Ica after Hyacine).
+      if (!party.has(unit) || party.get(unit).downed || !(party.get(unit).hp < 0)) continue
       this.countdown.delete(unit)
       party.knockDown(unit)
     }

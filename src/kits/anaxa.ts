@@ -104,11 +104,12 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  *   (`TAvatar_Anaxa_00_AddWeakness`), review AN-6.
  * "Them" in the Talent's extra Skill is the designated enemy of the Basic ATK or Skill, with Disclosure read BEFORE the ability (data
  *   `MAvatar_Anaxa_00_PassiveSkill` `OnBeforeSkillUse`, review AN-1; until 2026-12-06 the kit read it after, so an enemy pushed to 5 Types
- *   by that ability got an extra Skill). IN-GAME CHECK AN-C1: a lone enemy with 3 Types, none Wind: his first Skill is NOT followed by
- *   an extra Skill (data reading, implemented); his next Basic ATK is.
+ *   by that ability got an extra Skill). AN-C1 SETTLED as this (framework ledger 210, recording rec-0041): his first Skill is NOT
+ *   followed by an extra Skill; his next Basic ATK is.
  * Skill energy is 6 per hit for the designated hit and the 4 base bounces (30): data `SPHitRatio` 1 on each (review AN-5), which settles
  *   docs/in-game-checks.md check 7 for the base Skill; the Ode's 3 extra bounces carry `SPHitRatio` 0 (direction of the comparison
- *   inferred). IN-GAME CHECK AN-C4 (cheap confirmation): energy before / after one Skill on a lone enemy: 30 x ERR.
+ *   inferred). AN-C4 SETTLED as this (framework ledger 210, recording rec-0041: his energy circle 70 -> ~109 over one Skill at turn
+ *   start, Roaming Signifier 105.8; turn 2 ~16 -> ~94 over a Basic ATK + the Talent's free Skill + one enemy hit): 30 x ERR.
  * IN-GAME CHECK: the extra Skill is a Skill use: it gives its energy (per instance, times its chance), counts for E1's first-Skill Skill Point, E4's ATK stack and
  *   E1's DEF debuff, and a Skill-kind action for teammates' "after an ally attacks" reactions. Look: energy before and after a
  *   Basic ATK that casts the extra Skill (20 + 10 + 30, or 30 without the extra Skill's); with E4, the ATK stacks after it (2 or 1); with E1, the Skill

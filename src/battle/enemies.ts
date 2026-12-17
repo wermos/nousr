@@ -2229,12 +2229,15 @@ export class Enemies {
       const main = attack.target === 'aoe' && attack.mainMultiplier !== undefined ? (drawn !== undefined ? (drawn[i]!.isMain ? 1 : 0) : share) * (attack.mainMultiplier - attack.multiplier) : 0
       const maxHp = this.party.get(ally).maxHp
       const byMaxHp = (attack.maxHpRatio ?? 0) + (attack.maxHpRatioInState !== undefined && this.inState(enemy) ? attack.maxHpRatioInState : 0)
+      // The Max-HP part: a hit (mitigated), or fixed DMG (`fixedMaxHp`, the game's Atrophy DMG: no mitigation, past shields and redirects).
+      const hpShare = mainHits * byMaxHp + adjacentHits * (attack.adjacentMaxHpRatio ?? 0)
+      const fixed = attack.fixedMaxHp === true ? maxHp * hpShare : 0
       const damage = atk * mitigation * (mainHits * (attack.multiplier + extraMain) + adjacentHits * attack.adjacentMultiplier + main) +
-        maxHp * mitigation * (mainHits * byMaxHp + adjacentHits * (attack.adjacentMaxHpRatio ?? 0))
+        (attack.fixedMaxHp === true ? 0 : maxHp * mitigation * hpShare)
       const shielded = this.party.shield(ally) > 0
       // At least one hit: the bounce's hits each pick a target by aggro (independent); every other shape hits an ally at most once.
       const targeted = drawn !== undefined ? Math.min(1, mainHits + adjacentHits) : attack.target === 'bounce' ? 1 - (1 - share) ** attack.hits : Math.min(1, mainHits + adjacentHits)
-      return { ally, hits: mainHits + adjacentHits, mainHits, damage, shielded, chance: Math.min(1, mainHits + adjacentHits), targeted }
+      return { ally, hits: mainHits + adjacentHits, mainHits, damage, fixed, shielded, chance: Math.min(1, mainHits + adjacentHits), targeted }
     })
 
     if (this.timeline.bus.listened('enemyAttackPlanned')) this.emitPlanned(enemy, attack, allies, atk, extraMain)
@@ -2248,14 +2251,15 @@ export class Enemies {
       if (totalMain > 0 && onShields > 0) this.reduceToughness(enemy, selfToughness * (onShields / totalMain), { floor: 1, by: enemy })
     }
 
-    for (const { ally, hits, mainHits, damage, chance, targeted } of plan) {
+    for (const { ally, hits, mainHits, damage, fixed, chance, targeted } of plan) {
       if (hits <= 0) continue
       // A memosprite that left earlier in this same attack (its owner downed by an earlier hit) is skipped.
       if (!this.party.has(ally)) continue
       this.party.takeDamage(ally, damage, enemy)
+      if (fixed > 0 && this.party.has(ally)) this.party.takeFixedDamage(ally, fixed, enemy)
       // A memosprite defeated by this very attack has left the party: it gains no energy.
       if (this.party.has(ally)) this.party.gainEnergy(ally, hits * attack.energy + mainHits * assist.count * assist.energyRatio * attack.energy)
-      this.timeline.bus.emit('allyHit', { unit: ally, enemy, attack: attack.id, hits, damage, targeted })
+      this.timeline.bus.emit('allyHit', { unit: ally, enemy, attack: attack.id, hits, damage: damage + fixed, targeted })
       if (attack.dot !== undefined && this.party.has(ally) && !this.party.get(ally).downed) this.addDot(ally, enemy, attack.dot, chance)
       if (attack.allyDelay !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.timeline.delay(ally, attack.allyDelay * chance)
       if (attack.allyImprison !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally) &&
@@ -2278,14 +2282,19 @@ export class Enemies {
       const m = this.party.get(ally)
       const mitigation = (attack.ignoresDef === true ? 1 : this.defMultiplier(ally, enemy)) * this.party.damageTakenMultiplier(ally) * (this.outgoing?.(enemy) ?? 1)
       const redirects = this.party.activeRedirects(ally)
+      // `fixedMaxHp`: the Max-HP part unmitigated (as `act`); otherwise the expression as before (no rounding moves).
+      const fixed = attack.fixedMaxHp === true
       return {
         ...(redirects.length > 0 && { redirects }),
         unit: ally,
         position: m.position,
         aggro: this.party.aggro(ally),
-        main: mitigation * (atk * (attack.multiplier + extraMain) + m.maxHp * byMaxHp),
-        adjacent: mitigation * (atk * attack.adjacentMultiplier + m.maxHp * (attack.adjacentMaxHpRatio ?? 0)),
+        main: fixed ? mitigation * atk * (attack.multiplier + extraMain) + m.maxHp * byMaxHp : mitigation * (atk * (attack.multiplier + extraMain) + m.maxHp * byMaxHp),
+        adjacent: fixed ? mitigation * atk * attack.adjacentMultiplier + m.maxHp * (attack.adjacentMaxHpRatio ?? 0)
+          : mitigation * (atk * attack.adjacentMultiplier + m.maxHp * (attack.adjacentMaxHpRatio ?? 0)),
         mainExtra: attack.target === 'aoe' && attack.mainMultiplier !== undefined ? mitigation * atk * (attack.mainMultiplier - attack.multiplier) : 0,
+        ...(fixed && m.maxHp * byMaxHp > 0 && { mainFixed: m.maxHp * byMaxHp }),
+        ...(fixed && m.maxHp * (attack.adjacentMaxHpRatio ?? 0) > 0 && { adjacentFixed: m.maxHp * (attack.adjacentMaxHpRatio ?? 0) }),
       }
     })
     const live = forced !== undefined && this.party.has(forced) && !this.party.get(forced).downed ? forced : undefined

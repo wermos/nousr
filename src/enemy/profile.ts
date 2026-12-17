@@ -115,6 +115,13 @@ export interface EnemyAttack {
    */
   ignoresDef?: boolean
   /**
+   * Stages only (local fork 2026-12-18, framework job as-n2-calib): its Max-HP part (`maxHpRatio`, `maxHpRatioInState`,
+   * `adjacentMaxHpRatio`) is fixed DMG: the game's "Atrophy DMG" (ExtraEffectConfig 401403002: "a fixed amount of DMG that cannot be
+   * offset by Shields or distributed"; DamageByAttackProperty FinalFormulaType ByBaseDamage, DamageBehavior 2), so no DEF, DMG taken /
+   * reduction or the enemy's DMG dealt changes it, shields do not absorb it and redirect rules do not move it. Its ATK part stays a hit.
+   */
+  fixedMaxHp?: boolean
+  /**
    * Stages only (local fork 2026-12-14; the game's "Distribute": DamagePercentage = total / the number of alive ally units, memosprites
    * included, one hit each): `multiplier` is the TOTAL, and each of the N units it hits takes `multiplier` / N (an `allyDebuff`'s value
    * too: "the DMG and Vulnerability states are distributed evenly"), N counted when it hits.

@@ -78,6 +78,7 @@
           ],
           "text": "Deals Quantum DMG to one target. If \"Guide of Withering and Decay\" is in the \"Fragrance of Death\" state, additionally deals Quantum \"Atrophy DMG\".",
           "max_hp_ratio_in_state": 0.15,
+          "fixed_max_hp": true,
           "dot": {
             "key": "thirstblood",
             "multiplier": 0.8,
@@ -99,6 +100,7 @@
           ],
           "text": "Deals massive Quantum DMG to all targets, with the DMG distributed evenly among all target units. If \"Guide of Withering and Decay\" is in the \"Fragrance of Death\" state, additionally deals Quantum \"Atrophy DMG\" to each target.",
           "max_hp_ratio_in_state": 0.15,
+          "fixed_max_hp": true,
           "dot": {
             "key": "thirstblood",
             "multiplier": 0.8,
@@ -120,6 +122,7 @@
           "text": "Deals Quantum \"Atrophy DMG\" to 3 random targets.",
           "random_targets": 3,
           "max_hp_ratio": 0.3,
+          "fixed_max_hp": true,
           "dot": {
             "key": "thirstblood",
             "multiplier": 0.8,
@@ -155,6 +158,7 @@
           ],
           "text": "Enters the \"Fragrance of Death\" state and deals massive Quantum \"Atrophy DMG\" to all target characters.",
           "max_hp_ratio": 1.2,
+          "fixed_max_hp": true,
           "dot": {
             "key": "thirstblood",
             "multiplier": 0.8,
@@ -175,6 +179,7 @@
           ],
           "text": "Deals Quantum \"Atrophy DMG\" to all targets. Deals fatal damage to targets in the \"Death Rattle\" state.",
           "max_hp_ratio": 0.8,
+          "fixed_max_hp": true,
           "dot": {
             "key": "thirstblood",
             "multiplier": 0.8,
@@ -281,6 +286,7 @@
           "on": "linked-summons",
           "while": "charging",
           "damage": 600,
+          "fixed": true,
           "source": "Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json: MMonster_W4_PolluxPart_00_IF_Reflex (MDF_ReflexDamageValue = SkillP04[0]) on CasterSummonedMinions: OnAfterBeingAttacked DamageByAttackProperty DamageValue {MDF_ReflexDamageValue} ByBaseDamage on the attacker; added by PassiveSkill_Insert / SkillP01_Insert01 / _Strengthen_Break OnDestroy (charging), removed by Skill05 (Fragrance of Death)",
           "text": "Game text SkillP04 \"Flesh-Corroding Retaliation\": the Long Arms of Sorrow gain \"Corrosive Retaliation\"."
         },
@@ -601,7 +607,8 @@
           "text": "Deals minor Quantum DMG and Quantum \"Atrophy DMG\" to one target and adjacent targets.",
           "adjacent_multiplier": 1.5,
           "max_hp_ratio": 0.08,
-          "adjacent_max_hp_ratio": 0.08
+          "adjacent_max_hp_ratio": 0.08,
+          "fixed_max_hp": true
         }
       ],
       "max_phase": 1,
@@ -762,7 +769,8 @@
           "text": "Deals minor Quantum DMG and Quantum \"Atrophy DMG\" to one target and adjacent targets.",
           "adjacent_multiplier": 1.5,
           "max_hp_ratio": 0.08,
-          "adjacent_max_hp_ratio": 0.08
+          "adjacent_max_hp_ratio": 0.08,
+          "fixed_max_hp": true
         }
       ],
       "max_phase": 1,

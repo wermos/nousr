@@ -1009,6 +1009,36 @@ function checks(files) {
     if (!ok) bad++
     console.log(`  ${ok ? 'ok  ' : 'MISS'} game text (job pf-dmg): ${what}`)
   }
+  // Atrophy DMG is fixed DMG (job as-n2-calib, 2026-12-18): an attack of the Guide / the Long Arms carries `fixed_max_hp` exactly when its
+  // Phase02 ability has a DamageByAttackProperty with FinalFormulaType ByBaseDamage and DamageBehavior Value 2 (the file's Atrophy tasks);
+  // the Arms' Corrosive Retaliation (_Reflex, the same) is a `fixed` retaliation.
+  const atrophyTasks = (o) => {
+    let n = 0
+    const walk = (x) => {
+      if (Array.isArray(x)) { for (const y of x) walk(y); return }
+      if (!x || typeof x !== 'object') return
+      const ap = String(x.$type ?? '').endsWith('DamageByAttackProperty') ? x.AttackProperty : undefined
+      if (ap?.FinalFormulaType === 'ByBaseDamage' && ap?.DamageBehavior?.Value === 2) n++
+      for (const v of Object.values(x)) walk(v)
+    }
+    walk(o)
+    return n
+  }
+  const guideMods = readConfig('Config/ConfigAbility/Monster/Monster_W4_Pollux_00_Ability_IF.json')?.GlobalModifiers ?? {}
+  const atrophyOk = [[401403604, 'Monster_W4_Pollux_00_IF_'], [401207604, 'Monster_W4_PolluxPart_00_IF_'], [401207704, 'Monster_W4_PolluxPart_00_IF_']].every(([id, prefix]) =>
+    (as(2, id)?.attacks ?? []).every((a) => {
+      const n = Number(a.id.replace('skill', ''))
+      const ab = guideIf.find((x) => x.Name === `${prefix}Skill${String(n).padStart(2, '0')}_Phase02`)
+      return ab !== undefined && (a.fixed_max_hp === true) === (atrophyTasks(ab) > 0)
+    }))
+  const reflexOk = kind(as(2, 401403604), 'retaliation')?.fixed === true && atrophyTasks(guideMods.MMonster_W4_PolluxPart_00_IF_Reflex) > 0
+  for (const [what, ok] of [
+    ['Guide / Long Arms: fixed_max_hp exactly on the attacks whose ability deals Atrophy DMG (ByBaseDamage, DamageBehavior 2)', atrophyOk],
+    ['Long Arms: Corrosive Retaliation is fixed (Atrophy DMG: _Reflex ByBaseDamage, DamageBehavior 2)', reflexOk],
+  ]) {
+    if (!ok) bad++
+    console.log(`  ${ok ? 'ok  ' : 'MISS'} game data (job as-n2-calib): ${what}`)
+  }
   return bad
 }
 

@@ -21,6 +21,12 @@ export interface PlannedTarget {
   mainExtra: number
   /** Redirect rules a hit on it goes through (`Party.activeRedirects`), in order; left out when none. */
   redirects?: { to: UnitId, share: number, factor: number }[]
+  /**
+   * The fixed-DMG part of `main` / `adjacent` (`EnemyAttack.fixedMaxHp`, local fork 2026-12-18): past redirects and shields
+   * (`Party.takeFixedDamage`); left out when 0.
+   */
+  mainFixed?: number
+  adjacentFixed?: number
 }
 
 /** One turn of one unit. The same object is passed to turnStart, the turn handler and turnEnd. */
