@@ -345,8 +345,10 @@ function profile(monsterId, scale, ctx) {
   const extraTurns = { ...(decodedTurns?.extraTurns ?? {}), ...(rot.extra_turns ?? {}) }
   for (const k of Object.keys(extraTurns)) if (!ids.has(k)) delete extraTurns[k]
   // A OneMorePerTurn holder's extra action every turn (extra-actions.mjs), unless its hand rotation already writes its turns: a
-  // `per_turn` action (the Guide) or OneMore chains "a+b" (the Silver Knight) are that extra action.
-  const handTurns = rot.per_turn !== undefined || [rot.pattern, rot.opening, ...(rot.phases ?? []).flatMap((p) => [p.pattern, p.opening])].some((l) => (l ?? []).some((k) => k.includes('+')))
+  // `per_turn` action (the Guide) or OneMore chains "a+b" (the Giver) are that extra action. Chains marked `chains: 'ai-one-more'`
+  // (the Silver Knight, local fork 2026-12-18) are the AI's own OneMore links: the per-turn extra action is kept on top of them.
+  const chainsArePerTurn = rot.chains !== 'ai-one-more'
+  const handTurns = rot.per_turn !== undefined || (chainsArePerTurn && [rot.pattern, rot.opening, ...(rot.phases ?? []).flatMap((p) => [p.pattern, p.opening])].some((l) => (l ?? []).some((k) => k.includes('+'))))
   const keepIds = (l) => (l ?? []).filter((k) => ids.has(k))
   const pt = decodedTurns?.perTurn
   // A hand `one_more_per_turn` (rotations.mjs) where the holder's passive is outside the fetched files (a MonsterConfig AbilityNameList
