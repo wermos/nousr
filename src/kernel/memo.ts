@@ -9,7 +9,7 @@
  * Exact by construction: a request is keyed by its JSON text, as `Battle.askKernel` keys it (with the build's text swapped for an
  * id one-to-one, `memoizeKernel`), and a kernel answer depends on
  * the request only (DamageKernel's contract; FribbelsKernel builds a fresh Fribbels context per call and restores every global it
- * touches in `finally`). The answer object is shared, as it already is within a battle (the battle copies before it changes
+ * touches in `finally`; the conditional controllers Fribbels keeps across calls are pure functions of their arguments, PATCHES.md F7). The answer object is shared, as it already is within a battle (the battle copies before it changes
  * anything: `scaleDamage`, `withoutImmune`, `mixResults`, `combatStats`). `basicStats` is memoized the same way (unit + build).
  * Results are bit-for-bit those of the bare kernel: checked by memo.test.ts (fake kernel), the real-kernel integration test,
  * `run.cjs --check` and the optimizer's before/after runs (perf-2026-12.md).

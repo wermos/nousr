@@ -1,5 +1,5 @@
 /**
- * Our local patches to Fribbels' hsr-optimizer (PATCHES.md F1-F6) change no number: each test compares the patched path with
+ * Our local patches to Fribbels' hsr-optimizer (PATCHES.md F1-F7) change no number: each test compares the patched path with
  * the path it replaces, both still present in the patched code (or with a fresh computation of what a memo returns).
  */
 import { describe, expect, it } from 'vitest'
@@ -16,6 +16,10 @@ import { getDefaultForm } from '../../../vendor/hsr-optimizer/src/lib/optimizati
 import { initializeComboState } from '../../../vendor/hsr-optimizer/src/lib/optimization/combo/comboInitializers'
 import { Sets } from '../../../vendor/hsr-optimizer/src/lib/constants/constants'
 import { simulateBuild } from '../../../vendor/hsr-optimizer/src/lib/simulations/simulateBuild'
+import { CharacterConditionalsResolver } from '../../../vendor/hsr-optimizer/src/lib/conditionals/resolver/characterConditionalsResolver'
+import { LightConeConditionalsResolver } from '../../../vendor/hsr-optimizer/src/lib/conditionals/resolver/lightConeConditionalsResolver'
+import { cachedCharacterController, setControllerCacheEnabled } from '../../../vendor/hsr-optimizer/src/lib/conditionals/resolver/controllerCache'
+import { characterOptionMapping } from '../../../vendor/hsr-optimizer/src/lib/conditionals/resolver/characterConditionalsResolver'
 import type { SimulationRelicByPart } from '../../../vendor/hsr-optimizer/src/lib/simulations/statSimulationTypes'
 import { generateFullDefaultForm, generateTeammateForm } from '../../../vendor/hsr-optimizer/src/lib/simulations/utils/benchmarkForm'
 import { getGameMetadata } from '../../../vendor/hsr-optimizer/src/lib/state/gameMetadata'
@@ -24,6 +28,9 @@ import type { CharacterId } from '../../../vendor/hsr-optimizer/src/types/charac
 import type { Form } from '../../../vendor/hsr-optimizer/src/types/form'
 import type { LightConeId } from '../../../vendor/hsr-optimizer/src/types/lightCone'
 import { KITS } from '../../kits/index'
+import { repoPath } from '../../paths'
+import { runScenario } from '../../run/run'
+import { loadScenarioFile } from '../../scenario/load'
 import { FribbelsKernel } from './fribbelsKernel'
 
 const kernel = new FribbelsKernel() // also loads Fribbels' metadata
@@ -182,5 +189,73 @@ describe('F6: generateTeammateForm', () => {
         }
       }
     }
+  })
+})
+
+/** `run` with Fribbels' controller cache (F7) off, as upstream builds controllers; the cache is back on afterwards. */
+function uncached<T>(run: () => T): T {
+  setControllerCacheEnabled(false)
+  try {
+    return run()
+  } finally {
+    setControllerCacheEnabled(true)
+  }
+}
+
+describe('F7: one conditional controller per factory and arguments', () => {
+  it('same contexts with the cache as without, for every roster attacker, E0 / E6 and S1 / S5, warm and in reverse order', () => {
+    const forms = characters.flatMap((attacker, n) => {
+      const mates = [1, 2, 3].map((k) => characters[(n + k) % characters.length]!)
+      return [0, 6].map((eidolon) => {
+        const form = teamForm(attacker, mates, { skipRotationActions: true, skipDisplayState: true })
+        form.characterEidolon = eidolon
+        form.lightConeSuperimposition = eidolon === 0 ? 1 : 5
+        return form
+      })
+    })
+    const fresh = uncached(() => forms.map((f) => JSON.stringify(readout(structuredClone(f)))))
+    const cold = forms.map((f) => JSON.stringify(readout(structuredClone(f))))
+    // Again with every controller already made, last form first: a controller that kept state from an earlier context would differ.
+    const warm = [...forms].reverse().map((f) => JSON.stringify(readout(structuredClone(f)))).reverse()
+    expect(cold).toEqual(fresh)
+    expect(warm).toEqual(fresh)
+  })
+
+  it('hands back one controller for equal arguments, another for other arguments or another factory', () => {
+    const id = characters[0]!
+    const req = { characterId: id, characterEidolon: 0, characterEx: 0 }
+    const a = CharacterConditionalsResolver.get(req)
+    expect(CharacterConditionalsResolver.get({ ...req })).toBe(a)
+    expect(CharacterConditionalsResolver.get({ ...req, characterEidolon: 6 })).not.toBe(a)
+    // The content flag gets its own slot (a fake factory: real content needs Fribbels' translations, which NouSR never loads).
+    let made = 0
+    const fake = () => ({ n: ++made }) as unknown as ReturnType<typeof CharacterConditionalsResolver.get>
+    const plain = cachedCharacterController(fake, 0, false, 0, fake)
+    expect(cachedCharacterController(fake, 0, true, 0, fake)).not.toBe(plain)
+    expect(cachedCharacterController(fake, 0, false, 0, fake)).toBe(plain)
+    expect(cachedCharacterController(fake, 0, false, 1, fake)).not.toBe(plain)
+    expect(made).toBe(3)
+    expect(uncached(() => CharacterConditionalsResolver.get(req))).not.toBe(a)
+    const original = characterOptionMapping[id]
+    characterOptionMapping[id] = (e, w, ex) => original(e, w, ex)
+    try {
+      expect(CharacterConditionalsResolver.get(req)).not.toBe(a)
+    } finally {
+      characterOptionMapping[id] = original
+    }
+    expect(CharacterConditionalsResolver.get(req)).toBe(a)
+    const lc = conesFor(id)[0]
+    const lcReq = { lightCone: lc, lightConeSuperimposition: 1, lightConePath: lightCones[lc]!.path, path: chars[id]!.path, element: 'Fire', characterId: id } as Parameters<typeof LightConeConditionalsResolver.get>[0]
+    const l = LightConeConditionalsResolver.get(lcReq)
+    expect(LightConeConditionalsResolver.get({ ...lcReq })).toBe(l)
+    expect(LightConeConditionalsResolver.get({ ...lcReq, lightConeSuperimposition: 5 })).not.toBe(l)
+    expect(LightConeConditionalsResolver.get({ ...lcReq, element: 'Ice' } as typeof lcReq)).not.toBe(l)
+  })
+
+  it('NouSR battles (with the adapter\'s request-independent wraps) give the same results with the cache as without', { timeout: 180_000 }, () => {
+    const scenario = loadScenarioFile(repoPath('examples/acheron-welt-vs-tribbie.scenario.json'))
+    const fresh = uncached(() => JSON.stringify(runScenario(scenario, { kernel: new FribbelsKernel() })))
+    expect(JSON.stringify(runScenario(scenario, { kernel: new FribbelsKernel() }))).toBe(fresh)
+    expect(JSON.stringify(runScenario(scenario, { kernel: new FribbelsKernel() }))).toBe(fresh)
   })
 })
