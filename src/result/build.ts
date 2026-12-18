@@ -40,6 +40,8 @@ export interface BuildInput {
   baseline?: string
   /** Put the action log in the file. Default true. */
   log?: boolean
+  /** Put stage enemies' actions in the file (`enemy_actions`, `--enemy-log`). Default false. */
+  enemyLog?: boolean
 }
 
 /** MoC cycle 1 lasts 150 action value, each later cycle 100 (DESIGN.md, decision 2). */
@@ -71,7 +73,7 @@ export function buildResult(input: BuildInput): NousrResult {
       content: input.content,
     },
     teams: teams.map((team) => resultTeam(team, runs.find((r) => r.team === team.id)!, input.content)),
-    runs: runs.map((run) => resultRun(run, scenario, withLog)),
+    runs: runs.map((run) => resultRun(run, scenario, withLog, input.enemyLog === true)),
     comparison: comparison(runs, baseline),
     warnings: warnings(runs),
   }
@@ -172,7 +174,7 @@ const setRef = (s: { setId: string, name: string }) => ({ set_id: s.setId, name:
 
 // ---------------------------------------------------------------- runs
 
-function resultRun(run: TeamRun, scenario: Scenario, withLog: boolean): ResultRun {
+function resultRun(run: TeamRun, scenario: Scenario, withLog: boolean, enemyLog: boolean): ResultRun {
   const r = run.result
   const team = scenario.teams.find((t) => t.id === run.team)!
   return {
@@ -192,6 +194,9 @@ function resultRun(run: TeamRun, scenario: Scenario, withLog: boolean): ResultRu
     ...(run.deathRisk !== undefined && { death_risk: resultDeathRisk(run.deathRisk) }),
     ...(run.monteCarlo !== undefined && { monte_carlo: resultMonteCarlo(run.monteCarlo) }),
     ...(withLog && { actions: r.actions.map(resultAction) }),
+    ...(enemyLog && r.stage?.enemyActions !== undefined && {
+      enemy_actions: r.stage.enemyActions.map((a) => ({ at: a.at, enemy: a.enemy, name: a.name, attack: a.attack })),
+    }),
   }
 }
 

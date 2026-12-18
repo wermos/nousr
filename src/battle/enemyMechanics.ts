@@ -4,7 +4,7 @@ import type { InjectedBuff } from '../kernel/types'
 import type { Element } from '../scenario/types'
 import type {
   AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, DeathPunchline, DmgTakenReduction, EnemyCountAura, EnemyInteraction, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
-  PartBroken, PhaseSummons, RageState, Retaliation, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WarArmor, KillCountVulnerability, FirstHitCharm, CharmEffect, KillerBuff, RevengeAction,
+  PartBroken, PhaseSummons, RageState, Retaliation, SelfShield, SkillState, SkillSummons, StackCounter, SummonDefeated, SummonTimer, SuperArmor, TallyState, TimedVulnerability, WarArmor, KillCountVulnerability, FirstHitCharm, CharmEffect, KillerBuff, RevengeAction,
   WeaknessCountDmg, WeaknessFromSummons,
 } from '../stage/interactions'
 import { DMG_TAKEN_ATTACK_TYPES } from '../stage/interactions'
@@ -20,6 +20,7 @@ import { StackShieldRules } from './stackShield'
 import { OwnerInsertRules } from './ownerInsert'
 import { AllyCorrosionRules } from './allyCorrosion'
 import { SwarmStateRules } from './swarmState'
+import { TauntSummonRules } from './tauntSummons'
 import { AllyDotRules } from './allyDots'
 import { DevourRules } from './devour'
 import { AhaReactionRules } from './ahaReaction'
@@ -192,6 +193,10 @@ export class EnemyMechanics {
   private readonly phaseSummoned = new Map<UnitId, UnitId[]>()
   /** Per summoner and attack id with `SkillSummons`: the summons that attack brought last (`replace` sends them away). */
   private readonly skillSummoned = new Map<string, UnitId[]>()
+  /** Enemies whose Weakness list a mechanic set in place of their spec's (`SkillSummons` summons' `weaknesses`), and their RES down to it. */
+  private readonly ownWeakness = new Map<UnitId, { weaknesses: readonly Element[], resDown: number }>()
+  /** Summons' line marks from their `SkillSummons` entry (`slot`), read by `taunt-summons`. */
+  private readonly slots = new Map<UnitId, number>()
   /** Parts broken in the action in progress: their summoner pays after it (`PartBroken`). */
   private partBreaks: { part: UnitId, owner: UnitId, def: PartBroken }[] = []
   /** Enemies with `WarArmor`: their layers. */
@@ -244,6 +249,8 @@ export class EnemyMechanics {
   readonly corrosion: AllyCorrosionRules
   /** Summoned swarm states with a player pick (src/battle/swarmState.ts). */
   readonly swarms: SwarmStateRules
+  /** Summons that taunt one character each (src/battle/tauntSummons.ts). */
+  readonly taunts: TauntSummonRules
   /** Enemy DoTs from attacks without hits, and their detonation (src/battle/allyDots.ts). */
   readonly allyDots: AllyDotRules
   /** Devour on one character (src/battle/devour.ts). */
@@ -403,9 +410,16 @@ export class EnemyMechanics {
       this.markAfter(enemy, attack)
       this.chargeStateAction(enemy, attack)
       this.fatalAction(enemy, attack)
+      this.selfShields(enemy, attack)
     })
     // After the enemyAction listener above: a swarm state starts once its skill's summons stand (skillSummons).
     this.swarms = new SwarmStateRules(battle, (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS, (enemy) => this.forceBreak(enemy))
+    this.taunts = new TauntSummonRules(
+      battle,
+      (enemy) => enemies.specOf(enemy).interactions ?? NO_INTERACTIONS,
+      (summon) => this.slots.get(summon),
+      (enemy, weaknesses, resDown) => this.ownWeakness.set(enemy, { weaknesses, resDown }),
+    )
     enemies.setPerTurnProbe((enemy) => this.statePerTurn(enemy))
     bus.on('punchlineChanged', ({ delta, reason }) => {
       if (reason !== 'gain' || !(delta > 0)) return
@@ -620,6 +634,11 @@ export class EnemyMechanics {
     if (run?.protections === true && run.def.dmgReduction > 0) {
       out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -run.def.dmgReduction, target: 'team', label: 'Enemy charge state (DMG reduction)' })
     }
+    // A set Weakness with RES down (`SkillSummons` summons' `resDown`): hits of those elements.
+    const set = this.ownWeakness.get(enemy)
+    if (set !== undefined && set.resDown > 0 && element !== undefined && set.weaknesses.includes(element)) {
+      out.push({ stat: 'RES_PEN', value: set.resDown, target: 'team', label: 'Set Weakness (RES down)' })
+    }
     out.push(...this.stackShields.enemyBuffs(enemy), ...this.swarms.enemyBuffs(enemy), ...this.ahaReactions.enemyBuffs(enemy))
     out.push(...this.traitBuffs(enemy))
     // Death blasts' DEF reduction (`DeathBlast.defDown`), one per blasting enemy, at most 100% in all.
@@ -634,12 +653,15 @@ export class EnemyMechanics {
   }
 
   /**
-   * The elements `enemy` is weak to now when a `WeaknessFromSummons` rules it (the enemy itself or its summoner has one): its own list
+   * The elements `enemy` is weak to now: a list a mechanic set (`SkillSummons` summons' `weaknesses`) wins; else
+   * when a `WeaknessFromSummons` rules it (the enemy itself or its summoner has one): its own list
    * (the interaction's `own` for the summoner, the listed one for a summon) plus what the broken summons lend. Undefined otherwise.
    */
   weaknessesOf(enemy: UnitId): readonly Element[] | undefined {
     const { enemies } = this.battle
     if (!enemies.known(enemy)) return undefined
+    const set = this.ownWeakness.get(enemy)
+    if (set !== undefined) return set.weaknesses
     const own = this.of<WeaknessFromSummons>(enemy, 'weakness-from-summons')[0]
     const summoner = enemies.summonerOf(enemy)
     const ruler = own !== undefined ? enemy : summoner !== undefined && this.of<WeaknessFromSummons>(summoner, 'weakness-from-summons').length > 0 ? summoner : undefined
@@ -722,15 +744,37 @@ export class EnemyMechanics {
       const slot = `${owner}/${attack}`
       if (def.replace) for (const s of this.skillSummoned.get(slot) ?? []) if (enemies.has(s)) enemies.forceDefeat(s)
       const brought: UnitId[] = []
-      for (const { key, delay } of def.summons) {
+      for (const { key, delay, weaknesses, resDown, slot } of def.summons) {
         const spec = enemies.specOf(owner).summons?.find((s) => s.spec.name === key)?.spec
         if (spec === undefined) throw new Error(`${enemies.specOf(owner).name}: skill summon "${key}" is not one of its summons`)
         const id = enemies.summonOne(owner, spec, delay)
         if (id === undefined) continue
+        // Its Weakness by its place in the line (the Silver Knight's Argenti_AddWeaknessToAllSummons: SwordBase clears, Sword0N sets two Types
+        // with RES down), set as it comes, before anything can hit it.
+        if (weaknesses !== undefined) this.ownWeakness.set(id, { weaknesses, resDown: resDown ?? 0 })
+        if (slot !== undefined) this.slots.set(id, slot)
         brought.push(id)
         this.appeared(id)
       }
       this.skillSummoned.set(slot, [...(def.replace ? [] : this.skillSummoned.get(slot) ?? []), ...brought])
+    }
+  }
+
+  /**
+   * An enemy used `attack`: its own `SelfShield` after its `onAttacks`, its summons' after their summoner's `onSummonerAttacks` (after the
+   * attack's summons and marks: Shield's Retribution reaches the Shields its Shield's Summon just brought, and a marked one gets more).
+   */
+  private selfShields(enemy: UnitId, attack: string): void {
+    const { enemies } = this.battle
+    const give = (unit: UnitId, def: SelfShield): void => {
+      const summoner = enemies.summonerOf(unit)
+      const marked = summoner !== undefined && this.marked.get(summoner)?.has(unit) === true
+      enemies.setShield(unit, (marked && def.markedRatio !== undefined ? def.markedRatio : def.ratio) * enemies.maxHp(unit))
+    }
+    for (const def of this.of<SelfShield>(enemy, 'self-shield')) if (def.onAttacks.includes(attack) && enemies.has(enemy)) give(enemy, def)
+    for (const id of enemies.ids) {
+      if (id === enemy || enemies.summonerOf(id) !== enemy) continue
+      for (const def of this.of<SelfShield>(id, 'self-shield')) if (def.onSummonerAttacks.includes(attack)) give(id, def)
     }
   }
 

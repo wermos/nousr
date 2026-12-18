@@ -456,6 +456,8 @@ export class Enemies {
   private readonly waveClears: { wave: number, at: number, cycle: number }[] = []
   private clearedAt: { at: number, cycle: number } | undefined
   private controller: WaveController | undefined
+  /** Enemies' own Shields (`setShield`): what is left. */
+  private readonly shields = new Map<UnitId, number>()
   /** Per enemy with a `barrier` interaction in its current phase: the barrier's state. */
   private readonly barriers = new Map<UnitId, BarrierRun>()
   /** Enemies whose Toughness cannot be reduced now (Toughness Protection, `ChargeState`), unless forced. */
@@ -1238,6 +1240,14 @@ export class Enemies {
       this.waste(enemy, amount)
       return
     }
+    // Its own Shield (`setShield`) takes the hit first, whole (local fork 2026-12-18).
+    const shield = this.shields.get(enemy) ?? 0
+    if (shield > 0) {
+      const absorbed = Math.min(shield, amount)
+      this.shields.set(enemy, shield - absorbed)
+      amount -= absorbed
+      if (!(amount > 0)) return
+    }
     const barrier = this.barriers.get(enemy)
     if (barrier?.left !== undefined) {
       // The barrier takes the hit first, reduced unless it is exempt (Elation DMG); what gets past it reaches HP, still reduced.
@@ -1688,6 +1698,20 @@ export class Enemies {
     return this.spawn(spec, owner, undefined, false, gauge, hpRatio)
   }
 
+  /**
+   * Gives `enemy` a Shield of `amount`, replacing what is left of its last one (the game's InitShield on a Stacking Replace modifier;
+   * `SelfShield`, local fork 2026-12-18). Hits on it take the Shield first (`takeDamage`); HP loss that is not a hit does not.
+   */
+  setShield(enemy: UnitId, amount: number): void {
+    if (!(amount >= 0)) throw new Error(`An enemy Shield must be 0 or more, got ${amount}`)
+    this.shields.set(enemy, amount)
+  }
+
+  /** What is left of `enemy`'s own Shield (`setShield`). */
+  shieldOf(enemy: UnitId): number {
+    return this.shields.get(enemy) ?? 0
+  }
+
   /** Whether `dead` stood leftmost: no enemy in the line now stood left of it (`DeathSplit.swapUnlessLeft`). */
   stoodLeftmost(dead: UnitId): boolean {
     const own = this.state(dead).order
@@ -2027,6 +2051,11 @@ export class Enemies {
       const holds = holding > 0
       holding = Math.max(0, holding - 1)
       const attack = this.takeAction(enemy, n === 0, holds)
+      // A OneMore chain begun while holding the per-turn OneMore: the chain's own OneMore (the AI's AddModifier before its first skill)
+      // merges with the held one (OneMore is Stacking Merge, LifeTime 1: GlobalModifier_Common_Specific.json), so the chain is that
+      // extra action and no other follows (local fork 2026-12-18, framework job as-n3-calib: the Silver Knight's [Skill16 + Skill12 +
+      // Skill15] turn alone in recording rec-0023, its plain turns with one Extra Action).
+      if (attack.chain !== undefined && holds && holder !== undefined) owed = Math.max(0, owed - 1)
       const x = spec.extraTurns?.[attack.id] ?? 0
       const count = typeof x === 'number' ? x : holds ? x.first : x.other
       if (typeof x !== 'number') holding = Math.max(holding, (holds ? x.holdsAfter?.first : x.holdsAfter?.other) ?? 0)

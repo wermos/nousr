@@ -597,6 +597,16 @@
           "type": "array",
           "items": { "$ref": "#/$defs/action" },
           "description": "Every ally action in order. Left out with --no-log."
+        },
+        "enemy_actions": {
+          "type": "array",
+          "description": "--enemy-log, stages only (local fork 2026-12-18): every enemy action (one per part of a chain), in order.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["at", "enemy", "name", "attack"],
+            "properties": { "at": { "type": "number" }, "enemy": { "type": "string" }, "name": { "type": "string" }, "attack": { "type": "string" } }
+          }
         }
       }
     },

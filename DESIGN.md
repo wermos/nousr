@@ -483,7 +483,13 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   Punchline gains and from allies' kills of the holder's summons; an Enhanced attack at the threshold as an extra turn: True DMG by the
   target's Max HP, Toughness through Weakness Protected, a layer off), `skill-state` (stances by attack: DMG taken / dealt, SPD),
   `count-protection` (Toughness Protection while N enemies stand), `marked-summons` (Soulfreed: an ally kill of a marked summon gives the
-  team DMG%), `death-blast` (a summon's death hits its own side), `leaves-on-turn`, `clear-summons`. Enemy DMG dealt is a probe
+  team DMG%), `death-blast` (a summon's death hits its own side), `leaves-on-turn`, `clear-summons`; local fork 2026-12-18 (framework job
+  as-n3-calib, recording rec-0023): `skill-summons` summons' own `weaknesses` / `res_down` (in place of the spec's list, RES_PEN on those
+  Types) and line mark `slot`, `taunt-summons` (src/battle/tauntSummons.ts: the summon with mark k taunts the character at party position
+  k: that character's own actions aim their primary target at it, a policy rule cannot pick another, the summon becomes weak only to the
+  character's Type with RES down; ends at its defeat) and `self-shield` (`Enemies.setShield`: a Shield of Max HP x ratio, marked ratio
+  with the summoner's Soulfreed mark, Stacking Replace, taking hits before HP and a barrier; HP loss that is not a hit skips it; no
+  Toughness effect). Enemy DMG dealt is a probe
   (`Enemies.setOutgoingProbe`). DMG reductions of these primitives are separate multipliers (`FINAL_DMG_MULTIPLY`), as the game's
   AllDamageReduce stacks multiply. Hits no kit prices (the helper's, a death blast) are priced in `EnemyMechanics.plainHit`
   (DEF x0.5 at equal levels, RES, x0.9 unbroken, the mode's and these mechanics' enemy-side rules; no CRIT). Enemy attacks: `punchline`
@@ -517,7 +523,11 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   over it (the Judge's Glower: 3 actions as a turn's first action; a holder's skill that branches on "holds OneMore" is
   `{ first, other, holds_after? }`, Glower 2 / 1, review EA-2); an `ends_turn` attack ends the turn's extra actions, a `stops` attack those of later turns too,
   until a `restarts` attack (from its next turn). `Enemies.grantOneMorePerTurn` lets a mechanic give it (wolftroopers in Moon Rage). A hand
-  rotation that writes its turns (`per_turn`, OneMore chains) gets no `one_more_per_turn`. *Summon timers:* `summon-timer` gains `phases`
+  rotation that writes its turns (`per_turn`, OneMore chains) gets no `one_more_per_turn`, unless it marks its chains `chains:
+  'ai-one-more'` (local fork 2026-12-18, framework job as-n3-calib: the Silver Knight): then the chains are the AI's own OneMore links and
+  the decoded per-turn extra action stays; a chain begun while holding that OneMore merges with it (OneMore is Stacking Merge, LifeTime 1:
+  `GlobalModifier_Common_Specific.json`), so it is the turn's extra action and none follows (`Enemies.takeTurnActions`; recording rec-0023:
+  [Skill16 + Skill12 + Skill15] alone at 241 AV, plain turns with one Extra Action: [Skill11 + Skill14] at 15, [Skill11 + Skill01] at 203). *Summon timers:* `summon-timer` gains `phases`
   (per phase of its owner, slots of ONE summon of `keys` at `odds`, first turn after `delay`; the engine picks the kind behind its odds share
   most, so 50/50 alternates), `field_below`, `acts_at_once`; decoded for any monster by `tools/gamedata/stages/summon-events.mjs`
   (CreateBattleEvent -> its OnPhase1 insert -> SummonMonster / RandomConfig per phase). *Moon Rage:* interaction `rage-state` (see

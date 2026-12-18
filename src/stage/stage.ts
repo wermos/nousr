@@ -967,10 +967,10 @@ function parseStageEnemy(
     const ids = x.kind === 'paired-summons' ? [x.skill, ...(x.mark !== undefined ? [x.mark.skill, x.mark.until] : [])]
       : x.kind === 'absorb-summons' ? [x.skill, ...(x.attack !== undefined ? [x.attack] : [])]
       : x.kind === 'owner-attack-insert' ? x.after : x.kind === 'ally-corrosion' ? [...x.apply, ...(x.detonate !== undefined ? [x.detonate.attack] : [])]
-      : x.kind === 'ally-dots' ? [...x.attacks.map((a) => a.attack), ...(x.detonate !== undefined ? [x.detonate.attack] : [])] : []
+      : x.kind === 'ally-dots' ? [...x.attacks.map((a) => a.attack), ...(x.detonate !== undefined ? [x.detonate.attack] : [])] : x.kind === 'taunt-summons' ? [x.skill] : []
     for (const id of ids) if (!byId.has(id)) problems.push(`${at}.interactions: ${x.kind} attack "${id}" is not one of its attacks`)
     const keys = x.kind === 'paired-summons' ? [x.summon] : x.kind === 'absorb-summons' ? x.summons : x.kind === 'turn-link' ? [x.leader]
-      : x.kind === 'death-split' ? x.children.map((c) => c.key) : x.kind === 'owner-attack-insert' ? [x.summon] : x.kind === 'swarm-state' ? [x.summon] : []
+      : x.kind === 'death-split' ? x.children.map((c) => c.key) : x.kind === 'owner-attack-insert' ? [x.summon] : x.kind === 'swarm-state' || x.kind === 'taunt-summons' ? [x.summon] : []
     for (const k of keys) if (!summons.includes(k)) problems.push(`${at}.interactions: ${x.kind} summon "${k}" is not one of its summons`)
   }
   const own = (kind: string, ids: readonly (string | undefined)[]) => {

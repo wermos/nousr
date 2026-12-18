@@ -614,6 +614,22 @@ clear (wave 2 start, Yabuli 100 -> 55%; phase change, 100 -> 87%, after phase 2'
    20% (40% Soulfreed) of ITS Max HP; Soul Enhancement (+5% DMG per Soulfreed statue the team defeats) lasts until the boss dies; the
    statue with the most action delay left is marked Soulfreed. Check on a recording of node 3: the order of its first turns, and the team's
    DMG after a Soulfreed statue dies.
+   **Settled by recording rec-0023 (framework job as-n3-calib, 2026-12-18):** it takes one extra action every turn (OneMorePerTurn from
+   IF_Passive01), and a OneMore chain begun at the turn start is that extra action ([Skill16 + Skill12 + Skill15] alone at 241 AV); the
+   undecoded SkillP01 (0.12) has no effect on this monster (its parameter is read only behind ByCompareMonsterID 3024011 / 302401100).
+7. **Statue Weakness by place (AS3-W; job as-n3-calib).** Skill11 / Skill13 statues: Argenti_AddWeaknessToAllSummons clears each statue's
+   Weaknesses and gives the leftmost and the right-of-centre ones Physical + Imaginary, the left-of-centre and rightmost ones Fire + Ice
+   (RES -20% to both). Read: the line is [s4, s2, Knight, s1, s3] (summon call k placed First / Last by the Knight's side), and which
+   statue gets which first-turn delay is one of two RandomConfig orders (50/50); the stage uses order A by parameter index (delays
+   0.25 / 0.5 / 0.7 / 0.75 = Fire + Ice / Physical + Imaginary / Physical + Imaginary / Fire + Ice), order B swaps them. On P55's team
+   order B clears ~34 AV sooner (641.9 vs 675.7 AV, +34 points; framework job report). Check: pause after Lance's Summon; read each statue's two Weakness icons and its
+   place on the Action Order (the first to act has delay 0.25).
+8. **The Shield's Taunt by position (AS3-T).** Skill15 taunts the character in party slot k with the Shield marked Summon0k (same marks
+   as 7), and that Shield turns weak only to the character's Type (RES -20%). Read: party slot = the line-up order shown at the bottom
+   of the screen (1 = left). Check: after Shield's Retribution, which Shield each character's Skill is forced onto, and its Weakness icon.
+9. **The Shields' own Shields (AS3-S).** AssistSkill01 (at the Knight's Skill15) and Diadem of the Stale give a Shield of 15% of its Max
+   HP (25% Soulfreed), replacing the last one; read as no effect on Toughness (the modifier's `SetResilience` is not decoded). Check: a
+   Physical hit on a Shielded, Physical-weak Shield: does its Toughness bar move?
 
 ## Herta (1013, the 4-star Erudition) and her light cones (local fork, 2026-12-06; framework ledger 57-58, assumptions HE1-HE9)
 
@@ -672,6 +688,9 @@ Kits `src/kits/theHerta.ts` and `src/kits/phainon.ts`. Their ability configs (`A
    is off the action bar during the transformation and back after the final hit with the gauge it had.
 8. **Only kills count for E1 (PH-E).** The config counts an enemy death whose killer is a valid non-enemy unit. Read: an enemy that
    leaves with its summoner (the Judge's Pheasants) does not speed up the countdown (no advance preview on Khaslana's entries).
+   Nor does an enemy killed by another enemy's death blast (its killer is on the enemy side; the engine's blast hit has no killer).
+   Framework recording rec-0023 (AS Node 3, job as-n3-calib 2026-12-18) fits it: Khaslana's lengths 141 / 136 / 126 / 125 AV are
+   2 / 2 / 6 / 6 credited kills, not every statue death (139.5 / 131.0 / 121.0); which Speartips died to a blast was not readable.
 
 Re-review 2026-12-08 (local fork; framework `validation/review-phainon-1408-2026-12-08.md`, assumptions "Kit re-reviews 2026-12-08"):
 
