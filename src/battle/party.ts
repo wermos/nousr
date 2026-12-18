@@ -323,9 +323,11 @@ export class Party {
     const m = this.state(id)
     if (stats.maxHp !== undefined) {
       if (!(stats.maxHp > 0)) throw new Error(`Combatant ${id}: maxHp must be positive, got ${stats.maxHp}`)
+      const before = m.maxHp
       m.maxHp = stats.maxHp
       m.hp = Math.min(m.hp, m.maxHp)
       if (this.negativeHpFloor !== undefined && !m.downed) m.hp = Math.max(m.hp, -this.negativeHpFloor * m.maxHp)
+      if (m.maxHp !== before) this.bus.emit('maxHpChanged', { unit: id, before, after: m.maxHp })
     }
     if (stats.def !== undefined) m.def = stats.def
     if (stats.energyRegen !== undefined) m.energyRegen = stats.energyRegen

@@ -81,6 +81,11 @@ export interface EngineEvents {
   hpLost: { unit: UnitId, amount: number, cause: 'damage' | 'consume', source: UnitId }
   /** `amount` is HP actually restored; `overheal` is the part that did not fit under max HP. */
   healed: { unit: UnitId, amount: number, overheal: number, source: UnitId }
+  /**
+   * A unit's live Max HP changed (`Party.setStats`; local fork 2026-12-18): an effect sized by other units' Max HP (Tribbie's Glass Ball
+   * with Wings!) is resized from it.
+   */
+  maxHpChanged: { unit: UnitId, before: number, after: number }
   /** `amount` is energy actually added, after Energy Regeneration Rate and the cap. */
   energyGained: { unit: UnitId, amount: number }
   /**

@@ -189,7 +189,7 @@ list, ordered by effect on results and with step-by-step procedures, is `docs/in
 |---|---|---|
 | Acheron | Does Thunder Core's +30% apply to the Rainblade that grants it? | **Settled by Smitty 2026-11-15: no**, from the next hit on (the buff icon appears after the slash; the text does not say otherwise) |
 | Tribbie | E2: one extra Zone instance per instance, or one per attack? | Per instance (Fribbels' reading) |
-| Tribbie | Does the Glass Ball Max HP bonus count her own HP? | **Local fork, 2026-12-06: yes, from the data** (`SKL03_PointB2` sums `MaxHP - HPConvert` over every character, hers included; framework review TB-1). Until then other allies only |
+| Tribbie | Does the Glass Ball Max HP bonus count her own HP? | **Local fork, 2026-12-06: yes, from the data** (`SKL03_PointB2` sums `MaxHP - HPConvert` over every character, hers included; framework review TB-1). Until then other allies only. **Local fork, 2026-12-18: the bonus also raises her battle Max HP** (party HP, so %-of-Max-HP hits, heals and the HP floor read it; resized on every ally's `maxHpChanged`), measured: rec-0041 / rec-0030's Fragrance of Death entry took 11,957 = 1.2 x (7,846 + 0.09 x 23,526) (framework job as-n2-calib round 2) |
 | Tribbie | Does her Ultimate's own hit get the Zone's damage bonus? | Yes |
 | Tribbie | Does the Lamb trace buff last one turn longer when applied on her own turn? | It does, as coded |
 | Along the Passing Shore | Does the hit that applies Mirage Fizzle already get its DMG bonus? Moves single-hit Basic and Skill damage by about 24% | **Settled by Smitty in game, 2026-11-15: yes** (Fribbels' reading). Non-crit 2,028, then 2,842 with Sunday's +53%: 2,842 / 2,028 = 1.4014, matching 1.85 / 1.32 = 1.4015 |
