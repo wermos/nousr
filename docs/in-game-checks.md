@@ -537,7 +537,10 @@ clear (wave 2 start, Yabuli 100 -> 55%; phase change, 100 -> 87%, after phase 2'
    data (read as 0: they act the moment they appear). Check on a recording: does the Gryphon act before Sparxie's first turn in MoC
    node 2 wave 1 (~32 AV at its SPD), and does Yabuli act at once when wave 2 appears?
 2. **Skill DelayRatio.** After the Winged Serpent's Skill03 (1.5) or the Decaying Shadow's Skill05 (2), its next turn comes 1.5 / 2
-   gauges later (only the turn's own action counts, not extra actions).
+   gauges later. ~~Only the turn's own action counts, not extra actions.~~ Settled 2026-12-18 the other way (framework job
+   as-n3-followups, recording rec-0023): the turn's LAST action decides, an extra action included (the Silver Knight's [Skill11 1.5 +
+   Skill14 1.6] turn at RAV 15 -> next turn at 130 = 15 + 1.6 x 72.15 AV; [Skill02 1.0 + Skill05 1.25] at 319 -> 405 = 319 + 1.25 x
+   68.7; the first action's ratio gives 123 / 388). Built: every action applies its ratio relative to the one before.
 3. **Pure Fiction respawns** take their first turn after 0.3 of a gauge (BattleEvent 31001 param), not a full one.
 4. **Kill Energy**: 10 (x ERR) to the character whose hit defeats an enemy, 5 in Pure Fiction; a memosprite's kill gives none
    (memosprites have no `Local_SPAdd` in the data). Check: a memosprite kill (Aglaea's Garmentmaker, Castorice's Pollux) and its

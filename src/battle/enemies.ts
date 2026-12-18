@@ -1771,10 +1771,13 @@ export class Enemies {
 
   private imprisonFilter: ((enemy: UnitId, attackId: string, ally: UnitId) => boolean) | undefined
 
-  /** From a full gauge, its next turn after `gauge` x a full action gauge (an appearance's InitialDelayRatio, a skill's DelayRatio). */
-  private setGauge(id: UnitId, gauge: number): void {
-    if (gauge > 1) this.timeline.delay(id, gauge - 1)
-    else if (gauge < 1) this.timeline.advance(id, 1 - gauge)
+  /**
+   * From a full gauge, its next turn after `gauge` x a full action gauge (an appearance's InitialDelayRatio, a skill's DelayRatio);
+   * `from`: the ratio already applied this turn (an extra action's DelayRatio replaces the earlier action's, keeping other changes).
+   */
+  private setGauge(id: UnitId, gauge: number, from = 1): void {
+    if (gauge > from) this.timeline.delay(id, gauge - from)
+    else if (gauge < from) this.timeline.advance(id, from - gauge)
   }
 
   /**
@@ -2037,11 +2040,16 @@ export class Enemies {
     // Actions from here that hold the game's `OneMore`: OneMorePerTurn adds it at the turn start, gone at the end of that action (LifeTime 1),
     // so the first action holds it; a skill that adds one with a longer LifeTime covers the actions after it (`ExtraTurns.holdsAfter`).
     let holding = holder !== undefined ? 1 : 0
+    // The DelayRatio applied this turn so far: every action of the turn sets it in turn, so the last action's decides when the next turn
+    // comes, as in a chain (local fork 2026-12-18, framework job as-n3-followups: recording rec-0023, the Silver Knight's [Skill11 1.5 +
+    // Skill14 1.6] turn at RAV 15 -> next turn 130 = 15 + 1.6 x 72.15 AV, its [Skill02 1.0 + Skill05 1.25] turn at 319 -> 405 =
+    // 319 + 1.25 x 68.7; the first action's ratio would give 123 / 388). A ratio left out is 1.
+    const delay = { applied: 1 }
     for (let n = 0; owed > 0 && n < MAX_ACTIONS_PER_TURN && this.has(enemy); n++) {
       owed -= 1
       const holds = holding > 0
       holding = Math.max(0, holding - 1)
-      const attack = this.takeAction(enemy, n === 0, holds)
+      const attack = this.takeAction(enemy, holds, delay)
       // A OneMore chain begun while holding the per-turn OneMore: the chain's own OneMore (the AI's AddModifier before its first skill)
       // merges with the held one (OneMore is Stacking Merge, LifeTime 1: GlobalModifier_Common_Specific.json), so the chain is that
       // extra action and no other follows (local fork 2026-12-18, framework job as-n3-calib: the Silver Knight's [Skill16 + Skill12 +
@@ -2110,7 +2118,14 @@ export class Enemies {
    * One action from the enemy's own order: a lock-on's next attack, else the next pattern step (the step counts). Then what the
    * attack sets off: a lock-on it starts (`lockOn`) and the stage's `extra_actions` (acted at once).
    */
-  private takeAction(enemy: UnitId, natural = false, holdsOneMore = false): EnemyAttack {
+  private takeAction(enemy: UnitId, holdsOneMore: boolean, delay: { applied: number }): EnemyAttack {
+    // Its DelayRatio sets when its next turn comes: from the full gauge at the turn's first action, after that relative to the ratio the
+    // turn's earlier actions set; anything an action does to the gauge afterwards (a phase change's delay, a mechanic) stays on top.
+    const setDelay = (attack: EnemyAttack): void => {
+      const ratio = attack.delayRatio ?? 1
+      this.setGauge(enemy, ratio, delay.applied)
+      delay.applied = ratio
+    }
     const spec = this.specOf(enemy)
     const ccLocked = this.ccLocks.get(enemy)
     const lockAttack = spec.strongReverberationLock
@@ -2121,7 +2136,7 @@ export class Enemies {
       // An ally off the field (not targetable: Phainon's transformation) counts as gone: Skill06 by aggro (job pf-cc, [Design · small]).
       const standing = this.party.standing().includes(ccLocked)
       const attack = standing && this.ccLockQuery?.holds(ccLocked) === true ? lockAttack.held : (lockAttack.else ?? lockAttack.held)
-      if (natural && attack.delayRatio !== undefined) this.setGauge(enemy, attack.delayRatio)
+      setDelay(attack)
       const before = this.forcedTargets.get(enemy)
       if (standing) this.forcedTargets.set(enemy, ccLocked)
       try {
@@ -2149,9 +2164,7 @@ export class Enemies {
       attack = step.attack
       if (step.advance) this.turnsTaken.set(enemy, this.requireEnemy(enemy) + 1)
     }
-    // The natural action's DelayRatio sets when its next turn comes (the gauge is full here); anything the action does to the gauge
-    // afterwards (a phase change's delay, a mechanic) applies on top.
-    if (natural && attack.delayRatio !== undefined) this.setGauge(enemy, attack.delayRatio)
+    setDelay(attack)
     this.act(enemy, attack)
     if (locked !== undefined && locked.length === 0 && this.lockQueue.get(enemy) === locked) this.endLock(enemy)
     const lock = spec.lockOn?.[attack.id]

@@ -242,6 +242,15 @@ describe('the Envoy\'s Soul Warrant lock and Heaven\'s Fall (strongReverberation
     expect(b.allyCcCounts.dispelled).toBe(1)
   })
 
+  it('Heaven\'s Fall\'s own DelayRatio sets the Envoy\'s next turn', () => {
+    // As above: Heaven's Fall at 200 with DelayRatio 1.5 -> the Envoy's next action at 350 (not 300).
+    const slowFall = { ...fall, delayRatio: 1.5 }
+    const envoy = enemy('envoy', [quiet('e1')], 100, { strongReverberationLock: { held: slowFall, else: six } })
+    const { log } = envoyLog(setup([reverbThenHit(), envoy], { random: CC }))
+    const envoyActs = log.filter((x) => x.includes('enemy2:'))
+    expect(envoyActs.slice(0, 3), log.join(' | ')).toEqual(['100 enemy2:e1', '200 enemy2:fall', '350 enemy2:e1'])
+  })
+
   it('if the ally lost the state before the Envoy acts, it uses the other attack (Skill06)', () => {
     // 'a' at SPD 300 acts at 33.3, 66.7, 100, 133.3, then the hit at 160 -> Strong: due 166.7 + 23.3 -> 190 (lost). Envoy (SPD 50) at 200.
     const envoy = enemy('envoy', [quiet('e1')], 50, { strongReverberationLock: { held: fall, else: six } })
