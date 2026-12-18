@@ -158,9 +158,9 @@
           "description": "Local fork (2026-12-04): id of a real stage in data/stages/<id>.json (format: framework/endgame/stage-sim-spec.md). Its waves, enemies (each with its own HP, weaknesses, RES and attacks) and cycle limit replace profile, counts and weaknesses; enemies die at 0 HP and the next wave follows. One run per team; its enemy count is the number of enemies the stage lists."
         },
         "targeting": {
-          "enum": ["highest-hp", "lowest-hp-first", "lowest-max-hp-first"],
+          "enum": ["highest-hp", "lowest-hp-first", "lowest-max-hp-first", "lowest-toughness-first"],
           "default": "highest-hp",
-          "description": "Stages only: how the primary target is chosen when the previous one is defeated or a wave starts (it is then kept until defeated). highest-hp: boss, then elite, then minion, then the highest current HP. lowest-hp-first: the lowest current HP. lowest-max-hp-first: the lowest Max HP (adds first). A policy rule's enemy_target overrides it for one action."
+          "description": "Stages only: how the primary target is chosen when the previous one is defeated or a wave starts (it is then kept until defeated). highest-hp: boss, then elite, then minion, then the highest current HP. lowest-hp-first: the lowest current HP. lowest-max-hp-first: the lowest Max HP (adds first). lowest-toughness-first: the least Toughness left among enemies whose Toughness can be reduced now (not broken, protected or behind a barrier); none such: highest-hp. A policy rule's enemy_target overrides it for one action."
         },
         "big_help": {
           "type": "boolean",
@@ -425,7 +425,7 @@
         "enemy_target": {
           "type": "string",
           "minLength": 1,
-          "description": "Stages only (enemies.stage): the primary target for this rule's action instead of the scenario's enemies.targeting. A strategy (\"highest-hp\", \"lowest-hp-first\", \"lowest-max-hp-first\"), evaluated when the action is used, or an enemy: its unit id (\"enemy3\": enemies are numbered across the stage in wave order) or its key in the stage file (the first such enemy on the field). When it names nothing on the field the scenario's targeting decides. Ignored for an enemy profile (the middle enemy, K3)."
+          "description": "Stages only (enemies.stage): the primary target for this rule's action instead of the scenario's enemies.targeting. A strategy (\"highest-hp\", \"lowest-hp-first\", \"lowest-max-hp-first\", \"lowest-toughness-first\": for a rule, the Toughness left divided by the chance the enemy is weak to the acting character's Type, enemies it cannot weaken or reduce now skipped), evaluated when the action is used, or an enemy: its unit id (\"enemy3\": enemies are numbered across the stage in wave order) or its key in the stage file (the first such enemy on the field). When it names nothing on the field the scenario's targeting decides. Ignored for an enemy profile (the middle enemy, K3)."
         },
         "when": {
           "type": "array",
@@ -445,7 +445,7 @@
         "what": {
           "type": "string",
           "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$",
-          "description": "A quantity in the live state, as a dotted path. \"team.skill_points\", \"battle.cycle\", \"battle.wave\" (the wave in progress, from 1), or \"<member key>.<quantity>\" such as \"acheron.slashed_dream\". Every member also has \"<key>.energy\", \"<key>.hp_share\", \"<key>.ultimate_ready\", \"<key>.ultimates_this_wave\" (Ultimates it used since the current wave began) and \"<key>.acted_this_turn\" (yes/no: that member's own turn is in progress and it has taken its action, i.e. the Ultimate window right after its action; for holding an Ultimate to \"on my turn, after my action\" or \"right after a teammate's action\"). Each kit publishes the quantities it has; the simulator rejects a path it does not know."
+          "description": "A quantity in the live state, as a dotted path. \"team.skill_points\", \"team.allies_below_zero\" (characters standing below 0 HP: a negative-hp stage's Death Rattle), \"team.lowest_hp_share\" (the lowest HP / Max HP among standing characters; below 0 in Death Rattle), \"battle.cycle\", \"battle.wave\" (the wave in progress, from 1), \"battle.charge_gauge\" (the fullest gauge, 0 to 1, of an enemy charging a stage charge state; 0 when none is), or \"<member key>.<quantity>\" such as \"acheron.slashed_dream\". Every member also has \"<key>.energy\", \"<key>.hp_share\", \"<key>.ultimate_ready\", \"<key>.ultimates_this_wave\" (Ultimates it used since the current wave began) and \"<key>.acted_this_turn\" (yes/no: that member's own turn is in progress and it has taken its action, i.e. the Ultimate window right after its action; for holding an Ultimate to \"on my turn, after my action\" or \"right after a teammate's action\"). Each kit publishes the quantities it has; the simulator rejects a path it does not know."
         },
         "min": { "type": "number", "description": "Holds when the quantity is at least this." },
         "max": { "type": "number", "description": "Holds when the quantity is at most this." },

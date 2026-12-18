@@ -118,13 +118,18 @@ export const TOUGHNESS_LAYER_CARRY_OVER = true
  * - 'highest-hp' (stage default): the highest rank first (boss, elite, minion), then the highest current HP, then standing order.
  * - 'lowest-hp-first': the lowest current HP, then standing order.
  * - 'lowest-max-hp-first': the lowest Max HP, then the lowest current HP, then standing order (clear the adds first).
+ * - 'lowest-toughness-first' (local fork 2026-12-18, framework job as-n2-calib round 2; DESIGN.md "Survival-aware play"): the enemy
+ *   closest to a Weakness Break, by the Toughness left (internal units) among those whose Toughness can be reduced now (not broken, no
+ *   Toughness Protection, no barrier), then standing order. For a policy rule the Toughness left is divided by the chance that the
+ *   enemy is weak to the acting character's Type (`Battle.weaknessChance`; 0 counts as not breakable). With nothing breakable it
+ *   picks as 'highest-hp'.
  * A policy rule may override it for one action (`Rule.enemyTarget`: a strategy, evaluated fresh, or an enemy; `Enemies.choose`,
  * `setPrimaryOverride`).
  */
 export type Targeting = 'middle' | TargetStrategy
 /** The stage targeting strategies (scenario `enemies.targeting`, a policy rule's `enemy_target`). */
-export type TargetStrategy = 'highest-hp' | 'lowest-hp-first' | 'lowest-max-hp-first'
-export const TARGET_STRATEGIES: readonly TargetStrategy[] = ['highest-hp', 'lowest-hp-first', 'lowest-max-hp-first']
+export type TargetStrategy = 'highest-hp' | 'lowest-hp-first' | 'lowest-max-hp-first' | 'lowest-toughness-first'
+export const TARGET_STRATEGIES: readonly TargetStrategy[] = ['highest-hp', 'lowest-hp-first', 'lowest-max-hp-first', 'lowest-toughness-first']
 
 /** `EnemySpec.ownBreak`: the enemy's own Break DMG for a layer its own Toughness reduction empties. */
 export interface OwnBreak {
@@ -926,9 +931,27 @@ export class Enemies {
     return this.primaryId
   }
 
-  /** The enemy a strategy picks now among those on the field (not sticky). Undefined when the field is empty. */
-  choose(strategy: TargetStrategy): UnitId | undefined {
+  /**
+   * The enemy a strategy picks now among those on the field (not sticky). Undefined when the field is empty. `breakCost` (for
+   * 'lowest-toughness-first' only): what a Break costs the acting character on each enemy, in place of the Toughness left (a policy
+   * rule's; see `TargetStrategy`); Infinity = not breakable.
+   */
+  choose(strategy: TargetStrategy, breakCost?: (enemy: UnitId) => number): UnitId | undefined {
     if (this.field.length === 0) return undefined
+    if (strategy === 'lowest-toughness-first') {
+      const cost = breakCost ?? ((id: UnitId) => (this.toughnessReducible(id) ? this.toughness(id) : Infinity))
+      let best: UnitId | undefined
+      let bestCost = Infinity
+      for (const id of this.field) {
+        const c = cost(id)
+        if (Number.isNaN(c)) throw new Error(`Break cost of ${id} is not a number`)
+        if (c < bestCost) {
+          best = id
+          bestCost = c
+        }
+      }
+      return best ?? this.choose('highest-hp')
+    }
     const hp = (id: UnitId) => this.currentHp.get(this.hpHolder(id)) ?? 0
     const max = (id: UnitId) => this.state(this.hpHolder(id)).maxHp ?? 0
     const rank = (id: UnitId) => RANK_ORDER[this.state(id).spec.rank ?? 'elite']
@@ -938,6 +961,7 @@ export class Enemies {
         case 'highest-hp': return rank(b.id) - rank(a.id) || hp(b.id) - hp(a.id) || a.i - b.i
         case 'lowest-hp-first': return hp(a.id) - hp(b.id) || a.i - b.i
         case 'lowest-max-hp-first': return max(a.id) - max(b.id) || hp(a.id) - hp(b.id) || a.i - b.i
+        default: throw new Error(`Unhandled targeting strategy ${strategy}`)
       }
     })
     return order[0]!.id
@@ -947,8 +971,8 @@ export class Enemies {
    * The enemy a policy rule's `enemy_target` names now: a strategy, a unit id ('enemy3') or a stage enemy key (the first of that
    * key on the field). Undefined when it names nothing on the field (the rule then uses the default primary).
    */
-  resolveTarget(target: string): UnitId | undefined {
-    if ((TARGET_STRATEGIES as readonly string[]).includes(target)) return this.choose(target as TargetStrategy)
+  resolveTarget(target: string, breakCost?: (enemy: UnitId) => number): UnitId | undefined {
+    if ((TARGET_STRATEGIES as readonly string[]).includes(target)) return this.choose(target as TargetStrategy, breakCost)
     if (this.has(target)) return target
     return this.field.find((id) => this.state(id).spec.name === target)
   }
@@ -1081,6 +1105,11 @@ export class Enemies {
 
   toughnessProtection(enemy: UnitId): boolean {
     return this.toughnessProtected.has(enemy)
+  }
+
+  /** Whether an attack could reduce `enemy`'s Toughness now: on the field, not broken, no Toughness Protection, no barrier (`reduceToughness`). */
+  toughnessReducible(enemy: UnitId): boolean {
+    return this.has(enemy) && !this.broken.has(enemy) && !this.toughnessProtected.has(enemy) && !this.barrierUp(enemy)
   }
 
   /**

@@ -359,7 +359,7 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
 `framework/endgame/data-report.md`). Code: `src/stage/stage.ts` (reader), `src/battle/enemies.ts` (waves, death, Voracity, enemy turns),
 `src/battle/battle.ts` (`BattleSetup.stage`, targeting, per-enemy pricing), `src/stage/mechanics.ts` (Aha's Big Help).
 
-- **Scenario:** `enemies: { "stage": "<id>", "targeting": "highest-hp" | "lowest-hp-first" | "lowest-max-hp-first", "big_help": bool }`
+- **Scenario:** `enemies: { "stage": "<id>", "targeting": "highest-hp" | "lowest-hp-first" | "lowest-max-hp-first" | "lowest-toughness-first", "big_help": bool }`
   instead of `profile` / `counts` / `weaknesses`. One run per team; its `enemy_count` is the number of enemies the stage's waves list.
   The stage's period applies when `battle.period` is left out (an unregistered period id is a warning, the run has none). `battle.cycles`
   is the simulation cap; the result says the cycle the stage was cleared in. A policy rule may carry `enemy_target` (a strategy, a unit
@@ -1180,6 +1180,29 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   Skill02's targeting that skips Strongly Reverberating allies; the Warrior's self-Reverberation; Firewall (branch `global-buffs`).
 - **Tests.** `src/battle/allyReverberation.test.ts`, `src/battle/allyFreeze.test.ts`, `src/battle/happiness.test.ts`,
   `src/stage/stage.test.ts` (fields, bad values, the generated Envoy / Warrior / Cocolia / Archlotus).
+
+## Survival-aware play (local fork 2026-12-18; framework job as-n2-calib round 2)
+
+Generic pieces a policy can use on any team and stage; no stage is special-cased and no default play changes (a scenario that does
+not name them runs as before). Built because every scripted play on AS Node 2 (the Guide of Withering and Decay) wiped once its
+Atrophy became fixed damage: the recordings (framework rec-0030 / rec-0041) show the player healing allies in Death Rattle, keeping a
+Skill Point for Hyacine and aiming at an Arm whose Break heals allies below 0 HP.
+
+- **Quantities.** `team.allies_below_zero` (characters standing below 0 HP: a `negative-hp` stage's Death Rattle); `team.lowest_hp_share`
+  (the lowest HP / Max HP among standing characters, below 0 in Death Rattle, 1 with nobody standing; memosprites and summons are not
+  counted); `battle.charge_gauge` (the fullest gauge, 0 to 1, of an enemy on the field charging a `ChargeState`; 0 when none is or
+  once the state is entered).
+- **Targeting strategy `lowest-toughness-first`.** For a policy rule (`enemy_target`): each enemy's Toughness left divided by the
+  chance it is weak to the acting character's Type (`weaknessChance`: listed, lent and applied Weaknesses), lowest first; enemies the
+  character cannot weaken, or whose Toughness cannot be reduced now (broken, protected, behind a barrier), are skipped; none left:
+  `highest-hp`. As the scenario's `targeting` (no acting character) it is the Toughness left alone. A NaN cost throws (fail fast).
+- **Kits that pick their own main target follow the rule's pick.** `Battle.ruleEnemyTarget` is the enemy a rule names while its action
+  runs; The Herta's Enhanced Skill aims there instead of at the most-stacked enemy (the recordings retarget it on to the left Arm).
+  Without such a rule the aim is unchanged (most-stacked, the K30 option; the Enhanced Skill's aim does not follow taunts, as before).
+- **Tests.** `src/battle/stage.test.ts` ("lowest-toughness-first", "survival quantities"), `src/battle/enemyPressure.test.ts`
+  (`battle.charge_gauge`), `src/kits/theHerta.test.ts` (a rule's `enemy_target` aims the Enhanced Skill).
+- **Use.** The framework adds the rules (heal below 0, aim to break, keep a Skill Point for the healer) as a policy edit list
+  (framework `optimizer/policy-variants`); whether Starward plays them by default is a framework decision.
 
 ## Enemy profiles
 

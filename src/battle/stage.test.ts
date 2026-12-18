@@ -454,6 +454,56 @@ describe('stage targeting', () => {
     expect(() => stageBattle([line()], { policy: use('basic', { enemyTarget: 'enemy9' }) })).toThrow(/enemy_target "enemy9"/)
   })
 
+  // Survival-aware play (local fork 2026-12-18, framework job as-n2-calib round 2; DESIGN.md "Survival-aware play").
+  describe('lowest-toughness-first', () => {
+    // Toughness left (internal units): e1 300 (Fire-weak), e2 120 (Ice-weak only), e3 180 (Fire-weak), e4 boss 600 (Fire-weak).
+    const toughLine = () => [
+      spec('t300', 5000, {}, { toughness: 300 }),
+      spec('t120', 5000, { weaknesses: ['Ice'] }, { toughness: 120 }),
+      spec('t180', 5000, {}, { toughness: 180 }),
+      spec('boss', 9000, { rank: 'boss' }, { toughness: 600 }),
+    ]
+    const ruleCost = (b: Battle) => (b as unknown as { breakCostFor: (u: string) => (e: string) => number }).breakCostFor('a')
+
+    it("a rule aims at the enemy its actor is closest to breaking: least Toughness left among those weak to the actor's Type", () => {
+      // The Fire striker cannot reduce t120 (not Fire-weak): t180 is the closest Break for it; the scenario-wide choice (no actor) takes t120.
+      const { b } = stageBattle([toughLine()], { cycles: 1, policy: use('basic', { enemyTarget: 'lowest-toughness-first' }) })
+      expect(b.enemies.choose('lowest-toughness-first')).toBe('enemy2')
+      expect(b.run().actions[0]!.target).toBe('enemy3')
+    })
+
+    it('skips broken enemies and those under Toughness Protection; with nothing breakable it picks as highest-hp', () => {
+      const { b } = stageBattle([toughLine()], { cycles: 1 })
+      const pick = () => b.enemies.resolveTarget('lowest-toughness-first', ruleCost(b))
+      expect(pick()).toBe('enemy3')
+      b.enemies.reduceToughness('enemy3', 180)
+      expect(b.enemies.isBroken('enemy3')).toBe(true)
+      expect(pick()).toBe('enemy1')
+      b.enemies.setToughnessProtection('enemy1', true)
+      expect(pick()).toBe('enemy4')
+      b.enemies.reduceToughness('enemy4', 600)
+      // Left: e1 protected, e2 not Fire-weak, e3 and e4 broken: nothing breakable for this actor -> highest-hp (the boss).
+      expect(pick()).toBe('enemy4')
+    })
+  })
+
+  it('survival quantities: allies below 0, the lowest HP share, the fullest charge gauge (0 with no charge state)', () => {
+    const { b } = stageBattle([[spec('x', 9000)]], { members: [striker('a'), striker('b')], cycles: 1 })
+    const q = (path: string) => (b as unknown as { quantity: (p: string) => () => number })['quantity'](path)()
+    expect(q('team.allies_below_zero')).toBe(0)
+    expect(q('team.lowest_hp_share')).toBe(1)
+    expect(q('battle.charge_gauge')).toBe(0)
+    b.party.allowNegativeHp(1)
+    // 1,000,000 Max HP each: a takes 1,250,000 -> -250,000 (-25%); b takes 400,000 -> 600,000 (60%).
+    b.party.takeFixedDamage('a', 1_250_000, 'enemy1')
+    b.party.takeFixedDamage('b', 400_000, 'enemy1')
+    expect(q('team.allies_below_zero')).toBe(1)
+    expect(q('team.lowest_hp_share')).toBeCloseTo(-0.25, 9)
+    b.party.knockDown('a')
+    expect(q('team.allies_below_zero')).toBe(0)
+    expect(q('team.lowest_hp_share')).toBeCloseTo(0.6, 9)
+  })
+
   it('a blast reaches the neighbours on the field only', () => {
     const { b } = stageBattle([[spec('l', 500), spec('m', 9000), spec('r', 5000)]], { policy: use('skill'), cycles: 2 })
     b.run()

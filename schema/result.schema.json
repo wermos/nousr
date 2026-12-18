@@ -506,7 +506,7 @@
           "required": ["id", "targeting", "cleared", "within_limit", "waves", "enemies", "overkill", "big_help"],
           "properties": {
             "id": { "type": "string" },
-            "targeting": { "enum": ["highest-hp", "lowest-hp-first", "lowest-max-hp-first"] },
+            "targeting": { "enum": ["highest-hp", "lowest-hp-first", "lowest-max-hp-first", "lowest-toughness-first"] },
             "cleared": { "type": "boolean" },
             "cleared_at": { "type": "number", "description": "Action value when the last enemy was defeated." },
             "clear_cycle": { "type": "integer", "minimum": 1, "description": "The cycle it was cleared in (cycles used)." },

@@ -458,6 +458,20 @@ describe('Enhanced Skill (Hear Me Out)', () => {
     near(s.took('enemy3', 'SKILL'), 3.92 * 2000)
   })
 
+  // Local fork 2026-12-18 (framework job as-n2-calib round 2): the player picks the main target; rec-0041 / rec-0030 retarget her
+  // Enhanced Skill on to the left Arm. A policy rule's enemy_target is that pick, over the most-stacked default.
+  it('a policy rule naming an enemy (enemy_target) aims the Enhanced Skill there, not at the most-stacked enemy', () => {
+    const s = afterUltimate()
+    expect(stacksOf(s, 3)).toEqual([2, 27, 2])
+    const run = (s.battle as unknown as { withRuleTarget: (r: Rule, use: () => void) => void }).withRuleTarget.bind(s.battle)
+    run({ ...rule('herta', 'skill'), enemyTarget: 'enemy1' }, () => s.act('skill'))
+    const targets = (parts: HitPart[]) => parts.map((p) => (p.shape === 'single' ? p.target : '*'))
+    expect(targets(s.parts.at(-4)!)).toEqual(['enemy1'])
+    expect(targets(s.parts.at(-3)!)).toEqual(['enemy1', 'enemy2'])
+    // Outside the rule's action the default aim is back.
+    expect(s.battle.ruleEnemyTarget).toBeUndefined()
+  })
+
   it('ties go to the middle enemy: at battle start (5 enemies) the first Enhanced Skill aims at the third', () => {
     const s = setup({ eidolon: 2, enemyCount: 5 })
     s.start()

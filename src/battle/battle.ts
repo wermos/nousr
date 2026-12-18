@@ -2466,16 +2466,40 @@ export class Battle {
    * it names an enemy on the field (stages only; the default primary otherwise).
    */
   private withRuleTarget(rule: Rule, use: () => void): void {
-    const enemy = rule.enemyTarget === undefined ? undefined : this.enemies.resolveTarget(rule.enemyTarget)
+    const enemy = rule.enemyTarget === undefined ? undefined : this.enemies.resolveTarget(rule.enemyTarget, this.breakCostFor(rule.unit))
     if (enemy === undefined) {
       use()
       return
     }
     this.enemies.setPrimaryOverride(enemy)
+    this.ruleTarget = enemy
     try {
       use()
     } finally {
       this.enemies.setPrimaryOverride(undefined)
+      this.ruleTarget = undefined
+    }
+  }
+
+  private ruleTarget: UnitId | undefined
+  /**
+   * The enemy the policy rule in progress names as its primary target (`enemy_target`), while its action runs; undefined otherwise. A kit
+   * that picks its own main target (The Herta's Enhanced Skill) follows it: the player's choice (local fork 2026-12-18).
+   */
+  get ruleEnemyTarget(): UnitId | undefined {
+    return this.ruleTarget !== undefined && this.enemies.has(this.ruleTarget) ? this.ruleTarget : undefined
+  }
+
+  /**
+   * 'lowest-toughness-first' for a member's rule: the Toughness left divided by the chance the enemy is weak to the member's Type
+   * (`weaknessChance`), Infinity where it cannot be reduced now or the chance is 0 (`Enemies.choose`).
+   */
+  private breakCostFor(unit: UnitId): (enemy: UnitId) => number {
+    const element = this.member(unit).kit.element
+    return (enemy) => {
+      if (!this.enemies.toughnessReducible(enemy)) return Infinity
+      const chance = this.weaknessChance(enemy, element)
+      return chance > 0 ? this.enemies.toughness(enemy) / chance : Infinity
     }
   }
 
@@ -2487,6 +2511,17 @@ export class Battle {
     if (rule.target !== undefined && !this.onField(rule.target)) return false
     const action = this.member(rule.unit).instance.actions[rule.use]!
     return action.canUse() && rule.when.every((c) => this.holds(c))
+  }
+
+  /** The characters (not memosprites or summons) in the party and not downed, as the party holds them now. */
+  private standingMembers(): { hp: number, maxHp: number }[] {
+    const out: { hp: number, maxHp: number }[] = []
+    for (const m of this.members) {
+      if (!this.party.has(m.key)) continue
+      const c = this.party.get(m.key)
+      if (!c.downed) out.push(c)
+    }
+    return out
   }
 
   /** An enemy, or an ally that is in the party and not downed. */
@@ -2514,6 +2549,13 @@ export class Battle {
     // The wave in progress, from 1 (a stage's waves; 1 for an enemy profile, which has one).
     if (owner === 'battle' && name === 'wave') return () => this.enemies.wave
     if (owner === 'team' && name === 'punchline') return () => this.elation.punchline
+    // Survival quantities (local fork 2026-12-18, framework job as-n2-calib round 2; DESIGN.md "Survival-aware play"): over the
+    // characters standing now (memosprites out). `allies_below_zero`: how many are below 0 HP (a `negative-hp` stage's Death Rattle);
+    // `lowest_hp_share`: the lowest HP / Max HP among them (below 0 in Death Rattle; 1 with nobody standing).
+    if (owner === 'team' && name === 'allies_below_zero') return () => this.standingMembers().filter((m) => m.hp < 0).length
+    if (owner === 'team' && name === 'lowest_hp_share') return () => Math.min(1, ...this.standingMembers().map((m) => m.hp / m.maxHp))
+    // The fullest gauge of any enemy charging a `charge-state` (0 to 1; 0 with none charging): its entry hit comes when it fills.
+    if (owner === 'battle' && name === 'charge_gauge') return () => this.enemyMechanics?.fullestChargeGauge() ?? 0
     const member = this.members.find((m) => m.key === owner)
     if (member) {
       const own = member.instance.quantities?.[name]

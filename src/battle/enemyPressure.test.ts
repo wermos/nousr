@@ -335,6 +335,30 @@ describe('retaliation, negative HP, a charge state\'s entry attack', () => {
     expect(hp(plain.b)).toBeCloseTo(950, 9)
   })
 
+  // Policy quantity battle.charge_gauge (local fork 2026-12-18, framework job as-n2-calib round 2).
+  it('battle.charge_gauge: the fullest charging gauge; 0 once the state is entered', () => {
+    const { b } = battle(guide([linked, { ...charging, fill: 0.5 }]), 1, at('boss'))
+    const gauge = () => (b as unknown as { quantity: (p: string) => () => number })['quantity']('battle.charge_gauge')()
+    expect(gauge()).toBe(0)
+    // 400 of the ally's 1,000 Max HP lost: 0.5 x 0.4 = 0.2.
+    b.party.takeFixedDamage('a', 400, 'enemy1')
+    expect(gauge()).toBeCloseTo(0.2, 9)
+    // 300 more: 0.5 x 0.3 = 0.15 more, 0.35.
+    b.party.takeFixedDamage('a', 300, 'enemy1')
+    expect(gauge()).toBeCloseTo(0.35, 9)
+    // Healed back up, 700 + 700 more: 0.35 + 0.35 + 0.35 caps the gauge at 1. The state is entered after the next action (the ally's
+    // first turn in the run); the gauge empties and the quantity reads 0 while the boss is in the state.
+    b.party.heal('a', 1000, 'a')
+    b.party.takeFixedDamage('a', 700, 'enemy1')
+    b.party.heal('a', 1000, 'a')
+    b.party.takeFixedDamage('a', 700, 'enemy1')
+    expect(gauge()).toBe(1)
+    b.run()
+    const mech = (b as unknown as { enemyMechanics: { chargeOf(e: string): { mode: string, gauge: number } | undefined } }).enemyMechanics
+    expect(mech.chargeOf('enemy1')!.mode).not.toBe('charging')
+    expect(gauge()).toBe(0)
+  })
+
   it('negative-hp: a heal back to 0 HP or more ends the countdown; a later drop below 0 starts a fresh one (NegativeBlood_Update)', () => {
     const neg: EnemyInteraction = { kind: 'negative-hp', turns: 2, dmgDown: 0.9, breakDown: 0 }
     // -500 at AV 100 (x15). Its turn at 200 below 0 (countdown 2 -> 1), then a heal of 1,000 (+500) after its action and the enemy's

@@ -1140,6 +1140,13 @@ export class EnemyMechanics {
     return run === undefined ? undefined : { mode: run.mode, gauge: run.gauge, counter: run.counter, protections: run.protections }
   }
 
+  /** The fullest gauge (0 to 1) among enemies on the field charging a `ChargeState`; 0 when none is (policy quantity `battle.charge_gauge`). */
+  fullestChargeGauge(): number {
+    let most = 0
+    for (const [enemy, run] of this.charges) if (run.mode === 'charging' && this.battle.enemies.has(enemy)) most = Math.max(most, run.gauge)
+    return most
+  }
+
   /**
    * The interactions of one kind `enemy`'s spec lists, in order. Read-only: the list is kept per spec list and kind (a spec's
    * interactions are stage data, never changed in a battle; this runs several times for every price, perf-2026-12.md).
