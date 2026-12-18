@@ -472,7 +472,9 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   memosprite hits and forced defeats give none; superseded 2026-12-08 for memosprites, see "Memosprite kill energy" below: a memosprite's
   kill gives its owner the same); **enemy timing** (`EnemySpec.initialDelay` from MonsterTemplateConfig
   InitialDelayRatio, absent = 0: first turn after that many gauges at a spawn and after a MoC wave reset; `EnemyAttack.delayRatio` from
-  MonsterSkillConfig DelayRatio: the turn's natural action sets the next turn that many gauges later; `Enemies.reinforce(spec, gauge)`:
+  MonsterSkillConfig DelayRatio: the turn's natural action sets the next turn that many gauges later (local fork 2026-12-18, framework
+  job as-n3-followups, recording rec-0023: every action of the turn sets it in turn, relative to the ratio before, so the last action,
+  an extra action too, decides; a ratio left out is 1); `Enemies.reinforce(spec, gauge)`:
   PF respawns after `pf.battle_event.respawn_delay_ratio`, 0.3). IN-GAME CHECKs: framework assumptions SG1, KE1, ID1, ID2, PR1, SS1.
 - **Apocalyptic Shadow boss traits and helpers (2026-12-06, framework ledger 56; datamine audit A1 / B2 / B3 / B6).** All as data on
   generic primitives (src/stage/interactions.ts, run by src/battle/enemyMechanics.ts): `timed-vulnerability` (SoftFrenzy, "Nightmare of

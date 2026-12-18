@@ -84,9 +84,27 @@ describe('skill DelayRatio (B8)', () => {
     expect(t.enemy1!.slice(0, 4)).toEqual([100, 300, 400, 600])
   })
 
-  it('an extra action in the same turn does not change it (only the natural action of the turn does)', () => {
-    const t = turns([[enemy('hasty', { extraTurns: { wait: 1 } }, [WAIT, SLOW])]], 3)
-    // AV 100: wait, then slow as an extra action (its DelayRatio not used) -> next turn at 200.
-    expect(t.enemy1!.slice(0, 2)).toEqual([100, 200])
+  // Local fork 2026-12-18 (framework job as-n3-followups; supersedes "only the natural action of the turn counts"): recording rec-0023,
+  // the Silver Knight's [Skill11 1.5 + Skill14 1.6] turn -> its next turn 1.6 gauges later, [Skill02 1.0 + Skill05 1.25] -> 1.25.
+  it('an extra action in the same turn sets it in turn: the last action of the turn decides', () => {
+    const t = turns([[enemy('hasty', { extraTurns: { wait: 1 } }, [WAIT, SLOW])]], 5)
+    // AV 100: wait (1), then slow (2) as an extra action -> next turn at 300; again at 500.
+    expect(t.enemy1!.slice(0, 3)).toEqual([100, 300, 500])
+  })
+
+  it('the Silver Knight\'s turns: 1.5 then 1.6 -> 1.6 gauges; an extra action with no ratio (1) undoes an earlier 2', () => {
+    const a: EnemyAttack = { ...WAIT, id: 'skill11', delayRatio: 1.5 }
+    const b: EnemyAttack = { ...WAIT, id: 'skill14', delayRatio: 1.6 }
+    const knight = turns([[enemy('knight', { extraTurns: { skill11: 1 } }, [a, b])]], 5)
+    expect(knight.enemy1!.slice(0, 3)).toEqual([100, 260, 420])
+    const undo = turns([[enemy('undo', { extraTurns: { slow: 1 } }, [SLOW, WAIT])]], 4)
+    expect(undo.enemy1!.slice(0, 3)).toEqual([100, 200, 300])
+  })
+
+  it('a OneMorePerTurn holder\'s extra action sets it too (relative to the first action\'s ratio)', () => {
+    const a: EnemyAttack = { ...WAIT, id: 'skill02' }
+    const b: EnemyAttack = { ...WAIT, id: 'skill05', delayRatio: 1.25 }
+    const t = turns([[enemy('holder', { oneMorePerTurn: { extra: 1 } }, [a, b])]], 5)
+    expect(t.enemy1!.slice(0, 3)).toEqual([100, 225, 350])
   })
 })

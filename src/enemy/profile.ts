@@ -44,8 +44,9 @@ export interface EnemyAttack {
    *   `maxHpRatioInState`: the same, only while the enemy is in its charge state (`ChargeState`, "Fragrance of Death").
    * - `dot`: every ally the attack hits gets this DoT (one per `key`, not stacking, unremovable): at the start of each of its turns
    *   it takes `multiplier` x the enemy's ATK x (1 + `hpScale` x its HP / Max HP), mitigated like a hit.
-   * - `delayRatio` (MonsterSkillConfig DelayRatio, datamine audit B8): used as the natural action of its turn, its next turn comes
-   *   after this many full action gauges instead of one (1.5: 50% later). Extra actions of the same turn do not change it.
+   * - `delayRatio` (MonsterSkillConfig DelayRatio, datamine audit B8): its next turn comes after this many full action gauges instead
+   *   of one (1.5: 50% later); every action of the turn sets it in turn, so the turn's last action (an extra action too) decides
+   *   (local fork 2026-12-18, recording rec-0023).
    */
   mainMultiplier?: number
   randomTargets?: number
