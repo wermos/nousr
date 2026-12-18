@@ -664,6 +664,44 @@ describe('what she tells the kernel', () => {
   })
 })
 
+describe('Glass Ball with Wings! on her battle Max HP (local fork 2026-12-18)', () => {
+  // Text: "While the Zone lasts, Tribbie's Max HP increases by an amount equal to 9% of the sum of all ally characters' Max HP"; data
+  // PointB2 sums MaxHP - HPConvert, so her own part is counted without this bonus.
+  it('raises her Max HP by 9% of every ally character\'s Max HP while the Zone lasts, hers counted without the bonus', () => {
+    const { battle } = setup({ members: [tribbie(), helper('h1', noAllowance)], start: fullEnergy, policy: zoneThenHelper })
+    const seen: { maxHp: number, allies: unknown }[] = []
+    battle.timeline.bus.on('actionUsed', (a) => {
+      if (a.actor === 'tribbie' && a.kind === 'ultimate') {
+        const state = battle.member('tribbie').instance.attackerState('enemy1')
+        seen.push({ maxHp: battle.party.get('tribbie').maxHp, allies: state.characterConditionals?.alliesMaxHp })
+      }
+    })
+    battle.run()
+    // 1,000,000 + 0.09 x (1,000,000 + 1,000,000) = 1,180,000; the kernel's sum stays 2,000,000 (no self-loop).
+    expect(seen).toEqual([{ maxHp: 1_180_000, allies: 2_000_000 }])
+  })
+
+  it('follows another ally\'s Max HP change while the Zone lasts, and goes when the Zone ends', () => {
+    const { battle } = setup({ members: [tribbie(), helper('h1', noAllowance)], start: fullEnergy, policy: zoneThenHelper, cycles: 4 })
+    let raised: number | undefined
+    let after: number | undefined
+    battle.timeline.bus.on('actionUsed', (a) => {
+      // Her first Ultimate only: a later one re-applies the Zone, which resizes the bonus on its own.
+      if (a.actor === 'tribbie' && a.kind === 'ultimate' && raised === undefined) {
+        battle.party.setStats('h1', { maxHp: 1_500_000 })
+        raised = battle.party.get('tribbie').maxHp
+      }
+    })
+    battle.timeline.bus.on('modifierRemoved', ({ modifier }) => {
+      if (modifier.id === 'tribbie.zone' && after === undefined) after = battle.party.get('tribbie').maxHp
+    })
+    battle.run()
+    // 1,000,000 + 0.09 x (1,000,000 + 1,500,000) = 1,225,000; back to 1,000,000 when the Zone is removed.
+    expect(raised).toBeCloseTo(1_225_000, 6)
+    expect(after).toBeCloseTo(1_000_000, 6)
+  })
+})
+
 describe('eidolons, by the multiples in the text', () => {
   it('E3 raises the Basic ATK, Ultimate and Zone Additional DMG; E5 the follow-up', () => {
     const e3 = setup({ members: [tribbie(3)], start: fullEnergy, policy: zoneThenBasic })

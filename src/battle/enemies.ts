@@ -118,13 +118,18 @@ export const TOUGHNESS_LAYER_CARRY_OVER = true
  * - 'highest-hp' (stage default): the highest rank first (boss, elite, minion), then the highest current HP, then standing order.
  * - 'lowest-hp-first': the lowest current HP, then standing order.
  * - 'lowest-max-hp-first': the lowest Max HP, then the lowest current HP, then standing order (clear the adds first).
+ * - 'lowest-toughness-first' (local fork 2026-12-18, framework job as-n2-calib round 2; DESIGN.md "Survival-aware play"): the enemy
+ *   closest to a Weakness Break, by the Toughness left (internal units) among those whose Toughness can be reduced now (not broken, no
+ *   Toughness Protection, no barrier), then standing order. For a policy rule the Toughness left is divided by the chance that the
+ *   enemy is weak to the acting character's Type (`Battle.weaknessChance`; 0 counts as not breakable). With nothing breakable it
+ *   picks as 'highest-hp'.
  * A policy rule may override it for one action (`Rule.enemyTarget`: a strategy, evaluated fresh, or an enemy; `Enemies.choose`,
  * `setPrimaryOverride`).
  */
 export type Targeting = 'middle' | TargetStrategy
 /** The stage targeting strategies (scenario `enemies.targeting`, a policy rule's `enemy_target`). */
-export type TargetStrategy = 'highest-hp' | 'lowest-hp-first' | 'lowest-max-hp-first'
-export const TARGET_STRATEGIES: readonly TargetStrategy[] = ['highest-hp', 'lowest-hp-first', 'lowest-max-hp-first']
+export type TargetStrategy = 'highest-hp' | 'lowest-hp-first' | 'lowest-max-hp-first' | 'lowest-toughness-first'
+export const TARGET_STRATEGIES: readonly TargetStrategy[] = ['highest-hp', 'lowest-hp-first', 'lowest-max-hp-first', 'lowest-toughness-first']
 
 /** `EnemySpec.ownBreak`: the enemy's own Break DMG for a layer its own Toughness reduction empties. */
 export interface OwnBreak {
@@ -639,6 +644,15 @@ export class Enemies {
     this.inState = probe
   }
 
+  /**
+   * Asked for an enemy's per-turn extra action (`EnemySpec.perTurn`) as it comes: another of its attacks, null for none this turn,
+   * undefined for its own (`ChargeStateAi`: the Guide's Fragrance of Death).
+   */
+  private perTurnProbe: ((enemy: UnitId) => EnemyAttack | null | undefined) | undefined
+  setPerTurnProbe(probe: (enemy: UnitId) => EnemyAttack | null | undefined): void {
+    this.perTurnProbe = probe
+  }
+
   /** Attacks a mechanic set as an enemy's next action (`setNextAttack`). */
   private readonly nextSet = new Map<UnitId, EnemyAttack>()
 
@@ -917,9 +931,27 @@ export class Enemies {
     return this.primaryId
   }
 
-  /** The enemy a strategy picks now among those on the field (not sticky). Undefined when the field is empty. */
-  choose(strategy: TargetStrategy): UnitId | undefined {
+  /**
+   * The enemy a strategy picks now among those on the field (not sticky). Undefined when the field is empty. `breakCost` (for
+   * 'lowest-toughness-first' only): what a Break costs the acting character on each enemy, in place of the Toughness left (a policy
+   * rule's; see `TargetStrategy`); Infinity = not breakable.
+   */
+  choose(strategy: TargetStrategy, breakCost?: (enemy: UnitId) => number): UnitId | undefined {
     if (this.field.length === 0) return undefined
+    if (strategy === 'lowest-toughness-first') {
+      const cost = breakCost ?? ((id: UnitId) => (this.toughnessReducible(id) ? this.toughness(id) : Infinity))
+      let best: UnitId | undefined
+      let bestCost = Infinity
+      for (const id of this.field) {
+        const c = cost(id)
+        if (Number.isNaN(c)) throw new Error(`Break cost of ${id} is not a number`)
+        if (c < bestCost) {
+          best = id
+          bestCost = c
+        }
+      }
+      return best ?? this.choose('highest-hp')
+    }
     const hp = (id: UnitId) => this.currentHp.get(this.hpHolder(id)) ?? 0
     const max = (id: UnitId) => this.state(this.hpHolder(id)).maxHp ?? 0
     const rank = (id: UnitId) => RANK_ORDER[this.state(id).spec.rank ?? 'elite']
@@ -929,6 +961,7 @@ export class Enemies {
         case 'highest-hp': return rank(b.id) - rank(a.id) || hp(b.id) - hp(a.id) || a.i - b.i
         case 'lowest-hp-first': return hp(a.id) - hp(b.id) || a.i - b.i
         case 'lowest-max-hp-first': return max(a.id) - max(b.id) || hp(a.id) - hp(b.id) || a.i - b.i
+        default: throw new Error(`Unhandled targeting strategy ${strategy}`)
       }
     })
     return order[0]!.id
@@ -938,8 +971,8 @@ export class Enemies {
    * The enemy a policy rule's `enemy_target` names now: a strategy, a unit id ('enemy3') or a stage enemy key (the first of that
    * key on the field). Undefined when it names nothing on the field (the rule then uses the default primary).
    */
-  resolveTarget(target: string): UnitId | undefined {
-    if ((TARGET_STRATEGIES as readonly string[]).includes(target)) return this.choose(target as TargetStrategy)
+  resolveTarget(target: string, breakCost?: (enemy: UnitId) => number): UnitId | undefined {
+    if ((TARGET_STRATEGIES as readonly string[]).includes(target)) return this.choose(target as TargetStrategy, breakCost)
     if (this.has(target)) return target
     return this.field.find((id) => this.state(id).spec.name === target)
   }
@@ -1072,6 +1105,11 @@ export class Enemies {
 
   toughnessProtection(enemy: UnitId): boolean {
     return this.toughnessProtected.has(enemy)
+  }
+
+  /** Whether an attack could reduce `enemy`'s Toughness now: on the field, not broken, no Toughness Protection, no barrier (`reduceToughness`). */
+  toughnessReducible(enemy: UnitId): boolean {
+    return this.has(enemy) && !this.broken.has(enemy) && !this.toughnessProtected.has(enemy) && !this.barrierUp(enemy)
   }
 
   /**
@@ -2072,7 +2110,10 @@ export class Enemies {
         owed = 0
       }
     }
-    if (spec.perTurn !== undefined && this.has(enemy)) this.act(enemy, spec.perTurn)
+    if (spec.perTurn !== undefined && this.has(enemy)) {
+      const pick = this.perTurnProbe?.(enemy)
+      if (pick !== null) this.act(enemy, pick ?? spec.perTurn)
+    }
   }
 
   /**
@@ -2259,12 +2300,15 @@ export class Enemies {
       const main = attack.target === 'aoe' && attack.mainMultiplier !== undefined ? (drawn !== undefined ? (drawn[i]!.isMain ? 1 : 0) : share) * (attack.mainMultiplier - attack.multiplier) : 0
       const maxHp = this.party.get(ally).maxHp
       const byMaxHp = (attack.maxHpRatio ?? 0) + (attack.maxHpRatioInState !== undefined && this.inState(enemy) ? attack.maxHpRatioInState : 0)
+      // The Max-HP part: a hit (mitigated), or fixed DMG (`fixedMaxHp`, the game's Atrophy DMG: no mitigation, past shields and redirects).
+      const hpShare = mainHits * byMaxHp + adjacentHits * (attack.adjacentMaxHpRatio ?? 0)
+      const fixed = attack.fixedMaxHp === true ? maxHp * hpShare : 0
       const damage = atk * mitigation * (mainHits * (attack.multiplier + extraMain) + adjacentHits * attack.adjacentMultiplier + main) +
-        maxHp * mitigation * (mainHits * byMaxHp + adjacentHits * (attack.adjacentMaxHpRatio ?? 0))
+        (attack.fixedMaxHp === true ? 0 : maxHp * mitigation * hpShare)
       const shielded = this.party.shield(ally) > 0
       // At least one hit: the bounce's hits each pick a target by aggro (independent); every other shape hits an ally at most once.
       const targeted = drawn !== undefined ? Math.min(1, mainHits + adjacentHits) : attack.target === 'bounce' ? 1 - (1 - share) ** attack.hits : Math.min(1, mainHits + adjacentHits)
-      return { ally, hits: mainHits + adjacentHits, mainHits, damage, shielded, chance: Math.min(1, mainHits + adjacentHits), targeted }
+      return { ally, hits: mainHits + adjacentHits, mainHits, damage, fixed, shielded, chance: Math.min(1, mainHits + adjacentHits), targeted }
     })
 
     if (this.timeline.bus.listened('enemyAttackPlanned')) this.emitPlanned(enemy, attack, allies, atk, extraMain)
@@ -2278,14 +2322,15 @@ export class Enemies {
       if (totalMain > 0 && onShields > 0) this.reduceToughness(enemy, selfToughness * (onShields / totalMain), { floor: 1, by: enemy })
     }
 
-    for (const { ally, hits, mainHits, damage, chance, targeted } of plan) {
+    for (const { ally, hits, mainHits, damage, fixed, chance, targeted } of plan) {
       if (hits <= 0) continue
       // A memosprite that left earlier in this same attack (its owner downed by an earlier hit) is skipped.
       if (!this.party.has(ally)) continue
       this.party.takeDamage(ally, damage, enemy)
+      if (fixed > 0 && this.party.has(ally)) this.party.takeFixedDamage(ally, fixed, enemy)
       // A memosprite defeated by this very attack has left the party: it gains no energy.
       if (this.party.has(ally)) this.party.gainEnergy(ally, hits * attack.energy + mainHits * assist.count * assist.energyRatio * attack.energy)
-      this.timeline.bus.emit('allyHit', { unit: ally, enemy, attack: attack.id, hits, damage, targeted })
+      this.timeline.bus.emit('allyHit', { unit: ally, enemy, attack: attack.id, hits, damage: damage + fixed, targeted })
       if (attack.dot !== undefined && this.party.has(ally) && !this.party.get(ally).downed) this.addDot(ally, enemy, attack.dot, chance)
       if (attack.allyDelay !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally)) this.timeline.delay(ally, attack.allyDelay * chance)
       if (attack.allyImprison !== undefined && this.party.has(ally) && !this.party.get(ally).downed && this.timeline.has(ally) &&
@@ -2308,14 +2353,19 @@ export class Enemies {
       const m = this.party.get(ally)
       const mitigation = (attack.ignoresDef === true ? 1 : this.defMultiplier(ally, enemy)) * this.party.damageTakenMultiplier(ally) * (this.outgoing?.(enemy) ?? 1)
       const redirects = this.party.activeRedirects(ally)
+      // `fixedMaxHp`: the Max-HP part unmitigated (as `act`); otherwise the expression as before (no rounding moves).
+      const fixed = attack.fixedMaxHp === true
       return {
         ...(redirects.length > 0 && { redirects }),
         unit: ally,
         position: m.position,
         aggro: this.party.aggro(ally),
-        main: mitigation * (atk * (attack.multiplier + extraMain) + m.maxHp * byMaxHp),
-        adjacent: mitigation * (atk * attack.adjacentMultiplier + m.maxHp * (attack.adjacentMaxHpRatio ?? 0)),
+        main: fixed ? mitigation * atk * (attack.multiplier + extraMain) + m.maxHp * byMaxHp : mitigation * (atk * (attack.multiplier + extraMain) + m.maxHp * byMaxHp),
+        adjacent: fixed ? mitigation * atk * attack.adjacentMultiplier + m.maxHp * (attack.adjacentMaxHpRatio ?? 0)
+          : mitigation * (atk * attack.adjacentMultiplier + m.maxHp * (attack.adjacentMaxHpRatio ?? 0)),
         mainExtra: attack.target === 'aoe' && attack.mainMultiplier !== undefined ? mitigation * atk * (attack.mainMultiplier - attack.multiplier) : 0,
+        ...(fixed && m.maxHp * byMaxHp > 0 && { mainFixed: m.maxHp * byMaxHp }),
+        ...(fixed && m.maxHp * (attack.adjacentMaxHpRatio ?? 0) > 0 && { adjacentFixed: m.maxHp * (attack.adjacentMaxHpRatio ?? 0) }),
       }
     })
     const live = forced !== undefined && this.party.has(forced) && !this.party.get(forced).downed ? forced : undefined

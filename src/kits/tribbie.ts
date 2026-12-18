@@ -37,8 +37,8 @@ import type { Kit, KitInstance } from './kit'
  * - Memosprite attacks now count: `isAlly` covers memosprites, so a memosprite's action triggers the Zone's Additional DMG
  *   and the Pebble energy like an ally target's attack (the text says "ally target"). The Additional DMG is priced as hers.
  * - The technique's own Attack hit: Fribbels does not price it and the engine has no toughness-only hit.
- * - The Zone's Max HP trace as a change to her party HP: it is only reflected in the damage multiple, through
- *   Fribbels' own HP buff (the alliesMaxHp conditional).
+ * - (Modelled since 2026-12-18, local fork: the Zone's Max HP trace now also raises her battle Max HP, `syncGlassBall`; before, it was
+ *   only in the damage multiple, through Fribbels' own HP buff, the alliesMaxHp conditional.)
  *
  * Toughness (K7), internal units from `node tools/gamedata/kit-text.mjs 1403` ("toughness a/b/c": the designated
  * target / every enemy / adjacent): Basic 30/0/15, Ultimate 0/60/0, talent follow-up 0/15/0 (Fribbels:
@@ -78,6 +78,10 @@ const TOUGHNESS_TALENT = 15
 const NUMINOSITY_TURNS = 3
 const ZONE_TURNS = 2
 const LAMB_TURNS = 3
+
+/** Glass Ball with Wings! (trace): "While the Zone lasts, Tribbie's Max HP increases by ... 9% of the sum of all ally characters' Max HP". */
+const GLASS_BALL_HP_SHARE = 0.09
+const GLASS_BALL_EPSILON = 1e-9
 
 const NUMINOSITY = 'tribbie.numinosity'
 const ZONE = 'tribbie.zone'
@@ -162,7 +166,37 @@ export const Tribbie: Kit = {
     // (memosprites out), so her own Max HP counts without the part this trace converts (no self-loop). The party Max HP
     // here never carries that part (NOT MODELLED above). Fribbels takes the sum as an input (alliesMaxHp).
     // IN-GAME CHECK TB-C1: her non-crit Basic ATK in the Zone, about 5% apart between the two readings.
-    const alliesMaxHp = () => battle.members.reduce((sum, m) => sum + battle.party.get(m.key).maxHp, 0)
+    // Her own part is counted without the Glass Ball HP the battle adds to her below (`glassApplied`: the data's `- HPConvert`).
+    const alliesMaxHp = () => battle.members.reduce((sum, m) => sum + battle.party.get(m.key).maxHp, 0) - glassApplied
+
+    // The same trace on her battle Max HP (local fork 2026-12-18, framework job as-n2-calib round 2): while the Zone lasts her live Max HP
+    // is raised by GLASS_BALL_HP_SHARE x `alliesMaxHp()`, the amount Fribbels buffs her HP by (`Tribbie.ts` 334: 0.09 x alliesMaxHp), so
+    // %-of-Max-HP hits on her, heals and the HP floor read it. Resized whenever an ally's Max HP changes (`maxHpChanged`). Recording
+    // rec-0041 / rec-0030 (framework decode rec-1218-n2 section 9 item 8): Fragrance of Death's entry took 11,957 from her = 1.2 x 9,964;
+    // 7,846 + 0.09 x 23,526 = 9,963.
+    let glassApplied = 0
+    let glassSyncing = false
+    const syncGlassBall = () => {
+      if (glassSyncing || !battle.party.has(me)) return
+      const target = zoneUp() && !battle.party.get(me).downed ? GLASS_BALL_HP_SHARE * alliesMaxHp() : 0
+      if (Math.abs(target - glassApplied) < GLASS_BALL_EPSILON) return
+      glassSyncing = true
+      try {
+        battle.party.setStats(me, { maxHp: battle.party.get(me).maxHp - glassApplied + target })
+        glassApplied = target
+      } finally {
+        glassSyncing = false
+      }
+    }
+    timeline.bus.on('modifierApplied', ({ modifier }) => {
+      if (modifier.id === ZONE && modifier.target === me) syncGlassBall()
+    })
+    timeline.bus.on('modifierRemoved', ({ modifier }) => {
+      if (modifier.id === ZONE && modifier.target === me) syncGlassBall()
+    })
+    timeline.bus.on('maxHpChanged', ({ unit }) => {
+      if (glassApplied > 0 && battle.members.some((m) => m.key === unit)) syncGlassBall()
+    })
 
     /**
      * The Zone's Additional DMG after an attack of hers, if the Zone is up: one instance per enemy the
@@ -232,7 +266,8 @@ export const Tribbie: Kit = {
     }
 
     // After another ally has attacked (its action has resolved): the Zone's Additional DMG, the Pebble
-    // energy, and, if it was an Ultimate, her talent (one follow-up per ally until she uses her own).
+    // energy, and, if it was an Ultimate, her talent (one follow-up per ally until she uses her own). TB-C2 SETTLED as this (framework
+    // ledger 210, recording rec-0041 173.5-191 s): two Ultimates in a row (The Herta's queued during Hyacine's) give two follow-ups.
     timeline.bus.on('actionUsed', (action) => {
       if (action.actor === me || !battle.isAlly(action.actor)) return
       allyZoneAdditional(action)

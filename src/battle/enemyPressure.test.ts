@@ -214,6 +214,33 @@ describe('what its attacks do', () => {
     expect(hp(on.b)).toBeCloseTo(850, 9)
   })
 
+  // Atrophy DMG (job as-n2-calib, ExtraEffectConfig 401403002): "a fixed amount of DMG that cannot be offset by Shields or distributed".
+  it('fixedMaxHp: the Max-HP part is not mitigated, passes shields and redirects; the ATK part is mitigated as before', () => {
+    const armor = { members: [{ ...ally(), stats: { maxHp: 1000, def: 1150, baseSpd: 100 } }] }
+    const fixed = battle(boss([atk('hit', { multiplier: 1, maxHpRatio: 0.3, fixedMaxHp: true })]), 1, armor)
+    fixed.b.run()
+    // ATK part 100 x 0.5 (DEF), Max-HP part 300 whole.
+    expect(hp(fixed.b)).toBeCloseTo(1000 - 50 - 300, 9)
+    // A 1,000 shield takes the ATK part only.
+    const shielded = battle(boss([atk('hit', { multiplier: 1, maxHpRatio: 0.3, fixedMaxHp: true })]), 1, armor)
+    shielded.b.party.setShield('a', 'test', 1000)
+    shielded.b.run()
+    expect(hp(shielded.b)).toBeCloseTo(700, 9)
+    expect(shielded.b.party.shield('a')).toBeCloseTo(950, 9)
+    // An AoE with a redirect from a to b: half of a's ATK part (50) moves to b; a's fixed 300 stays on a. b: its own 100 + 300, + 50.
+    const two = battle(boss([atk('hit', { target: 'aoe', multiplier: 1, maxHpRatio: 0.3, fixedMaxHp: true })]), 1, { members: [ally('a'), ally('b')] })
+    two.b.party.addRedirect({ id: 'test', from: (id) => id === 'a', to: 'b', share: 0.5 })
+    two.b.run()
+    expect(hp(two.b, 'a')).toBeCloseTo(1000 - 50 - 300, 9)
+    expect(hp(two.b, 'b')).toBeCloseTo(1000 - 100 - 300 - 50, 9)
+    // The planned-damage event carries the fixed part apart (the death-risk replay reads it).
+    const planned: number[] = []
+    const ev = battle(boss([atk('hit', { multiplier: 1, maxHpRatio: 0.3, fixedMaxHp: true })]), 1, armor)
+    ev.b.timeline.bus.on('enemyAttackPlanned', (e) => planned.push(...e.allies.map((t) => t.mainFixed ?? -1)))
+    ev.b.run()
+    expect(planned).toEqual([300])
+  })
+
   it('randomTargets: each standing ally is hit with chance min(1, N / allies)', () => {
     const two = { members: [ally('a'), ally('b')] }
     const r1 = battle(boss([atk('rnd', { target: 'aoe', multiplier: 1, randomTargets: 1 })]), 1, two)
@@ -293,6 +320,65 @@ describe('retaliation, negative HP, a charge state\'s entry attack', () => {
     expect(hp(always.b)).toBe(900)
   })
 
+  // Corrosive Retaliation is Atrophy DMG (job as-n2-calib: `_Reflex` ByBaseDamage + DamageBehavior 2, ExtraEffect 401403604).
+  it('retaliation fixed: not mitigated by DEF or DMG reduction, past shields; without it DEF halves it as before', () => {
+    const ret: EnemyInteraction = { kind: 'retaliation', damage: 100, on: 'linked-summons', while: 'always' }
+    const armored = (): Partial<BattleSetup> => ({ ...at('armL'), members: [{ ...ally(), stats: { maxHp: 1000, def: 1150, baseSpd: 100 } }] })
+    const fixed = battle(guide([linked, { ...ret, fixed: true }]), 1, armored())
+    fixed.b.party.setShield('a', 'test', 1000)
+    fixed.b.party.setDamageReduction('a', 'test', 0.5)
+    fixed.b.run()
+    expect(hp(fixed.b)).toBe(900)
+    expect(fixed.b.party.shield('a')).toBe(1000)
+    const plain = battle(guide([linked, ret]), 1, armored())
+    plain.b.run()
+    expect(hp(plain.b)).toBeCloseTo(950, 9)
+  })
+
+  // Policy quantity battle.charge_gauge (local fork 2026-12-18, framework job as-n2-calib round 2).
+  it('battle.charge_gauge: the fullest charging gauge; 0 once the state is entered', () => {
+    const { b } = battle(guide([linked, { ...charging, fill: 0.5 }]), 1, at('boss'))
+    const gauge = () => (b as unknown as { quantity: (p: string) => () => number })['quantity']('battle.charge_gauge')()
+    expect(gauge()).toBe(0)
+    // 400 of the ally's 1,000 Max HP lost: 0.5 x 0.4 = 0.2.
+    b.party.takeFixedDamage('a', 400, 'enemy1')
+    expect(gauge()).toBeCloseTo(0.2, 9)
+    // 300 more: 0.5 x 0.3 = 0.15 more, 0.35.
+    b.party.takeFixedDamage('a', 300, 'enemy1')
+    expect(gauge()).toBeCloseTo(0.35, 9)
+    // Healed back up, 700 + 700 more: 0.35 + 0.35 + 0.35 caps the gauge at 1. The state is entered after the next action (the ally's
+    // first turn in the run); the gauge empties and the quantity reads 0 while the boss is in the state.
+    b.party.heal('a', 1000, 'a')
+    b.party.takeFixedDamage('a', 700, 'enemy1')
+    b.party.heal('a', 1000, 'a')
+    b.party.takeFixedDamage('a', 700, 'enemy1')
+    expect(gauge()).toBe(1)
+    b.run()
+    const mech = (b as unknown as { enemyMechanics: { chargeOf(e: string): { mode: string, gauge: number } | undefined } }).enemyMechanics
+    expect(mech.chargeOf('enemy1')!.mode).not.toBe('charging')
+    expect(gauge()).toBe(0)
+  })
+
+  it('negative-hp: a heal back to 0 HP or more ends the countdown; a later drop below 0 starts a fresh one (NegativeBlood_Update)', () => {
+    const neg: EnemyInteraction = { kind: 'negative-hp', turns: 2, dmgDown: 0.9, breakDown: 0 }
+    // -500 at AV 100 (x15). Its turn at 200 below 0 (countdown 2 -> 1), then a heal of 1,000 (+500) after its action and the enemy's
+    // second x15 at 200 (-1,000) before its next turn. Turns at 300 and 400 below 0 (a fresh 2 -> 1 -> 0); down at 500. Without the
+    // reset the stale 1 runs out at 300 (0) and the fall comes at 400.
+    const big = atk('big', { multiplier: 15 })
+    const r = battle(guide([neg], [big, big, atk('z1'), atk('z2'), atk('z3'), atk('z4')], { spd: 100 }), 6, at('boss'))
+    let healed = false
+    r.b.timeline.bus.on('actionUsed', () => {
+      if (healed || r.b.timeline.now !== 200) return
+      healed = true
+      r.b.party.heal('a', 1000, 'a')
+    })
+    const downed: number[] = []
+    r.b.timeline.bus.on('unitDowned', (e) => downed.push(e.at))
+    r.b.run()
+    expect(healed).toBe(true)
+    expect(downed).toEqual([500])
+  })
+
   // OnAfterBeingAttacked is once per game attack (framework review-herta-1013 #26, 2026-12-13): an action made of several `Battle.attack`
   // calls (The Herta's Skill, an n-hit Follow-Up) pays once; a standalone attack inside it (Silver Wolf LV.999's Top Loot Box) on its own.
   it('retaliation is paid once per game attack, however many attack calls it is made of; a standalone attack counts on its own', () => {
@@ -366,6 +452,14 @@ describe('retaliation, negative HP, a charge state\'s entry attack', () => {
     r.b.run()
     expect(hp(r.b)).toBe(-1000)
     expect(r.b.party.get('a').downed).toBe(false)
+    // Fixed DMG (Atrophy) goes below 0 the same way, to the same floor.
+    const fixed = battle(guide([neg], [atk('huge', { maxHpRatio: 5, fixedMaxHp: true })], { spd: 100 }), 1, at('boss'))
+    fixed.b.run()
+    expect(hp(fixed.b)).toBe(-1000)
+    expect(fixed.b.party.get('a').downed).toBe(false)
+    // The floor follows the live Max HP: a Max HP buff ending at -1,000 / 1,000 -> 500 leaves -500 (the S11 sweep's invariant).
+    fixed.b.party.setStats('a', { maxHp: 500 })
+    expect(hp(fixed.b)).toBe(-500)
     const plain = battle(guide([], [atk('huge', { multiplier: 50 })], { spd: 100 }), 1, at('boss'))
     plain.b.run()
     expect(plain.b.party.get('a').downed).toBe(true)

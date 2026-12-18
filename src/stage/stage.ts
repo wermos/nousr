@@ -263,7 +263,7 @@ const FALLBACK_PATTERN = ['strike', 'strike', 'sweep']
 const INFORMATIONAL_ATTACK_FIELDS = ['id', 'name', 'target', 'multiplier', 'adjacent_multiplier', 'hits', 'energy', 'notes', 'note', 'tag',
   'damage_type', 'skill_id', 'params', 'text', 'kind', 'nousr_fallback', 'targets', 'summon_count', 'main_target_multiplier', 'random_targets',
   'max_hp_ratio', 'adjacent_max_hp_ratio', 'max_hp_ratio_in_state', 'dot', 'source', 'delay_ratio', 'punchline', 'punchline_source', 'ally_delay', 'ally_delay_source', 'ally_imprison',
-  'ally_debuff', 'ally_debuff_source', 'ally_reverberation', 'dispels_strong_reverberation', 'ally_freeze', 'ally_happiness', 'ally_puppet', 'boss_stack', 'siphon', 'characters_only', 'ignores_def']
+  'ally_debuff', 'ally_debuff_source', 'ally_reverberation', 'dispels_strong_reverberation', 'ally_freeze', 'ally_happiness', 'ally_puppet', 'boss_stack', 'siphon', 'characters_only', 'ignores_def', 'fixed_max_hp']
 
 /** Enemy fields read here or only informative; anything else is reported once as not read. */
 const KNOWN_ENEMY_FIELDS = ['id', 'monster_id', 'name', 'rank', 'level', 'hp', 'atk', 'def', 'spd', 'toughness', 'weaknesses', 'res',
@@ -600,6 +600,7 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
   }
   if (a.characters_only !== undefined && typeof a.characters_only !== 'boolean') problems.push(`${where}.characters_only must be true or false`)
   if (a.ignores_def !== undefined && typeof a.ignores_def !== 'boolean') problems.push(`${where}.ignores_def must be true or false`)
+  if (a.fixed_max_hp !== undefined && typeof a.fixed_max_hp !== 'boolean') problems.push(`${where}.fixed_max_hp must be true or false`)
   let allyDebuff: EnemyAttack['allyDebuff']
   if (a.ally_debuff !== undefined) {
     const d = isRecord(a.ally_debuff) ? a.ally_debuff : {}
@@ -646,6 +647,7 @@ function parseAttack(where: string, a: unknown, problems: string[], unmodelled: 
     ...(siphon !== undefined && { siphon }),
     ...(a.characters_only === true && { charactersOnly: true }),
     ...(a.ignores_def === true && { ignoresDef: true }),
+    ...(a.fixed_max_hp === true && { fixedMaxHp: true }),
     ...(distribute && { splitEvenly: true }),
     ...(allyDebuff !== undefined && { allyDebuff }),
     ...(sweep !== undefined && { sweep }),
@@ -970,6 +972,13 @@ function parseStageEnemy(
     const keys = x.kind === 'paired-summons' ? [x.summon] : x.kind === 'absorb-summons' ? x.summons : x.kind === 'turn-link' ? [x.leader]
       : x.kind === 'death-split' ? x.children.map((c) => c.key) : x.kind === 'owner-attack-insert' ? [x.summon] : x.kind === 'swarm-state' || x.kind === 'taunt-summons' ? [x.summon] : []
     for (const k of keys) if (!summons.includes(k)) problems.push(`${at}.interactions: ${x.kind} summon "${k}" is not one of its summons`)
+  }
+  const own = (kind: string, ids: readonly (string | undefined)[]) => {
+    for (const id of ids) if (id !== undefined && !byId.has(id)) problems.push(`${at}.interactions: ${kind} attack "${id}" is not one of its attacks`)
+  }
+  for (const x of interactions) {
+    if (x.kind === 'charge-state' && x.stateAi !== undefined) own('charge-state state_ai', [x.stateAi.restoreAttack, ...(x.stateAi.rotations ?? []).flatMap((r) => r.pattern)])
+    if (x.kind === 'negative-hp') own('negative-hp fatal', [x.fatalAttack])
   }
   // HardLevel-gated boss traits (tools/gamedata/stages/traits.mjs): where each active one is applied, or that it is not.
   for (const t of Array.isArray(raw.traits) ? raw.traits : []) {

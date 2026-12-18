@@ -366,37 +366,40 @@ class Trial {
         const pool = standing()
         if (pool.length === 0) return
         const t = pick(pool, this.bounce === 'aggro')
-        this.take(a, t.unit, t.main, index)
+        this.take(a, t.unit, t.main, index, t.mainFixed)
       }
       return
     }
     // Every other shape: all targets are chosen first, then the hits land (as the engine does: one hit does not change another's target).
-    const dealt: [UnitId, number][] = []
+    const dealt: [UnitId, number, number | undefined][] = []
     if (a.sweep !== undefined) {
       // The text's left / right are the enemy's: its leftmost target is the team's last slot (DR2, seen in game).
       const ends = a.sweep.from === 'left' ? live.slice(Math.max(0, live.length - a.sweep.count)) : live.slice(0, a.sweep.count)
-      for (const t of ends) dealt.push([t.unit, t.main])
+      for (const t of ends) dealt.push([t.unit, t.main, t.mainFixed])
     } else if (a.target === 'single') {
       const t = pick(live)
-      dealt.push([t.unit, t.main])
+      dealt.push([t.unit, t.main, t.mainFixed])
     } else if (a.target === 'blast') {
       const t = pick(live)
       const i = live.indexOf(t as PlannedTarget & { maxHp: number })
-      dealt.push([t.unit, t.main])
-      for (const side of [live[i - 1], live[i + 1]]) if (side !== undefined) dealt.push([side.unit, side.adjacent])
+      dealt.push([t.unit, t.main, t.mainFixed])
+      for (const side of [live[i - 1], live[i + 1]]) if (side !== undefined) dealt.push([side.unit, side.adjacent, side.adjacentFixed])
     } else if (a.target === 'aoe') {
       const hit = a.randomTargets !== undefined ? sample(live, Math.min(live.length, Math.round(a.randomTargets)), this.rng) : [...live]
       // An AoE with a main target (`mainMultiplier`): that one, by aggro, takes the larger hit (one hit, so its shields see it once).
       const main = live.some((t) => t.mainExtra > 0) ? pick(live) : undefined
       if (main !== undefined && !hit.includes(main as PlannedTarget & { maxHp: number })) hit.push(main as PlannedTarget & { maxHp: number })
-      for (const t of hit) dealt.push([t.unit, t.main + (t === main ? t.mainExtra : 0)])
+      for (const t of hit) dealt.push([t.unit, t.main + (t === main ? t.mainExtra : 0), t.mainFixed])
     }
-    for (const [unit, amount] of dealt) this.take(a, unit, amount, index)
+    for (const [unit, amount, fixed] of dealt) this.take(a, unit, amount, index, fixed)
   }
 
-  /** A hit from an attack: redirect rules move their share to their receiver first (as `Party.takeDamage`), then `hit`. */
-  private take(a: TraceAttack, unit: UnitId, amount: number, index: number): void {
-    let own = amount
+  /**
+   * A hit from an attack: redirect rules move their share to their receiver first (as `Party.takeDamage`), then `hit`. Its fixed-DMG
+   * part (`PlannedTarget.mainFixed` / `adjacentFixed`) goes past redirects and shields (as `Party.takeFixedDamage`).
+   */
+  private take(a: TraceAttack, unit: UnitId, amount: number, index: number, fixed = 0): void {
+    let own = amount - fixed
     for (const r of a.allies.find((t) => t.unit === unit)?.redirects ?? []) {
       if (!this.up(r.to)) continue
       const moved = own * r.share
@@ -404,6 +407,7 @@ class Trial {
       this.hit(r.to, moved * r.factor, index, a.negativeHpFloor)
     }
     this.hit(unit, own, index, a.negativeHpFloor)
+    if (fixed > 0 && this.up(unit)) this.setHp(unit, this.hp.get(unit)! - fixed, index, a.negativeHpFloor)
   }
 
   /** A hit: the shields absorb up to the largest and every shield loses the amount (as `Party`), the rest comes off HP. */

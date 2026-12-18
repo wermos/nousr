@@ -323,18 +323,22 @@ export const ROTATIONS = {
     // 0:35-0:37: To Stay the Fallen (Skill01) then To Mourn the Departing (Skill03) in one turn. Read: Skill01 as an extra action
     // every turn (in Fragrance of Death, Skill04 restoring a broken Arm instead is not modelled). IN-GAME CHECK.
     per_turn: 'skill01',
-    // Atrophy DMG = the target's Max HP x a skill parameter (DamageValue {_MaxHP x SkillNN[i]}, FinalFormulaType ByBaseDamage).
+    // Atrophy DMG = the target's Max HP x a skill parameter (DamageValue {_MaxHP x SkillNN[i]}, FinalFormulaType ByBaseDamage,
+    // DamageBehavior {EnumIndex 1, Value 2}: every Atrophy task of the file, no ATK hit has either). Fixed DMG (local fork 2026-12-18, job
+    // as-n2-calib; `fixed_max_hp`): ExtraEffectConfig 401403002 "Atrophy DMG": "Deals a fixed amount of DMG that cannot be offset by
+    // Shields or distributed"; recording rec-0041 (2026-12-18): entering Fragrance of Death took ~1.2 x each ally's Max HP, and To Mourn
+    // the Departing moved the gauge +18% (3 x 30% x SkillP02[2] 0.2), as unmitigated (framework assumption EP2 settled).
     // ThirstBlood (MMonster_W4_Pollux_00_IF_ThirstBlood, added by Skill01/02/03/05/06 to targets without it): DamagePercentage
     // SkillP02[1] x (1 + HP% x SkillP02[0]) at the start of each of the target's turns (OnPhase1), unremovable, one at a time.
     attack_overrides: {
-      skill01: { max_hp_ratio_in_state: P('Skill01', 1), dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
-      skill02: { max_hp_ratio_in_state: P('Skill02', 1), dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
+      skill01: { max_hp_ratio_in_state: P('Skill01', 1), fixed_max_hp: true, dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
+      skill02: { max_hp_ratio_in_state: P('Skill02', 1), fixed_max_hp: true, dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
       // Skill03_Phase02: 3 random allies (Retarget AllLightTeam ByRandom MaxNumber 3), each 5 x 15% + 25% of Skill03[0] x Max HP.
-      skill03: { multiplier: 0, random_targets: 3, max_hp_ratio: P('Skill03', 0), dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
+      skill03: { multiplier: 0, random_targets: 3, max_hp_ratio: P('Skill03', 0), fixed_max_hp: true, dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
       // Skill05_Phase02 (entering Fragrance of Death, charge-state enter_attack): 8 x 12.5% of Skill05[1] x Max HP to every ally.
-      skill05: { multiplier: 0, max_hp_ratio: P('Skill05', 1), dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
+      skill05: { multiplier: 0, max_hp_ratio: P('Skill05', 1), fixed_max_hp: true, dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
       // Skill06_Phase02: 4 x 25% of Skill06[0] x Max HP to every ally (and fatal DMG to those in Death Rattle: not modelled).
-      skill06: { multiplier: 0, max_hp_ratio: P('Skill06', 0), dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
+      skill06: { multiplier: 0, max_hp_ratio: P('Skill06', 0), fixed_max_hp: true, dot: { key: 'thirstblood', multiplier: P('SkillP02', 1), hp_scale: P('SkillP02', 0) } },
     },
     notes:
       'Monster_W4_Pollux_00_IF_AI: in both phases it alternates Skill03 (To Mourn the Departing: Atrophy DMG to 3 random targets) and Skill02 (To Bury the Slumbered: 1200% distributed evenly over all allies); on an extra action ("OneMore", source not decoded) it uses Skill01 (400%), or Skill04 (restore a Broken Long Arm) if one is Broken. Phase 2 "Strengthen" group (after its Fragrance of Death state): AIFlag 3 adds Skill06 (Death Wishes For More Death: Atrophy AoE, kills targets in Death Rattle). Skill05 (To Die in Aromatic Pain) enters Fragrance of Death when "Desperate Bubble" (fed by allies losing HP) is full. Has no Weakness itself: Breaking a Long Arm of Sorrow adds that arm\'s Weakness to the other enemies until it recovers.',
@@ -380,8 +384,20 @@ export const ROTATIONS = {
       'Monster_W2_Argenti_00_AI_IF (read by hand, ledger row 56): stances keyed by SAIFlag, steps by AIFlag; OneMore chains are one turn. Statues come with Skill11 / 12 / 13 (interactions: skill-summons); Skill16 Soul Regained collects the Soulfreed marks and the statues leave. Not run: a Weakness Break resets AIFlag to 1 and flips the stance (Lance <-> Shield); the Lance turn-start Collect_Power insert when a statue is Soulfreed.',
     mechanics: ['boss-phases:2', 'steadfast-safeguard', 'stances:lance-shield', 'summon-statues'],
   },
-  401207604: { extend: true, notes: 'The Long Arms of Sorrow: Skill01 (300%) every turn; enhanced to Skill02 (blast + Atrophy) while the Guide is in Fragrance of Death. Breaking it lowers the Guide\'s Toughness.' },
-  401207704: { extend: true, notes: 'As the other Long Arms of Sorrow (other Weakness pair).' },
+  // The Arms' Skill02 (used while they hold _PolluxPart_00_IF_Shield, in the Guide's Fragrance of Death: interactions.mjs state_ai):
+  // Monster_W4_PolluxPart_00_IF_Skill02_Phase02 hits the target with Skill02[0] ATK and DamageValue _MaxHP x Skill02[2] (Atrophy,
+  // ByBaseDamage), each adjacent target with Skill02[1] and _MaxHP x Skill02[3] (Monster_W4_PolluxPart_0{0,1}_Config_IF DynamicValues).
+  // The Atrophy part is fixed DMG (`fixed_max_hp`, as the Guide's; DamageBehavior 2).
+  401207604: {
+    extend: true,
+    attack_overrides: { skill02: { max_hp_ratio: P('Skill02', 2), adjacent_max_hp_ratio: P('Skill02', 3), fixed_max_hp: true } },
+    notes: 'The Long Arms of Sorrow: Skill01 (300%) every turn; enhanced to Skill02 (blast + Atrophy) while the Guide is in Fragrance of Death. Breaking it lowers the Guide\'s Toughness.',
+  },
+  401207704: {
+    extend: true,
+    attack_overrides: { skill02: { max_hp_ratio: P('Skill02', 2), adjacent_max_hp_ratio: P('Skill02', 3), fixed_max_hp: true } },
+    notes: 'As the other Long Arms of Sorrow (other Weakness pair).',
+  },
 
   // ---------------- MoC 1037 "Echo of Darkness" floor 12 (2026-12-14, framework job reset-moc-1037) ----------------
   4033030: {

@@ -42,7 +42,8 @@
  * - `retaliation`: each attack an ally makes that hits this enemy (`on: 'self'`) or one of its linked summons (`on: 'linked-summons'`)
  *   costs the attacker `damage` (a flat amount, mitigated by the attacker's DEF and DMG reductions like an enemy hit; in expected value,
  *   times the chance the attack hit it), once per attack and enemy hit, while `while` holds: 'always', or 'charging' (this enemy's
- *   `charge-state` is charging: the Guide's Long Arms' Corrosive Retaliation).
+ *   `charge-state` is charging: the Guide's Long Arms' Corrosive Retaliation). `fixed` (local fork 2026-12-18): fixed DMG instead, not
+ *   mitigated and past shields (the game's Atrophy DMG; Corrosive Retaliation is one: ExtraEffectConfig 401403604 / 401403002).
  * - `negative-hp` ("Overloadable" / Death Rattle, the Guide's SkillP01): while this enemy stands, DMG can take an ally's HP below 0
  *   (down to -NEGATIVE_HP_FLOOR x Max HP, src/battle/enemyMechanics.ts) without downing it. An ally below 0 HP deals `dmgDown` less DMG (a
  *   separate multiplier) and has `breakDown` less Weakness Break Efficiency;
@@ -251,7 +252,33 @@ export interface ChargeState {
    * at its end; the whole counter heals `counterHeal` of Max HP). Absent: no heal.
    */
   counterHeal?: number
+  /** Its turns and its summons' in the state (`ChargeStateAi`). Absent: the state changes none of them. */
+  stateAi?: ChargeStateAi
   source?: string
+}
+
+/**
+ * What the state changes in its turns (local fork 2026-12-13, the Guide's Fragrance of Death: Monster_W4_Pollux_00_IF_AI "Strengthen"
+ * groups, IF_Skill05 / _Strengthen / _RemoveOneMore / _PolluxPart_00_IF_Shield):
+ * - `rotations`: per phase, its own order in the state from the entry (the AIFlag the entry sets); at the state's end its own phase order
+ *   goes on from the same step (a step not in it: from the start). A turn that uses one of the `alone` steps has no per-turn extra
+ *   action (the game: IF_Skill05 in phase 2 and _RemoveOneMore at each of its turn ends with AIFlag 3 remove OneMorePerTurn for the
+ *   Skill06 turn; it is back at the next turn end or its break). A phase not listed keeps its order. Not run: UltraReadyMark (an entry
+ *   between the two actions of its own turn makes the second its per-turn attack): the engine enters the state after the whole turn.
+ * - `restoreAttack`: its per-turn extra action in the state while one of its linked summons is Weakness Broken, every other time (the
+ *   AIFlagSkill04 toggle: then its own per-turn action, and the toggle starts over); using it ends every linked summon's break, refills
+ *   its Toughness and makes it act at once.
+ * - `summonsAttack`: its linked summons use this attack in the state, until its break ends (IF_Link / IF_Shield); entering the state
+ *   ends their breaks and refills their Toughness.
+ * - `spd`: its SPD + this share of its base SPD in the state; `spdPerTurn`: + this share more at the end of each of its turns in the
+ *   state (_Strengthen OnPhase2, the holder's turn end: MDF_ShowValue1 += MDF_SpeedUpRatio, _Strengthen_SpeedAdded re-added).
+ */
+export interface ChargeStateAi {
+  rotations?: { phase: number, pattern: string[], alone?: string[] }[]
+  restoreAttack?: string
+  summonsAttack?: string
+  spd?: number
+  spdPerTurn?: number
 }
 
 export interface NegativeHp {
@@ -259,6 +286,8 @@ export interface NegativeHp {
   turns: number
   dmgDown: number
   breakDown: number
+  /** Its attack that downs every ally below 0 HP as it starts (the Guide's Skill06: Pursued DMG = the negative HP, LockHP removed). */
+  fatalAttack?: string
   source?: string
 }
 
@@ -267,6 +296,8 @@ export interface Retaliation {
   damage: number
   on: 'self' | 'linked-summons'
   while: 'always' | 'charging'
+  /** Fixed DMG (local fork 2026-12-18, job as-n2-calib; the game's Atrophy DMG): not mitigated, past shields (`Party.takeFixedDamage`). */
+  fixed?: boolean
   source?: string
 }
 
@@ -1047,9 +1078,51 @@ export function parseInteractions(
           ...(typeof raw.enter_attack === 'string' && { enterAttack: raw.enter_attack }),
           ...(raw.counter_heal !== undefined && { counterHeal: need('counter_heal') }), ...src,
         }
+        if (raw.state_ai !== undefined) {
+          const ai = isRecord(raw.state_ai) ? raw.state_ai : {}
+          if (!isRecord(raw.state_ai)) problems.push(`${where}.state_ai must be an object`)
+          const id = (k: string): string | undefined => {
+            if (ai[k] === undefined) return undefined
+            if (typeof ai[k] !== 'string') problems.push(`${where}.state_ai.${k} must be an attack id`)
+            return typeof ai[k] === 'string' ? ai[k] : undefined
+          }
+          const rotations = ai.rotations === undefined ? undefined : Array.isArray(ai.rotations)
+            ? ai.rotations.map((r, i) => {
+              const ids = (x: unknown): x is string[] => Array.isArray(x) && x.every((y) => typeof y === 'string')
+              const ok = isRecord(r) && Number.isInteger(r.phase) && ids(r.pattern) && r.pattern.length > 0 && (r.alone === undefined || ids(r.alone))
+              if (!ok) problems.push(`${where}.state_ai.rotations[${i}] must be {phase, pattern: [attack ids], alone?: [attack ids]}`)
+              if (!ok) return undefined
+              const alone = r.alone as string[] | undefined
+              if (alone?.some((x) => !(r.pattern as string[]).includes(x)) === true) problems.push(`${where}.state_ai.rotations[${i}].alone must be steps of its pattern`)
+              return { phase: r.phase as number, pattern: r.pattern as string[], ...(alone !== undefined && alone.length > 0 && { alone }) }
+            }).filter((r): r is { phase: number, pattern: string[], alone?: string[] } => r !== undefined)
+            : (problems.push(`${where}.state_ai.rotations must be a list`), undefined)
+          const ratio = (k: string): number | undefined => {
+            const v = ai[k] === undefined ? undefined : num(ai[k])
+            if (ai[k] !== undefined && !(v !== undefined && v > 0)) problems.push(`${where}.state_ai.${k} must be above 0`)
+            return v !== undefined && v > 0 ? v : undefined
+          }
+          const spd = ratio('spd')
+          const spdPerTurn = ratio('spd_per_turn')
+          const restoreAttack = id('restore_attack')
+          const summonsAttack = id('summons_attack')
+          e.stateAi = {
+            ...(rotations !== undefined && { rotations }), ...(restoreAttack !== undefined && { restoreAttack }),
+            ...(summonsAttack !== undefined && { summonsAttack }), ...(spd !== undefined && { spd }), ...(spdPerTurn !== undefined && { spdPerTurn }),
+          }
+        }
         if (e.dmgReduction >= 1) problems.push(`${where}.dmg_reduction must be below 1`)
         if (!(e.fill > 0)) problems.push(`${where}.fill must be above 0`)
         out.push(e)
+        const ai = e.stateAi
+        if (ai !== undefined) {
+          readings.push(`${key}: in its state ${[
+            ...(ai.rotations ?? []).map((r) => `in phase ${r.phase} it uses (${r.pattern.join(' ')}) from the entry${r.alone !== undefined ? `, without its per-turn extra action in a turn of ${r.alone.join(' / ')}` : ''}`),
+            ...(ai.restoreAttack !== undefined ? [`its per-turn extra action is ${ai.restoreAttack} (its linked summons' breaks end, they act at once) every other time one of them is Weakness Broken`] : []),
+            ...(ai.summonsAttack !== undefined ? [`its linked summons use ${ai.summonsAttack} until its break ends (their breaks end at the entry)`] : []),
+            ...(ai.spd !== undefined ? [`SPD +${round(ai.spd * 100)}%${ai.spdPerTurn !== undefined ? `, +${round(ai.spdPerTurn * 100)}% more at the end of each of its turns` : ''}`] : []),
+          ].join('; ')}`)
+        }
         readings.push(`${key}: while charging DMG taken -${round(e.dmgReduction * 100)}%${e.toughnessProtection ? ' and Toughness Protection' : ''}; ` +
           `allies' HP loss fills a gauge by ${round(e.fill * 100)}% of the share of Max HP lost; full: after the action the protections go and a ` +
           `counter of ${round(e.counter * 100)}% of its Max HP is lowered by DMG on it and its linked summons; at 0 it is Weakness Broken and ` +
@@ -1062,17 +1135,25 @@ export function parseInteractions(
         const on = raw.on ?? 'self'
         if (w !== 'always' && w !== 'charging') problems.push(`${where}.while must be "always" or "charging"`)
         if (on !== 'self' && on !== 'linked-summons') problems.push(`${where}.on must be "self" or "linked-summons"`)
-        const e: Retaliation = { kind: 'retaliation', damage: need('damage'), on: on === 'linked-summons' ? 'linked-summons' : 'self', while: w === 'charging' ? 'charging' : 'always', ...src }
+        if (raw.fixed !== undefined && typeof raw.fixed !== 'boolean') problems.push(`${where}.fixed must be true or false`)
+        const e: Retaliation = {
+          kind: 'retaliation', damage: need('damage'), on: on === 'linked-summons' ? 'linked-summons' : 'self', while: w === 'charging' ? 'charging' : 'always',
+          ...(raw.fixed === true && { fixed: true }), ...src,
+        }
         out.push(e)
-        readings.push(`${key}: each ally attack that hits ${e.on === 'self' ? 'it' : 'one of its linked summons'} costs the attacker ${round(e.damage)} DMG (mitigated)${e.while === 'charging' ? ' while it charges' : ''}`)
+        readings.push(`${key}: each ally attack that hits ${e.on === 'self' ? 'it' : 'one of its linked summons'} costs the attacker ${round(e.damage)} DMG ${e.fixed === true ? '(fixed: not mitigated, past shields)' : '(mitigated)'}${e.while === 'charging' ? ' while it charges' : ''}`)
         break
       }
       case 'negative-hp': {
-        const e: NegativeHp = { kind: 'negative-hp', turns: need('turns'), dmgDown: need('dmg_down'), breakDown: num(raw.break_down) ?? 0, ...src }
+        const e: NegativeHp = {
+          kind: 'negative-hp', turns: need('turns'), dmgDown: need('dmg_down'), breakDown: num(raw.break_down) ?? 0,
+          ...(typeof raw.fatal_attack === 'string' && { fatalAttack: raw.fatal_attack }), ...src,
+        }
+        if (raw.fatal_attack !== undefined && typeof raw.fatal_attack !== 'string') problems.push(`${where}.fatal_attack must be an attack id`)
         if (e.dmgDown > 1) problems.push(`${where}.dmg_down must be 1 or less`)
         out.push(e)
         readings.push(`${key}: allies' HP can go below 0 without falling; below 0 they deal ${round(e.dmgDown * 100)}% less DMG, -${round(e.breakDown * 100)}% Break Efficiency, and fall at the start of their turn ` +
-          `after ${round(e.turns)} turns still below 0`)
+          `after ${round(e.turns)} turns still below 0${e.fatalAttack !== undefined ? `; its ${e.fatalAttack} downs every ally below 0 HP` : ''}`)
         break
       }
       case 'barrier': {

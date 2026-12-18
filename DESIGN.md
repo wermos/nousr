@@ -189,7 +189,7 @@ list, ordered by effect on results and with step-by-step procedures, is `docs/in
 |---|---|---|
 | Acheron | Does Thunder Core's +30% apply to the Rainblade that grants it? | **Settled by Smitty 2026-11-15: no**, from the next hit on (the buff icon appears after the slash; the text does not say otherwise) |
 | Tribbie | E2: one extra Zone instance per instance, or one per attack? | Per instance (Fribbels' reading) |
-| Tribbie | Does the Glass Ball Max HP bonus count her own HP? | **Local fork, 2026-12-06: yes, from the data** (`SKL03_PointB2` sums `MaxHP - HPConvert` over every character, hers included; framework review TB-1). Until then other allies only |
+| Tribbie | Does the Glass Ball Max HP bonus count her own HP? | **Local fork, 2026-12-06: yes, from the data** (`SKL03_PointB2` sums `MaxHP - HPConvert` over every character, hers included; framework review TB-1). Until then other allies only. **Local fork, 2026-12-18: the bonus also raises her battle Max HP** (party HP, so %-of-Max-HP hits, heals and the HP floor read it; resized on every ally's `maxHpChanged`), measured: rec-0041 / rec-0030's Fragrance of Death entry took 11,957 = 1.2 x (7,846 + 0.09 x 23,526) (framework job as-n2-calib round 2) |
 | Tribbie | Does her Ultimate's own hit get the Zone's damage bonus? | Yes |
 | Tribbie | Does the Lamb trace buff last one turn longer when applied on her own turn? | It does, as coded |
 | Along the Passing Shore | Does the hit that applies Mirage Fizzle already get its DMG bonus? Moves single-hit Basic and Skill damage by about 24% | **Settled by Smitty in game, 2026-11-15: yes** (Fribbels' reading). Non-crit 2,028, then 2,842 with Sunday's +53%: 2,842 / 2,028 = 1.4014, matching 1.85 / 1.32 = 1.4015 |
@@ -359,7 +359,7 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
 `framework/endgame/data-report.md`). Code: `src/stage/stage.ts` (reader), `src/battle/enemies.ts` (waves, death, Voracity, enemy turns),
 `src/battle/battle.ts` (`BattleSetup.stage`, targeting, per-enemy pricing), `src/stage/mechanics.ts` (Aha's Big Help).
 
-- **Scenario:** `enemies: { "stage": "<id>", "targeting": "highest-hp" | "lowest-hp-first" | "lowest-max-hp-first", "big_help": bool }`
+- **Scenario:** `enemies: { "stage": "<id>", "targeting": "highest-hp" | "lowest-hp-first" | "lowest-max-hp-first" | "lowest-toughness-first", "big_help": bool }`
   instead of `profile` / `counts` / `weaknesses`. One run per team; its `enemy_count` is the number of enemies the stage's waves list.
   The stage's period applies when `battle.period` is left out (an unregistered period id is a warning, the run has none). `battle.cycles`
   is the simulation cap; the result says the cycle the stage was cleared in. A policy rule may carry `enemy_target` (a strategy, a unit
@@ -397,7 +397,7 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   attacks, one per turn, SPD up meanwhile; a break or phase change ends it), `shieldToughness` (that attack on a shielded ally costs it
   Toughness instead, floor 1, in expected value over the shielded share), `perTurn` (an extra action every turn). Attacks may carry
   `randomTargets`, `mainMultiplier` (an AoE with a main target by aggro), `maxHpRatio` / `adjacentMaxHpRatio` / `maxHpRatioInState` (DMG
-  by the TARGET's Max HP, mitigated like a hit) and `dot` (an ally DoT of ATK x (1 + hpScale x HP%), chance-weighted, not stacking,
+  by the TARGET's Max HP, mitigated like a hit unless `fixedMaxHp`) and `dot` (an ally DoT of ATK x (1 + hpScale x HP%), chance-weighted, not stacking,
   ticking at the ally's turn start; not a hit). Interactions `retaliation` (flat DMG per attack on it or its linked summons; once per
   game attack, paid at the tally's flush points, however many `Battle.attack` calls the action makes: local fork 2026-12-13) and
   `negative-hp` (allies go below 0 HP, to -100% Max HP; Death Rattle = `FINAL_DMG_MULTIPLY`, a separate multiplier the battle applies
@@ -685,6 +685,34 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   (enemy hits and DoTs); DMG taken up: a negative `Party.setDamageReduction`. The expected value also in the Monte Carlo (not drawn).
   On the current stages: the Illumination Dragonfish (DEF -30%, 80%) and the Slacker (DMG taken +30%, 100%) on PF 2028 n1, the
   God-Devourer Offspring (DEF -20%) on MoC 1037 n2. Tests: `src/battle/allyDebuff.test.ts`; IN-GAME CHECK ED1.
+- **A charge state's turns (local fork 2026-12-13, framework job pf-dmg; the Guide's Fragrance of Death).** `ChargeState.stateAi`
+  (src/stage/interactions.ts `ChargeStateAi`, data `state_ai`, hand-read in tools/gamedata/stages/interactions.mjs from the Guide's AI
+  "Strengthen" groups, self-checked against the AI / ability files and the game text): per phase its order in the state from the
+  entry (`Enemies.setRotation`), and at the state's end (its break) its own phase order goes on from the step the state's was at (a step
+  its own order lacks: from the start); `alone`: steps of that order whose turn has no per-turn action (`Enemies.setPerTurnProbe`, new:
+  a mechanic picks or drops `EnemySpec.perTurn` per turn); `restoreAttack`: the per-turn action while a linked summon is Weakness Broken,
+  every other time (a toggle), ending every linked summon's break and making it act at once; `summonsAttack`: the linked summons' order
+  is that attack from the entry until the break ends, and the entry ends their breaks; `spd`: a SPD modifier in the state, `spdPerTurn` added to it at
+  each of its own turn ends in the state (not the turn it entered in).
+  `NegativeHp.fatalAttack`: that attack downs every ally below 0 HP as it starts. Not run: UltraReadyMark (the engine enters the state
+  after the whole enemy turn, so no action of that turn is left). Tests: `src/battle/chargeStateAi.test.ts`; IN-GAME CHECKs FOD1-FOD5:
+  docs/in-game-checks.md "Enemy pressure".
+- **Fixed DMG: the game's Atrophy DMG (local fork 2026-12-18, framework job as-n2-calib).** ExtraEffectConfig 401403002 "Atrophy DMG":
+  "a fixed amount of DMG that cannot be offset by Shields or distributed"; in the data every Atrophy task (the Guide's Skill01 / 02 in
+  its state, 03, 05, 06, the Long Arms' Skill02, `_Reflex`) is FinalFormulaType ByBaseDamage with DamageBehavior 2, and no ATK hit has
+  either. `EnemyAttack.fixedMaxHp` (data `fixed_max_hp`): the attack's Max-HP part is not mitigated (DEF, DMG reduction, the enemy's
+  outgoing multiplier) and passes redirects and shields (`Party.takeFixedDamage`: off HP, to the negative-HP floor); its ATK part is a
+  hit as before. `Retaliation.fixed` the same for a retaliation. `PlannedTarget.mainFixed` / `adjacentFixed` carry the part to the
+  death-risk replay. `build-stages.mjs` checks the flag sits exactly on the attacks whose ability has such a task. Settles framework
+  assumption EP2; checked against two recordings (the Fragrance of Death entry took 1.05-1.44x Max HP per ally; the gauge after To Mourn
+  the Departing +18% = 3 x 30% x 0.2). Tests: `src/battle/enemyPressure.test.ts`, `src/stage/stage.test.ts`, `src/battle/deathRisk.test.ts`.
+- **Death Rattle ends at 0 HP (local fork 2026-12-18, framework job as-n2-calib).** A heal that brings an ally to 0 HP or more ends its
+  countdown at once; a later drop below 0 starts a fresh one (before: only an own turn started at 0 HP or more cleared it). Data:
+  `_NegativeBlood_Target` OnHPChange -> `NegativeBlood_Update` removes `_Target_Display`, the holder of MDF_DeathCountDown, when
+  NegativeHP is 0, and adds it anew with the countdown at SkillP01[0] when it is not. HP raised without a heal (`Party.gainHp`) does not
+  clear it (no kit does that on the stages that have the rule). The fatal attack skips a memosprite whose owner it downed earlier in
+  the same loop. The floor (-100% Max HP, an assumption: not in the data) follows the live Max HP: a Max HP drop raises a negative HP
+  past the new floor to it (`Party.setStats`). Tests: `src/battle/enemyPressure.test.ts`, `src/battle/chargeStateAi.test.ts`.
 - **Passives the generator decodes nothing for are reported (local fork 2026-12-13).** `build-stages.mjs` `undecodedPassives`: a
   named passive with game text whose skill key nothing else in its enemy entry names (`<key>[`, `_<key>`, `<key>:`, `<key> `) gets
   the mechanic tag `passive-not-decoded:<name> (<key>)`; the loader turns it into a "mechanics not modelled" warning for the enemies
@@ -1154,6 +1182,29 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
   Skill02's targeting that skips Strongly Reverberating allies; the Warrior's self-Reverberation; Firewall (branch `global-buffs`).
 - **Tests.** `src/battle/allyReverberation.test.ts`, `src/battle/allyFreeze.test.ts`, `src/battle/happiness.test.ts`,
   `src/stage/stage.test.ts` (fields, bad values, the generated Envoy / Warrior / Cocolia / Archlotus).
+
+## Survival-aware play (local fork 2026-12-18; framework job as-n2-calib round 2)
+
+Generic pieces a policy can use on any team and stage; no stage is special-cased and no default play changes (a scenario that does
+not name them runs as before). Built because every scripted play on AS Node 2 (the Guide of Withering and Decay) wiped once its
+Atrophy became fixed damage: the recordings (framework rec-0030 / rec-0041) show the player healing allies in Death Rattle, keeping a
+Skill Point for Hyacine and aiming at an Arm whose Break heals allies below 0 HP.
+
+- **Quantities.** `team.allies_below_zero` (characters standing below 0 HP: a `negative-hp` stage's Death Rattle); `team.lowest_hp_share`
+  (the lowest HP / Max HP among standing characters, below 0 in Death Rattle, 1 with nobody standing; memosprites and summons are not
+  counted); `battle.charge_gauge` (the fullest gauge, 0 to 1, of an enemy on the field charging a `ChargeState`; 0 when none is or
+  once the state is entered).
+- **Targeting strategy `lowest-toughness-first`.** For a policy rule (`enemy_target`): each enemy's Toughness left divided by the
+  chance it is weak to the acting character's Type (`weaknessChance`: listed, lent and applied Weaknesses), lowest first; enemies the
+  character cannot weaken, or whose Toughness cannot be reduced now (broken, protected, behind a barrier), are skipped; none left:
+  `highest-hp`. As the scenario's `targeting` (no acting character) it is the Toughness left alone. A NaN cost throws (fail fast).
+- **Kits that pick their own main target follow the rule's pick.** `Battle.ruleEnemyTarget` is the enemy a rule names while its action
+  runs; The Herta's Enhanced Skill aims there instead of at the most-stacked enemy (the recordings retarget it on to the left Arm).
+  Without such a rule the aim is unchanged (most-stacked, the K30 option; the Enhanced Skill's aim does not follow taunts, as before).
+- **Tests.** `src/battle/stage.test.ts` ("lowest-toughness-first", "survival quantities"), `src/battle/enemyPressure.test.ts`
+  (`battle.charge_gauge`), `src/kits/theHerta.test.ts` (a rule's `enemy_target` aims the Enhanced Skill).
+- **Use.** The framework adds the rules (heal below 0, aim to break, keep a Skill Point for the healer) as a policy edit list
+  (framework `optimizer/policy-variants`); whether Starward plays them by default is a framework decision.
 
 ## Enemy profiles
 

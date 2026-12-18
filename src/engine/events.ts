@@ -21,6 +21,12 @@ export interface PlannedTarget {
   mainExtra: number
   /** Redirect rules a hit on it goes through (`Party.activeRedirects`), in order; left out when none. */
   redirects?: { to: UnitId, share: number, factor: number }[]
+  /**
+   * The fixed-DMG part of `main` / `adjacent` (`EnemyAttack.fixedMaxHp`, local fork 2026-12-18): past redirects and shields
+   * (`Party.takeFixedDamage`); left out when 0.
+   */
+  mainFixed?: number
+  adjacentFixed?: number
 }
 
 /** One turn of one unit. The same object is passed to turnStart, the turn handler and turnEnd. */
@@ -75,6 +81,11 @@ export interface EngineEvents {
   hpLost: { unit: UnitId, amount: number, cause: 'damage' | 'consume', source: UnitId }
   /** `amount` is HP actually restored; `overheal` is the part that did not fit under max HP. */
   healed: { unit: UnitId, amount: number, overheal: number, source: UnitId }
+  /**
+   * A unit's live Max HP changed (`Party.setStats`; local fork 2026-12-18): an effect sized by other units' Max HP (Tribbie's Glass Ball
+   * with Wings!) is resized from it.
+   */
+  maxHpChanged: { unit: UnitId, before: number, after: number }
   /** `amount` is energy actually added, after Energy Regeneration Rate and the cap. */
   energyGained: { unit: UnitId, amount: number }
   /**

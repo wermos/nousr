@@ -885,6 +885,26 @@ describe('enemy pressure fields (ledger row 48): read from the file, decoded by 
     expect(guide.interactions.find((x) => x.kind === 'retaliation')).toMatchObject({ damage: 600, on: 'linked-summons', while: 'charging' })
     expect(guide.interactions.find((x) => x.kind === 'negative-hp')).toMatchObject({ turns: 2, dmgDown: 0.9, breakDown: 0.5 })
     expect(guide.interactions.find((x) => x.kind === 'charge-state')).toMatchObject({ enterAttack: 'skill05' })
+    // Atrophy DMG is fixed DMG (job as-n2-calib): the Guide's Max-HP attacks and its retaliation, the Arms' Fragrance of Death attack.
+    for (const id of ['skill01', 'skill02', 'skill03', 'skill05', 'skill06']) expect(a(id).fixedMaxHp, id).toBe(true)
+    expect(guide.interactions.find((x) => x.kind === 'retaliation')).toMatchObject({ fixed: true })
+    const arms = Object.entries(loadStage('as-3023-4-node2').enemies).filter(([k]) => k.startsWith('the-long-arms-of-sorrow'))
+    expect(arms.length).toBe(2)
+    for (const [, arm] of arms) {
+      expect(arm.profile.attacks.find((x) => x.id === 'skill02')!.fixedMaxHp).toBe(true)
+      expect(arm.profile.attacks.find((x) => x.id === 'skill01')!.fixedMaxHp).toBeUndefined()
+    }
+  })
+
+  it('reads fixed_max_hp and retaliation fixed; bad types are problems', () => {
+    const b = boss({ attacks: [{ id: 'saw', target: 'single', multiplier: 0, energy: 0, max_hp_ratio: 0.3, fixed_max_hp: true }], pattern: ['saw'], opening: [], extra_actions: {}, conditional: {} })
+    expect(b.profile.attacks[0]).toMatchObject({ maxHpRatio: 0.3, fixedMaxHp: true })
+    const plain = boss({ attacks: [{ id: 'saw', target: 'single', multiplier: 0, energy: 0, max_hp_ratio: 0.3 }], pattern: ['saw'], opening: [], extra_actions: {}, conditional: {} })
+    expect(plain.profile.attacks[0]).not.toHaveProperty('fixedMaxHp')
+    expect(() => boss({ attacks: [{ id: 'saw', target: 'single', multiplier: 0, energy: 0, fixed_max_hp: 'yes' }], pattern: ['saw'], opening: [], extra_actions: {}, conditional: {} })).toThrow(/fixed_max_hp/)
+    const s = parseStage(file({}, { boss: { interactions: [{ kind: 'retaliation', damage: 600, on: 'linked-summons', while: 'charging', fixed: true }] } }))
+    expect(s.enemies.boss!.interactions).toEqual([{ kind: 'retaliation', damage: 600, on: 'linked-summons', while: 'charging', fixed: true }])
+    expect(() => parseStage(file({}, { boss: { interactions: [{ kind: 'retaliation', damage: 600, on: 'linked-summons', fixed: 1 }] } }))).toThrow(/fixed/)
   })
 })
 

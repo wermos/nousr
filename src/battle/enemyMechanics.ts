@@ -107,7 +107,20 @@ interface ChargeRun {
   pendingEmpty: boolean
   /** In the state: the share of the counter (0 to 1) taken since the last heal (`counterHeal`). */
   drained: number
+  /** `ChargeStateAi.restoreAttack`: its last per-turn extra action in the state was the restore (the game's AIFlagSkill04 = 1). */
+  restoreToggle?: boolean
+  /** `ChargeStateAi.rotations`: the last step of its state order it used (where its own order goes on at the state's end). */
+  lastStateStep?: string
+  /** `ChargeStateAi.summonsAttack`: its linked summons use it (from the entry until its break ends). */
+  summonsSet?: boolean
+  /** `ChargeStateAi.spd` / `spdPerTurn`: its SPD boost now (a share of its base SPD). */
+  spd?: number
+  /** The state began in its own turn: that turn's end adds no `spdPerTurn`. */
+  enteredInTurn?: boolean
 }
+
+/** The SPD modifier of a charge state's `ChargeStateAi.spd`. */
+export const CHARGE_STATE_SPD = 'enemy-charge-state-spd'
 
 /**
  * Runs a stage's enemy-side mechanics (src/stage/interactions.ts; local fork, 2026-12-05) that live outside `Enemies`: summon timers,
@@ -350,7 +363,12 @@ export class EnemyMechanics {
         enemies.resetToughness(s)
       }
       const run = this.charges.get(enemy)
-      if (run !== undefined) this.startCharging(enemy, run, true)
+      if (run !== undefined) {
+        // Its own order was reset by the phase change (Enemies); the state's SPD and its summons' attack go.
+        this.endStateAi(enemy, run, false)
+        this.endSummonsAttack(enemy, run)
+        this.startCharging(enemy, run, true)
+      }
       this.phaseSummons(enemy, enemies.phaseOf(enemy))
     })
     bus.on('weaknessBroken', ({ enemy }) => {
@@ -379,6 +397,7 @@ export class EnemyMechanics {
     bus.on('turnEnd', ({ unit }) => {
       this.laughterTurnEnd(unit)
       this.charmStunned.delete(unit)
+      this.stateTurnEnd(unit)
     })
     enemies.addActionBlock((enemy) => this.charmStunned.has(enemy))
     bus.on('enemyAction', ({ enemy, attack }) => {
@@ -389,6 +408,8 @@ export class EnemyMechanics {
       this.traitAction(enemy, attack)
       this.skillSummons(enemy, attack)
       this.markAfter(enemy, attack)
+      this.chargeStateAction(enemy, attack)
+      this.fatalAction(enemy, attack)
       this.selfShields(enemy, attack)
     })
     // After the enemyAction listener above: a swarm state starts once its skill's summons stand (skillSummons).
@@ -399,6 +420,7 @@ export class EnemyMechanics {
       (summon) => this.slots.get(summon),
       (enemy, weaknesses, resDown) => this.ownWeakness.set(enemy, { weaknesses, resDown }),
     )
+    enemies.setPerTurnProbe((enemy) => this.statePerTurn(enemy))
     bus.on('punchlineChanged', ({ delta, reason }) => {
       if (reason !== 'gain' || !(delta > 0)) return
       for (const run of this.helpers.values()) this.chargeHelper(run, delta * run.def.perPunchline)
@@ -407,6 +429,7 @@ export class EnemyMechanics {
     enemies.setLeaveProbe((enemy) => this.of(enemy, 'leaves-on-turn').length > 0)
     bus.on('toughnessRecovered', ({ enemy }) => this.recovered(enemy))
     bus.on('hpLost', ({ unit, amount }) => this.allyLostHp(unit, amount))
+    bus.on('healed', ({ unit }) => this.negativeHealed(unit))
     bus.on('damageDealt', ({ enemy, damage, attacker, chance, kind, elation, ability }) => {
       this.damaged(enemy, damage)
       if (kind === undefined && ability !== 'DOT') this.noteArmorHit(attacker, enemy, chance)
@@ -482,6 +505,17 @@ export class EnemyMechanics {
     } else this.countdown.set(unit, left - 1)
   }
 
+  /**
+   * A heal that brings an ally back to 0 HP or more ends its Death Rattle at once, countdown and all: a later drop below 0 starts a
+   * fresh one. Data: `_NegativeBlood_Target`'s OnHPChange runs `NegativeBlood_Update`, which removes `_Target_Display` (the holder of
+   * MDF_DeathCountDown) when NegativeHP is 0 and adds it anew, with the countdown at SkillP01[0], when it is not (job as-n2-calib).
+   */
+  private negativeHealed(unit: UnitId): void {
+    if (!this.countdown.has(unit)) return
+    const { party } = this.battle
+    if (!party.has(unit) || party.get(unit).hp >= 0) this.countdown.delete(unit)
+  }
+
   /** Kernel buffs for `attacker`'s hits on `enemy` that depend on both (a paired summon's DMG taken from its character). */
   pairInjectedBuffs(attacker: UnitId, enemy: UnitId): InjectedBuff[] {
     return this.paired.injectedBuffs(attacker, enemy)
@@ -530,7 +564,10 @@ export class EnemyMechanics {
     return out
   }
 
-  /** The end of a game attack: each retaliation owed hits its attacker (DEF and DMG reductions apply, like an enemy hit). */
+  /**
+   * The end of a game attack: each retaliation owed hits its attacker (DEF and DMG reductions apply, like an enemy hit; a `fixed` one is
+   * fixed DMG: unmitigated, past shields, local fork 2026-12-18).
+   */
   private retaliate(own = false): void {
     const due = own ? this.retaliationsOwn : this.retaliations
     if (due.size === 0) return
@@ -542,6 +579,10 @@ export class EnemyMechanics {
       if (!enemies.has(enemy) || !party.has(attacker) || party.get(attacker).downed) continue
       for (const { def: r, holder } of this.retaliationsFor(enemy)) {
         if (r.while === 'charging' && this.charges.get(holder)?.mode !== 'charging') continue
+        if (r.fixed === true) {
+          party.takeFixedDamage(attacker, r.damage * chance, enemy)
+          continue
+        }
         const damage = r.damage * chance * enemies.defMultiplier(attacker, enemy) * party.damageTakenMultiplier(attacker)
         if (damage > 0) party.takeDamage(attacker, damage, enemy)
       }
@@ -1099,6 +1140,13 @@ export class EnemyMechanics {
     return run === undefined ? undefined : { mode: run.mode, gauge: run.gauge, counter: run.counter, protections: run.protections }
   }
 
+  /** The fullest gauge (0 to 1) among enemies on the field charging a `ChargeState`; 0 when none is (policy quantity `battle.charge_gauge`). */
+  fullestChargeGauge(): number {
+    let most = 0
+    for (const [enemy, run] of this.charges) if (run.mode === 'charging' && this.battle.enemies.has(enemy)) most = Math.max(most, run.gauge)
+    return most
+  }
+
   /**
    * The interactions of one kind `enemy`'s spec lists, in order. Read-only: the list is kept per spec list and kind (a spec's
    * interactions are stage data, never changed in a battle; this runs several times for every price, perf-2026-12.md).
@@ -1172,6 +1220,7 @@ export class EnemyMechanics {
     const charge = this.of<ChargeState>(enemy, 'charge-state')[0]
     if (charge !== undefined) {
       const run: ChargeRun = { def: charge, mode: 'charging', gauge: 0, protections: false, counter: 0, pendingState: false, pendingBreak: false, pendingEmpty: false, drained: 0 }
+      if (charge.stateAi?.summonsAttack !== undefined) for (const s of this.linkedOf(enemy)) this.attackOf(s, charge.stateAi.summonsAttack)
       this.charges.set(enemy, run)
       this.startCharging(enemy, run, true)
     }
@@ -1531,6 +1580,7 @@ export class EnemyMechanics {
       else if (now < target) timeline.delay(enemy, (target - now) / ACTION_GAUGE)
     }
     timeline.bus.emit('enemyChargeState', { enemy, state: 'active', at: timeline.now })
+    this.startStateAi(enemy, run)
     // The entry is a state change the game inserts at MonsterChangePhase priority with no AbortBehaviorFlags (the Guide's Fragrance of
     // Death, Monster_W4_Pollux_00_IF_Skill05_Phase01): an action block does not stop it (review EA-4; `Enemies.useAttack`).
     if (run.def.enterAttack !== undefined) enemies.useAttack(enemy, run.def.enterAttack, { unblockable: true })
@@ -1580,6 +1630,7 @@ export class EnemyMechanics {
         run.pendingBreak = false
         run.pendingEmpty = true
         timeline.bus.emit('enemyChargeState', { enemy, state: 'spent', at: timeline.now })
+        this.endStateAi(enemy, run, true)
       }
     }
     // Summons whose super armor follows this enemy are broken with it (no Break DMG).
@@ -1603,7 +1654,133 @@ export class EnemyMechanics {
       if (enemies.has(s)) enemies.resetToughness(s)
     }
     const run = this.charges.get(enemy)
+    if (run !== undefined) this.endSummonsAttack(enemy, run)
     if (run?.mode === 'spent') this.startCharging(enemy, run, false)
+  }
+
+  /**
+   * Entering the state (`ChargeStateAi`): its phase's state order from the start, its SPD, its linked summons' breaks ended and their
+   * state attack. Data: IF_Skill05_Phase02 (AIFlag 3 in phase 2, else 1; _Strengthen adds _Strengthen_SpeedAdded = Skill05[0]; the
+   * Arms lose _Reflex and get _Link, whose sub-modifier _PolluxPart_00_IF_Shield runs ExitBreakState + ResetStance; their AI uses
+   * Skill02 while holding _Shield).
+   */
+  private startStateAi(enemy: UnitId, run: ChargeRun): void {
+    const ai = run.def.stateAi
+    if (ai === undefined) return
+    const { enemies, timeline } = this.battle
+    const rot = ai.rotations?.find((r) => r.phase === enemies.phaseOf(enemy))
+    run.lastStateStep = undefined
+    if (rot !== undefined) enemies.setRotation(enemy, { opening: [], pattern: this.attacksOf(enemy, rot.pattern) })
+    run.spd = ai.spd ?? 0
+    // Entered after its own turn's actions: that turn's end is before the state in the game (the entry is an insert after the turn).
+    run.enteredInTurn = timeline.activeTurn?.unit === enemy
+    if (run.spd > 0 && timeline.has(enemy)) timeline.modifiers.apply({ id: CHARGE_STATE_SPD, target: enemy, source: enemy, spdPct: run.spd })
+    if (ai.summonsAttack === undefined) return
+    for (const s of this.linkedOf(enemy)) {
+      if (!enemies.has(s)) continue
+      enemies.resetToughness(s)
+      enemies.setRotation(s, { opening: [], pattern: [this.attackOf(s, ai.summonsAttack)] })
+    }
+    run.summonsSet = true
+  }
+
+  /**
+   * The state ends (`ChargeStateAi`; `rotation` false at a phase change, which resets its order itself): the SPD goes, and its own phase
+   * order goes on from the step its state order was at (the game's AIFlag: Strengthen's OnDestroy sets 3 back to 1; a step its own order
+   * lacks starts it over). Its OneMorePerTurn is back with the break (`statePerTurn` reads the mode).
+   */
+  private endStateAi(enemy: UnitId, run: ChargeRun, rotation: boolean): void {
+    const ai = run.def.stateAi
+    if (ai === undefined) return
+    const { enemies, timeline } = this.battle
+    if (timeline.has(enemy) && timeline.modifiers.has(enemy, CHARGE_STATE_SPD)) timeline.modifiers.remove(enemy, CHARGE_STATE_SPD)
+    run.spd = 0
+    const rot = ai.rotations?.find((r) => r.phase === enemies.phaseOf(enemy))
+    const last = run.lastStateStep
+    run.lastStateStep = undefined
+    if (!rotation || rot === undefined || !enemies.has(enemy)) return
+    const next = last === undefined ? rot.pattern[0] : rot.pattern[(rot.pattern.indexOf(last) + 1) % rot.pattern.length]
+    const spec = enemies.specOf(enemy)
+    const own = spec.phases?.[enemies.phaseOf(enemy) - 1]?.pattern ?? spec.profile.pattern
+    const at = own.findIndex((a) => a.id === next)
+    enemies.setRotation(enemy, at > 0 ? { opening: own.slice(at), pattern: own } : undefined)
+  }
+
+  /** Its break ended or its phase changed: its linked summons go back to their own order (the game's _Strengthen_Break OnDestroy). */
+  private endSummonsAttack(enemy: UnitId, run: ChargeRun): void {
+    if (run.summonsSet !== true) return
+    run.summonsSet = false
+    for (const s of this.linkedOf(enemy)) if (this.battle.enemies.has(s)) this.battle.enemies.setRotation(s, undefined)
+  }
+
+  /** The end of one of its turns in the state (`ChargeStateAi.spdPerTurn`): its SPD up by that share more. */
+  private stateTurnEnd(enemy: UnitId): void {
+    const run = this.charges.get(enemy)
+    const per = run?.def.stateAi?.spdPerTurn
+    const { timeline } = this.battle
+    if (run === undefined || per === undefined || run.mode !== 'state' || !timeline.has(enemy)) return
+    if (run.enteredInTurn === true) {
+      run.enteredInTurn = false
+      return
+    }
+    run.spd = (run.spd ?? 0) + per
+    if (timeline.modifiers.has(enemy, CHARGE_STATE_SPD)) timeline.modifiers.remove(enemy, CHARGE_STATE_SPD)
+    timeline.modifiers.apply({ id: CHARGE_STATE_SPD, target: enemy, source: enemy, spdPct: run.spd })
+  }
+
+  /**
+   * Its per-turn extra action in the state (`Enemies.setPerTurnProbe`, asked after its own action of the turn): none in a turn that
+   * used an `alone` step; the restore every other time one of its linked summons is Weakness Broken (Monster_W4_Pollux_00_IF_AI
+   * Strengthen groups, "UseSkill01": Break count of CasterSummonedMinions >= 1 and AIFlagSkill04 0 -> 1, Skill04; else AIFlagSkill04 0,
+   * Skill01).
+   */
+  private statePerTurn(enemy: UnitId): EnemyAttack | null | undefined {
+    const run = this.charges.get(enemy)
+    const ai = run?.def.stateAi
+    if (run === undefined || ai === undefined || run.mode !== 'state') return undefined
+    const { enemies } = this.battle
+    const alone = ai.rotations?.find((r) => r.phase === enemies.phaseOf(enemy))?.alone
+    if (run.lastStateStep !== undefined && alone?.includes(run.lastStateStep) === true) return null
+    if (ai.restoreAttack === undefined) return undefined
+    const broken = this.linkedOf(enemy).some((s) => enemies.has(s) && enemies.isBroken(s))
+    if (broken && run.restoreToggle !== true) {
+      run.restoreToggle = true
+      return this.attackOf(enemy, ai.restoreAttack)
+    }
+    run.restoreToggle = false
+    return undefined
+  }
+
+  /**
+   * One of its actions (`enemyAction`): a step of its state order is noted; its restore ends every linked summon's break, refills its
+   * Toughness and makes it act at once (IF_Skill04_Phase02: Retarget CasterSummonedMinions with Break: ExitBreakState, ResetStance,
+   * SetActionDelay 0).
+   */
+  private chargeStateAction(enemy: UnitId, attack: string): void {
+    const run = this.charges.get(enemy)
+    const ai = run?.def.stateAi
+    if (run === undefined || ai === undefined) return
+    const { enemies } = this.battle
+    if (run.mode === 'state' && ai.rotations?.find((r) => r.phase === enemies.phaseOf(enemy))?.pattern.includes(attack) === true) run.lastStateStep = attack
+    if (attack !== ai.restoreAttack) return
+    for (const s of this.linkedOf(enemy)) {
+      if (!enemies.has(s) || !enemies.isBroken(s)) continue
+      enemies.resetToughness(s)
+      this.actsNext(s)
+    }
+  }
+
+  /** `NegativeHp.fatalAttack`: as that attack of its holder starts, every ally below 0 HP is downed (the Guide's Skill06 Pursued hit). */
+  private fatalAction(enemy: UnitId, attack: string): void {
+    const def = this.of<NegativeHp>(enemy, 'negative-hp')[0]
+    if (def?.fatalAttack !== attack) return
+    const { party } = this.battle
+    for (const unit of party.standing()) {
+      // A memosprite whose owner this loop downed has left the party (job as-n2-calib: Little Ica after Hyacine).
+      if (!party.has(unit) || party.get(unit).downed || !(party.get(unit).hp < 0)) continue
+      this.countdown.delete(unit)
+      party.knockDown(unit)
+    }
   }
 
   // ---------------------------------------------------------------- Apocalyptic Shadow boss traits and helpers (2026-12-06)

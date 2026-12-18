@@ -365,6 +365,25 @@ export const INTERACTIONS = {
       action_delay: P('Skill05', 2),
       enter_attack: 'skill05',
       counter_heal: P('SkillP03', 1),
+      // Its turns in the state (local fork 2026-12-13), read from Config/ConfigAI/Monster_W4_Pollux_00_IF_AI.json and the ability file:
+      // IF_Skill05_Phase02 sets AIFlag 3 in phase 2 (else 1) and in phase 2 removes OneMorePerTurn; _RemoveOneMore OnPhase2 (the end
+      // of each of its turns) in phase 2 removes it when AIFlag is 3, else adds it back (OnBeingBreak too): no extra action in a Skill06
+      // turn. The Phase2_Strengthen group: AIFlag 3 -> Skill06 (AIFlag 1), 1 -> Skill03 (2), 2 -> Skill02 (3); Phase1_Strengthen: 1 ->
+      // Skill03 (2), 2 -> Skill02 (1). Both Strengthen groups' "UseSkill01" (holds OneMore): a Broken CasterSummonedMinion and
+      // AIFlagSkill04 0 -> Skill04 (AIFlagSkill04 1), else Skill01 (AIFlagSkill04 0). _Strengthen adds _Strengthen_SpeedAdded
+      // (SpeedAddedRatio = MDF_ShowValue1 = Skill05[0]); its OnPhase2 (each turn end) sets MDF_ShowValue1 += MDF_SpeedUpRatio (Skill05[0])
+      // and adds it again. The Arms get _Link (sub-modifier _PolluxPart_00_IF_Shield: ExitBreakState, ResetStance) and use Skill02 while
+      // holding _Shield (Monster_W4_PolluxPart_00 AI); _Strengthen_Break OnDestroy (the break's end) removes _Link.
+      state_ai: {
+        rotations: [
+          { phase: 1, pattern: ['skill03', 'skill02'] },
+          { phase: 2, pattern: ['skill06', 'skill03', 'skill02'], alone: ['skill06'] },
+        ],
+        restore_attack: 'skill04',
+        summons_attack: 'skill02',
+        spd: P('Skill05', 0),
+        spd_per_turn: P('Skill05', 0),
+      },
       covers: ['state:fragrance-of-death'],
       source: `${POLLUX_IF}: SkillP01 (AllDamageReduce SkillP03[4], WeakControl, BloodPool); MMonster_W4_Pollux_00_IF_Status OnListenHPChange (TeamLight, HP change < 0, not Strengthen / BreakMark / broken): _EnergyValue += HP lost / Max HP x SkillP02[2] (max 1) -> at 1, after the turn / skill: Skill05 (Fragrance of Death; SetActionDelay Skill05[2]); MMonster_W4_Pollux_00_IF_Strengthen OnCreate removes AllDamageReduce + WeakControl, _Strengthen_Shield = SkillP03[0] x MaxHP lowered by the DMG of every hit on the Guide or its summons; each attack on them heals AllLightTeam HealByTargetMaxHP (energy bar before the attack - after) x MDF_ShieldAttack_HealRatio (#1633951709 = SkillP03[1] via the Guide config's #748314410); at 0 or on a break: _Strengthen_BreakMark (DamageStance = current Toughness, TriggerCountDown, at the attack's end) + Stun_Insert LoseHPByRatio SkillP03[3]; Status OnBeingBreak while BloodPool removes both protections; _Strengthen_Break OnDestroy (break ends): BloodPool again (gauge from 0); PassiveSkill_Insert (phase change) adds AllDamageReduce + WeakControl again`,
       why: 'Game text SkillP02 "Inky Fog of a Near-Death Dream": decreases DMG received and Toughness Protection; allies losing HP fill "Desperate Bubble"; full: "Fragrance of Death" removes both; when it is dispelled the unit takes DMG and is Weakness Broken. Recording 06.23.45.29: gauge full ~97 AV, FoD to 320 AV, HP 51 -> 34% at once, Weakness Broken.',
@@ -374,6 +393,10 @@ export const INTERACTIONS = {
       on: 'linked-summons',
       while: 'charging',
       damage: P('SkillP04', 0),
+      // Atrophy DMG (ExtraEffectConfig 401403604 "Corrosive Retaliation": "minor Quantum Atrophy DMG"; 401403002: "a fixed amount of
+      // DMG that cannot be offset by Shields"; _Reflex's DamageByAttackProperty ByBaseDamage + DamageBehavior 2): fixed (local fork
+      // 2026-12-18, job as-n2-calib).
+      fixed: true,
       source: `${POLLUX_IF}: MMonster_W4_PolluxPart_00_IF_Reflex (MDF_ReflexDamageValue = SkillP04[0]) on CasterSummonedMinions: OnAfterBeingAttacked DamageByAttackProperty DamageValue {MDF_ReflexDamageValue} ByBaseDamage on the attacker; added by PassiveSkill_Insert / SkillP01_Insert01 / _Strengthen_Break OnDestroy (charging), removed by Skill05 (Fragrance of Death)`,
       why: 'Game text SkillP04 "Flesh-Corroding Retaliation": the Long Arms of Sorrow gain "Corrosive Retaliation".',
     },
@@ -382,10 +405,11 @@ export const INTERACTIONS = {
       turns: P('SkillP01', 0),
       dmg_down: P('SkillP01', 1),
       break_down: P('SkillP01', 2),
-      source: `${POLLUX_IF}: MMonster_W4_Pollux_00_IF_SkillP01_NegativeBlood_Controller (MDF_NegativeBlood_Target_DeathCountDown / _FatigueRatio / _StanceBreakDownRatio = SkillP01[0..2]) -> _NegativeBlood_Target on AllLightTeam: _LockHP EnableNegativeHP; _Display while NegativeHP != 0 (STAT_Fatigue): OnPhase1 countdown 0 -> DamageValue {NegativeHP} (fatal), else countdown -1`,
+      fatal_attack: 'skill06',
+      source: `${POLLUX_IF}: MMonster_W4_Pollux_00_IF_SkillP01_NegativeBlood_Controller (MDF_NegativeBlood_Target_DeathCountDown / _FatigueRatio / _StanceBreakDownRatio = SkillP01[0..2]) -> _NegativeBlood_Target on AllLightTeam: _LockHP EnableNegativeHP; _Display while NegativeHP != 0 (STAT_Fatigue): OnPhase1 countdown 0 -> DamageValue {NegativeHP} (fatal), else countdown -1; IF_Skill06_Phase02: for a target with _NegativeBlood_Target_Display, RemoveModifier _LockHP and DamageByAttackProperty Pursued DamageValue = its NegativeHP (fatal), the others 4 x 25% Skill06[0] Max HP`,
       why: 'Game text SkillP01 "Dying Struggle": all targets are "Overloadable"; targets in "Death Rattle" deal greatly reduced DMG and have greatly reduced Weakness Break Efficiency; after a certain number of turns in it they receive fatal damage. Recording 06.23.45.29 shows the "HP Overload" banner.',
     },
-    { kind: 'note', modelled: false, text: 'not run: Skill06 being fatal to allies in it, Skill04 (restore a broken Arm) as its extra action in FoD, Skill02 of the Arms (blast + 8% Max HP Atrophy) in FoD, the Skill06 step of its second life in FoD (AIFlag 3), +SPD in FoD (Skill05[0] per turn)', source: `${POLLUX_IF}: _SkillP01_NegativeBlood_*, Monster_W4_Pollux_00_Strengthen_SpeedAdded, Monster_W4_Pollux_00_IF_AI Phase2_Strengthen` },
+    { kind: 'note', modelled: false, text: 'not run: UltraReadyMark (a Fragrance of Death after its revival entered between the two actions of its own turn makes the second Skill01; the engine enters it after the turn), the extra action\'s place (the game: first in its turn; the engine: after its own action)', source: `${POLLUX_IF}: MMonster_W4_Pollux_00_IF_UltraReadyMark (OnListenTurnEnd RemoveSelfModifier)` },
   ],
   // The Long Arms of Sorrow (L: template 4012076, R: 4012077), summoned by the Guide. Their configs' DynamicValues name the values the
   // Guide's ability file reads from them (Config/ConfigCharacter/Monster/Monster_W4_PolluxPart_0{0,1}_Config_IF.json, fetched 2026-12-05):

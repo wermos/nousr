@@ -292,9 +292,12 @@ export function makeTheHerta(options: TheHertaOptions = {}): Kit {
           return Math.abs(a - primary) - Math.abs(b - primary) || a - b
         })
     }
-    const aim = () => aimRule === 'boss'
+    // A policy rule that names the main target (`enemy_target`) is the player's aim and comes first (local fork 2026-12-18, framework job
+    // as-n2-calib round 2: rec-0041 / rec-0030 show five Enhanced Skills moved from the Guide to the left Arm by the player's ring,
+    // decode rec-1218-n2 section 9 item 6). Otherwise the aim option (K30).
+    const aim = () => battle.ruleEnemyTarget ?? (aimRule === 'boss'
       ? ids[ranking((i) => rankOf(ids[i]!) * 1000 + stackOf(ids[i]!))[0]!]!
-      : ids[ranking()[0]!]!
+      : ids[ranking()[0]!]!)
 
     // ---- stages: ranks, waves, transfers (enemies die and waves follow only in a stage run)
     const rankOf = (id: UnitId) => ({ boss: 2, elite: 1, minion: 0 })[battle.enemies.specOf(id).rank ?? 'elite']
