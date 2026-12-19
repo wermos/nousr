@@ -214,3 +214,20 @@ describe('pinned numbers (framework review RMC-R8)', () => {
     }
   })
 })
+
+describe('Mem\'s Friends! Together! is reported as unconvertible CRIT DMG (the game\'s CriticalDamageConvert)', () => {
+  // Sparkle's Skill reads her CriticalDamageBase, which leaves this buff out (sparkle.ts snapshot; ledger 221).
+  const sparkleWith = (teamCdBuff: boolean): DamageRequest => ({
+    attacker: { characterId: '1306b1', lightConeId: '21018', eidolon: 0, superimposition: 5, characterConditionals: { skillBuffs: false, cipherBuff: false, talentStacks: 0 } },
+    teammates: [{ ...rmcUnit(0), characterConditionals: { teamCdBuff, memCDValue: 2.0, ...OFF } }],
+    build: archerBuild,
+    enemy: ENEMY,
+  })
+  it('on a teammate holding it, CD rises by exactly the unconvertible part; none without it', () => {
+    const off = kernel.actionDamage(sparkleWith(false)).stats
+    const on = kernel.actionDamage(sparkleWith(true)).stats
+    expect(off.unconvertibleCD).toBe(0)
+    expect(on.unconvertibleCD!).toBeCloseTo(0.12 * 2.0 + 0.24, 9) // Fribbels' level-10 Friends! Together! on Mem's CRIT DMG 2.0
+    expect(on.CD - on.unconvertibleCD!).toBeCloseTo(off.CD, 9)
+  })
+})

@@ -174,6 +174,8 @@ export class FribbelsKernel implements ScenarioKernel {
       OHB: x.a[StatKey.OHB]!,
       // Weakness Break Efficiency as a fraction, which the runner multiplies an attack's toughness damage by (K7).
       breakEfficiency: x.a[StatKey.BREAK_EFFICIENCY_BOOST]!,
+      // The game's CriticalDamageConvert part of CD (conversions that read CriticalDamageBase leave it out: Sparkle's Skill).
+      unconvertibleCD: x.a[StatKey.UNCONVERTIBLE_CD_BUFF] ?? 0,
       // The Elation path's stats (fractions), for kits that compare them (Yao Guang's Great Boon) or show them.
       elation: x.a[StatKey.ELATION]!,
       merrymaking: x.a[StatKey.MERRYMAKING]!,

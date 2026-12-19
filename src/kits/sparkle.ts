@@ -58,7 +58,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *
  * IN-GAME CHECK notes (readings the text does not settle):
  * - The Skill's CRIT DMG is a snapshot of her CRIT DMG when the Skill is used (`Battle.combatStats`), kept until the boost expires or a
- *   new Skill on the same ally replaces it. When she targets herself, Fribbels converts her live CRIT DMG instead (its own model).
+ *   new Skill on the same ally replaces it. The CRIT DMG read is her `CriticalDamageBase` (ability data): `CD` minus the
+ *   `CriticalDamageConvert` buffs she holds (`unconvertibleCD`, e.g. Mem's Friends! Together!; built 2026-12-19, data + MoC 1036
+ *   Node 1 recordings, ledger 221). When she targets herself, Fribbels converts her live CRIT DMG instead (its own model).
  * - The Skill's 2 turns, Cipher's 3 turns: counted on each holder's own turns, at their ends; the turn the effect was given in does not
  *   count (the engine's rule for a buff given during that unit's own turn).
  * - Figment's 2 turns are Sparkle's own turns ("Sparkle gains 1 stack"), at their ends; every new stack renews all stacks; a Skill
@@ -263,9 +265,14 @@ export const Sparkle: Kit = {
               // "24% of Sparkle's CRIT DMG": her CRIT DMG now, before the boost lands (she may be the target), and without
               // a boost she still holds from an earlier Skill on herself (independent review 2026-12-04: Fribbels marks
               // that boost unconvertible; same pattern as fuXuan.ts maxHpWithoutKnowledge).
+              // The game reads her `CriticalDamageBase` (Avatar_Advanced_Sparkle_00_Ability.json), which leaves out every
+              // `CriticalDamageConvert` buff she holds, e.g. Mem's Friends! Together! (Servant_PlayerBoyServant_30_Ability.json
+              // writes CriticalDamageConvert): `CD - unconvertibleCD`. Recordings: Archer's hits under Sparkle's Skill with Mem
+              // on matched only without Mem's share (MoC 1036 Node 1, 3 recordings, ledger 218 / 221).
               snapshotting = true
               try {
-                snapshotCd.set(ally, battle.combatStats(me).CD)
+                const stats = battle.combatStats(me)
+                snapshotCd.set(ally, stats.CD - (stats.unconvertibleCD ?? 0))
               } finally {
                 snapshotting = false
               }

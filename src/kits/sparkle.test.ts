@@ -38,6 +38,8 @@ const noBuild = { relicSet1: '', relicSet2: '', ornamentSet: '', body: '', feet:
 
 /** Sparkle's CRIT DMG in the fake kernel's stats. */
 const cd = { value: 2.0 }
+/** The part of her CRIT DMG the fake kernel reports as unconvertible (the game's CriticalDamageConvert, e.g. Mem's buff). */
+const cdConvert = { value: 0 }
 
 /**
  * A teammate with a Basic ATK (100%, +1 SP) and `spend2`, an action that consumes 2 Skill Points (an Archer-like Skill), and
@@ -84,7 +86,7 @@ function makeKernel(requests: DamageRequest[] = []): DamageKernel {
       requests.push(request)
       // Her own Skill boost (skillBuffs on her) adds 1.0 CRIT DMG here, so a snapshot that wrongly includes it shows.
       const selfBoost = request.attacker.characterId === '1306b1' && request.attacker.characterConditionals?.skillBuffs === true ? 1 : 0
-      const stats = { ATK: 0, DEF: 0, HP: 0, SPD: 0, CR: 0, CD: cd.value + selfBoost, EHR: 0, RES: 0, BE: 0, ERR: 0, OHB: 0 }
+      const stats = { ATK: 0, DEF: 0, HP: 0, SPD: 0, CR: 0, CD: cd.value + selfBoost, EHR: 0, RES: 0, BE: 0, ERR: 0, OHB: 0, unconvertibleCD: cdConvert.value }
       if (request.attacker.characterId !== '1306b1') return fakeResult({ BASIC: [{ damage: 1000, scaling: 1 }] }, stats)
       const s = sparkleScalings(request.attacker.eidolon)
       return fakeResult({ BASIC: [{ damage: 1000 * s.basic, scaling: s.basic }] }, stats)
@@ -113,6 +115,7 @@ const ally = (key: string, baseSpd = 100, path: Path = 'Hunt'): MemberSetup => (
 
 afterEach(() => {
   cd.value = 2.0
+  cdConvert.value = 0
 })
 
 const basicPolicy: Rule[] = [
@@ -330,6 +333,14 @@ describe('Sparkle: Skill (Dreamdiver)', () => {
     act.skill!.use('dps')
     // Her CRIT DMG with her own boost would read 3 in the fake kernel; the snapshot must be the unboosted 2.
     expect(told('dps').characterConditionals).toMatchObject({ skillBuffs: true, teammateCDValue: 2 })
+  })
+
+  it('the snapshot leaves out CRIT DMG she holds as a Convert buff (Mem\'s Friends! Together!: the game reads CriticalDamageBase)', () => {
+    const { act, told } = setup()
+    cd.value = 2.5
+    cdConvert.value = 0.6
+    act.skill!.use('dps')
+    expect(told('dps').characterConditionals).toMatchObject({ skillBuffs: true, teammateCDValue: 1.9 })
   })
 
   it('on herself: her own `skillBuffs` switch', () => {

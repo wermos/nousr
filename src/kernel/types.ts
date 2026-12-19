@@ -293,6 +293,13 @@ export interface CombatStats {
    */
   breakEfficiency?: number
   /**
+   * The part of `CD` that a stat-to-stat conversion cannot read (a fraction): the game's `CriticalDamageConvert` property, which
+   * Fribbels keeps as `StatKey.UNCONVERTIBLE_CD_BUFF` (Mem's Friends! Together!, Bronya's and Sunday's Ultimates, Sparkle's own
+   * Skill, ...). A conversion that reads `CriticalDamageBase` in the game data (Sparkle's Skill) reads `CD - unconvertibleCD`.
+   * Optional: a kernel that does not report it counts as 0.
+   */
+  unconvertibleCD?: number
+  /**
    * The Elation path's stats as fractions (docs/elation.md): Elation (0.5 is +50%) and Merrymake. Optional: a kernel that does not
    * report them counts as 0. Fribbels: `StatKey.ELATION`, `StatKey.MERRYMAKING`.
    */
