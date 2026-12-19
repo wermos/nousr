@@ -158,6 +158,44 @@ describe('skill-summons: a summon\'s own Weakness and RES down', () => {
     expect(pen(one, 'Physical')).toBe(0)
     expect(pen(two, 'Fire')).toBe(0)
   })
+
+  it('the kernel\'s RES 0 for a weak enemy already is the set Weakness\'s 20% - 20%: no RES down on top (recording rec-0023)', () => {
+    // The kernel zeroes a weak enemy's RES (Fribbels); the set Weakness's RES down is not sent again. The fake kernel prices
+    // 1,000 x (1 + RES PEN); the engine's own hits (`plainHit`) still take the RES down from the data's 20%.
+    const res = { Physical: 0.2, Fire: 0.2, Ice: 0.2 }
+    const set = { ...statue('set'), res }
+    const plain = { ...statue('plain'), res }
+    const zero = statue('zero')
+    const aoe: Kit = {
+      ...striker('Fire'),
+      create: (battle, self) => ({
+        ...striker('Fire').create(battle, self),
+        actions: {
+          basic: {
+            kind: 'basic',
+            canUse: () => true,
+            use: () => battle.performAction(self.key, 'basic', 'basic', () => {
+              battle.attack({ attacker: self.key, ability: 'BASIC', parts: [{ shape: 'aoe', scaling: 1, hit: 0, toughness: 0 }] })
+            }),
+          },
+          skill: { kind: 'skill', canUse: () => false, use: () => undefined },
+          ultimate: { kind: 'ultimate', canUse: () => false, use: () => undefined },
+        },
+      }),
+    }
+    const b = battle(knight([{ key: 'set', delay: 50, weaknesses: ['Ice', 'Fire'], resDown: 0.2 }, { key: 'plain', delay: 50 }, { key: 'zero', delay: 50 }], [set, plain, zero]), [{ ...member('m', 'Fire'), kit: aoe }])
+    const dealt = hits(b)
+    b.run()
+    const on = (name: string) => dealt.filter((d) => d.enemy === idOf(b, name)).map((d) => Math.round(d.damage))
+    // Weak to Fire with 20% RES and 20% RES down: RES 0 (before: -20%, x1.2).
+    for (const d of on('set')) expect(d).toBe(1000)
+    // A Weakness with no RES change (as a lent one): the kernel's 0, unchanged.
+    for (const d of on('plain')) expect(d).toBe(1000)
+    for (const d of on('zero')) expect(d).toBe(1000)
+    // The RES down is still there for the engine's own hits on the statue.
+    expect(mechanics(b).injectedBuffs(idOf(b, 'set'), 'Fire').some((x) => x.stat === 'RES_PEN' && x.value === 0.2)).toBe(true)
+    for (const name of ['set', 'plain', 'zero']) expect(on(name).length).toBeGreaterThan(0)
+  })
 })
 
 describe('taunt-summons: the summon with line mark k taunts the character at position k', () => {
@@ -178,8 +216,10 @@ describe('taunt-summons: the summon with line mark k taunts the character at pos
     expect(mechanics(b).taunts.tauntOf('b')).toBe(one)
     expect(b.weaknessesOf(two)).toEqual(['Fire'])
     expect(b.weaknessesOf(one)).toEqual(['Ice'])
-    expect(dealt.filter((h) => h.attacker === 'a').map((h) => [h.enemy, Math.round(h.damage)])).toEqual([[two, 1200]])
-    expect(dealt.filter((h) => h.attacker === 'b').map((h) => [h.enemy, Math.round(h.damage)])).toEqual([[one, 1200]])
+    // Weak to its Type: the kernel's RES 0 already holds the RES down, which reaches only the engine's own hits.
+    expect(dealt.filter((h) => h.attacker === 'a').map((h) => [h.enemy, Math.round(h.damage)])).toEqual([[two, 1000]])
+    expect(dealt.filter((h) => h.attacker === 'b').map((h) => [h.enemy, Math.round(h.damage)])).toEqual([[one, 1000]])
+    expect(mechanics(b).injectedBuffs(two, 'Fire').some((x) => x.stat === 'RES_PEN' && x.value === 0.2)).toBe(true)
   })
 
   it('without the taunt the picks stay on the default target; a policy rule cannot pick another while taunted', () => {

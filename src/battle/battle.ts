@@ -2694,7 +2694,8 @@ export class Battle {
       injectedBuffs.push(...(state.injectedBuffs ?? []), ...(gear.injectedBuffs ?? []), ...this.fieldBuffs)
       // The stage mode's rules on this enemy (DMG taken, a Boss's DMG reduction): src/modes. Must not ask the kernel.
       if (this.mode?.injectedBuffs) injectedBuffs.push(...this.mode.injectedBuffs(attacker.key, enemy))
-      if (this.enemyMechanics) injectedBuffs.push(...this.enemyMechanics.injectedBuffs(enemy, attacker.kit.element), ...this.enemyMechanics.attackerInjectedBuffs(attacker.key), ...this.enemyMechanics.pairInjectedBuffs(attacker.key, enemy))
+      // `true`: the kernel prices a weak enemy at RES 0 (Fribbels `enemyElementalWeak`), which a set Weakness's RES down already is.
+      if (this.enemyMechanics) injectedBuffs.push(...this.enemyMechanics.injectedBuffs(enemy, attacker.kit.element, true), ...this.enemyMechanics.attackerInjectedBuffs(attacker.key), ...this.enemyMechanics.pairInjectedBuffs(attacker.key, enemy))
       if (this.happiness) injectedBuffs.push(...this.happiness.injectedBuffs(attacker.key))
       teammates = this.members
         .filter((m) => m !== attacker)

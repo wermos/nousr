@@ -598,8 +598,10 @@ export class EnemyMechanics {
    * (`MMonster_W5_Ranger_00_AllDamageReduce_IF`, `MMonster_W4_PolluxPart_00_IF_MinionsSuperArmor` / `MCommon_MinionsSuperArmor_IF`,
    * `MCommon_Monster_AllDamageReduce`), which the game multiplies with every other reduction (framework conductor-dmg-gap.md: Steadfast
    * x Lasting Antibac measured), not a term of the kernel's FINAL_DMG sum that kits' final-DMG boosts add to (review-sw4-conductor CD-R3).
+   * `weakIsZeroRes`: the caller prices a weak enemy at RES 0 (the kernel: Fribbels `enemyElementalWeak`), so a set Weakness's RES down,
+   * which takes the data's 20% to 0, is already in it and is left out (see below).
    */
-  injectedBuffs(enemy: UnitId, element?: Element): InjectedBuff[] {
+  injectedBuffs(enemy: UnitId, element?: Element, weakIsZeroRes = false): InjectedBuff[] {
     const out: InjectedBuff[] = []
     const { enemies } = this.battle
     if (!enemies.known(enemy)) return out
@@ -634,9 +636,15 @@ export class EnemyMechanics {
     if (run?.protections === true && run.def.dmgReduction > 0) {
       out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -run.def.dmgReduction, target: 'team', label: 'Enemy charge state (DMG reduction)' })
     }
-    // A set Weakness with RES down (`SkillSummons` summons' `resDown`): hits of those elements.
+    // A set Weakness with RES down (`SkillSummons` summons' `resDown`, `taunt-summons`): hits of those elements. Argenti's statues have
+    // 20% RES to every Type in the data and Sword0N gives StackWeakness plus StackWeakResistance Delta -0.2: RES 0 to their Weakness, as
+    // recording rec-0023 shows (a broken Physical-weak statue took 1.358x an unbroken Fire / Ice one per Stardeath Verdict hit = 1.1 /
+    // 0.9 x 1 / 0.9 at RES 0 with 10% RES PEN; the kernel's 0 with this 20% on top gave -20%, 1.605x). The engine's own hits
+    // (`plainHit`) start from the data's 20% and take this RES down; the kernel starts from its 0 for a weak enemy, so not for it.
+    // (A Weakness without a RES change, e.g. a lent one, stays at the kernel's 0: AS Node 2's Archer Skills on a lent Weakness, ledger
+    // 106 / assumption AS12.)
     const set = this.ownWeakness.get(enemy)
-    if (set !== undefined && set.resDown > 0 && element !== undefined && set.weaknesses.includes(element)) {
+    if (!weakIsZeroRes && set !== undefined && set.resDown > 0 && element !== undefined && set.weaknesses.includes(element)) {
       out.push({ stat: 'RES_PEN', value: set.resDown, target: 'team', label: 'Set Weakness (RES down)' })
     }
     out.push(...this.stackShields.enemyBuffs(enemy), ...this.swarms.enemyBuffs(enemy), ...this.ahaReactions.enemyBuffs(enemy))

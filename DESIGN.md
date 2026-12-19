@@ -487,7 +487,8 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   `count-protection` (Toughness Protection while N enemies stand), `marked-summons` (Soulfreed: an ally kill of a marked summon gives the
   team DMG%), `death-blast` (a summon's death hits its own side), `leaves-on-turn`, `clear-summons`; local fork 2026-12-18 (framework job
   as-n3-calib, recording rec-0023): `skill-summons` summons' own `weaknesses` / `res_down` (in place of the spec's list, RES_PEN on those
-  Types) and line mark `slot`, `taunt-summons` (src/battle/tauntSummons.ts: the summon with mark k taunts the character at party position
+  Types for the engine's own hits, which start from the data's 20%; the kernel prices a weak enemy at RES 0 already, = 20% - 20%, so
+  its requests do not take it: 2026-12-19, rec-0023's Stardeath Verdict hits per statue, `EnemyMechanics.injectedBuffs` `weakIsZeroRes`) and line mark `slot`, `taunt-summons` (src/battle/tauntSummons.ts: the summon with mark k taunts the character at party position
   k: that character's own actions aim their primary target at it, a policy rule cannot pick another, the summon becomes weak only to the
   character's Type with RES down; ends at its defeat) and `self-shield` (`Enemies.setShield`: a Shield of Max HP x ratio, marked ratio
   with the summoner's Soulfreed mark, Stacking Replace, taking hits before HP and a barrier; HP loss that is not a hit skips it; no
