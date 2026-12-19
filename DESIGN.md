@@ -163,10 +163,11 @@ Consequence of S6 to keep in mind: with an enemy profile, effects that trigger o
 
 - **Pure Fiction's Concordant Truce and Surging Grit** (`src/modes/pureFiction.ts` header, APPROXIMATIONS; framework review-harsh F-40).
   The Truce's 15 hits are shared out among the enemies still above 0 HP like a stage bounce (expected value; each hit picks anew in the
-  data, 2026-12-13; before, an even spread over the enemies at the cast; IN-GAME CHECK PF-T1), deal no toughness, and are priced as a level-80
-  unit's Elation DMG with no CRIT and no DMG boost (IN-GAME CHECK PF-T2; framework ledger 67 matched within 0.5%), with kits' registered
-  enemy debuffs (Tribbie's Zone, Woe's Whisper, ...) and the holder's War Armor / Book-Smart reductions; it takes a War Armor layer
-  (local fork 2026-12-19, HSR ledger 221). Surging Grit starts at once
+  data, 2026-12-13; before, an even spread over the enemies at the cast; IN-GAME CHECK PF-T1), deal no toughness, and are priced as Elation DMG of a
+  unit at the stage's level with no CRIT and no DMG boost (PF-T2 settled 2026-12-20, HSR ledger 224: rec-0151's 21 hits at level 85 to
+  the unit; before, level 80), with kits' registered enemy debuffs (Tribbie's Zone, Woe's Whisper, ...), the holder's War Armor /
+  Book-Smart / unbroken Safeguard reductions and its broken Safeguard / Entomon Eulogy DMG taken (`stageHitVulnerability`, ledger 224);
+  it takes a War Armor layer (local fork 2026-12-19, HSR ledger 221). Surging Grit starts at once
   when the gauge fills; the game inserts it after the action, so the sim's comes up to one action early (slightly optimistic).
   Grit's "+2 each time Punchline is gained" counts gain events: a gain of an expected amount that surely happened (Sparxie's gifts) is
   one event; a gain that only may have happened carries its chance (`Elation.gainPunchline(n, source, chance)`, `punchlineChanged.chance`:
@@ -660,8 +661,10 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   `MCommon_SuperArmor` (MDF_AllDamageTypeResistance) at creation, removes it OnBeingBreak (with a ModifyActionDelay on itself and
   `MCommon_SuperArmorBreak`, MDF_AllDamageTypeTakenRatio) and adds it back OnEndBreak; visual tasks are allowed, anything else makes
   it a note. Not over a hand `super-armor` entry. Heartbreaker: DMG taken -60% while not broken, delayed 75% at the break, DMG taken
-  +50% while broken (Monster_W3_Clock_01 SkillP01 [0.6, 0.75, 0.5]). The common modifier's own config is not in the fetched files: its value is read as a
-  DMG-taken reduction from the status text ("Safeguard: DMG taken decreases"), IN-GAME CHECK SFG1.
+  +50% while broken (Monster_W3_Clock_01 SkillP01 [0.6, 0.75, 0.5]). Its common modifiers are in the full datamine
+  (GlobalModifier_Monster.json: `MCommon_SuperArmor` StackProperty AllDamageReduce, `MCommon_SuperArmorBreak` AllDamageTypeTakenRatio,
+  no attack-type filter): a DMG reduction, SFG1 settled 2026-12-20 (HSR ledger 224, rec-0151). A mode battle event's hit (the Concordant
+  Truce) takes both too.
 - **Revenge action (local fork 2026-12-13, framework job pf-dmg; Black Tide's Corroded Axe's "Bitter Fracture").** `revenge-action`
   (interaction `{ attack, modifier }`, decoded for any monster by `tools/gamedata/stages/revenge-action.mjs`: a passive modifier whose
   OnListenCharacterDie picks one random free holder, sets its AIFlag and `SetActionDelay 0`, blocks the others, with a skill that
@@ -837,7 +840,8 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   out keeps today's rule (the first standing character), and a picked character not standing then is replaced by that rule with a
   `player-pick-fallback` run warning (with a count). Default unchanged, so no stored result moved.
   *Layered DoTs on allies* (`dot.layers` / `maxLayers` / `turns`, the Juvenile Sting's Wind Shear; its LifeTime counts the holder's
-  turns) and *`death-blast.dmgTakenUp`* (Entomon Eulogy: other enemies' DMG taken +x a layer). *`ally-dots`*
+  turns) and *`death-blast.dmgTakenUp`* (Entomon Eulogy: other enemies' DMG taken +x a layer; one hand read for both Sting templates, 8022012
+  and PF 2028 Node 2's 8022010, local fork 2026-12-20, HSR ledger 224; the Concordant Truce takes it too). *`ally-dots`*
   (src/battle/allyDots.ts; the Present's Carousals and Wash Away All Sins): DoTs from attacks with no hits, in expected layers, and
   their detonation (a multiple of one tick, then every enemy DoT dispelled). *`devour`* (src/battle/devour.ts; the God-Devourer
   Offspring): in EV over who is devoured: flat ATK loss from the character's base ATK (`MemberSetup.stats.baseAtk`, the kernel's

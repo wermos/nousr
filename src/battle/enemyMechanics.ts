@@ -618,9 +618,7 @@ export class EnemyMechanics {
       }
     }
     for (const x of this.of<SuperArmor>(enemy, 'super-armor')) {
-      const summoner = x.followsSummoner === true ? enemies.summonerOf(enemy) : enemy
-      const broken = summoner !== undefined && enemies.has(summoner) && enemies.isBroken(summoner)
-      if (broken) {
+      if (this.superArmorBroken(enemy, x)) {
         if (x.brokenDmgTaken > 0) out.push({ stat: 'VULNERABILITY', value: x.brokenDmgTaken, target: 'team', label: 'Enemy super armor (broken)' })
       } else if (x.dmgReduction > 0) out.push({ stat: 'FINAL_DMG_MULTIPLY', value: -x.dmgReduction, target: 'team', label: 'Enemy super armor (DMG reduction)' })
     }
@@ -656,10 +654,23 @@ export class EnemyMechanics {
     for (const m of this.battle.timeline.modifiers.on(enemy)) for (const b of this.timedBuffs.get(m.id) ?? []) if (b.stat === 'DEF_PEN') defDown += b.value
     if (defDown > 0) out.push({ stat: 'DEF_PEN', value: Math.min(1, defDown), target: 'team', label: 'Death blast DEF reduction' })
     // Death blasts' DMG taken (`DeathBlast.dmgTakenUp`).
-    let taken = 0
-    for (const m of this.battle.timeline.modifiers.on(enemy)) for (const b of this.timedBuffs.get(m.id) ?? []) if (b.stat === 'VULNERABILITY' && b.label === 'Death blast DMG taken') taken += b.value
+    const taken = this.deathBlastDmgTaken(enemy)
     if (taken > 0) out.push({ stat: 'VULNERABILITY', value: taken, target: 'team', label: 'Death blast DMG taken' })
     return out
+  }
+
+  /** Whether the Safeguard `x` on `enemy` is broken now: its holder's (`followsSummoner`: its summoner's) toughness is broken. */
+  private superArmorBroken(enemy: UnitId, x: SuperArmor): boolean {
+    const { enemies } = this.battle
+    const summoner = x.followsSummoner === true ? enemies.summonerOf(enemy) : enemy
+    return summoner !== undefined && enemies.has(summoner) && enemies.isBroken(summoner)
+  }
+
+  /** The death blasts' DMG taken on `enemy` now (`DeathBlast.dmgTakenUp`: per layer x layers, summed over the blasting enemies). */
+  private deathBlastDmgTaken(enemy: UnitId): number {
+    let taken = 0
+    for (const m of this.battle.timeline.modifiers.on(enemy)) for (const b of this.timedBuffs.get(m.id) ?? []) if (b.stat === 'VULNERABILITY' && b.label === 'Death blast DMG taken') taken += b.value
+    return taken
   }
 
   /**
@@ -1027,17 +1038,37 @@ export class EnemyMechanics {
    * and a held DMG-taken reduction for every attack type or Elation DMG (Book-Smart: Monster_W5_JK_00_Ability.json StackProperty
    * AllDamageReduce, no filter; its ElationDamage filter is on the listener that removes it later). Multiplied, as the kernel path's
    * FINAL_DMG_MULTIPLY entries are. Local fork 2026-12-19 (HSR ledger 221, rec-0933: Truce hits on Reading Materials halved, on a War
-   * Armor holder x0.9). Not read for the Truce, so left out: Safeguard, Tenacious Resolve, Laughter's End, stances, Lasting Antibac.
+   * Armor holder x0.9). And an unbroken Safeguard's AllDamageReduce (`MCommon_SuperArmor`, GlobalModifier_Monster.json: OnStack
+   * StackProperty AllDamageReduce on the owner, no filter; local fork 2026-12-20, HSR ledger 224: rec-0151's Truce hits on an unbroken
+   * Heartbreaker are x0.4 to the unit). Not read for the Truce, so left out: Tenacious Resolve, stances, Lasting Antibac.
    */
   stageHitMultiplier(enemy: UnitId): number {
     let m = 1
     const armor = this.armorRun(enemy)
     if (armor !== undefined && armor.layers > 0 && armor.def.dmgReduction > 0) m *= 1 - armor.def.dmgReduction
+    for (const x of this.of<SuperArmor>(enemy, 'super-armor')) {
+      if (x.dmgReduction > 0 && !this.superArmorBroken(enemy, x)) m *= 1 - x.dmgReduction
+    }
     for (const def of this.of<DmgTakenReduction>(enemy, 'dmg-taken-reduction')) {
       if (!(def.reduction > 0) || !this.dispels.holds(enemy, def)) continue
       if (def.attackTypes.includes('all') || def.attackTypes.includes('ElationDamage')) m *= 1 - def.reduction
     }
     return m
+  }
+
+  /**
+   * The DMG taken a mode battle event's hit on `enemy` gets from the holder's stage mechanics (Pure Fiction's Concordant Truce; added
+   * to its DMG taken, as the kernel path's VULNERABILITY entries are): a broken Safeguard's AllDamageTypeTakenRatio (`MCommon_SuperArmorBreak`,
+   * GlobalModifier_Monster.json, no filter) and the death blasts' DMG taken (Juvenile Sting's Entomon Eulogy, `Monster_SW_Boss_00_DamageTakenUp`:
+   * StackProperty AllDamageTypeTakenRatio = per layer x layers, no filter). Local fork 2026-12-20 (HSR ledger 224, rec-0151: Truce hits
+   * on a Heartbreaker with one Eulogy layer +0.1, on a broken Moonlit Pegasus with four +0.4, to the unit). Left out (not read for the
+   * Truce): Laughter's End, the tally state's exit DMG taken.
+   */
+  stageHitVulnerability(enemy: UnitId): number {
+    if (!this.battle.enemies.known(enemy)) return 0
+    let v = this.deathBlastDmgTaken(enemy)
+    for (const x of this.of<SuperArmor>(enemy, 'super-armor')) if (x.brokenDmgTaken > 0 && this.superArmorBroken(enemy, x)) v += x.brokenDmgTaken
+    return v
   }
 
   /**

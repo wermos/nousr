@@ -212,6 +212,25 @@ const JOY_BREAK = {
   why: 'A Weakness Break while it is Budding (after Blossoming Smile) cancels Euphoric Spiral: its next actions are Jubilation, then Blossoming Smile again.',
 }
 
+/**
+ * Juvenile Sting's "Entomon Eulogy", read by hand for both its templates (8022012, MoC 1037; 8022010, PF 2028 Node 2: one ability file
+ * Monster_SW_Minion01_00_Ability.json): the death blast plus its DMG-taken layers on the other enemies, which sit in the Failed branch of
+ * a Divergent Universe floor check death-rattle.mjs does not evaluate (decode-n1.md 2h; it left them a "not run" note). Its params are
+ * each template's own (8022010 PassiveSkill01 [0.5, 1, 0.1, 3, 10, 30]: 50% Max HP, 0.1 a layer, 3 turns, 10 layers, Toughness 30).
+ * rec-0151 (PF 2028 Node 2, ledger 224): Concordant Truce hits +0.1 on a Heartbreaker after one Sting death, +0.4 on a Moonlit Pegasus
+ * after four, to the unit.
+ */
+const ENTOMON_EULOGY = {
+  kind: 'death-blast',
+  element: 'wind',
+  hp_ratio: P('PassiveSkill01', 0),
+  toughness: P('PassiveSkill01', 5),
+  dmg_taken_up: { per_layer: P('PassiveSkill01', 2), max_layers: P('PassiveSkill01', 4), turns: P('PassiveSkill01', 3) },
+  covers: [],
+  source: 'Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01 (OnDeathrattle): Wind DamageByAttackProperty on AllTeammate ByMaxHP PassiveSkill01[0] (its own Max HP), StanceValue PassiveSkill01[5]; then a PredicateTaskList on ByIsContainModifier LevelEntity StageAbility_RogueDLC_Floor03_02_Modifier (a Divergent Universe floor), whose Failed branch (Pure Fiction, MoC) does AddModifier Monster_SW_Boss_00_DamageTakenUp (Config/ConfigAbility/Monster/Monster_SW_Boss_00_Ability.json) on AllTeammate with no Chance: LayerAddWhenStack 1, OnStack StackProperty AllDamageTypeTakenRatio = PassiveSkill01[2] x ModifierLayers, no attack-type filter (so a battle event\'s hit takes it too: the Concordant Truce, rec-0151, ledger 224), MaxLayer PassiveSkill01[4], LifeTime PassiveSkill01[3]',
+  why: '"Entomon Eulogy" (PassiveSkill01): When receiving a killing blow, deals Wind DMG to all friendly units, with a high chance to slightly increase their DMG received.',
+}
+
 /** Per MonsterTemplateID: the interactions, each with its source and reading. */
 export const INTERACTIONS = {
   // Borisin Warhead: Hoolay (MoC 1036 node 1): Moon Rage (framework ledger 74).
@@ -822,19 +841,13 @@ export const INTERACTIONS = {
       why: 'Skill04 "Rend, Putrefy, Engorge" / Gene Duplication: SPD up, the player picks a character for Nemesis (Break Effect up, acts at once; only that character can attack the Stings); Mortal Instinct: Primordial Tide after enough Sting attacks; Primal Hunger: Stings SPD up; when every Sting is defeated, its DMG taken rises until its break ends, it is Weakness Broken and its action delayed; Whirling Carapace.',
     },
   ],
+  // Juvenile Sting (template 8022010; PF 2028 Node 2, wave 2): Entomon Eulogy read by hand (`ENTOMON_EULOGY`); its Meiotic Division is
+  // decoded (skill-summons, Skill02).
+  8022010: [ENTOMON_EULOGY],
   // Juvenile Sting (template 8022012; the Harbinger's summon, config Monster_SW_Minion01_00_Config_SamMinion): Entomon Eulogy read by
-  // hand (its DMG-taken part sits behind a condition death-rattle.mjs does not evaluate: decode-n1.md 2h).
+  // hand (`ENTOMON_EULOGY`).
   8022012: [
-    {
-      kind: 'death-blast',
-      element: 'wind',
-      hp_ratio: P('PassiveSkill01', 0),
-      toughness: P('PassiveSkill01', 5),
-      dmg_taken_up: { per_layer: P('PassiveSkill01', 2), max_layers: P('PassiveSkill01', 4), turns: P('PassiveSkill01', 3) },
-      covers: [],
-      source: 'Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01 (OnDeathrattle): Wind DamageByAttackProperty on AllTeammate ByMaxHP PassiveSkill01[0] (its own Max HP), StanceValue PassiveSkill01[5]; then AddModifier Monster_SW_Boss_00_DamageTakenUp (Config/ConfigAbility/Monster/Monster_SW_Boss_00_Ability.json) on AllTeammate with no Chance: AllDamageTypeTakenRatio PassiveSkill01[2] a layer, +1 layer, MaxLayer PassiveSkill01[4], LifeTime PassiveSkill01[3]',
-      why: '"Entomon Eulogy" (PassiveSkill01): When receiving a killing blow, deals Wind DMG to all friendly units, with a high chance to slightly increase their DMG received.',
-    },
+    ENTOMON_EULOGY,
     { kind: 'note', modelled: false, text: 'not run: Meiotic Division (Monster_SW_Minion01_00_Split: at a turn with Modifier_TurnCount 0, if ByCompareCharacterNumber AllDarkTeam < 5, it inserts Skill02: one more Sting BeforeCaster at DelayRatio 0.5, then every 2 turns). Unresolved from the data: whether AllDarkTeam counts the Stings while they are Unselectable (at their own turns they are): read A (not counted) every Sting splits at its first turn and every 2 turns; read B (counted) only after a Sting dies. IN-GAME CHECK H37-5', source: 'Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Split (added without custom bool #2121242265), Skill02' },
   ],
   // Savage God, Mad King, Incarnation of Strife (MoC 1037 node 2, The Giver's summon): Calamity Eternal's after-effects.

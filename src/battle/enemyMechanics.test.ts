@@ -329,6 +329,21 @@ describe('super armor', () => {
     expect(b.enemies.hp('enemy1')).toBeCloseTo(9000, 6)
   })
 
+  it('a mode battle event\'s hit (the Concordant Truce): x(1 - 0.6) unbroken, DMG taken +0.5 broken (GlobalModifier_Monster.json; ledger 224)', () => {
+    // The Heartbreaker's numbers (PF 2028 Node 2): MCommon_SuperArmor AllDamageReduce 0.6, MCommon_SuperArmorBreak AllDamageTypeTakenRatio
+    // 0.5; neither has an attack-type filter. rec-0151: its Truce hits are x0.4 to the unit while unbroken.
+    const heart: EnemyInteraction = { kind: 'super-armor', dmgReduction: 0.6, breakDelay: 0.75, brokenDmgTaken: 0.5, breakSelfDamage: 0 }
+    const { b } = battle([[enemy('boss', 10_000, [heart], {}, { toughness: 60, spd: 1 })]], { cycles: 2 })
+    const seen: Array<[number, number]> = [[b.stageHitMultiplier('enemy1'), b.stageHitVulnerability('enemy1')]]
+    b.timeline.bus.on('actionUsed', () => { seen.push([b.stageHitMultiplier('enemy1'), b.stageHitVulnerability('enemy1')]) })
+    b.run()
+    // Unbroken before and after the first Basic; the second breaks it (toughness 60 = 2 x 30).
+    expect(seen.slice(0, 3)).toEqual([[expect.closeTo(0.4, 12), 0], [expect.closeTo(0.4, 12), 0], [1, 0.5]])
+    // No Safeguard: neither.
+    const none = battle([[enemy('boss', 10_000, [], {}, { toughness: 60 })]], { cycles: 1 }).b
+    expect([none.stageHitMultiplier('enemy1'), none.stageHitVulnerability('enemy1')]).toEqual([1, 0])
+  })
+
   it('without it the same fight takes 3,000', () => {
     const { b } = battle([[enemy('boss', 10_000, [], {}, { toughness: 60, spd: 100 })]], { cycles: 3 })
     b.run()

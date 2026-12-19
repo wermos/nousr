@@ -604,7 +604,7 @@
           "break_delay": 0.75,
           "broken_dmg_taken": 0.5,
           "break_self_damage": 0,
-          "source": "Config/ConfigAbility/Monster/Monster_W3_Clock_01_Ability.json: Monster_W3_Clock_01_SkillP01 AddModifier MMonster_W3_Clock_01_SkillP01_SuperArmorController: OnCreate MCommon_SuperArmor MDF_AllDamageTypeResistance = SkillP01[0] (read as DMG taken -x: status text \"Safeguard\", IN-GAME CHECK SFG1); OnBeingBreak ModifyActionDelay SkillP01[1], MCommon_SuperArmorBreak MDF_AllDamageTypeTakenRatio = SkillP01[2]; OnEndBreak restores it (tools/gamedata/stages/super-armor.mjs)"
+          "source": "Config/ConfigAbility/Monster/Monster_W3_Clock_01_Ability.json: Monster_W3_Clock_01_SkillP01 AddModifier MMonster_W3_Clock_01_SkillP01_SuperArmorController: OnCreate MCommon_SuperArmor MDF_AllDamageTypeResistance = SkillP01[0] (GlobalModifier_Monster.json: MCommon_SuperArmor StackProperty AllDamageReduce, a DMG reduction; SFG1 settled, ledger 224); OnBeingBreak ModifyActionDelay SkillP01[1], MCommon_SuperArmorBreak MDF_AllDamageTypeTakenRatio = SkillP01[2]; OnEndBreak restores it (tools/gamedata/stages/super-armor.mjs)"
         }
       ],
       "pattern": [
@@ -747,6 +747,19 @@
       "max_phase": 1,
       "interactions": [
         {
+          "kind": "death-blast",
+          "element": "wind",
+          "hp_ratio": 0.5,
+          "toughness": 30,
+          "dmg_taken_up": {
+            "per_layer": 0.1,
+            "max_layers": 10,
+            "turns": 3
+          },
+          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01 (OnDeathrattle): Wind DamageByAttackProperty on AllTeammate ByMaxHP PassiveSkill01[0] (its own Max HP), StanceValue PassiveSkill01[5]; then a PredicateTaskList on ByIsContainModifier LevelEntity StageAbility_RogueDLC_Floor03_02_Modifier (a Divergent Universe floor), whose Failed branch (Pure Fiction, MoC) does AddModifier Monster_SW_Boss_00_DamageTakenUp (Config/ConfigAbility/Monster/Monster_SW_Boss_00_Ability.json) on AllTeammate with no Chance: LayerAddWhenStack 1, OnStack StackProperty AllDamageTypeTakenRatio = PassiveSkill01[2] x ModifierLayers, no attack-type filter (so a battle event's hit takes it too: the Concordant Truce, rec-0151, ledger 224), MaxLayer PassiveSkill01[4], LifeTime PassiveSkill01[3]",
+          "text": "\"Entomon Eulogy\" (PassiveSkill01): When receiving a killing blow, deals Wind DMG to all friendly units, with a high chance to slightly increase their DMG received."
+        },
+        {
           "kind": "skill-summons",
           "skill": "skill02",
           "summons": [
@@ -757,20 +770,6 @@
           ],
           "replace": false,
           "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Skill02_Phase02: SummonMonster juvenile-sting-8022010 (_SummonID01, delay fixed DelayRatio) (tools/gamedata/stages/summons.mjs)"
-        },
-        {
-          "kind": "death-blast",
-          "element": "wind",
-          "hp_ratio": 0.5,
-          "toughness": 30,
-          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Passive01 adds Monster_SW_Minion01_00_Deathrattle (OnDeathrattle) -> TurnInsertAbility Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01: DamageByAttackProperty AllTeammate wind ByMaxHP PassiveSkill01[0], StanceValue PassiveSkill01[5] (tools/gamedata/stages/death-rattle.mjs)",
-          "why": "\"Entomon Eulogy\" (PassiveSkill01): When receiving a killing blow, deals Wind DMG to all friendly units, with a high chance to slightly increase their DMG received."
-        },
-        {
-          "kind": "note",
-          "modelled": false,
-          "text": "death passive Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01: not run: Monster_SW_Boss_00_DamageTakenUp on its side (behind a condition)",
-          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_Passive01 adds Monster_SW_Minion01_00_Deathrattle (OnDeathrattle) -> TurnInsertAbility Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01"
         }
       ],
       "pattern": [

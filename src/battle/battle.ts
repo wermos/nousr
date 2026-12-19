@@ -783,6 +783,11 @@ export class Battle {
     return this.enemyMechanics?.stageHitMultiplier(enemy) ?? 1
   }
 
+  /** A mode battle event's hit on `enemy`: the DMG taken from the holder's stage mechanics (`EnemyMechanics.stageHitVulnerability`). */
+  stageHitVulnerability(enemy: UnitId): number {
+    return this.enemyMechanics?.stageHitVulnerability(enemy) ?? 0
+  }
+
   /** A mode battle event's attack ended (`EnemyMechanics.stageAttack`: War Armor layers). `hit`: each enemy and the chance it was hit. */
   stageAttack(by: UnitId, hit: ReadonlyMap<UnitId, number>): void {
     this.enemyMechanics?.stageAttack(by, hit)

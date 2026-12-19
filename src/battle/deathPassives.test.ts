@@ -133,6 +133,22 @@ describe('death-blast', () => {
     expect(b.enemies.hp('enemy2')).toBeCloseTo(10_000 - 180)
   })
 
+  it('Entomon Eulogy (dmgTakenUp): a layer per blasting death on the others, priced for a mode battle event\'s hit too (ledger 224)', () => {
+    // Juvenile Sting 8022010 (PF 2028 Node 2): Monster_SW_Boss_00_DamageTakenUp, AllDamageTypeTakenRatio = 0.1 x layers, up to 10, 3 turns;
+    // no attack-type filter, so the Concordant Truce takes it (rec-0151: +0.1 on a Heartbreaker after one death, +0.4 after four).
+    const sting: EnemyInteraction = { ...BLAST, defDown: undefined, dmgTakenUp: { perLayer: 0.1, maxLayers: 10, turns: 3 } }
+    // As in the chain test: the Basic kills A1, whose blast (180) kills A2, whose blast sets off a second layer.
+    const { b } = setup([enemy('A1', 1000, [sting]), enemy('A2', 150, [sting]), enemy('C', 10_000_000), BOSS], 'A1')
+    const blasted: number[] = []
+    b.timeline.bus.on('enemyDefeated', () => { blasted.push(b.stageHitVulnerability('enemy3')) })
+    expect(b.stageHitVulnerability('enemy3')).toBe(0)
+    b.run()
+    // A1's death: one layer on C; A2's: a second.
+    expect(blasted.slice(0, 2).map((v) => Math.round(v * 1000) / 1000)).toEqual([0.1, 0.2])
+    // The kit path reads the same sum.
+    expect(injected(b, 'enemy3').filter((x) => x.label === 'Death blast DMG taken').reduce((t, x) => t + x.value, 0)).toBeCloseTo(b.stageHitVulnerability('enemy3'), 12)
+  })
+
   it('a forced defeat (a sweep, a summoner leaving) sets off nothing', () => {
     const { b } = setup([enemy('A', 1000, [BLAST]), enemy('C', 10_000), BOSS], 'boss')
     b.enemies.forceDefeat('enemy1')
@@ -254,6 +270,13 @@ describe('DP1: Pure Fiction wave HP is gone at death (recording 2026-12-07, PF 2
     expect(sting.profile.hp! * sting.profile.deathHpRatio!).toBeCloseTo(39_394, 6)
     // Its spawns (Meiotic Division) carry the same wave ability.
     expect(sting.summons?.[0]?.spec.profile.deathHpRatio).toBeCloseTo(0.1, 12)
+  })
+
+  it('its Entomon Eulogy carries the DMG-taken layers (hand read, PassiveSkill01 [0.5, 1, 0.1, 3, 10, 30]; ledger 224)', () => {
+    const { sting } = wave2()
+    expect(sting.interactions?.filter((x) => x.kind === 'death-blast')).toEqual([
+      expect.objectContaining({ element: 'Wind', hpRatio: 0.5, toughness: 30, dmgTakenUp: { perLayer: 0.1, maxLayers: 10, turns: 3 } }),
+    ])
   })
 
   it('Entomon Eulogy on the Pegasus: 50% x 39,394 x DEF 0.5 x Wind RES 0.8 x unbroken 0.9 x DMG taken 1.5 = 10,636 (seen: 10,636)', () => {

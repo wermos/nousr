@@ -53,9 +53,10 @@ import { StageEffects } from './stageEffects'
  * fork 2026-12-08; before: at the Instant's start), priced with the Punchline taken into account then (the live pool on a natural
  * turn, which kills earlier in the Instant have raised); its kills are settled before the next Elation Skill.
  *
- * APPROXIMATIONS (each a run note): the Concordant Truce hit is priced as Elation DMG of a level-80 unit with no Elation, no CRIT and
- * no DMG boost (7535.107 x 3.5 x Punchline factor x DEF x RES x DMG taken x broken x the holder's War Armor / Book-Smart reductions;
- * DMG taken and DEF / RES down include kits' registered enemy debuffs), IN-GAME CHECK PF-T2 (the level); its 15 hits are shared out
+ * APPROXIMATIONS (each a run note): the Concordant Truce hit is priced as Elation DMG of a unit at the stage's level (`concordantTruce`)
+ * with no Elation, no CRIT and no DMG boost (base x 3.5 x Punchline factor x DEF x RES x DMG taken x broken x the holder's War Armor /
+ * Book-Smart / unbroken Safeguard reductions; DMG taken and DEF / RES down include kits' registered enemy debuffs and the holder's broken
+ * Safeguard and Entomon Eulogy layers); its 15 hits are shared out
  * among the enemies still above 0 HP like a stage bounce (expected value; each hit picks anew in the data, see `concordantTruce`;
  * IN-GAME CHECK PF-T1) and deal no toughness; Surging Grit starts at once when the gauge fills (the game
  * inserts it after the action); "each time Punchline is gained" is one gain event; a gain whose amount is an expected value of an
@@ -124,14 +125,6 @@ export const ELATION_BASE = 7535.107
  */
 export const CONCORDANT_TRUCE_PRIORITY = 149
 /**
- * The Concordant Truce hits' attacker level (base and DEF). READING: battle event 30505 names no level in the data. Level 80 fits
- * recording I1 A5 (39,110 vs 38,897 with Woe's Whisper, ledger 67); rec-0933's six Truce hits fit the stage's level 85 to the unit
- * (x1.0947 with Tribbie's Zone x1.2: ledger 219 / 221). The two recordings are the same stage and disagree, so the level stays
- * 80 (HSR AGENTS.md V7: the older recording is the held-out check of a level fitted on rec-0933, and it fails it). IN-GAME CHECK
- * PF-T2: a legible Truce hit on an enemy with no DMG-taken debuff settles the level alone. Fixes-pending F5.
- */
-export const CONCORDANT_LEVEL = 80
-/**
  * The Concordant Truce's unit id: the attacker its War Armor layers are credited to (`Battle.stageAttack`; no character's Energy).
  */
 export const CONCORDANT_TRUCE_ID = 'pf.concordant_truce'
@@ -150,9 +143,9 @@ export { punchlineFactor }
  * One Concordant Truce hit on one enemy (see the header): the expected damage before the share of hits it gets. `ByElationDamage` with
  * `AttackType ElationDamage` (BattleEventAbility_ChallengePeakBattle.json), the formula of Aha's Laughter (`laughterHit`): the level's
  * Elation base (ElationBasicLevelDamage), DEF and RES with the enemy's debuffs, DMG taken, the not-broken 0.9, then the holder's
- * unfiltered reductions (`reduction`, War Armor / Book-Smart) and the Surging-turn scale. Attacker level: `CONCORDANT_LEVEL` (a
- * reading). Local fork 2026-12-19 (HSR ledger 221): kits' enemy debuffs and the holder's reductions added; at level 80 the base is
- * Fribbels' ElationDamageFunction 7535.107 as before.
+ * unfiltered reductions (`reduction`, War Armor / Book-Smart / Safeguard) and the Surging-turn scale. Attacker level: the stage's
+ * (`concordantTruce`). Local fork 2026-12-19 (HSR ledger 221): kits' enemy debuffs and the holder's reductions added; at level 80 the base
+ * is Fribbels' ElationDamageFunction 7535.107.
  */
 export function concordantTruceHit(o: {
   multiple: number
@@ -456,10 +449,18 @@ export class PureFictionRun implements StageModeInstance, WaveController {
       const per = concordantTruceHit({
         multiple,
         punchline,
-        attackerLevel: CONCORDANT_LEVEL,
+        // The Concordant Truce hits' attacker level (base and DEF): the stage's level, read as the enemy's (`spec.profile.level`), as
+        // for Aha's Laughter (`laughterHit`; battle event 30505 names no level of its own, so it takes the battle's). Settled by
+        // IN-GAME CHECK PF-T2 (local fork 2026-12-20, HSR ledger 224, user: "change the level to 85 because that matches exactly"):
+        // rec-0151's 21 legible Truce hits (PF 2028 Node 2, level 85) are level 85 to the unit (game / price 0.99992-1.00000; at level
+        // 80 each is x1.0947 off), as rec-0933's six were (ledger 219). Recording I1 A5 (ledger 67, fitted at level 80 with Woe's
+        // Whisper) is the one outlier, not re-read. Before: a fixed level 80 (fixes-pending F5).
+        attackerLevel: spec.profile.level,
         enemyLevel: spec.profile.level,
         res,
-        vulnerability: (this.surging ? this.params.surging.dmgTaken : 0) + (this.effects?.vulnerability('ELATION') ?? 0) + debuffs.vulnerability,
+        // The holder's own DMG taken (a broken Safeguard, Entomon Eulogy layers: `Battle.stageHitVulnerability`, ledger 224).
+        vulnerability: (this.surging ? this.params.surging.dmgTaken : 0) + (this.effects?.vulnerability('ELATION') ?? 0) + debuffs.vulnerability +
+          this.battle.stageHitVulnerability(id),
         defReduction: debuffs.defReduction,
         resReduction: debuffs.resReduction,
         broken: enemies.isBroken(id),
@@ -561,9 +562,8 @@ export const PureFiction: ModeModule = {
         'extra turn at 20 Punchline with Elation Skill DMG 50%, 5 Grit back per kill up to 30) and Concordant Truce (1 Punchline per kill; ' +
         '15 Imaginary Elation hits at 350% per Aha Instant)',
       `The wave ability gives ATK +p1 and Max HP +p2 (FantasticStory_Wave_Ability_0001 #ADF_1 AttackAddedRatio, #ADF_2 HPAddedRatio; this node: ${waveMultipliers(pf)}); a dying enemy's death passives read its Max HP without the wave's added HP (DP1)`,
-      'IN-GAME CHECK: the Concordant Truce hit is priced as a ' +
-        'level-80 Elation DMG hit with no Elation stat or CRIT (7535 x 3.5 per hit before the Punchline factor, DEF and RES); Surging Grit ' +
-        'starts at once when Grit reaches 100',
+      'The Concordant Truce hit is priced as an Elation DMG hit at the stage\'s level with no Elation stat or CRIT (8047 x 3.5 per hit at ' +
+        'level 85 before the Punchline factor, DEF and RES; rec-0151 to the unit, ledger 224); Surging Grit starts at once when Grit reaches 100',
       `Score stars are shown at Starward pace: this node's share of ${STARWARD.pf.targets.join(' / ')} (Prismatic ${STARWARD.pf.prismatic}) over 3 nodes`,
     ]
     modelled.push(...chosen.modelled)

@@ -9,7 +9,7 @@ import { stageBattleSetup } from '../run/run'
 import { loadStage, parseStage } from '../stage/stage'
 import { AS_TIMER_AV, asScore } from './apocalypticShadow'
 import { paceThresholds, starsFor } from './mode'
-import { CONCORDANT_LEVEL, concordantTruceHit, ELATION_BASE, hpPoints, punchlineFactor } from './pureFiction'
+import { concordantTruceHit, ELATION_BASE, hpPoints, punchlineFactor } from './pureFiction'
 import { elationBasicLevelDamage } from '../battle/elationLevels'
 
 // ---------------------------------------------------------------- the scoring rules (pure)
@@ -27,19 +27,18 @@ describe('Pure Fiction score (FantasticStoryHard_Scoring_Ability_0003)', () => {
     for (const k of [1, 7, 19]) expect(hpPoints(8000, 1000 - k * (1000 / 20 + 0.0009999999), 1000)).toBe(400 * k)
   })
 
-  it('prices a Concordant Truce hit as Elation DMG (Laughter\'s formula) of a level-80 unit (a reading; ledger 221)', () => {
+  it('prices a Concordant Truce hit as Elation DMG (Laughter\'s formula) of a unit at the stage\'s level (PF-T2; ledger 221 / 224)', () => {
     expect(punchlineFactor(0)).toBe(1)
     expect(punchlineFactor(240)).toBe(3.5)
     const o = { multiple: 3.5, punchline: 0, attackerLevel: 85, enemyLevel: 85, res: 0.2, vulnerability: 0, defReduction: 0, resReduction: 0, broken: false, elationSkillScale: 1, reduction: 1 }
     // Level 85 attacker and enemy: base 8047.412 (ElationBasicLevelDamage), DEF 105 / 210; RES 20%; not broken (0.9).
     expect(elationBasicLevelDamage(85)).toBeCloseTo(8047.412, 3)
     expect(concordantTruceHit(o)).toBeCloseTo(8047.412 * 3.5 * 0.5 * 0.8 * 0.9, 3)
-    // The level used (CONCORDANT_LEVEL 80) reproduces the old fixed base (Fribbels' ElationDamageFunction).
-    expect(CONCORDANT_LEVEL).toBe(80)
+    // The old fixed level 80 (before ledger 224) is Fribbels' ElationDamageFunction base.
     expect(elationBasicLevelDamage(80)).toBeCloseTo(ELATION_BASE, 3)
-    expect(concordantTruceHit({ ...o, attackerLevel: CONCORDANT_LEVEL, enemyLevel: 85 })).toBeCloseTo(ELATION_BASE * 3.5 * (100 / 205) * 0.8 * 0.9, 3)
-    // rec-0933's factor 1.3135 would be level 85 over 80 times Tribbie's Zone (+30%) beside Surging Grit's +50% (1.8 / 1.5); the Zone
-    // alone at level 80 gives 1.2 (the level is not built: I1 A5 fits level 80, F5).
+    expect(concordantTruceHit({ ...o, attackerLevel: 80, enemyLevel: 85 })).toBeCloseTo(ELATION_BASE * 3.5 * (100 / 205) * 0.8 * 0.9, 3)
+    // rec-0933's factor 1.3135 is level 85 over 80 times Tribbie's Zone (+30%) beside Surging Grit's +50% (1.8 / 1.5); the Zone alone at
+    // level 80 gives 1.2.
     const surging = { ...o, attackerLevel: 80, punchline: 20, res: 0, vulnerability: 0.5, broken: true, elationSkillScale: 0.5 }
     const old = ELATION_BASE * 3.5 * punchlineFactor(20) * (100 / 205) * 1.5 * 0.5
     expect(concordantTruceHit({ ...surging, vulnerability: 0.8 }) / old).toBeCloseTo(1.2, 3)
@@ -48,6 +47,27 @@ describe('Pure Fiction score (FantasticStoryHard_Scoring_Ability_0003)', () => {
     expect(concordantTruceHit({ ...o, resReduction: 0.2 }) / concordantTruceHit(o)).toBeCloseTo(1 / 0.8, 9)
     expect(concordantTruceHit({ ...o, defReduction: 0.4 }) / concordantTruceHit(o)).toBeCloseTo((105 / (105 * 0.6 + 105)) / 0.5, 9)
     expect(concordantTruceHit({ ...o, reduction: 0.45 }) / concordantTruceHit(o)).toBeCloseTo(0.45, 9)
+  })
+
+  it('rec-0151 (PF 2028 Node 2, level 85): the game\'s Truce popups to the unit at level 85, x1.0947 off at level 80 (PF-T2, ledger 224)', () => {
+    // Every Instant is inside Surging Grit (+0.5), with Umbra Devourer (Archer's The Finale of a Lie S1, +0.2) and three Figment stacks
+    // (Sparkle, +0.12) on the enemies: DMG taken 1.82. Rin's Ultimate +0.2; Entomon Eulogy +0.1 a layer. The game truncates popups.
+    const hit = (x: Partial<Parameters<typeof concordantTruceHit>[0]>) => Math.floor(concordantTruceHit({
+      multiple: 3.5, punchline: 20, attackerLevel: 85, enemyLevel: 85, res: 0, vulnerability: 0.82, defReduction: 0, resReduction: 0,
+      broken: false, elationSkillScale: 0.5, reduction: 1, ...x,
+    }))
+    // H1 (1:32): a Meteoric Eagle, Surging extra turn (Punchline 20, x0.5), unbroken. H2: the Furiae Philosopher, War Armor x0.9.
+    expect(hit({})).toBe(15_970)
+    expect(hit({ reduction: 0.9 })).toBe(14_373)
+    // H4 (2:26, natural, Punchline 62): the Heartbreaker, Imaginary RES 20%, unbroken Safeguard x0.4 (MCommon_SuperArmor AllDamageReduce 0.6).
+    expect(hit({ punchline: 62, elationSkillScale: 1, res: 0.2, reduction: 0.4 })).toBe(14_959)
+    // H7 (4:00): the Heartbreaker with one Entomon Eulogy layer; H8: a broken Moonlit Pegasus with four (1.82 + 0.4).
+    expect(hit({ res: 0.2, reduction: 0.4, vulnerability: 0.92 })).toBe(5_391)
+    expect(hit({ broken: true, vulnerability: 1.22 })).toBe(21_644)
+    // H9 (4:31, natural, Punchline 29): wave 3, broken, Imaginary RES 20%, Rin's Ultimate.
+    expect(hit({ punchline: 29, elationSkillScale: 1, res: 0.2, broken: true, vulnerability: 1.02 })).toBe(35_025)
+    // At level 80 the same hit is 14,588: the level alone is x1.0947.
+    expect(hit({ attackerLevel: 80 })).toBe(14_588)
   })
 })
 

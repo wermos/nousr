@@ -1034,7 +1034,7 @@
             "max_layers": 10,
             "turns": 3
           },
-          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01 (OnDeathrattle): Wind DamageByAttackProperty on AllTeammate ByMaxHP PassiveSkill01[0] (its own Max HP), StanceValue PassiveSkill01[5]; then AddModifier Monster_SW_Boss_00_DamageTakenUp (Config/ConfigAbility/Monster/Monster_SW_Boss_00_Ability.json) on AllTeammate with no Chance: AllDamageTypeTakenRatio PassiveSkill01[2] a layer, +1 layer, MaxLayer PassiveSkill01[4], LifeTime PassiveSkill01[3]",
+          "source": "Config/ConfigAbility/Monster/Monster_SW_Minion01_00_Ability.json: Monster_SW_Minion01_00_PassiveSkill_Insert_Phase01 (OnDeathrattle): Wind DamageByAttackProperty on AllTeammate ByMaxHP PassiveSkill01[0] (its own Max HP), StanceValue PassiveSkill01[5]; then a PredicateTaskList on ByIsContainModifier LevelEntity StageAbility_RogueDLC_Floor03_02_Modifier (a Divergent Universe floor), whose Failed branch (Pure Fiction, MoC) does AddModifier Monster_SW_Boss_00_DamageTakenUp (Config/ConfigAbility/Monster/Monster_SW_Boss_00_Ability.json) on AllTeammate with no Chance: LayerAddWhenStack 1, OnStack StackProperty AllDamageTypeTakenRatio = PassiveSkill01[2] x ModifierLayers, no attack-type filter (so a battle event's hit takes it too: the Concordant Truce, rec-0151, ledger 224), MaxLayer PassiveSkill01[4], LifeTime PassiveSkill01[3]",
           "text": "\"Entomon Eulogy\" (PassiveSkill01): When receiving a killing blow, deals Wind DMG to all friendly units, with a high chance to slightly increase their DMG received."
         },
         {

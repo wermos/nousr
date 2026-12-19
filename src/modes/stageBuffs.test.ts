@@ -12,7 +12,7 @@ import { parseScenario } from '../scenario/load'
 import type { Rule, ScenarioStage } from '../scenario/types'
 import { loadStage, parseStage, type Stage } from '../stage/stage'
 import { STARWARD, starwardScore } from './mode'
-import { CONCORDANT_LEVEL, CONCORDANT_TRUCE_ID, concordantTruceHit, PureFiction } from './pureFiction'
+import { CONCORDANT_TRUCE_ID, concordantTruceHit, PureFiction } from './pureFiction'
 import { ApocalypticShadow } from './apocalypticShadow'
 import { loadStageBuffLibrary, resolveStageBuff, stageBuffChoices } from './stageBuffs'
 import { applyEnemyEffects, paramValue, parseEffects, type StageEffect, StageEffects } from './stageEffects'
@@ -299,6 +299,17 @@ describe('Concordant Truce takes its turn in the Aha Instant (ElationSkill 30505
     expect(attacks[0]).toEqual([CONCORDANT_TRUCE_ID, expect.closeTo(1, 6)])
   })
 
+  it('the holder\'s own DMG taken adds to its DMG taken and its reductions multiply (Safeguard, Entomon Eulogy: ledger 224)', () => {
+    const plain = firstInstant(['boss'])
+    // An unbroken Safeguard (x0.4) and, apart, a broken one's +0.5 with one Eulogy layer (+0.1): the battle's accessors, as
+    // EnemyMechanics gives them (its own tests: enemyMechanics.test.ts / deathPassives.test.ts).
+    const held = firstInstant(['boss'], true, (battle) => { battle.stageHitMultiplier = () => 0.4 })
+    const taken = firstInstant(['boss'], true, (battle) => { battle.stageHitVulnerability = () => 0.5 + 0.1 })
+    const truce = (log: typeof plain.log) => log.find((x) => x.what === 'sparxie done')!.hp - log.find((x) => x.what === 'sw starts')!.hp
+    expect(truce(held.log) / truce(plain.log)).toBeCloseTo(0.4, 9)
+    expect(truce(taken.log) / truce(plain.log)).toBeCloseTo(1.6, 9)
+  })
+
   it('after Sparxie (144) and before Silver Wolf LV.999 (999), priced with the Punchline then', () => {
     const { log, stage } = firstInstant(['boss'])
     expect(log.map((x) => x.what)).toEqual(['start', 'sparxie starts', 'sparxie done', 'sw starts', 'sw done', 'end'])
@@ -309,11 +320,13 @@ describe('Concordant Truce takes its turn in the Aha Instant (ElationSkill 30505
     expect(at('start').hp - at('sparxie done').hp).toBeCloseTo(1000, 6)
     expect(at('sparxie done').punchline - at('start').punchline).toBeCloseTo(7, 9)
     // Between Sparxie's and Silver Wolf LV.999's skills: the 15 hits of 350% Imaginary Elation DMG on the boss (its only enemy), priced
-    // with the pool as it is then (start + 7): the boss's Imaginary RES is the profile's 0 (no res_by_element entry: 0 here), level 85.
+    // with the pool as it is then (start + 7): the boss's Imaginary RES is the profile's 0 (no res_by_element entry: 0 here), at the
+    // stage's level 85 for attacker and enemy (PF-T2, ledger 224: rec-0151's 21 hits are level 85 to the unit).
     const boss = stage.enemies.boss!
-    const per = concordantTruceHit({ multiple: 3.5, punchline: at('sparxie done').punchline, attackerLevel: CONCORDANT_LEVEL, enemyLevel: boss.profile.level, res: boss.profile.res, vulnerability: 0, defReduction: 0, resReduction: 0, broken: false, elationSkillScale: 1, reduction: 1 })
+    expect(boss.profile.level).toBe(85)
+    const per = concordantTruceHit({ multiple: 3.5, punchline: at('sparxie done').punchline, attackerLevel: 85, enemyLevel: 85, res: boss.profile.res, vulnerability: 0, defReduction: 0, resReduction: 0, broken: false, elationSkillScale: 1, reduction: 1 })
     expect(at('sparxie done').hp - at('sw starts').hp).toBeCloseTo(15 * per, 3)
-    expect(15 * per).not.toBeCloseTo(15 * concordantTruceHit({ multiple: 3.5, punchline: at('start').punchline, attackerLevel: CONCORDANT_LEVEL, enemyLevel: boss.profile.level, res: boss.profile.res, vulnerability: 0, defReduction: 0, resReduction: 0, broken: false, elationSkillScale: 1, reduction: 1 }), 3)
+    expect(15 * per).not.toBeCloseTo(15 * concordantTruceHit({ multiple: 3.5, punchline: at('start').punchline, attackerLevel: 85, enemyLevel: 85, res: boss.profile.res, vulnerability: 0, defReduction: 0, resReduction: 0, broken: false, elationSkillScale: 1, reduction: 1 }), 3)
   })
 
   it('settles its kills before the next Elation Skill', () => {

@@ -393,10 +393,12 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
   2026-12-19, HSR ledger 221): it takes every kit debuff registered with `Battle.registerEnemyDebuffs` (now Tribbie's Zone and Yao
   Guang's Woe's Whisper, unfiltered `AllDamageTypeTakenRatio` in the data, beside Sparkle's Figment, Rin's Ultimate, The Finale of a
   Lie), as Laughter does. Open: Ink Splash, Mushy Shroomy's Elation Vulnerability (not registered).
-- **PF-T2: the Concordant Truce's attacker level.** Battle event 30505 names none in the data. The sim: level 80 (base 7535.107), which
-  fits I1 A5 (39,110 vs 38,897, Woe's Whisper counted). rec-0933's six Truce hits (Tribbie's Zone up on all) fit the stage's level 85
-  to the unit (x1.0947 x the Zone's 1.2) and are 8.6% under at level 80: the two recordings disagree. Check: a legible Truce hit on a
-  known enemy with no DMG-taken debuff on it (no Tribbie's Zone, Woe's Whisper, Sparkle's Figment) and the Punchline count.
+- **PF-T2: the Concordant Truce's attacker level. Settled 2026-12-20: the stage's level (85 in PF 2028)** (HSR ledger 224, user).
+  Battle event 30505 names none in the data, so it takes the battle's, as Laughter does. rec-0151 (PF 2028 Node 2): 21 distinct Truce
+  hits over 7 Aha Instants are level 85 to the unit (game / price 0.99992-1.00000; x1.0947 off at level 80), every Instant's Total DMG
+  card is a split of 15 of them, and the within-Instant ratio with / without Rin's Ultimate (1.10987-1.10992 = 2.02 / 1.82) rules out an
+  additive term in place of the level; rec-0933's six hits fit 85 too. I1 A5 (ledger 67, fitted at level 80 with Woe's Whisper) is the
+  one outlier, not re-read. Built with the holder's Safeguard (SFG1) and Entomon Eulogy layers, which the same hits show.
 - **PF Concordant Truce targets (PF-T1, local fork 2026-12-13).** The data
   (`BattleEventAbility_ChallengePeakBattle_Elation_01_Skill01_Phase02`): a loop of 15 `Retarget` AllDarkTeam, ByCompareHP > 0,
   ByRandom, MaxNumber 1, without `IncludeLimbo` (a bounce's `Bounce_SelectTarget` has it). So each hit goes to a random enemy still
@@ -1316,8 +1318,11 @@ SkillP01 [0.6, 0.75, 0.5]). DESIGN.md "Dispellable DMG-taken reduction" / "Super
    then the next Punchline gain.
 5. **BKS5, Sparxie's branch (not built).** The listener has a branch for Sparxie's turn with her Skill02 taunt that removes it at once,
    without the insert; the sim always waits for the insert (only the rest of that action's hits differ).
-6. **SFG1, Safeguard's value.** Its common modifier `MCommon_SuperArmor` is not in the fetched files; the value's key is
-   `MDF_AllDamageTypeResistance` (All-Type RES), the status text says "DMG taken decreases". Built as DMG taken -60% while not broken
+6. **SFG1, Safeguard's value. Settled 2026-12-20: a DMG reduction** (HSR ledger 224): `MCommon_SuperArmor` (GlobalModifier_Monster.json,
+   the full datamine) does OnStack StackProperty AllDamageReduce, `MCommon_SuperArmorBreak` AllDamageTypeTakenRatio, neither filtered by
+   attack type; rec-0151's Concordant Truce hits on an unbroken Heartbreaker are x0.4 at its 20% Imaginary RES to the unit (the Truce now
+   takes both: `EnemyMechanics.stageHitMultiplier` / `stageHitVulnerability`). Before: its modifier was not in the fetched files; the
+   value's key is `MDF_AllDamageTypeResistance` (All-Type RES), the status text says "DMG taken decreases". Built as DMG taken -60% while not broken
    (a separate multiplier, the engine's `super-armor`); delayed 75% at the break and DMG taken +50% while broken (MCommon_SuperArmorBreak);
    back at the break's end. The alternative (All-Type RES +60%, added to its RES) would give about the same factor on a 0% RES enemy
    but differs against RES PEN. Check: one character's hit on the same Heartbreaker before and after its Weakness Break (with no other

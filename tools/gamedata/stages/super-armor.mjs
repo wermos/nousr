@@ -9,10 +9,13 @@
 // - OnBeingBreak: RemoveModifier MCommon_SuperArmor, ModifyActionDelay AddNormalizedValue <x> on its owner, AddModifier
 //   MCommon_SuperArmorBreak with MDF_AllDamageTypeTakenRatio;
 // - OnEndBreak: the two swapped back.
-// MCommon_SuperArmor's own definition is not in the fetched datamine (a global modifier); its status text (MonsterStatusConfig 230120201
-// "Safeguard": "DMG taken decreases. This effect is removed when Weakness is Broken...") reads its value as a DMG-taken reduction, which
-// is how the engine's `super-armor` prices it (FINAL_DMG_MULTIPLY). IN-GAME CHECK SFG1: the value's key says "AllDamageTypeResistance",
-// which could instead be All-Type RES (added to the element's RES, lowered by RES PEN). Anything else leaves the monster out with a note.
+// The two global modifiers (.gamedata-full Config/ConfigGlobalModifier/GlobalModifier_Monster.json; not in the per-stage fetch):
+// MCommon_SuperArmor OnStack StackProperty AllDamageReduce on its owner (the value), MCommon_SuperArmorBreak OnStack StackProperty
+// AllDamageTypeTakenRatio (the broken DMG taken); neither has an attack-type filter. So the value is a DMG reduction, as the status text
+// (MonsterStatusConfig 230120201 "Safeguard": "DMG taken decreases...") says and the engine's `super-armor` prices it (FINAL_DMG_MULTIPLY),
+// not All-Type RES despite the value's key "AllDamageTypeResistance": IN-GAME CHECK SFG1 settled (local fork 2026-12-20, HSR ledger 224;
+// rec-0151: Concordant Truce hits on an unbroken Heartbreaker are x0.4 at its 20% Imaginary RES, to the unit). Anything else leaves the
+// monster out with a note.
 import { readConfig } from './data.mjs'
 import { abilityIndex } from './phases.mjs'
 import { v } from '../lib.mjs'
@@ -80,7 +83,7 @@ export function decodeSuperArmor({ e, skills }) {
         break_delay: delay.value,
         broken_dmg_taken: taken.value,
         break_self_damage: 0,
-        source: `${src}: OnCreate ${SUPER_ARMOR} MDF_AllDamageTypeResistance = ${red.from} (read as DMG taken -x: status text "Safeguard", IN-GAME CHECK SFG1); OnBeingBreak ModifyActionDelay ${delay.from}, ${SUPER_ARMOR_BREAK} MDF_AllDamageTypeTakenRatio = ${taken.from}; OnEndBreak restores it (tools/gamedata/stages/super-armor.mjs)`,
+        source: `${src}: OnCreate ${SUPER_ARMOR} MDF_AllDamageTypeResistance = ${red.from} (GlobalModifier_Monster.json: MCommon_SuperArmor StackProperty AllDamageReduce, a DMG reduction; SFG1 settled, ledger 224); OnBeingBreak ModifyActionDelay ${delay.from}, ${SUPER_ARMOR_BREAK} MDF_AllDamageTypeTakenRatio = ${taken.from}; OnEndBreak restores it (tools/gamedata/stages/super-armor.mjs)`,
       })
     }
   }
