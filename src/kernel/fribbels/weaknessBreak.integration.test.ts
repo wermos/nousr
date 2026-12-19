@@ -90,7 +90,7 @@ function battleOf(members: MemberSetup[], toughness: number, enemyCount = 1, k: 
 }
 
 describe("Break DMG is Fribbels' BREAK number", () => {
-  it("Acheron's Basic ATK on a 30 bar breaks it; the Break DMG dealt equals the kernel's BREAK for the same request, broken", () => {
+  it("Acheron's Basic ATK on a 30 bar breaks it; the Break DMG dealt is 0.9 x the kernel's BREAK for the same request, broken", () => {
     const rec = recording()
     const battle = battleOf([acheron(0, false)], 30, 1, rec)
     const dealt: { ability: string, damage: number }[] = []
@@ -104,14 +104,16 @@ describe("Break DMG is Fribbels' BREAK number", () => {
     // nothing changed except what the runner set: the enemy broken.
     const brokenCall = rec.calls.find((c) => c.request.enemy?.weaknessBroken === true)!
     expect(brokenCall).toBeDefined()
-    expect(breakDealt[0]!.damage).toBe(brokenCall.result.damage.BREAK)
+    // Priced broken (every "against a broken enemy" effect on: the game adds the Broken state first), then x0.9: the enemy's
+    // MonsterAllDamageReduce is removed only after the Break DMG (game data, ledger 221).
+    expect(breakDealt[0]!.damage).toBeCloseTo(0.9 * brokenCall.result.damage.BREAK!, 9)
     const again = kernel.actionDamage({ ...brokenCall.request, enemy: { ...brokenCall.request.enemy, weaknessBroken: true } })
-    expect(breakDealt[0]!.damage).toBe(again.damage.BREAK)
+    expect(breakDealt[0]!.damage).toBeCloseTo(0.9 * again.damage.BREAK!, 9)
     expect(breakDealt[0]!.damage).toBeGreaterThan(0)
 
-    // The same request with the enemy not broken is 0.9 of it: this is the multiplier the runner chose.
+    // The kernel's own unbroken price is the same 0.9 here (Acheron has no "against broken" effect on her BREAK).
     const unbroken = kernel.actionDamage({ ...brokenCall.request, enemy: { ...brokenCall.request.enemy, weaknessBroken: false } })
-    expect(unbroken.damage.BREAK! / again.damage.BREAK!).toBeCloseTo(0.9, 12)
+    expect(breakDealt[0]!.damage).toBeCloseTo(unbroken.damage.BREAK!, 9)
     // And the request carried the bar the profile has: Break DMG scales with (0.5 + bar / 120).
     expect(brokenCall.request.enemy?.maxToughness).toBe(30)
   })

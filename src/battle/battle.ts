@@ -13,7 +13,7 @@ import type { Kit, KitInstance } from '../kits/kit'
 import type { LevelView } from '../levels/levels'
 import type { RunWarning } from '../run/warnings'
 import type { Condition, Element, Rule } from '../scenario/types'
-import { BREAK_BASE_DELAY, ENTANGLEMENT_DELAY, Enemies, IMPRISONMENT_DELAY, IMPRISONMENT_SLOW } from './enemies'
+import { BREAK_BASE_DELAY, ENTANGLEMENT_DELAY, Enemies, IMPRISONMENT_DELAY, IMPRISONMENT_SLOW, UNBROKEN_DMG_MULTIPLIER } from './enemies'
 import type { EnemyReport, EnemySpec, TargetStrategy } from './enemies'
 import { type BigHelp, bigHelpInjectedBuffs } from '../stage/mechanics'
 import { AHA_ID, Elation } from './elation'
@@ -2129,9 +2129,13 @@ export class Battle {
    * effect, then the `weaknessBroken` event. Returns the Break DMG.
    *
    * Break DMG is the kernel's own BREAK number for this attacker against this enemy, priced with the enemy
-   * broken (the multiplier 1.0 instead of 0.9; srsim reads the enemy's toughness, now 0, when the Break DMG
-   * lands). Fribbels' BREAK ability has no ATK-style multiple, so it does not go through the per-100% path.
-   * IN-GAME CHECK: Break DMG at x1.0 (broken). Fribbels' own default prices its BREAK number at 0.9.
+   * broken (every "against a broken enemy" effect on) and then multiplied by `UNBROKEN_DMG_MULTIPLIER` (0.9). Game data
+   * (`Monster_Common_PassiveSkill_StanceBreak_Action` in Monster_Common_Ability.json, `OnBeingBreak`): the Broken state
+   * (`StanceBreakState`, whose `OnCreate` runs `TriggerBreak` -> the breaker's `StanceBreak_<element>` Break DMG) is added
+   * BEFORE the enemy's `MonsterAllDamageReduce` (AllDamageReduce 0.1, GlobalModifier_Common_Specific.json) is removed, so the
+   * Break DMG still takes the 10% reduction. Recordings: rec-2038 3,198 = 3,554 x 0.9 (Tribbie, Quantum) and 2,665 = 2,961 x 0.9
+   * (The Herta on a Pheasant) (ledger 219 / 221; built 2026-12-19, was x1.0). Fribbels' BREAK ability has no ATK-style multiple, so
+   * it does not go through the per-100% path. A layer's Break DMG (`layerBreak`) is priced unbroken: x0.9 too.
    * Damage over time (Bleed, Burn, Shock, Wind Shear, Entanglement's and Freeze's damage) is out of scope.
    *
    * Break effects are debuffs while they last (K24): Entanglement (Entangled, 1 turn), Imprisonment (the shared Imprisoned
@@ -2149,7 +2153,8 @@ export class Battle {
         `The kernel has no BREAK ability for ${attacker.key}, so its Break DMG cannot be priced (it has: ${Object.keys(result.hits).join(', ')})`,
       )
     }
-    const damage = breakHits.reduce((sum, hit) => sum + hit.damage, 0)
+    // The kernel prices a broken enemy at x1.0; the game's Break DMG lands before the enemy's 10% reduction is removed.
+    const damage = UNBROKEN_DMG_MULTIPLIER * breakHits.reduce((sum, hit) => sum + hit.damage, 0)
     this.recordDamage(attacker, enemy, 'BREAK', 0, damage, 1)
 
     const be = result.stats.BE

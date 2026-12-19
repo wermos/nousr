@@ -128,7 +128,7 @@ describe('toughness layers', () => {
     s.hit()
     expect(s.state()).toEqual({ left: 0, layers: 0, broken: true })
     expect(s.log).toEqual(['layer 2', 'layer 1', 'broken'])
-    expect(s.breakDmg).toEqual([90, 90, 100])
+    expect(s.breakDmg).toEqual([90, 90, 90]) // the Weakness Break's Break DMG lands before the 10% reduction is removed, as each layer's (ledger 221)
     expect(s.delays).toHaveLength(1)
     // Broken: nothing more to remove, no further layer events.
     s.hit()

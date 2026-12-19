@@ -38,6 +38,10 @@ import { FribbelsKernel } from './fribbelsKernel'
  * - Dance! Dance! Dance!, on the cases with Tribbie: her Ultimate advances every ally by 16%, which changes
  *   the turn order, and with it when Acheron's Ultimate and Tribbie's Zone line up.
  *
+ * Re-pinned 2026-12-19 for Break DMG at x0.9 (game data: the Break DMG lands before the enemy's 10% reduction is removed; ledger 221):
+ * only the cycles with a break moved, each by exactly a tenth of its Break DMG (E6 + AE alone cycle 5 -788.56; E2 + Tribbie cycles 3 / 5
+ * -1271.15 / -1271.15; E6 + AE beside Tribbie cycles 3 / 5 -1271.15 / -977.81); no re-timing.
+ *
  * Re-pinned 2026-11-14 for K22 (expected-value debuffs) and K24 (break effects are debuffs): the two Tribbie cases moved, in cycles 4 and 5
  * only, and only through K24; see the comments on each case.
  *
@@ -153,7 +157,7 @@ describe('Acheron per cycle is unchanged by per-hit pricing', () => {
       // Weakness break (K7): cycle 5 was 39786.53780486456, now with one Break DMG hit (see the header).
       // Re-pinned 2026-11-15: the hit that applies Along the Passing Shore's Mirage Fizzle already gets its DMG bonus (settled by Smitty in game),
       // so every hit is priced with it; was [25398.92774981611, 266791.2389769713, 39786.53780486456, 245039.99289891825, 47672.11447928316].
-      expected: [33072.31977917528, 271376.14054173435, 47459.92983422372, 251601.24135623002, 55345.50650864233],
+      expected: [33072.31977917528, 271376.14054173435, 47459.92983422372, 251601.24135623002, 54556.948841200465],
     },
     {
       name: 'E2 with the Affinitive Eidolon beside Tribbie E1 against 5 enemies',
@@ -177,7 +181,7 @@ describe('Acheron per cycle is unchanged by per-hit pricing', () => {
       // Ultimate comes sooner. Only cycle 5 moved; it was 308839.2669066245.
       // Re-pinned 2026-11-15: the hit that applies Along the Passing Shore's Mirage Fizzle already gets its DMG bonus (settled by Smitty in game),
       // so every hit is priced with it; was [1149081.9975542831, 356614.9391330746, 990961.6572651827, 894334.9762539868, 1276192.8525157706].
-      expected: [1211623.3324326305, 408227.33367409447, 1002224.8034975916, 965674.1287234235, 1305768.1931466397],
+      expected: [1211623.3324326305, 408227.33367409447, 1000953.6485376753, 965674.1287234235, 1304497.0381867236],
     },
     {
       name: 'E6 with the Affinitive Eidolon beside Tribbie E0 against 3 enemies',
@@ -195,7 +199,7 @@ describe('Acheron per cycle is unchanged by per-hit pricing', () => {
       // Ultimate comes sooner. Only cycle 5 moved; it was 275505.7258835326.
       // Re-pinned 2026-11-15: the hit that applies Along the Passing Shore's Mirage Fizzle already gets its DMG bonus (settled by Smitty in game),
       // so every hit is priced with it; was [913328.7246385348, 295126.54774301045, 761531.7946724296, 762665.9727559718, 932103.6220911326].
-      expected: [966045.9244246517, 352045.84316425264, 768380.4465402955, 813299.0700102698, 973360.5610541806],
+      expected: [966045.9244246517, 352045.84316425264, 767109.2915803792, 813299.0700102698, 972382.7495465525],
     },
   ]
 

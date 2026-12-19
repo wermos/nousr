@@ -251,17 +251,18 @@ describe('the break', () => {
     expect(s.battle.enemies.isBroken('enemy1')).toBe(true)
   })
 
-  it('prices Break DMG once per break, as the kernel\'s own BREAK number with the enemy broken, and credits the breaker', () => {
+  it('prices Break DMG once per break, as 0.9 x the kernel\'s own BREAK number with the enemy broken, and credits the breaker', () => {
     const s = setup({ toughness: 30 })
     s.attack()
     const breaks = s.dealt.filter((d) => d.ability === 'BREAK')
     expect(breaks).toHaveLength(1)
-    expect(breaks[0]!.damage).toBe(5000)
+    // The kernel's broken BREAK (5000) x0.9: the Break DMG lands before the enemy's 10% reduction is removed (ledger 221).
+    expect(breaks[0]!.damage).toBeCloseTo(4500, 9)
     expect(breaks[0]!.scaling).toBe(0)
     // Another attack on the broken enemy: no second Break DMG.
     s.attack()
     expect(s.dealt.filter((d) => d.ability === 'BREAK')).toHaveLength(1)
-    expect(s.battle.enemies.hp('enemy1')).toBe(generic.hp! - (900 + 5000 + 1000))
+    expect(s.battle.enemies.hp('enemy1')).toBeCloseTo(generic.hp! - (900 + 4500 + 1000), 6)
   })
 
   it('prices the hit that breaks as against an enemy not yet broken, and the next hit as broken', () => {
@@ -274,7 +275,7 @@ describe('the break', () => {
   it('is credited to the breaker in the totals', () => {
     const s = setup({ toughness: 30, cycles: 1 })
     s.attack()
-    expect(s.battle.run().damageByMember.a).toBeGreaterThanOrEqual(5900)
+    expect(s.battle.run().damageByMember.a).toBeGreaterThanOrEqual(5400 - 1e-6)
   })
 
   it('is stopped with an error when the kernel has no BREAK ability for the breaker', () => {

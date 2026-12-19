@@ -68,6 +68,12 @@ import { drawAllyHits, type RandomDraws } from './randomDraws'
  */
 export const BREAK_BASE_DELAY = 0.25
 /**
+ * The damage multiplier of an enemy that is not broken: every enemy holds `MonsterAllDamageReduce` (AllDamageReduce 0.1,
+ * GlobalModifier_Common_Specific.json) until it is broken (Fribbels' `baseUniversalMulti` 0.9 / 1.0). The kernel applies it from the
+ * enemy's broken flag; the battle applies it itself where the game's order differs from that flag (`Battle.weaknessBreak`).
+ */
+export const UNBROKEN_DMG_MULTIPLIER = 0.9
+/**
  * Entanglement (Quantum break): extra delay 20% x (1 + Break Effect of the breaker). KQM speed guide (same page).
  * The Entanglement damage over time is out of scope (K7b).
  */
