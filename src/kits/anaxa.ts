@@ -150,8 +150,9 @@ import { MAX_WEAKNESS_TYPES, registerWeaknessCounter, scenarioWeaknessTypes } fr
  * IN-GAME CHECK: E1's "first time" Skill Point is once per battle.
  *
  * NOT MODELLED:
- * - Effects other than toughness that read an enemy's Weaknesses: they read its own list (RES rightly, AN-2 and the data above; a
- *   stage's Weakness-count trait such as AS's Tenacious Resolve, `EnemyMechanics.weaknessCount`, an open question for the lead).
+ * - Effects other than toughness that read an enemy's Weaknesses: they read its own list (RES rightly, AN-2 and the data above).
+ *   Exception, built 2026-12-19: a stage's Weakness-count trait (AS's Tenacious Resolve, `EnemyMechanics.weaknessCount`) counts the
+ *   implants and Sublimation through `appliedWeaknessTypes` (data `ByHasStanceWeak`; framework ledger 216, rec-0041 / rec-0030).
  * - A Type that becomes one of the enemy's own mid-fight (`WeaknessFromSummons`) while an implant holds it counts twice in the Type
  *   count (review-anaxa-implant #18, edge case).
  * - What "unable to take action" does block: while Sublimation holds (Control RES 0, no Endurance flag: `Endurance`,

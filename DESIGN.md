@@ -479,7 +479,7 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
 - **Apocalyptic Shadow boss traits and helpers (2026-12-06, framework ledger 56; datamine audit A1 / B2 / B3 / B6).** All as data on
   generic primitives (src/stage/interactions.ts, run by src/battle/enemyMechanics.ts): `timed-vulnerability` (SoftFrenzy, "Nightmare of
   Battlegrounds": every enemy +x% DMG taken per layer, layers by action value since the holder's phase start, reset at its phase change),
-  `weakness-count-dmg` (Tenacious Resolve: DMG reduction base - per x the Weakness Types it has now, from `Battle.weaknessesOf`),
+  `weakness-count-dmg` (Tenacious Resolve: DMG reduction base - per x the Weakness Types it has now, applied ones included, `appliedWeaknessTypes`),
   `enemy-count-aura` (Stellar Aegis: per other enemy, every enemy's DMG taken down and DMG dealt up), `layered-reduction` (Steam Wash:
   layers of DMG reduction only an ally helper removes), `ally-helper` (the Alloy Pommy: an ALLY battle event the holder brings; Charge from
   Punchline gains and from allies' kills of the holder's summons; an Enhanced attack at the threshold as an extra turn: True DMG by the
@@ -972,8 +972,8 @@ multiple of exactly 0 still deals nothing. The CLI reports the throw as an inter
 - **What does not read it.** RES and the kernel's weakness flag (`elementalWeak`, Fribbels' RES 0) keep the enemy's own list
   (`isWeakTo`): the game's `MCommon_WeakType_<Type>` attaches the Weakness with the same `StackWeakness` as an enemy's own, but lowers
   RES only with a value the caster passes, which Anaxa does not. Weakness-count traits (`EnemyMechanics.weaknessCount`, AS's
-  Tenacious Resolve) keep the own list too (open: the trait recounts on modifier add / remove, which suggests it counts applied
-  Weaknesses; its `ByHasStanceWeak` has no filter, whose default is not decoded).
+  Tenacious Resolve) count applied Weaknesses too (`appliedWeaknessTypes`, 2026-12-19): 13 hits of the framework's rec-0041 / rec-0030
+  equal the sim only with Anaxa's applied Types counted, to 4-5 digits (framework ledger 216), so the unfiltered `ByHasStanceWeak` sees them.
 - **Anaxa.** His kit keeps each implant's Type as a chance per Type (`TAvatar_Anaxa_00_AddWeakness`: a uniformly random lacking
   Type; with all seven held, a uniformly random non-innate one) and registers implants and Sublimation as a source (kit header
   "APPLIED WEAKNESSES FOR TOUGHNESS"). Silver Wolf's Skill implant is not ported to it yet (its kit still refuses a list missing a

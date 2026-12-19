@@ -3,6 +3,7 @@ import type { EnemyAttack, EnemyProfile } from '../enemy/profile'
 import { fakeResult } from '../kernel/testing'
 import type { DamageKernel, DamageRequest } from '../kernel/types'
 import type { Kit } from '../kits/kit'
+import { registerWeaknessCounter } from '../kits/weaknessTypes'
 import type { Element } from '../scenario/types'
 import type { AllyHelper, EnemyInteraction, LayeredReduction } from '../stage/interactions'
 import { Battle } from './battle'
@@ -146,6 +147,24 @@ describe('weakness-count-dmg (Tenacious Resolve)', () => {
     const d6 = hits(six)
     six.run()
     expect(d6[0]!.damage).toBeCloseTo(1100)
+  })
+
+  it('counts Weaknesses a kit applied (an implant, Sublimation), not only the enemy\'s own list (data ByHasStanceWeak; framework ledger 216)', () => {
+    const tr: EnemyInteraction = { kind: 'weakness-count-dmg', base: 0.2, perWeakness: 0.05, summons: false }
+    // A kit that applied Weaknesses up to all seven Types (Anaxa's Sublimation): 0.2 - 0.35 = -0.15, DMG taken +15%.
+    const applier = (count: number): Kit => {
+      const base = striker('Fire')
+      return { ...base, create: (b, self) => { registerWeaknessCounter(b, self.key, () => count); return base.create(b, self) } }
+    }
+    const seven = battle([boss([tr])], applier(7), { cycles: 1 })
+    const d7 = hits(seven)
+    seven.run()
+    expect(d7[0]!.damage).toBeCloseTo(1150)
+    // A kit's count below the enemy's own list (2 Types) never lowers it.
+    const low = battle([boss([tr])], applier(1), { cycles: 1 })
+    const d1 = hits(low)
+    low.run()
+    expect(d1[0]!.damage).toBeCloseTo(900)
   })
 })
 

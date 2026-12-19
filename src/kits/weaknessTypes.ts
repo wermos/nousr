@@ -36,6 +36,19 @@ export function registerWeaknessCounter(battle: Battle, member: string, counter:
 }
 
 /**
+ * The number of Weakness Types `enemy` has right now, applied ones included (an implant, Sublimation): the largest count any kit
+ * keeps (each counts the enemy's own list plus what it applied), else the enemy's own list. For an enemy's own trait that counts its
+ * Weaknesses, e.g. AS's Tenacious Resolve (data template `WeaknessCount`: `ByHasStanceWeak` per Type, which sees every Weakness the
+ * enemy holds; framework ledger 216, recordings rec-0041 / rec-0030). With one kit applying Weaknesses (the roster has only Anaxa)
+ * the largest count is exact; a fraction when implants landed at a chance (K22).
+ */
+export function appliedWeaknessTypes(battle: Battle, enemy: UnitId): number {
+  let n = scenarioWeaknessTypes(battle, enemy)
+  for (const counter of counters.get(battle)?.values() ?? []) n = Math.max(n, counter(enemy))
+  return n
+}
+
+/**
  * The number of Weakness Types `enemy` has for `member`'s effects: the count that member's kit keeps (Anaxa), else the
  * scenario's. Reads state only, so it is safe to call from `attackerState`.
  */

@@ -1,6 +1,7 @@
 import type { UnitId } from '../engine/events'
 import { ACTION_GAUGE } from '../engine/timeline'
 import type { InjectedBuff } from '../kernel/types'
+import { appliedWeaknessTypes } from '../kits/weaknessTypes'
 import type { Element } from '../scenario/types'
 import type {
   AllyHelper, ChargeState, ClearSummons, CountProtection, DeathBlast, DeathPunchline, DmgTakenReduction, EnemyCountAura, EnemyInteraction, ImmunityFromSummons, LayeredReduction, LinkedSummons, MarkedSummons, NegativeHp,
@@ -1828,10 +1829,13 @@ export class EnemyMechanics {
     return Math.min(def.maxLayers, enemies.ids.filter((id) => id !== holder).length)
   }
 
-  /** The Weakness Types `enemy` has now (all seven for 'all'). */
+  /**
+   * The Weakness Types `enemy` has now (all seven for 'all'), applied ones included: the data's `WeaknessCount` template asks
+   * `ByHasStanceWeak` per Type, which sees an implant or Sublimation too (framework ledger 216: 13 hits of rec-0041 / rec-0030 equal
+   * the sim with Anaxa's applied Types counted, to 4-5 digits). An expected count when implants landed at a chance (K22).
+   */
   private weaknessCount(enemy: UnitId): number {
-    const w = this.battle.weaknessesOf(enemy)
-    return w === 'all' ? 7 : w.length
+    return appliedWeaknessTypes(this.battle, enemy)
   }
 
   /** The trait buffs on hits on `enemy`: time stacks, Weakness count, the count aura, Steam Wash layers, a stance's DMG reduction. */
