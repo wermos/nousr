@@ -164,7 +164,9 @@ Consequence of S6 to keep in mind: with an enemy profile, effects that trigger o
 - **Pure Fiction's Concordant Truce and Surging Grit** (`src/modes/pureFiction.ts` header, APPROXIMATIONS; framework review-harsh F-40).
   The Truce's 15 hits are shared out among the enemies still above 0 HP like a stage bounce (expected value; each hit picks anew in the
   data, 2026-12-13; before, an even spread over the enemies at the cast; IN-GAME CHECK PF-T1), deal no toughness, and are priced as a level-80
-  unit's Elation DMG with no CRIT and no DMG boost (IN-GAME CHECK; framework ledger 67 matched within 0.5%). Surging Grit starts at once
+  unit's Elation DMG with no CRIT and no DMG boost (IN-GAME CHECK PF-T2; framework ledger 67 matched within 0.5%), with kits' registered
+  enemy debuffs (Tribbie's Zone, Woe's Whisper, ...) and the holder's War Armor / Book-Smart reductions; it takes a War Armor layer
+  (local fork 2026-12-19, HSR ledger 221). Surging Grit starts at once
   when the gauge fills; the game inserts it after the action, so the sim's comes up to one action early (slightly optimistic).
   Grit's "+2 each time Punchline is gained" counts gain events: a gain of an expected amount that surely happened (Sparxie's gifts) is
   one event; a gain that only may have happened carries its chance (`Elation.gainPunchline(n, source, chance)`, `punchlineChanged.chance`:
@@ -649,8 +651,8 @@ from the datamine by `tools/gamedata/stages/build-stages.mjs` into `data/stages/
   `DISPEL_HIT_CHANCE`); a Punchline gain (at chance >= 0.5) that leaves the team at `punchline` or more marks every holder on the
   field; the marks are applied after the action (the game's insert): at the next settle, action, turn or Elation Skill start. A
   holder that appears later keeps it until a new mark. Pure Fiction's Concordant Truce emits `stageElationHit` per enemy it hit
-  (expected value: chance 1 - e^-n for n expected hits; Monte Carlo: 1). The Truce itself is not reduced (no enemy mechanic applies
-  to it; WA-T2). Not modelled: Sparxie's branch (her Skill02 turn removes it at once, without the insert). Tests:
+  (expected value: chance 1 - e^-n for n expected hits; Monte Carlo: 1). The Truce itself is halved while Book-Smart holds
+  (`EnemyMechanics.stageHitMultiplier`; BKS3 settled 2026-12-19, ledger 221). Not modelled: Sparxie's branch (her Skill02 turn removes it at once, without the insert). Tests:
   `src/battle/reductionDispel.test.ts`, `src/modes/modes.test.ts`; IN-GAME CHECKs BKS1-BKS5: docs/in-game-checks.md "PF 2028
   damage reductions".
 - **Super armor decoded (local fork 2026-12-13, framework job pf-dmg; the Heartbreaker's "Safeguard").**

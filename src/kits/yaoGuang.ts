@@ -127,6 +127,8 @@ const TOUGHNESS_ELATION_INSTANCE = 15
 export const ZONE_MODIFIER = 'yaoguang.zone'
 export const ULT_RES_PEN_MODIFIER = 'yaoguang.ult_res_pen'
 export const WOES_WHISPER = 'yaoguang.woes_whisper'
+/** Woe's Whisper's DMG taken (Fribbels' `elationSkillVulnerability`; fixed, no level table). */
+const WOES_WHISPER_VULNERABILITY = 0.16
 export const E2_SPD_MODIFIER = 'yaoguang.e2_spd'
 
 /** Ability numbers by eidolon (in-game Lv6/Lv7, Lv10/Lv12; Fribbels' Lv11 for the Elation Skill at E3 or E5 alone). */
@@ -175,6 +177,10 @@ export const YaoGuang: Kit = {
     const holdsCb = () => alive() && elation.holdsCertifiedBanger(me)
     const myInstant = () => elation.instant?.source === me
     const woe = (enemy: UnitId) => certain(battle.presence(enemy, WOES_WHISPER))
+    // Woe's Whisper's DMG taken reaches hits no kit prices too (the Concordant Truce, Aha's Laughter): its debuff is an unfiltered
+    // `AllDamageTypeTakenRatio` (`G_MAvatar_YaoGuang_00_Skill04_AllDamageTypeTaken`, Avatar_YaoGuang_00_Ability.json); recording I1 A5's
+    // Truce hit fits only with it (ledger 67 / PF7; local fork 2026-12-19, HSR ledger 221).
+    battle.registerEnemyDebuffs(`${me} Woe's Whisper`, (enemy) => ({ vulnerability: battle.presence(enemy, WOES_WHISPER) * WOES_WHISPER_VULNERABILITY }))
 
     /** While true, her conditionals leave Fribbels' Great Boon hit out (to find where it stands in an attacker's hits). */
     let withoutGreatBoon = false

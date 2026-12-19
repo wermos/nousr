@@ -9,7 +9,8 @@ import { stageBattleSetup } from '../run/run'
 import { loadStage, parseStage } from '../stage/stage'
 import { AS_TIMER_AV, asScore } from './apocalypticShadow'
 import { paceThresholds, starsFor } from './mode'
-import { concordantTruceHit, ELATION_BASE, hpPoints, punchlineFactor } from './pureFiction'
+import { CONCORDANT_LEVEL, concordantTruceHit, ELATION_BASE, hpPoints, punchlineFactor } from './pureFiction'
+import { elationBasicLevelDamage } from '../battle/elationLevels'
 
 // ---------------------------------------------------------------- the scoring rules (pure)
 
@@ -26,14 +27,27 @@ describe('Pure Fiction score (FantasticStoryHard_Scoring_Ability_0003)', () => {
     for (const k of [1, 7, 19]) expect(hpPoints(8000, 1000 - k * (1000 / 20 + 0.0009999999), 1000)).toBe(400 * k)
   })
 
-  it('prices a Concordant Truce hit as Elation DMG of a level-80 unit', () => {
+  it('prices a Concordant Truce hit as Elation DMG (Laughter\'s formula) of a level-80 unit (a reading; ledger 221)', () => {
     expect(punchlineFactor(0)).toBe(1)
     expect(punchlineFactor(240)).toBe(3.5)
-    // Level 85 enemy: DEF 100 / 205; RES 20%; not broken (0.9); no Punchline, no DMG taken.
-    const base = concordantTruceHit({ multiple: 3.5, punchline: 0, enemyLevel: 85, res: 0.2, vulnerability: 0, broken: false, elationSkillScale: 1 })
-    expect(base).toBeCloseTo(ELATION_BASE * 3.5 * (100 / 205) * 0.8 * 0.9, 6)
-    const surging = concordantTruceHit({ multiple: 3.5, punchline: 20, enemyLevel: 85, res: 0, vulnerability: 0.5, broken: true, elationSkillScale: 0.5 })
-    expect(surging).toBeCloseTo(ELATION_BASE * 3.5 * punchlineFactor(20) * (100 / 205) * 1 * 1.5 * 1 * 0.5, 6)
+    const o = { multiple: 3.5, punchline: 0, attackerLevel: 85, enemyLevel: 85, res: 0.2, vulnerability: 0, defReduction: 0, resReduction: 0, broken: false, elationSkillScale: 1, reduction: 1 }
+    // Level 85 attacker and enemy: base 8047.412 (ElationBasicLevelDamage), DEF 105 / 210; RES 20%; not broken (0.9).
+    expect(elationBasicLevelDamage(85)).toBeCloseTo(8047.412, 3)
+    expect(concordantTruceHit(o)).toBeCloseTo(8047.412 * 3.5 * 0.5 * 0.8 * 0.9, 3)
+    // The level used (CONCORDANT_LEVEL 80) reproduces the old fixed base (Fribbels' ElationDamageFunction).
+    expect(CONCORDANT_LEVEL).toBe(80)
+    expect(elationBasicLevelDamage(80)).toBeCloseTo(ELATION_BASE, 3)
+    expect(concordantTruceHit({ ...o, attackerLevel: CONCORDANT_LEVEL, enemyLevel: 85 })).toBeCloseTo(ELATION_BASE * 3.5 * (100 / 205) * 0.8 * 0.9, 3)
+    // rec-0933's factor 1.3135 would be level 85 over 80 times Tribbie's Zone (+30%) beside Surging Grit's +50% (1.8 / 1.5); the Zone
+    // alone at level 80 gives 1.2 (the level is not built: I1 A5 fits level 80, F5).
+    const surging = { ...o, attackerLevel: 80, punchline: 20, res: 0, vulnerability: 0.5, broken: true, elationSkillScale: 0.5 }
+    const old = ELATION_BASE * 3.5 * punchlineFactor(20) * (100 / 205) * 1.5 * 0.5
+    expect(concordantTruceHit({ ...surging, vulnerability: 0.8 }) / old).toBeCloseTo(1.2, 3)
+    expect(concordantTruceHit({ ...surging, attackerLevel: 85, vulnerability: 0.8 }) / old).toBeCloseTo(1.3135, 3)
+    // DEF / RES reductions as Laughter's; the holder's reductions multiply (Book-Smart 0.5 x War Armor 0.9).
+    expect(concordantTruceHit({ ...o, resReduction: 0.2 }) / concordantTruceHit(o)).toBeCloseTo(1 / 0.8, 9)
+    expect(concordantTruceHit({ ...o, defReduction: 0.4 }) / concordantTruceHit(o)).toBeCloseTo((105 / (105 * 0.6 + 105)) / 0.5, 9)
+    expect(concordantTruceHit({ ...o, reduction: 0.45 }) / concordantTruceHit(o)).toBeCloseTo(0.45, 9)
   })
 })
 

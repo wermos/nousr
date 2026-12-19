@@ -127,10 +127,30 @@ function play(b: Battle, members: string[], enemies: string[]) {
   return { result, after: (av: number): Snapshot => snaps.find((s) => s.at > av + 1e-6) ?? last }
 }
 
-// The hit itself: Max HP x share x DEF 0.5 (equal levels, the enemy's own hit on itself) x RES 1 (weak to Imaginary) x 0.9 (unbroken).
-const selfHit = (maxHp: number, share: number) => maxHp * share * 0.5 * 0.9
+// The hit itself: Max HP x share, fixed DMG (ByBaseDamage; rec-0933 popups exactly 10% / 30% of Max HP; ledger 221).
+const selfHit = (maxHp: number, share: number) => maxHp * share
 
 describe('war-armor', () => {
+  it('a mode battle event\'s attack (the Concordant Truce): x0.9 while a layer is left, a layer per attack, no Energy to anyone (ledger 221)', () => {
+    const b = battle([armored('P')], [memberOf('a', striker('a'))], { cycles: 1 })
+    expect(b.stageHitMultiplier('enemy1')).toBeCloseTo(0.9, 12)
+    const hp = b.enemies.hp('enemy1')
+    // Below one half the chance it was hit: no layer.
+    b.stageAttack('pf.concordant_truce', new Map([['enemy1', 0.4]]))
+    expect(mechanics(b).warArmorOf('enemy1')).toBe(3)
+    for (const left of [2, 1]) {
+      b.stageAttack('pf.concordant_truce', new Map([['enemy1', 0.6]]))
+      expect(mechanics(b).warArmorOf('enemy1')).toBe(left)
+    }
+    b.stageAttack('pf.concordant_truce', new Map([['enemy1', 1]]))
+    expect(mechanics(b).warArmorOf('enemy1')).toBe(0)
+    expect(mechanics(b).warArmorDestroyed).toEqual([expect.objectContaining({ enemy: 'enemy1', by: 'pf.concordant_truce' })])
+    // The destroyer's Energy goes to the battle event: no character gains any; the self-hit (30% Max HP, fixed) still lands.
+    expect(b.party.get('a').energy).toBe(0)
+    expect(hp - b.enemies.hp('enemy1')).toBeCloseTo(selfHit(1_000_000, 0.3), 6)
+    expect(b.stageHitMultiplier('enemy1')).toBe(1)
+  })
+
   it('each attack is priced x0.9 while a layer is left (the third too: OnAfterBeingAttacked comes after it), then 1,000', () => {
     const b = battle([armored('P')], [memberOf('a', striker('a'))], { cycles: 4 })
     const dealt: number[] = []
@@ -170,7 +190,7 @@ describe('war-armor', () => {
     expect(mechanics(b).warArmorDestroyed).toEqual([{ enemy: 'enemy1', by: 'a', at: 300 }])
     // 0.06 x 100 = 6 Energy (ERR 0).
     expect(after(300).energy['a']).toBeCloseTo(6, 9)
-    // 1,000,000 - 3 x 900 - 0.3 x 1,000,000 x 0.5 x 0.9 (135,000; the armor is at 0 when it lands: no x0.9 reduction on it).
+    // 1,000,000 - 3 x 900 - 0.3 x 1,000,000 (fixed DMG: no DEF, RES or reduction).
     expect(after(300).hp['enemy1']).toBeCloseTo(1_000_000 - 2_700 - selfHit(1_000_000, 0.3), 6)
   })
 
@@ -184,7 +204,7 @@ describe('war-armor', () => {
     expect(after(300).energy['a']).toBeCloseTo(6, 9)
   })
 
-  it('with no layer left, each attack also deals it 10% of its Max HP (45,000 here); it is destroyed only once', () => {
+  it('with no layer left, each attack also deals it 10% of its Max HP (100,000 here, fixed DMG); it is destroyed only once', () => {
     const b = battle([armored('P')], [memberOf('a', striker('a'))], { cycles: 5 })
     const { after } = play(b, ['a'], ['enemy1'])
     expect(after(300).hp['enemy1']! - after(400).hp['enemy1']!).toBeCloseTo(1000 + selfHit(1_000_000, 0.1), 6)

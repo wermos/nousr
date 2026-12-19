@@ -319,6 +319,15 @@ describe('Elation Skill', () => {
     expect(battle.enemies.toughness(battle.primary)).toBeCloseTo(profile.toughness - 60 - (5 * 15) / 3, 9)
   })
 
+  it("Woe's Whisper is registered per enemy for hits no kit prices (Truce, Laughter): 16% where it is, 0 elsewhere (ledger 221)", () => {
+    const { battle } = setup({ enemies: 3 })
+    const other = battle.enemies.ids.find((id) => id !== battle.primary)!
+    expect(battle.enemyDebuffs(battle.primary).vulnerability).toBe(0)
+    battle.applyDebuff({ id: WOES_WHISPER, target: battle.primary, source: 'yg', duration: { turns: 3, tick: 'turnEnd' } })
+    expect(battle.enemyDebuffs(battle.primary).vulnerability).toBeCloseTo(0.16, 12)
+    expect(battle.enemyDebuffs(other).vulnerability).toBe(0)
+  })
+
   it("Woe's Whisper is read per enemy for a teammate's price", () => {
     const { battle, act, requests } = setup({ enemies: 3 })
     battle.applyDebuff({ id: WOES_WHISPER, target: battle.primary, source: 'yg', duration: { turns: 3, tick: 'turnEnd' } })

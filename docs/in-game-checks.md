@@ -389,8 +389,14 @@ Rules decoded from game data are in the headers of `src/modes/pureFiction.ts` an
   stat and no CRIT. Check: the damage numbers of one Concordant Truce hit on a known enemy with a known Punchline count. Partly seen
   (framework ledger 67, I1 A5): 39,110 on a Cannoneer = the formula within 0.5% only with Yao Guang's Woe's Whisper (+16% DMG taken)
   counted, which the sim leaves out (it adds only Surging Grit and the Cacophony's Elation DMG taken). Its turn in the Instant
-  (after Sparxie, before Silver Wolf LV.999, local fork 2026-12-08) is settled by the data and I1. Open: which enemy DMG-taken debuffs
-  (Woe's Whisper, Ink Splash, Mushy Shroomy's Elation Vulnerability) it takes.
+  (after Sparxie, before Silver Wolf LV.999, local fork 2026-12-08) is settled by the data and I1. Enemy DMG-taken debuffs (local fork
+  2026-12-19, HSR ledger 221): it takes every kit debuff registered with `Battle.registerEnemyDebuffs` (now Tribbie's Zone and Yao
+  Guang's Woe's Whisper, unfiltered `AllDamageTypeTakenRatio` in the data, beside Sparkle's Figment, Rin's Ultimate, The Finale of a
+  Lie), as Laughter does. Open: Ink Splash, Mushy Shroomy's Elation Vulnerability (not registered).
+- **PF-T2: the Concordant Truce's attacker level.** Battle event 30505 names none in the data. The sim: level 80 (base 7535.107), which
+  fits I1 A5 (39,110 vs 38,897, Woe's Whisper counted). rec-0933's six Truce hits (Tribbie's Zone up on all) fit the stage's level 85
+  to the unit (x1.0947 x the Zone's 1.2) and are 8.6% under at level 80: the two recordings disagree. Check: a legible Truce hit on a
+  known enemy with no DMG-taken debuff on it (no Tribbie's Zone, Woe's Whisper, Sparkle's Figment) and the Punchline count.
 - **PF Concordant Truce targets (PF-T1, local fork 2026-12-13).** The data
   (`BattleEventAbility_ChallengePeakBattle_Elation_01_Skill01_Phase02`): a loop of 15 `Retarget` AllDarkTeam, ByCompareHP > 0,
   ByRandom, MaxNumber 1, without `IncludeLimbo` (a bounce's `Bounce_SelectTarget` has it). So each hit goes to a random enemy still
@@ -1171,10 +1177,13 @@ left, one layer lost after each attack that hits it, the last gives the attacker
 of its Max HP as Imaginary DMG to itself; with no layer, 10% of its Max HP per attack; full again at the end of a turn it acted in.
 Readings to check (PF 2028 Node 2 recording 2026-12-12 shows four "destroyed the War Armor" banners in wave 1):
 
-1. **WA-T1: does Concordant Truce take a layer?** The sim: no (it is the mode's DMG, not an ally attack). Check: the layer count
-   under the Philosopher's HP bar before and after a Truce that hits it.
-2. **WA-T2: is Concordant Truce reduced by the 10%?** The sim: no (no enemy mechanic applies to it, as with super armor). Check: a Truce
-   hit on a Philosopher with layers vs one without, on the same Aha Instant.
+1. **WA-T1: does Concordant Truce take a layer? Settled 2026-12-19: yes** (HSR ledger 221): OnAfterBeingAttacked has no attack-type or
+   team filter (Monster_W4_Claymore_00_Ability.json), and rec-0933 at 1:43 shows a Truce taking the Warrior from 3/3 to 2/3. Built:
+   `EnemyMechanics.stageAttack`; its Energy goes to the battle event (no character gains any; inferred from `ModifySPNew` to the
+   attacker).
+2. **WA-T2: is Concordant Truce reduced by the 10%? Settled 2026-12-19: yes** (ledger 221): the StoneShield's AllDamageReduce has no
+   filter; rec-0933. Built: `EnemyMechanics.stageHitMultiplier`. Its self-hit is fixed DMG too (ByBaseDamage; popups exactly 10% /
+   30% of Max HP).
 3. **WA-H: "hit" = an attack that dealt it DMG; Additional DMG and DoT do not count.** The sim counts a game attack once if any of its
    kernel-priced hits landed on it (chance >= 0.5 in the expected-value engine). Check: Tribbie's Additional DMG alone on a 1-layer
    Philosopher (no banner = right).
@@ -1297,8 +1306,9 @@ SkillP01 [0.6, 0.75, 0.5]). DESIGN.md "Dispellable DMG-taken reduction" / "Super
    enemy one lands on is marked. The expected-value run spreads the 15 hits, so it treats an enemy as hit when the chance that at
    least one landed (1 - e^-n for n expected hits, a Poisson reading) is 0.5 or more; the Monte Carlo option knows each hit. Check:
    after a Truce on a crowd, which Reading Materials still show the icon.
-3. **BKS3, the Truce is not reduced by Book-Smart.** The sim applies no enemy mechanic to the Truce's DMG (as WA-T2). Check: a Truce
-   hit's number on a Reading Material with the icon vs one without, in the same Aha Instant.
+3. **BKS3, is the Truce reduced by Book-Smart? Settled 2026-12-19: yes** (HSR ledger 221): its StackProperty AllDamageReduce has no
+   filter (Monster_W5_JK_00_Ability.json; the ElationDamage filter is on the listener that removes it later), and rec-0933's Truce hits
+   on Reading Materials are half. Built: `EnemyMechanics.stageHitMultiplier`.
 4. **BKS4, the Punchline path.** Decoded (level-entity listener, OnElationPointChange): the team's Punchline leaving [0, 20] upwards or
    rising while at 20 or more marks every holder on the field. Built as any Punchline gain (at chance 0.5 or more) that leaves the
    team at 20 or more; a loss or the Aha Instant's consumption does not; a Reading Material that appears while the team already

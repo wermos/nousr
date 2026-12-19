@@ -13,7 +13,8 @@
 // - the controller's OnAfterBeingAttacked: with StoneShield Layer > 0: at Layer 1 `ModifySPNew ParamEntity AddMaxSPRatio MDF_ModifySP`
 //   (the attacker; `AddMaxSPRatio` is the Energy Regeneration Rate-scaled form, `FixedAddMaxSPRatio` the fixed one), `ModifyActionDelay
 //   AddNormalizedValue MDF_CrackedEffect`, the plain AddModifier (Layer 0) and `DamageByAttackProperty` on itself, ByMaxHP
-//   MDF_CrackedDamage of DamageType X (FinalFormulaType ByBaseDamage: mitigated like any hit); at a higher Layer the plain AddModifier
+//   MDF_CrackedDamage of DamageType X (FinalFormulaType ByBaseDamage: fixed DMG, as Atrophy DMG; the engine deals Max HP x share, HSR
+//   ledger 221); at a higher Layer the plain AddModifier
 //   only; at Layer 0 `DamageByAttackProperty` ByMaxHP MDF_CrackedDamageAfter on itself;
 // - the controller's OnPhase2 (the end of its own turn), unless it has STAT_CTRL / DisableAction / Break or a OneMore: StoneShield back
 //   to MDF_MaxLayer.

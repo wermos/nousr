@@ -778,6 +778,16 @@ export class Battle {
     return (this.mode?.injectedBuffs?.('', enemy) ?? []).filter((b) => b.damageType === undefined && b.abilityKind === undefined)
   }
 
+  /** A mode battle event's hit on `enemy`: the multiplier of the holder's unfiltered DMG reductions (`EnemyMechanics.stageHitMultiplier`). */
+  stageHitMultiplier(enemy: UnitId): number {
+    return this.enemyMechanics?.stageHitMultiplier(enemy) ?? 1
+  }
+
+  /** A mode battle event's attack ended (`EnemyMechanics.stageAttack`: War Armor layers). `hit`: each enemy and the chance it was hit. */
+  stageAttack(by: UnitId, hit: ReadonlyMap<UnitId, number>): void {
+    this.enemyMechanics?.stageAttack(by, hit)
+  }
+
   // ---------------------------------------------------------------- what kits use
 
   get skillPoints(): number {

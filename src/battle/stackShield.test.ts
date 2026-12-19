@@ -156,11 +156,11 @@ describe('stack-shield', () => {
     expect(b.party.get('b').energy - energy).toBeCloseTo(15 * 1.1, 9)
     // The breaking attack (1,000 x 0.7) then the self-hit: 10% Max HP x DEF 0.5 x RES 1 x 0.9 (unbroken), no Corpus reduction left.
     expect(hp - b.enemies.hp(g)).toBeCloseTo(700 + 1_000_000 * 0.5 * 0.9, 3)
-    // War Armor back at 0 layers: the next attack deals its after-damage (1% Max HP).
+    // War Armor back at 0 layers: the next attack deals its after-damage (1% Max HP, fixed DMG: ledger 221).
     const before = b.enemies.hp(g)
     act(b, 'b', 'basic')
     expect(m.warArmorOf(g)).toBe(0)
-    expect(before - b.enemies.hp(g)).toBeCloseTo(1000 + 100_000 * 0.5 * 0.9, 3)
+    expect(before - b.enemies.hp(g)).toBeCloseTo(1000 + 100_000, 3)
   })
 
   it('Skill06 with the charge: +20% DMG dealt and the Imprisonment (drawn runs only); it removes Glory and ends Corpus', () => {

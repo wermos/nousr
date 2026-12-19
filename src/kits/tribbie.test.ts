@@ -309,6 +309,16 @@ describe('Numinosity, Zone and Lamb', () => {
     expect(seen.slice(0, 3)).toEqual([true, false, false])
   })
 
+  it('the Zone\'s DMG taken is registered for hits no kit prices (Truce, Laughter): 30% while it is up, 0 otherwise (ledger 221)', () => {
+    const { battle, quantity } = setup({ start: fullEnergy, policy: [rule('tribbie', 'ultimate'), rule('tribbie', 'basic')], cycles: 4 })
+    const seen: Array<[boolean, number]> = []
+    battle.timeline.bus.on('turnEnd', (t) => {
+      if (t.unit === 'tribbie') seen.push([quantity('zone')() as boolean, battle.enemyDebuffs(battle.primary).vulnerability])
+    })
+    battle.run()
+    expect(seen.slice(0, 2)).toEqual([[true, 0.3], [false, 0]])
+  })
+
   it('Lamb Outside the Wall: stacks up to 3 and then holds; the kernel is told the stacks', () => {
     // E6 gives her a follow-up after her own Ultimate and each of three allies' Ultimates gives one more: 4 in all.
     const allowances = [{ n: 1 }, { n: 1 }, { n: 1 }]

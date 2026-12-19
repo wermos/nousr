@@ -160,6 +160,11 @@ export const Tribbie: Kit = {
       ...(numinosity() ? levelBuff('RES_PEN', resPenDelta, 'team', 'Tribbie Numinosity RES PEN') : []),
       ...(zoneUp() ? levelBuff('VULNERABILITY', vulnDelta, 'team', 'Tribbie Zone Vulnerability') : []),
     ]
+    // The Zone's DMG taken reaches hits no kit prices too (the Concordant Truce, Aha's Laughter): its debuff is an unfiltered
+    // `AllDamageTypeTakenRatio` (Avatar_Tribbie_00_Ability.json; local fork 2026-12-19, HSR ledger 221: rec-0933's Truce hits x1.2).
+    // Kernel hits get it from Fribbels' `ultZone` (+ `vulnDelta` below the maximum level), so it is registered for the others only.
+    const zoneVulnerability = (e >= 3 ? 0.33 : 0.3) + vulnDelta
+    battle.registerEnemyDebuffs(`${me} Zone`, () => ({ vulnerability: zoneUp() ? zoneVulnerability : 0 }))
     const lambStacks = () => timeline.modifiers.get(me, LAMB)?.stacks ?? 0
     // The Max HP trace adds 9% of the sum of all ally characters' Max HP, Tribbie's own included (review TB-1). Data:
     // `MAvatar_Tribbie_00_SKL03_PointB2` sums `MaxHP - HPConvert` over every team member with `EntityTypeMask: Avatar`

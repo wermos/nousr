@@ -2,7 +2,7 @@ import { shareOnStanding } from '../battle/battle'
 import type { Battle } from '../battle/battle'
 import type { EnemySpec, WaveController } from '../battle/enemies'
 import { AHA_ID } from '../battle/elation'
-import { punchlineFactor } from '../battle/elationLevels'
+import { elationBasicLevelDamage, punchlineFactor } from '../battle/elationLevels'
 import { drawOnStanding } from '../battle/randomDraws'
 import { ACTION_GAUGE } from '../engine/timeline'
 import type { UnitId } from '../engine/events'
@@ -54,7 +54,8 @@ import { StageEffects } from './stageEffects'
  * turn, which kills earlier in the Instant have raised); its kills are settled before the next Elation Skill.
  *
  * APPROXIMATIONS (each a run note): the Concordant Truce hit is priced as Elation DMG of a level-80 unit with no Elation, no CRIT and
- * no DMG boost (7535.107 x 3.5 x Punchline factor x DEF x RES x DMG taken x broken), IN-GAME CHECK; its 15 hits are shared out
+ * no DMG boost (7535.107 x 3.5 x Punchline factor x DEF x RES x DMG taken x broken x the holder's War Armor / Book-Smart reductions;
+ * DMG taken and DEF / RES down include kits' registered enemy debuffs), IN-GAME CHECK PF-T2 (the level); its 15 hits are shared out
  * among the enemies still above 0 HP like a stage bounce (expected value; each hit picks anew in the data, see `concordantTruce`;
  * IN-GAME CHECK PF-T1) and deal no toughness; Surging Grit starts at once when the gauge fills (the game
  * inserts it after the action); "each time Punchline is gained" is one gain event; a gain whose amount is an expected value of an
@@ -122,8 +123,18 @@ export const ELATION_BASE = 7535.107
  * Concordant Truce hits at 0:42, 2:14, 3:24, 4:15, each after Sparxie's Elation Skill and before Silver Wolf LV.999's).
  */
 export const CONCORDANT_TRUCE_PRIORITY = 149
-/** The Concordant Truce hits' attacker level for DEF (a level-80 unit). READING. */
+/**
+ * The Concordant Truce hits' attacker level (base and DEF). READING: battle event 30505 names no level in the data. Level 80 fits
+ * recording I1 A5 (39,110 vs 38,897 with Woe's Whisper, ledger 67); rec-0933's six Truce hits fit the stage's level 85 to the unit
+ * (x1.0947 with Tribbie's Zone x1.2: ledger 219 / 221). The two recordings are the same stage and disagree, so the level stays
+ * 80 (HSR AGENTS.md V7: the older recording is the held-out check of a level fitted on rec-0933, and it fails it). IN-GAME CHECK
+ * PF-T2: a legible Truce hit on an enemy with no DMG-taken debuff settles the level alone. Fixes-pending F5.
+ */
 export const CONCORDANT_LEVEL = 80
+/**
+ * The Concordant Truce's unit id: the attacker its War Armor layers are credited to (`Battle.stageAttack`; no character's Energy).
+ */
+export const CONCORDANT_TRUCE_ID = 'pf.concordant_truce'
 
 /** Points from a scoring unit's HP (FantasticStoryHard_Scoring_Ability_0003): HPScore x (1 - ceil(ratio x 400) / 400), whole points. */
 export function hpPoints(hpScore: number, hp: number, maxHp: number): number {
@@ -135,19 +146,31 @@ export function hpPoints(hpScore: number, hp: number, maxHp: number): number {
 
 export { punchlineFactor }
 
-/** One Concordant Truce hit on one enemy (see the header): the expected damage before the share of hits it gets. */
+/**
+ * One Concordant Truce hit on one enemy (see the header): the expected damage before the share of hits it gets. `ByElationDamage` with
+ * `AttackType ElationDamage` (BattleEventAbility_ChallengePeakBattle.json), the formula of Aha's Laughter (`laughterHit`): the level's
+ * Elation base (ElationBasicLevelDamage), DEF and RES with the enemy's debuffs, DMG taken, the not-broken 0.9, then the holder's
+ * unfiltered reductions (`reduction`, War Armor / Book-Smart) and the Surging-turn scale. Attacker level: `CONCORDANT_LEVEL` (a
+ * reading). Local fork 2026-12-19 (HSR ledger 221): kits' enemy debuffs and the holder's reductions added; at level 80 the base is
+ * Fribbels' ElationDamageFunction 7535.107 as before.
+ */
 export function concordantTruceHit(o: {
   multiple: number
   punchline: number
+  attackerLevel: number
   enemyLevel: number
   res: number
   vulnerability: number
+  defReduction: number
+  resReduction: number
   broken: boolean
   elationSkillScale: number
+  reduction: number
 }): number {
-  const def = (CONCORDANT_LEVEL + 20) / (o.enemyLevel + 20 + CONCORDANT_LEVEL + 20)
-  const res = 1 - Math.min(0.9, Math.max(-1, o.res))
-  return ELATION_BASE * o.multiple * punchlineFactor(o.punchline) * def * res * (1 + o.vulnerability) * (o.broken ? 1 : 0.9) * o.elationSkillScale
+  const def = (o.attackerLevel + 20) / ((o.enemyLevel + 20) * Math.max(0, 1 - o.defReduction) + o.attackerLevel + 20)
+  const res = 1 - Math.min(0.9, Math.max(-1, o.res - o.resReduction))
+  return elationBasicLevelDamage(o.attackerLevel) * o.multiple * punchlineFactor(o.punchline) * def * res * (1 + o.vulnerability) *
+    (o.broken ? 1 : 0.9) * o.reduction * o.elationSkillScale
 }
 
 interface PfParams {
@@ -427,14 +450,21 @@ export class PureFictionRun implements StageModeInstance, WaveController {
       const spec = enemies.specOf(id)
       const weak = spec.weaknesses?.includes(element) ?? false
       const res = spec.res?.[element] ?? (weak ? 0 : spec.profile.res)
+      // Kits' debuffs on the enemy (Tribbie's Zone, Sparkle's Figment, ...: `Battle.registerEnemyDebuffs`) reach it as they reach
+      // Laughter: the Truce is ElationDamage with no filter on them (ledger 221).
+      const debuffs = this.battle.enemyDebuffs(id)
       const per = concordantTruceHit({
         multiple,
         punchline,
+        attackerLevel: CONCORDANT_LEVEL,
         enemyLevel: spec.profile.level,
         res,
-        vulnerability: (this.surging ? this.params.surging.dmgTaken : 0) + (this.effects?.vulnerability('ELATION') ?? 0),
+        vulnerability: (this.surging ? this.params.surging.dmgTaken : 0) + (this.effects?.vulnerability('ELATION') ?? 0) + debuffs.vulnerability,
+        defReduction: debuffs.defReduction,
+        resReduction: debuffs.resReduction,
         broken: enemies.isBroken(id),
         elationSkillScale: surgingTurn ? this.params.surging.elationSkillScale : 1,
+        reduction: this.battle.stageHitMultiplier(id),
       })
       return per
     }
@@ -451,6 +481,7 @@ export class PureFictionRun implements StageModeInstance, WaveController {
     const landed = draws !== undefined
       ? drawOnStanding(hits, ids, price, enemies, draws)
       : shareOnStanding(hits, ids, price, enemies)
+    const hitChance = new Map<UnitId, number>()
     for (const id of ids) {
       const n = landed.get(id) ?? 0
       if (!(n > 0)) continue
@@ -459,8 +490,12 @@ export class PureFictionRun implements StageModeInstance, WaveController {
       enemies.takeDamage(id, amount, 1)
       // Its hits are Elation DMG (AttackType ElationDamage): the chance one landed, drawn exactly or, in expected value, 1 - e^-n
       // (n hits spread at random, a Poisson reading of "at least one"; local fork 2026-12-13).
-      this.battle.timeline.bus.emit('stageElationHit', { enemy: id, chance: draws !== undefined ? 1 : 1 - Math.exp(-n), at: this.battle.timeline.now })
+      const chance = draws !== undefined ? 1 : 1 - Math.exp(-n)
+      hitChance.set(id, chance)
+      this.battle.timeline.bus.emit('stageElationHit', { enemy: id, chance, at: this.battle.timeline.now })
     }
+    // One attack: each War Armor holder it hit loses a layer afterwards (ledger 221).
+    this.battle.stageAttack(CONCORDANT_TRUCE_ID, hitChance)
   }
 
   // ---------------------------------------------------------------- what the battle reads

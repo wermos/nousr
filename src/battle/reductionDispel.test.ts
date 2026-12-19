@@ -154,6 +154,17 @@ describe('dispellable DMG-taken reduction (Book-Smart)', () => {
     expect(run([0.4], true)).toEqual([[100, 500], [200, 500], [300, 500]])
   })
 
+  it('Book-Smart halves a mode battle event\'s hits too (stageHitMultiplier 0.5 while held, 1 once dispelled; ledger 221)', () => {
+    const b = battle([book()], striker(), false, { cycles: 3 })
+    const seen: number[] = []
+    b.timeline.bus.on('actionStarted', () => {
+      seen.push(b.stageHitMultiplier('enemy1'))
+      if (b.timeline.now < 150) b.timeline.bus.emit('stageElationHit', { enemy: 'enemy1', chance: 1, at: b.timeline.now })
+    })
+    play(b)
+    expect(seen.slice(0, 2)).toEqual([0.5, 1])
+  })
+
   it('a hit between actions (at a turn start): the insert comes before the next action', () => {
     const b = battle([book()], striker())
     b.timeline.bus.on('turnStart', () => {

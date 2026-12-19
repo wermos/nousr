@@ -152,8 +152,9 @@ export const CHARGE_STATE_SPD = 'enemy-charge-state-spd'
  *   (in limbo until the settle) still counts it: its last layer still gives the attacker the Energy (the controller is
  *   KeepOnDeathrattle and its ModifySPNew is not gated by ByTargetAliveState; only the floating text is), with no delay or self-hit
  *   (WA-D). Its self-damage has no killer (the
- *   game's attacker is the enemy itself): no kill Energy, not an ally's DMG. Pure Fiction's Concordant Truce (DMG a mode deals straight
- *   to HP, not an ally attack) neither takes a layer nor gets the reduction. IN-GAME CHECK WA-T1 / WA-T2 (Truce), WA-H (what
+ *   game's attacker is the enemy itself): no kill Energy, not an ally's DMG; fixed DMG (ByBaseDamage). Pure Fiction's Concordant Truce
+ *   takes a layer (`stageAttack`, no Energy to anyone) and gets the reduction (`stageHitMultiplier`): data has no attack-type or team
+ *   filter on either, rec-0933 (local fork 2026-12-19, ledger 221; settles WA-T1 / WA-T2, which read the opposite). IN-GAME CHECK WA-H (what
  *   counts as a hit), WA-K (no killer), WA-R (refill), docs/in-game-checks.md "War Armor".
  * - Defeat-count DMG taken (`KillCountVulnerability`; local fork 2026-12-13): defeats settle together after the damage that caused
  *   them, so a holder taken to 0 HP in the same action counts none of them and inserts nothing; its layers are an injected
@@ -1020,6 +1021,39 @@ export class EnemyMechanics {
     return this.armorRun(enemy)?.layers
   }
 
+  /**
+   * The DMG multiplier the holder's unfiltered DMG reductions give a hit no kit prices, from a mode's battle event (Pure Fiction's
+   * Concordant Truce): War Armor's AllDamageReduce while a layer is left (Monster_W4_Claymore_00_Ability.json, no attack-type filter)
+   * and a held DMG-taken reduction for every attack type or Elation DMG (Book-Smart: Monster_W5_JK_00_Ability.json StackProperty
+   * AllDamageReduce, no filter; its ElationDamage filter is on the listener that removes it later). Multiplied, as the kernel path's
+   * FINAL_DMG_MULTIPLY entries are. Local fork 2026-12-19 (HSR ledger 221, rec-0933: Truce hits on Reading Materials halved, on a War
+   * Armor holder x0.9). Not read for the Truce, so left out: Safeguard, Tenacious Resolve, Laughter's End, stances, Lasting Antibac.
+   */
+  stageHitMultiplier(enemy: UnitId): number {
+    let m = 1
+    const armor = this.armorRun(enemy)
+    if (armor !== undefined && armor.layers > 0 && armor.def.dmgReduction > 0) m *= 1 - armor.def.dmgReduction
+    for (const def of this.of<DmgTakenReduction>(enemy, 'dmg-taken-reduction')) {
+      if (!(def.reduction > 0) || !this.dispels.holds(enemy, def)) continue
+      if (def.attackTypes.includes('all') || def.attackTypes.includes('ElationDamage')) m *= 1 - def.reduction
+    }
+    return m
+  }
+
+  /**
+   * A mode battle event's attack (Pure Fiction's Concordant Truce) ended, having hit each of `hit` with the chance given: a War Armor
+   * holder hit with a chance of at least one half loses a layer, as from an ally's attack (OnAfterBeingAttacked has no attack-type or
+   * team filter: Monster_W4_Claymore_00_Ability.json; rec-0933 1:43, 3/3 -> 2/3), with the delay and its self-hit at the last one;
+   * the Energy (ModifySPNew to the attacker) goes to the battle event, so no character gains any. Local fork 2026-12-19 (ledger 221).
+   */
+  stageAttack(by: UnitId, hit: ReadonlyMap<UnitId, number>): void {
+    for (const [enemy, chance] of hit) {
+      if (!(chance >= 0.5) || (this.armorRun(enemy) === undefined && !this.stackShields.has(enemy))) continue
+      if (!this.armorOwn.has(enemy)) this.armorOwn.set(enemy, by)
+    }
+    this.armorAttack(true)
+  }
+
   /** An ally's hit on a War Armor holder: the attack in progress counts once for it, credited to the first attacker that hit it. */
   private noteArmorHit(attacker: UnitId, enemy: UnitId, chance: number): void {
     if (!(chance >= 0.5) || !this.battle.party.has(attacker) || (this.armorRun(enemy) === undefined && !this.stackShields.has(enemy))) return
@@ -1061,19 +1095,24 @@ export class EnemyMechanics {
         this.warArmorDestroyed.push({ enemy, by: attacker, at: timeline.now })
         if (!standing) continue
         if (run.def.destroyDelay > 0 && timeline.has(enemy) && !timeline.isSuspended(enemy)) timeline.delay(enemy, run.def.destroyDelay)
-        this.armorSelfHit(enemy, run.def, run.def.destroyDamage)
+        this.armorSelfHit(enemy, run.def.destroyDamage)
         continue
       }
       if (!standing) continue
-      this.armorSelfHit(enemy, run.def, run.def.afterDamage)
+      this.armorSelfHit(enemy, run.def.afterDamage)
     }
   }
 
-  /** War Armor's hit on its own holder: `share` x its Max HP of the armor's Type, mitigated like a hit (`plainHit`); no killer. */
-  private armorSelfHit(enemy: UnitId, def: WarArmor, share: number): void {
+  /**
+   * War Armor's hit on its own holder: `share` x its Max HP, fixed DMG (no DEF, RES, DMG taken or reduction); no killer. Data: the four
+   * self-hit tasks are `FinalFormulaType "ByBaseDamage"`, `AttackType "Pursued"` (Monster_W4_Claymore_00_Ability.json), as Atrophy DMG
+   * (ledger 214); rec-0933's popups are exactly 10% / 30% of Max HP, also under Surging Grit (local fork 2026-12-19, ledger 221; was
+   * mitigated like a hit, `plainHit`, ~x0.45).
+   */
+  private armorSelfHit(enemy: UnitId, share: number): void {
     const { enemies } = this.battle
     if (!(share > 0) || !enemies.has(enemy)) return
-    const amount = this.plainHit(enemy, def.element, share * enemies.maxHp(enemy))
+    const amount = share * enemies.maxHp(enemy)
     if (amount > 0) enemies.takeDamage(enemy, amount)
   }
 
