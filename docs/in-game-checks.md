@@ -1456,3 +1456,14 @@ Node 3:
 33. **P37-1 / P37-2, the Present's Carousals.** Read: a re-application refreshes the duration (P37-1); Phase1 = the holder's turn
     start, a duration of 2 = two ticks (P37-2). Built in expected layers (no draw of the 50 / 50 or the landing). Check: a Carousal's
     ticks and layers across two applications; one Wash Away All Sins detonation.
+## Once-per-turn energy light cones (local fork, 2026-12-23; `src/equipment/oncePerTurnEnergy.ts`, Passkey 20013, Memories of the Past 21004, Meshing Cogs 20012; check OT1)
+
+Decoded from the configs (`MEquip_<id>_Main` in `EquipmemtAbility.json`), not open: a flag `_Charged` cleared by `OnListenTurnEnd` (any
+unit's turn), the energy `AddValue` (Energy Regeneration Rate scaled), Passkey on `OnAfterSkillUse` with `ByCurrentSkillType` Skill (Rin
+Tohsaka's Enhanced Skill is a BPSkill), the other two on `OnAfterAttack` (Meshing Cogs also `OnAfterBeingAttacked`, one shared flag).
+
+1. **Open (OT1, framework review-lc-20013-21004-20012 item 11): an Ultimate cast right after the wearer's action shares that turn's
+   flag.** The engine opens the Ultimate window inside the current turn (after `turnStart` and after each action, before `turnEnd`), so
+   a Basic ATK and the Ultimate cast right after it give Memories of the Past / Meshing Cogs one gain. Check: a wearer with a full
+   Ultimate uses a Basic ATK, then the Ultimate before the next unit acts; energy right after the Ultimate is 5 (one gain) or 5 + the
+   cone's 4-8 (two). Matters only if a planned wearer uses these cones (none on 2026-12-23).
