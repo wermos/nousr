@@ -296,9 +296,11 @@ describe('Sunday: the Ultimate and The Beatified', () => {
     act.ultimate!.use('dps')
     expect(told('dps')).toMatchObject({ beatified: true, teammateCDValue: 2.0 })
     expect(told('sup')).toMatchObject({ beatified: false, teammateCDValue: 0 })
-    // His CRIT DMG changes; the next action of anyone brings the value up to date.
+    // His CRIT DMG changes; read at use (D4a): another unit's action leaves the value, the next price for the holder brings it up to date.
     gift.value = 0.5
     battle.member('sup').instance.actions.basic!.use()
+    expect(told('dps').teammateCDValue).toBe(2.0)
+    battle.combatStats('dps')
     // Three teammates each give 0.5 in the fake kernel.
     expect(told('dps').teammateCDValue).toBe(3.5)
     gift.value = 0

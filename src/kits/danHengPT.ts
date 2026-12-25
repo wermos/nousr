@@ -39,7 +39,7 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  * Pricing: Fribbels prices his Basic ATK (`BASIC` hit 0), Ultimate (`ULT` hit 0) and the Souldragon's Follow-Up
  * (`FUA` hit 0); the shield hits carry no ATK multiple and are not priced. The Bondmate's buffs go through
  * `teammateState` only when the attacker is the current Bondmate, with live values: the kernel's `bondmate` switch
- * is on for the Bondmate and off for everyone else, `sourceAtk` is his live ATK (re-read at the Skill, every turn start and after
+ * is on for the Bondmate and off for everyone else, `sourceAtk` is his live ATK (set at the Skill, re-read at use: Battle.onBeforePrice; before 2026-12-26 at every turn start and after
  * every action: data `OnAbilityPropertyChange`, review DH-4; until 2026-12-06 a snapshot at the Skill), `e1ResPen` is
  * on while the E1 buff is up, `e4DmgReduction` and `e6Buffs` are on for the Bondmate (E6 only with E6).
  * Fribbels' `e6Buffs` switch also gates a 12% DEF ignore, and applies the 20% Vulnerability only to a teammate's
@@ -396,20 +396,22 @@ export function makeDanHengPT(options: DanHengPTOptions = {}): Kit {
       /**
        * Empyreanity follows his live ATK (review DH-4; data `OnAbilityPropertyChange` on his `AttackDelta` / `AttackAddedRatio` re-applies
        * `PointB1_AddAttackRatio` = 15% x (ATK - converted ATK) to the Bondmate). `teammateState` cannot ask the kernel, so the kit keeps the
-       * last read and re-reads it whenever his ATK could have changed: at the Skill, at every turn start and after every action (as Sunday's
-       * kit does for The Beatified). He has no converted ATK.
+       * last read: set at the Skill, and re-read at use, just before anything is priced for the Bondmate (Battle.onBeforePrice,
+       * maintenance plan 2.4 = D4a; as Sunday's kit does for The Beatified; it replaced reads at every turn start and after every action).
+       * He has no converted ATK.
        */
       const readEmpyreanity = () => {
         if (bondmateOnField()) sourceAtk = atk()
       }
-      timeline.bus.on('turnStart', () => readEmpyreanity())
+      battle.onBeforePrice((attacker) => {
+        if (attacker === bondmate) readEmpyreanity()
+      })
 
       // Sylvanity: when the Bondmate uses an attack. IN-GAME CHECK: read as any action of the Bondmate that hit at least
       // one enemy (Basic ATK, Skill, Ultimate or follow-up), once per action.
       // Data (review DH-7): the Bondmate's modifier fires `OnBeforeAttack`, i.e. per attack and before it; the kit gives it once per
       // action, after it. Differs only for an action holding two attacks. Assumption DH-A6.
       timeline.bus.on('actionUsed', (action) => {
-        readEmpyreanity()
         if (bondmate === undefined || action.actor !== bondmate || action.enemiesHit.length === 0 || !(action.expectedEnemiesHit > 0)) return
         party.gainEnergy(me, SYLVANITY_ENERGY)
         if (hasDragon()) timeline.advance(dragon, SYLVANITY_ADVANCE)

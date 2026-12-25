@@ -621,6 +621,8 @@ export class Battle {
   readonly elation: Elation
   /** True while `kernelResult` is collecting the kits' and modules' state: the kernel must not be asked from there. */
   private collectingState = false
+  /** `onBeforePrice` hooks (D4a), each wrapped against re-entry. */
+  private readonly priceHooks: Array<(attacker: string) => void> = []
   /**
    * The debuff state ("world") being priced: the keys of the uncertain modifiers (presence below 1) that are present in
    * it. Set only while `kernelResult` collects state; undefined means reads give probabilities.
@@ -1179,6 +1181,27 @@ export class Battle {
    */
   combatStats(member: string): CombatStats {
     return { ...this.kernelResult(this.member(member), this.primary).stats }
+  }
+
+  /**
+   * Read at use (maintenance plan 2.4 = perf D4a, user 2026-12-26): `hook(attacker)` runs before the battle prices anything for
+   * `attacker` (an attack, a price, `combatStats`), so a kit whose `teammateState` gives the attacker a share of its own live stat
+   * (Dan Heng PT's Empyreanity, Sunday's The Beatified) refreshes that share just before it is used, as the game's
+   * `OnAbilityPropertyChange` keeps it live, instead of polling at every event. The hook may call `combatStats` (it runs before the
+   * request is built); a hook that would re-enter itself through another kit's read is skipped, so a mutual pair (each buffing the
+   * other) terminates with the inner read on its last value. Hooks run in registration order (kit order: party order).
+   */
+  onBeforePrice(hook: (attacker: string) => void): void {
+    let running = false
+    this.priceHooks.push((attacker) => {
+      if (running) return
+      running = true
+      try {
+        hook(attacker)
+      } finally {
+        running = false
+      }
+    })
   }
 
   /**
@@ -2649,6 +2672,8 @@ export class Battle {
    * that price to the same request are one entry. A single entry with `present` undefined means nothing is uncertain.
    */
   private kernelWorlds(attacker: Member, enemy: UnitId): KernelWorld[] {
+    // Read at use (D4a): shares of a teammate's live stat are refreshed before the request is built.
+    for (const hook of this.priceHooks) hook(attacker.key)
     // The enemy's modifiers, then each member's in member order (plain loops: this runs for every price, perf-2026-12.md).
     const { modifiers } = this.timeline
     const uncertain: Modifier[] = []

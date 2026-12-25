@@ -496,8 +496,7 @@ describe('Dan Heng PT: ATK comes from Battle.combatStats', () => {
     }
     expect(bondmateSourceAtk()).toBe(ATK)
     buff.on = true
-    // Re-read after the next action (the Bondmate's own Basic ATK above is one), so the following attack sees 4,500.
-    battle.member('sup').instance.actions.basic!.use()
+    // Read at use (D4a): the Bondmate's very next attack sees 4,500, with no action of anyone in between.
     expect(bondmateSourceAtk()).toBeCloseTo(ATK * 1.5, 9)
   })
 })

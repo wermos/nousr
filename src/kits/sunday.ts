@@ -31,8 +31,9 @@ import type { Kit, KitInstance, TeammateState } from './kit'
  *   switch (and adds the summon's extra 24% itself); the two last as long as each other, so one switch is exact.
  * - `talentCrBuffStacks` is the live stack count (0 or 1, up to 3 from E6).
  * - `beatified` is on for the ally holding it, and `teammateCDValue` is Sunday's own CRIT DMG, read from `Battle.combatStats`
- *   whenever the battle could have changed it (when the Ultimate is used, at every turn start and after every action), as the
- *   text says "30% of Sunday's CRIT DMG". `teammateState` cannot ask the kernel, so the kit keeps the last read.
+ *   when the Ultimate is used and at use, just before anything is priced for the holder (Battle.onBeforePrice, maintenance plan
+ *   2.4 = D4a; before 2026-12-26 at every turn start and after every action), as the text says "30% of Sunday's CRIT DMG".
+ *   `teammateState` cannot ask the kernel, so the kit keeps the last read.
  * - `e2DmgBuff` is on for The Beatified only (the text gives the 30% to them), `techniqueDmgBuff` while that modifier is on,
  *   `e6CrToCdConversion` for an ally holding the Talent's CRIT Rate boost (the conversion is "when the boost takes effect").
  * Fribbels' CRIT Rate and Skill DMG buffs reach the target's summon too (`SelfAndSummon`); a summon's hits are priced as its
@@ -189,9 +190,13 @@ export const Sunday: Kit = {
     // E4: "when the turn starts, regenerates 8 Energy". IN-GAME CHECK: read as the start of his own turn.
     timeline.bus.on('turnStart', (turn) => {
       if (turn.unit === me && e >= 4) party.gainEnergy(me, E4_ENERGY)
-      refreshCd()
     })
-    timeline.bus.on('actionUsed', () => refreshCd())
+    // The Beatified's CRIT DMG follows his live CRIT DMG (data: `CriticalDamageBase`, re-applied on change): read at use, just before
+    // anything is priced for the holder (Battle.onBeforePrice, maintenance plan 2.4 = D4a; it replaced reads at every turn start
+    // and after every action).
+    battle.onBeforePrice((attacker) => {
+      if (attacker === beatifiedAlly) refreshCd()
+    })
 
     return {
       actions: {

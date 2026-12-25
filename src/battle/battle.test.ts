@@ -712,6 +712,28 @@ describe('combatStats: the kernel\'s in-combat stats for a member', () => {
     expect(() => b.combatStats('nobody')).toThrow(/No member/)
   })
 
+  it('onBeforePrice (read at use, D4a): runs before each price for the attacker, may ask combatStats, and a mutual pair terminates', () => {
+    statKernel.requests.length = 0
+    const { b } = battle({ members: [striker('a'), striker('b', 90)], kernel: statKernel })
+    const seen: string[] = []
+    // a and b each read the other's stats before the other is priced (a mutual pair, as Dan Heng PT and Sunday bonded to each other).
+    b.onBeforePrice((attacker) => {
+      seen.push(`hookA:${attacker}`)
+      if (attacker === 'b') b.combatStats('a')
+    })
+    b.onBeforePrice((attacker) => {
+      seen.push(`hookB:${attacker}`)
+      if (attacker === 'a') b.combatStats('b')
+    })
+    expect(b.combatStats('a').ATK).toBe(3210)
+    // Pricing a: hookA (nothing), hookB reads b -> pricing b: hookA reads a (hookB still running: skipped) -> pricing a: both running,
+    // skipped (the inner read of a mutual pair uses the last value).
+    expect(seen).toEqual(['hookA:a', 'hookB:a', 'hookA:b'])
+    seen.length = 0
+    b.member('a').instance.actions.basic!.use()
+    expect(seen.slice(0, 2)).toEqual(['hookA:a', 'hookB:a'])
+  })
+
   it('throws a clear error, not a loop, when a kit asks from its own attackerState or teammateState', () => {
     const fromAttackerState: Kit = {
       ...Striker,
