@@ -251,9 +251,14 @@ function joinBuffs(states: readonly { injectedBuffs?: InjectedBuff[] }[]): Injec
   return out
 }
 
+/** The state of gear with nothing to say (perf E5: shared, frozen so a caller that writes to it fails loudly). */
+const NO_STATE: Readonly<AttackerEquipmentState & TeammateEquipmentState> = Object.freeze({})
+
 export function attackerEquipmentState(instances: readonly EquipmentInstance[], enemy: UnitId, owner: string): AttackerEquipmentState {
-  const states: AttackerEquipmentState[] = []
-  for (const i of instances) states.push(i.attackerState?.(enemy) ?? {})
+  // Only modules with an attacker state are asked (a module without one adds nothing: perf E5).
+  let states: AttackerEquipmentState[] | undefined
+  for (const i of instances) if (i.attackerState) (states ??= []).push(i.attackerState(enemy) ?? {})
+  if (states === undefined) return NO_STATE
   const lightConeConditionals = mergeField(states, (s) => s.lightConeConditionals, owner, 'light cone')
   const setConditionals = mergeField(states, (s) => s.setConditionals, owner, 'sets')
   const injectedBuffs = joinBuffs(states)
@@ -270,8 +275,11 @@ export function teammateEquipmentState(
   enemy: UnitId,
   owner: string,
 ): TeammateEquipmentState {
-  const states: TeammateEquipmentState[] = []
-  for (const i of instances) states.push(i.teammateState?.(attacker, enemy) ?? {})
+  // Only modules with a teammate state are asked (a module without one adds nothing: perf E5).
+  let found: TeammateEquipmentState[] | undefined
+  for (const i of instances) if (i.teammateState) (found ??= []).push(i.teammateState(attacker, enemy) ?? {})
+  if (found === undefined) return NO_STATE
+  const states = found
   const lightConeConditionals = mergeField(states, (s) => s.lightConeConditionals, owner, 'light cone')
   const one = (pick: (s: TeammateEquipmentState) => string | undefined, what: string) => {
     let first: string | undefined
