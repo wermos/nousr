@@ -2736,7 +2736,8 @@ export class Battle {
     const injectedBuffs: InjectedBuff[] = []
     const extraHits: ExtraHit[] = []
     const teammateKeys: unknown[] = []
-    let teammates: KernelTeammate[]
+    // Each teammate's states, kept so the request's teammate objects are built only on a cache miss (perf E1, `askKernel`).
+    const teammateStates: Array<{ m: Member; own: ReturnType<KitInstance['teammateState']>; worn: ReturnType<typeof teammateEquipmentState> }> = []
     try {
       state = attacker.instance.attackerState(enemy)
       gear = attackerEquipmentState(attacker.equipmentInstances, enemy, attacker.key)
@@ -2750,24 +2751,17 @@ export class Battle {
       // `true`: the kernel prices a weak enemy at RES 0 (Fribbels `enemyElementalWeak`), which a set Weakness's RES down already is.
       if (this.enemyMechanics) injectedBuffs.push(...this.enemyMechanics.injectedBuffs(enemy, attacker.kit.element, true), ...this.enemyMechanics.attackerInjectedBuffs(attacker.key), ...this.enemyMechanics.pairInjectedBuffs(attacker.key, enemy))
       if (this.happiness) injectedBuffs.push(...this.happiness.injectedBuffs(attacker.key))
-      teammates = this.members
-        .filter((m) => m !== attacker)
-        .map((m) => {
-          const own = m.instance.teammateState(attacker, enemy)
-          injectedBuffs.push(...(own.injectedBuffs ?? []).filter((b) => b.target === 'team'))
-          extraHits.push(...(own.extraHits ?? []))
-          const worn = teammateEquipmentState(m.equipmentInstances, attacker, enemy, m.key)
-          injectedBuffs.push(...(worn.injectedBuffs ?? []).filter((b) => b.target === 'team'))
-          // This teammate's part of the cache key (`askKernel`): what the request takes from its state, 0 where it takes the unit's own.
-          teammateKeys.push([m.key, own.characterConditionals || 0, worn.lightConeConditionals || 0, worn.teamRelicSet === undefined ? 0 : worn.teamRelicSet, worn.teamOrnamentSet === undefined ? 0 : worn.teamOrnamentSet])
-          return {
-            ...m.kernel.unit,
-            ...(own.characterConditionals && { characterConditionals: own.characterConditionals }),
-            ...(worn.lightConeConditionals && { lightConeConditionals: worn.lightConeConditionals }),
-            ...(worn.teamRelicSet !== undefined && { teamRelicSet: worn.teamRelicSet }),
-            ...(worn.teamOrnamentSet !== undefined && { teamOrnamentSet: worn.teamOrnamentSet }),
-          }
-        })
+      for (const m of this.members) {
+        if (m === attacker) continue
+        const own = m.instance.teammateState(attacker, enemy)
+        injectedBuffs.push(...(own.injectedBuffs ?? []).filter((b) => b.target === 'team'))
+        extraHits.push(...(own.extraHits ?? []))
+        const worn = teammateEquipmentState(m.equipmentInstances, attacker, enemy, m.key)
+        injectedBuffs.push(...(worn.injectedBuffs ?? []).filter((b) => b.target === 'team'))
+        // This teammate's part of the cache key (`askKernel`): what the request takes from its state, 0 where it takes the unit's own.
+        teammateKeys.push([m.key, own.characterConditionals || 0, worn.lightConeConditionals || 0, worn.teamRelicSet === undefined ? 0 : worn.teamRelicSet, worn.teamOrnamentSet === undefined ? 0 : worn.teamOrnamentSet])
+        teammateStates.push({ m, own, worn })
+      }
     } finally {
       this.collectingState = false
       this.world = undefined
@@ -2800,39 +2794,47 @@ export class Battle {
     const resistance = stage ? (spec.res?.[attacker.kit.element] ?? profile.res) : profile.res
     // Read once: nothing changes the battle between here and the second request below (the kernel only answers).
     const attackerWeak = weakTo(attacker.kit.element)
-    const request: DamageRequest = {
+    const enemyPart: DamageRequest['enemy'] = {
+      count,
+      level: profile.level,
+      maxToughness: this.enemies.maxToughness(enemy),
+      resistance,
+      ...(spec.effectRes !== undefined && { effectResistance: spec.effectRes }),
+      elementalWeak: attackerWeak,
+      weaknessBroken: this.enemies.isBroken(enemy),
+    }
+    // The request itself, built only when the cache misses (perf E1): the key below already determines it.
+    const requestFor = (enemyOf: DamageRequest['enemy']): DamageRequest => ({
       attacker: {
         ...attacker.kernel.unit,
         ...(state.characterConditionals && { characterConditionals: state.characterConditionals }),
         ...(gear.lightConeConditionals && { lightConeConditionals: gear.lightConeConditionals }),
       },
-      teammates,
+      teammates: teammateStates.map(({ m, own, worn }): KernelTeammate => ({
+        ...m.kernel.unit,
+        ...(own.characterConditionals && { characterConditionals: own.characterConditionals }),
+        ...(worn.lightConeConditionals && { lightConeConditionals: worn.lightConeConditionals }),
+        ...(worn.teamRelicSet !== undefined && { teamRelicSet: worn.teamRelicSet }),
+        ...(worn.teamOrnamentSet !== undefined && { teamOrnamentSet: worn.teamOrnamentSet }),
+      })),
       build: attacker.kernel.build,
       ...(gear.setConditionals && { setConditionals: gear.setConditionals }),
       ...(kernelBuffs.length > 0 && { injectedBuffs: kernelBuffs }),
       ...(extraHits.length > 0 && { extraHits }),
-      enemy: {
-        count,
-        level: profile.level,
-        maxToughness: this.enemies.maxToughness(enemy),
-        resistance,
-        ...(spec.effectRes !== undefined && { effectResistance: spec.effectRes }),
-        elementalWeak: attackerWeak,
-        weaknessBroken: this.enemies.isBroken(enemy),
-      },
-    }
+      enemy: enemyOf,
+    })
     // The cache key without the enemy part (`askKernel`): everything else the request is built from, the members by key.
     const keyHead = JSON.stringify([
       attacker.key, state.characterConditionals || 0, gear.lightConeConditionals || 0, teammateKeys, gear.setConditionals || 0, kernelBuffs, extraHits,
     ])
-    const result = this.askKernel(request, keyHead)
+    const result = this.askKernel(keyHead, enemyPart, requestFor)
     // An extra hit of another element than the attacker's (Pearl's Ice Elation DMG on the Aesthetic Archetype's stats) is priced
     // against the enemy's weakness to ITS element: the kernel has one weakness flag per request (the attacker's element's), so
     // such hits are taken from a second request with the flag flipped (K23). Nothing else is read from that request.
     const crossed = extraHits.map((hit) => hit.element !== undefined && weakTo(hit.element) !== attackerWeak)
     const own = result.hits[EXTRA_ABILITY]
     if (!crossed.includes(true) || own === undefined) return scaled(result)
-    const other = this.askKernel({ ...request, enemy: { ...request.enemy, elementalWeak: !attackerWeak } }, keyHead).hits[EXTRA_ABILITY]
+    const other = this.askKernel(keyHead, { ...enemyPart, elementalWeak: !attackerWeak }, requestFor).hits[EXTRA_ABILITY]
     if (other === undefined || other.length !== own.length) {
       throw new Error(`The kernel returned different extra hit lists for ${attacker.key} with and without the enemy's weakness`)
     }
@@ -2851,12 +2853,12 @@ export class Battle {
    * fixed for the battle (nothing writes them), so its key stands for them: equal keys mean equal requests, as with the request's
    * full JSON the key used to be (2026-12-07: the static unit and build text was ~45% of every key, hashed on every price).
    */
-  private askKernel(request: DamageRequest, keyHead: string): DamageResult {
+  private askKernel(keyHead: string, enemy: DamageRequest['enemy'], requestFor: (enemy: DamageRequest['enemy']) => DamageRequest): DamageResult {
     // JSON values delimit themselves, so the concatenation is one-to-one.
-    const key = keyHead + JSON.stringify(request.enemy)
+    const key = keyHead + JSON.stringify(enemy)
     let result = this.kernelCache.get(key)
     if (!result) {
-      result = this.setup.kernel.actionDamage(request)
+      result = this.setup.kernel.actionDamage(requestFor(enemy))
       this.kernelCache.set(key, result)
       this.kernelCalls += 1
     }
