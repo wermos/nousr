@@ -211,6 +211,47 @@ describe('policy', () => {
     expect(gone.b.run().actions.map((x) => x.action)).toEqual(['basic'])
   })
 
+  it('a member downed in the Ultimate window before its action takes no action (an enemy counter to an Ultimate, MoC 1036 node 3)', () => {
+    // b's Ultimate (full energy at the start) fires in the window that opens a's first turn; here it stands in for an Ultimate
+    // that brings an instant enemy counter on a. a is then downed, so no rule applies to it: its turn ends without an action.
+    const Downer: Kit = {
+      ...Striker,
+      characterId: 'downer',
+      create: (bt, self) => {
+        const inst = Striker.create(bt, self)
+        // Armed by a's turn start (energy or a state a turn-start effect brings), so the Ultimate comes in the window inside a's turn.
+        let armed = false
+        bt.timeline.bus.on('turnStart', (t) => {
+          if (t.unit === 'a') armed = true
+        })
+        return {
+          ...inst,
+          actions: {
+            ...inst.actions,
+            ultimate: {
+              kind: 'ultimate',
+              canUse: () => armed && bt.party.get(self.key).energy >= 100,
+              use: () =>
+                bt.performAction(self.key, 'ultimate', 'ultimate', () => {
+                  bt.party.setEnergy(self.key, 0)
+                  bt.party.takeDamage('a', 1e12, 'enemy1')
+                }),
+            },
+          },
+        }
+      },
+    }
+    const { b } = battle({
+      members: [striker('a', 120), { ...striker('b', 50), kit: Downer }],
+      cycles: 2,
+      start: { energy: 1, skillPoints: 3, techniques: true },
+      policy: [{ unit: 'b', use: 'ultimate', when: [] }, ...basicOnly, { unit: 'b', use: 'basic', when: [] }],
+    })
+    const out = b.run()
+    expect(b.party.get('a').downed).toBe(true)
+    expect(out.actions.map((x) => [x.actor, x.action])).toEqual([['b', 'ultimate'], ['b', 'basic']])
+  })
+
   it('still stops when every rule is skipped for a downed target', () => {
     const { b } = battle({ members: [striker('a'), striker('b', 50)], policy: [{ unit: 'a', use: 'skill', target: 'b', when: [] }] })
     b.party.takeDamage('b', 1e12, 'enemy1')

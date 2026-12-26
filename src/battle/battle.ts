@@ -2473,6 +2473,9 @@ export class Battle {
     }
     const member = this.member(turn.unit)
     this.ultimateWindow()
+    // An Ultimate in that window can bring an enemy's instant counter that downs this member before it acts (MoC 1036 node 3: the
+    // Winged Serpent answers an ally's first hit at once); a downed character takes no action, as after an action below.
+    if (this.party.get(member.key).downed || !this.timeline.has(member.key)) return
     // A kit may keep its turn open after an action (`KitInstance.continuesTurn`, Archer's Circuit Connection): the policy is read
     // again for the same turn, with the Ultimate window between, until the kit lets the turn end.
     for (let taken = 0; ; taken++) {
