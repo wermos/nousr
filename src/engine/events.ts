@@ -462,8 +462,8 @@ export class EventBus<E extends object> {
       seq: this.seq++,
       active: true,
     }
-    const list = this.subs.get(type) ?? []
-    list.push(sub)
+    // Copy-on-write (perf E3): a list is never changed in place, so `emit` can iterate the one it read.
+    const list = [...(this.subs.get(type) ?? []), sub]
     list.sort((a, b) => b.priority - a.priority || a.seq - b.seq)
     this.subs.set(type, list)
 
@@ -482,9 +482,9 @@ export class EventBus<E extends object> {
   emit<K extends keyof E>(type: K, payload: E[K]): void {
     const list = this.subs.get(type)
     if (!list) return
-    // Iterate a copy: handlers added during delivery start with the next emit, and handlers
-    // removed during delivery are skipped.
-    for (const sub of [...list]) {
+    // `on` and unsubscribe replace the list (copy-on-write), so this one is a snapshot: handlers added during delivery start
+    // with the next emit, and handlers removed during delivery are skipped (`active`).
+    for (const sub of list) {
       if (sub.active) (sub.handler as Handler<E[K]>)(payload)
     }
   }
