@@ -2573,8 +2573,16 @@ export class Battle {
     return this.party.has(target) && !this.party.get(target).downed
   }
 
+  /** Each condition path's reader, resolved once per battle (perf E6: members and kit instances are fixed for the battle). */
+  private readonly readers = new Map<string, () => number | boolean>()
+
   private holds(condition: Condition): boolean {
-    const value = this.quantity(condition.what)()
+    let read = this.readers.get(condition.what)
+    if (read === undefined) {
+      read = this.quantity(condition.what)
+      this.readers.set(condition.what, read)
+    }
+    const value = read()
     if (typeof value === 'boolean') {
       if (condition.is === undefined) throw new Error(`Condition on "${condition.what}" needs "is": it is a yes/no value`)
       return value === condition.is
